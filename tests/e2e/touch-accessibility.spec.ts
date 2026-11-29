@@ -6,24 +6,24 @@ import { setLanguage } from './support/language';
 for (const language of ['en', 'sk']) {
   test(`touch tablet orientation and locale preserve practice ${language}`, async ({
     browser,
-    browserName,
   }, testInfo) => {
     const context = await browser.newContext({
       baseURL: testInfo.project.use.baseURL,
       viewport: { width: 800, height: 1100 },
       hasTouch: true,
     });
-    // Playwright's Firefox touch emulation leaves navigator.maxTouchPoints at 0 (a touch tablet
-    // reports > 0), so the app would show its desktop input: give it a touch screen's value.
-    if (browserName === 'firefox')
-      await context.addInitScript(() =>
-        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 10 }),
-      );
+    // Playwright's Firefox touch emulation leaves navigator.maxTouchPoints at 0 but reports
+    // `(any-pointer: coarse)` (measured by the Tester), so Firefox tests the app's coarse-pointer
+    // branch of hasTouch() (src/touch.ts) and Chromium its touch-points branch.
     const page = await context.newPage();
     try {
       await page.goto('/');
       await openMathematics(page);
-      expect(await page.evaluate(() => navigator.maxTouchPoints)).toBeGreaterThan(0);
+      expect(
+        await page.evaluate(
+          () => navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches,
+        ),
+      ).toBe(true);
       await page.getByRole('button', { name: 'Let’s count' }).click();
       const input = page.getByRole('textbox');
       await expect(input).toHaveAttribute('readonly', '');
