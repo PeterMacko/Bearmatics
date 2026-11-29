@@ -1,6 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fakeLayout, type FakeLayout } from '../testing/fakeLayout';
+import { fakeLayout, refits, type FakeLayout } from '../testing/fakeLayout';
 import useWordGrid from './useWordGrid';
 
 // SCRUM-335 RF-03: pins how the English word squares are sized (written before the fit hooks
@@ -184,5 +184,18 @@ describe('useWordGrid', () => {
     viewport.height = 540;
     rerender(<Words refit keyValue="b" />);
     expect(width()).toBe(432);
+  });
+  test("watches the lesson section's parent, not web fonts; nothing refits after unmount", () => {
+    const layout = setup();
+    const { unmount } = render(<Words />);
+    expect(layout.observed()).toEqual([document.querySelector('section')!.parentElement]);
+    const after = refits(layout);
+    expect(after.resize.length).toBeGreaterThan(0);
+    expect(after.observer).toEqual(after.resize);
+    // The squares measure their words' own text, so no font listener.
+    expect(after.fonts).toEqual([]);
+    unmount();
+    expect(layout.observed()).toEqual([]);
+    expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
   });
 });

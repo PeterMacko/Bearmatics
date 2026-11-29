@@ -1119,5 +1119,8 @@ for (const id of [
   // SCRUM-335 W2b: the shared fit loop (RF-03) also on patterns and Level 2 at 200% text
   'pattern3-ready',
   'logic2-ready',
+  // SCRUM-335 W2c: an English lesson at 200%, and the 8-place pattern row
+  'english1-lesson',
+  'pattern4-ready',
 ])
   STATES[`${id}-200`] = large(STATES[id]);

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { inCompactLesson, shrinkToFit } from '../fitToPage';
+import { inCompactLesson, shrinkToFit } from '../lesson/fitToPage';
 import { watchResize } from '../watchResize';
 import { GRID } from './grid';
 
@@ -10,6 +10,8 @@ export const MIN_CELL = 48;
 export const MAX_CELL = { compact: 56, wide: 64 } as const;
 /** In the two-column layouts the words' column keeps at least this width. */
 const SIDE_MIN = 170;
+/** The grid's 2 px border on both sides (CSS .ws-board). */
+const BOARD_BORDERS = 4;
 
 /** Where Next sits once every word is found: in its place (side column / top-right corner) or
  *  below the whole lesson. `setBelow` must re-render the view with Next in the other place. */
@@ -68,7 +70,7 @@ export default function useSearchFit(keys: unknown[], place?: NextPlace) {
       const room = twoColumns
         ? play.clientWidth - (parseFloat(playStyle.columnGap) || 0) - SIDE_MIN
         : stage.clientWidth;
-      const byWidth = Math.floor((room - 2 * pad - 4 - (GRID - 1) * gap) / GRID);
+      const byWidth = Math.floor((room - 2 * pad - BOARD_BORDERS - (GRID - 1) * gap) / GRID);
       if (!(byWidth > 0)) return; // no layout (unit tests)
       const cell = Math.max(MIN_CELL, Math.min(max, byWidth));
       set(cell);

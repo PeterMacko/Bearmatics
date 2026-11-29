@@ -1,7 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fakeLayout, px, type FakeLayout } from '../testing/fakeLayout';
+import { fakeLayout, px, refits, type FakeLayout } from '../testing/fakeLayout';
 import useSearchFit from './useSearchFit';
 
 // SCRUM-335 RF-03: pins how Word search sizes its grid (--cell) and when Next moves below the
@@ -172,6 +172,19 @@ describe('useSearchFit: the grid cell', () => {
     expect(layout.calls).toEqual([]);
     rerender(<Grid keys={[2]} />);
     expect(layout.values('--cell')).toEqual(['48px', '64px']);
+  });
+
+  test("watches the section's parent and web fonts; nothing refits after unmount", () => {
+    const layout = setup();
+    const { unmount } = render(<Grid />);
+    expect(layout.observed()).toEqual([section().parentElement]);
+    const after = refits(layout);
+    expect(after.resize.length).toBeGreaterThan(0);
+    expect(after.fonts).toEqual(after.resize);
+    expect(after.observer).toEqual(after.resize);
+    unmount();
+    expect(layout.observed()).toEqual([]);
+    expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
   });
 });
 

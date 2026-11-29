@@ -1,22 +1,19 @@
 import {
-  useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { SCREEN_SETTLE_MS, tooSoonAfter } from './tapGuard';
-
-/** How long a stray second tap is swallowed after closing (and ignored after opening). */
-export const STRAY_TAP_MS = SCREEN_SETTLE_MS;
+import { SCREEN_SETTLE_MS, tooSoonAfter, useAppearedAt } from './tapGuard';
 
 /**
  * Closing uncovers the page under the finger: the second tap of a double tap must not press a
- * button there, so presses are swallowed for a moment (mousedown too, or the second press moves
- * focus away from the trigger). Keyboard activation (click detail 0) is never a stray tap.
+ * button there, so presses are swallowed for a moment (`ms`, default SCREEN_SETTLE_MS; mousedown
+ * too, or the second press moves focus away from the trigger). Keyboard activation (click detail
+ * 0) is never a stray tap.
  */
 const releases = new Set<() => void>();
 
-export function swallowStrayTaps(ms = STRAY_TAP_MS) {
+export function swallowStrayTaps(ms = SCREEN_SETTLE_MS) {
   const swallow = (press: Event) => {
     if (press.type === 'click' && (press as MouseEvent).detail === 0) return;
     press.preventDefault();
@@ -61,10 +58,7 @@ export function useShadeClose(
 ) {
   const downOnShade = useRef(false);
   const upOnShade = useRef(false);
-  const openedAt = useRef<number | null>(null);
-  useEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
+  const openedAt = useAppearedAt();
   const onShade = (event: { target: EventTarget; currentTarget: EventTarget }) =>
     anywhere || event.target === event.currentTarget;
   /** A second press (detail > 1) or one in the first `settleMs`: part of a double tap. */

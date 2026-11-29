@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { PHONE_QUERY } from './breakpoints';
 import { LAYOUT } from './layoutSelectors';
+import { revealInPane } from './revealInPane';
 import { watchResize } from './watchResize';
 
 /** Menu-only intrinsic feasibility check. No application/selection state lives here. */
@@ -20,10 +21,7 @@ export function useMenuLayout(active: boolean, language: string, level: number, 
     const cards = [...list.querySelectorAll<HTMLElement>(LAYOUT.levelCard)];
     const reveal = (card: HTMLElement | null) => {
       if (!card || menu.dataset.menuMode === 'flow') return;
-      const bounds = list.getBoundingClientRect(),
-        box = card.getBoundingClientRect();
-      if (box.top < bounds.top + 8) list.scrollTop -= bounds.top + 8 - box.top;
-      else if (box.bottom > bounds.bottom - 8) list.scrollTop += box.bottom - bounds.bottom + 8;
+      revealInPane(list, card);
     };
     const measure = () => {
       // SCRUM-308: the probe below shortens a flowing page for a moment, and the browser then

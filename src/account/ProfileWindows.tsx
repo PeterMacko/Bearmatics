@@ -12,7 +12,7 @@ import {
 import HintDialog from '../HintDialog';
 import Icon from '../Icon';
 import { fill } from '../i18n';
-import { ignoreSettlingTap, SCREEN_SETTLE_MS } from '../tapGuard';
+import { ignoreSettlingTap, SCREEN_SETTLE_MS, useAppearedAt } from '../tapGuard';
 import * as api from './api';
 import type { Account } from './api';
 import { CheckRow, Field, Message, useAction, type T } from './fields';
@@ -34,8 +34,6 @@ type EditProps = WindowProps & {
   onAccount: (account: Account) => void;
   onDone: (note: string) => void;
 };
-
-/** A press counts only after the window has been open this long (double-tap guard). */
 
 /**
  * iPhone and iPad keep the page and cover it with the on-screen keyboard (only the visual
@@ -378,10 +376,7 @@ export function GrownUpWindow({
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
   // A double tap on Sign out / Delete account must not press the window's button below it.
-  const openedAt = useRef<number | null>(null);
-  useEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
+  const openedAt = useAppearedAt();
   const deleting = kind === 'delete';
   const act = () => {
     if (leave.busy) return;

@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fireEvent, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { advance, tap } from '../testing/ui';
+import { advance, button, tap } from '../testing/ui';
 import * as bearPath from './bearPath';
 import type { BearPuzzle } from './bearPath';
 import { DEMO_KEYS } from '../demoSeen';
 
 const DEMO_SEEN_KEY = DEMO_KEYS['bear-path'];
-import { DEMO_MS } from './LogicDemo';
+import { DEMO_MS } from '../lesson/PictureDemo';
 import { BACK_MS, STEP_MS } from './LogicPracticeView';
 import {
   BALLOON_BOX,
@@ -25,7 +25,6 @@ import { openLogic } from '../testing/openCourse';
 const at = (row: number, col: number) => ({ row, col });
 /** Bear at row 2, column 1; honey at row 3, column 3 (right, right, down). */
 const PUZZLE: BearPuzzle = { bear: at(1, 0), honey: at(2, 2) };
-const exact = (name: string) => screen.getByRole('button', { name });
 const demo = () => document.querySelector('.logic-demo');
 const board = () => document.querySelector('.logic-board');
 const balloon = () => document.querySelector<HTMLElement>('.logic-balloon');
@@ -263,7 +262,7 @@ describe('the "?" balloon', () => {
     tap('Go');
     expect(balloon()).toBeNull();
     advance(STEP_MS * 4 + 200);
-    expect(exact('Next exercise')).toBeInTheDocument();
+    expect(button('Next exercise')).toBeInTheDocument();
     advance(BALLOON_IDLE_MS * 3);
     expect(balloon()).toBeNull();
   });

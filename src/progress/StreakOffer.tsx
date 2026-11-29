@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccountError } from '../account/api';
 import HintDialog from '../HintDialog';
 import Icon from '../Icon';
-import { ignoreSettlingTap, SCREEN_SETTLE_MS } from '../tapGuard';
+import { ignoreSettlingTap, SCREEN_SETTLE_MS, useAppearedAt } from '../tapGuard';
 import { fill, pointsText, type Copy } from '../i18n';
 import { answerStreak, type Offer, type Progress } from './api';
 import { badgeFor } from './badges';
@@ -57,10 +57,9 @@ export default function StreakOffer({
   const body = useRef<HTMLDivElement>(null);
   // When the step changes, the new buttons appear where the old ones were. A double tap (or a
   // tap right after the change) must not answer the new question (QA131-01).
-  const stepAt = useRef(0);
+  const stepAt = useAppearedAt(`${step} ${error}`);
   const opened = useRef(false);
   useEffect(() => {
-    stepAt.current = performance.now();
     if (step === 'busy') return;
     // Each later step moves focus to its main button (the old one is gone, QA131-02); the
     // first one keeps the dialog's own first focus.
@@ -69,8 +68,8 @@ export default function StreakOffer({
   }, [step, error]);
   const deliberate =
     (action: () => void) => (event: { detail: number; preventDefault: () => void }) => {
-      // The keyboard waits too (QA131-01).
-      if (!ignoreSettlingTap(event, stepAt.current, 'wait')) action();
+      // The keyboard waits too (QA131-01). Before the first step's time is taken: 0, as ever.
+      if (!ignoreSettlingTap(event, stepAt.current ?? 0, 'wait')) action();
     };
   // Closing uncovers the summary: a quick second tap must not land on Play again behind the
   // dialog (QA131-06), so clicks are swallowed for a moment after closing.

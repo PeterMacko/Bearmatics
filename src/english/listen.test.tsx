@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { seeded } from '../testing/seeded';
-import { checkWord, generateWordSession, SESSION_SIZES } from './listen';
+import { SESSION_SIZES } from '../session';
+import { checkWord, generateWordSession } from './listen';
 import { allWords, audioFile, WORDS } from './words';
 
 const ALTERNATIVES = new Map(WORDS.map((entry) => [entry.word, entry.alternatives]));

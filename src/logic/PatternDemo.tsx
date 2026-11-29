@@ -4,11 +4,6 @@ import { Finger } from './LogicArt';
 import { PatternPicture } from './PatternArt';
 import type { PatternItem } from './patterns';
 
-export {
-  DEMO_MS as PATTERN_DEMO_MS,
-  STILL_DEMO_MS as PATTERN_STILL_DEMO_MS,
-} from '../lesson/PictureDemo';
-
 const bear: PatternItem = { kind: 'motif', motif: 'bears' };
 const pirate: PatternItem = { kind: 'motif', motif: 'pirates' };
 const lollipop: PatternItem = { kind: 'motif', motif: 'lollipops' };

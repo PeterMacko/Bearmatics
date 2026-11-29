@@ -2,8 +2,6 @@ import type { Copy } from '../i18n';
 import PictureDemo, { type DemoStep } from '../lesson/PictureDemo';
 import { ArrowIcon, Finger, GridBear, HoneyPot } from './LogicArt';
 
-export { DEMO_MS } from '../lesson/PictureDemo';
-
 /** One picture of the demo: a 2-cell strip, the arrow slot and the Go button. */
 function DemoScene({ step }: { step: DemoStep }) {
   return (

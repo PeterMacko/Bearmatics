@@ -5,8 +5,8 @@ import { FeedbackAudio } from '../audio';
 import { DEMO_KEYS } from '../demoSeen';
 import { multiplierFor } from '../progress/multipliers';
 import { fakeServer, reply } from '../testing/fakeServer';
-import { advance, tap } from '../testing/ui';
-import { PATTERN_DEMO_MS, PATTERN_STILL_DEMO_MS } from './PatternDemo';
+import { advance, button, tap } from '../testing/ui';
+import { DEMO_MS, STILL_DEMO_MS } from '../lesson/PictureDemo';
 import * as patterns from './patterns';
 import type { PatternItem, PatternRow } from './patterns';
 import { openLogic } from '../testing/openCourse';
@@ -50,7 +50,6 @@ const ARROWS: PatternRow = {
   choices: [a('right'), a('left'), a('up')],
 };
 
-const exact = (name: string) => screen.getByRole('button', { name });
 const row = () => document.querySelector<HTMLElement>('.pattern-row')!;
 const demo = () => document.querySelector('.pattern-demo');
 const choice = (name: string) =>
@@ -84,7 +83,7 @@ function start(level = 3, lang: 'en' | 'sk' = 'en') {
   tap(lang === 'sk' ? 'Poďme plánovať' : 'Let’s plan');
 }
 const seen = () => localStorage.setItem(DEMO_KEYS.patterns, '1');
-const back = () => fireEvent.click(exact('Choose level'));
+const back = () => fireEvent.click(button('Choose level'));
 
 describe('menu', () => {
   test('Slovak: Levels 3-5 after the bear levels with their detail lines, then Pexeso 6-8', () => {
@@ -156,7 +155,7 @@ describe('answering', () => {
     expect(document.querySelector('.bear')).toHaveClass('bear-happy');
     expect(row()).toHaveAccessibleName('Pirate, bear, pirate, bear, pirate, bear, pirate');
     expect(document.querySelector('.pattern-gap[data-filled]')).not.toBeNull();
-    expect(exact('Next exercise')).toHaveFocus();
+    expect(button('Next exercise')).toHaveFocus();
     expect(screen.getByText('Exercise 1 of 5')).toBeInTheDocument();
   });
 
@@ -174,7 +173,7 @@ describe('answering', () => {
     expect(choice('Pirate')).toHaveAttribute('data-state', 'correct');
     expect(feedback()).toHaveTextContent('Yes! That picture fits.');
     // Next: the second click of a double tap on Next does not skip a row.
-    fireEvent.click(exact('Next exercise'), { detail: 1 });
+    fireEvent.click(button('Next exercise'), { detail: 1 });
     fireEvent.click(screen.getByRole('button', { name: /^Show me$/ }), { detail: 2 });
     expect(screen.getByText('Exercise 2 of 5')).toBeInTheDocument();
     expect(demo()).toBeNull();
@@ -189,7 +188,7 @@ describe('answering', () => {
       fireEvent.click(choice('Pirate'), { detail: 1 });
     });
     expect(choice('Pirate')).toHaveAttribute('data-state', 'correct');
-    expect(exact('Next exercise')).toBeInTheDocument();
+    expect(button('Next exercise')).toBeInTheDocument();
   });
 
   test('first try, review round and summary: 4 of 5 on the first try', () => {
@@ -260,9 +259,9 @@ test('sounds: retry cue on a wrong tap, correct cue on the right one; Mute stops
   pick('Pirate');
   expect(cues()).toEqual(['incorrect', 'correct']);
   tap('Next exercise');
-  fireEvent.click(exact('Settings'));
-  fireEvent.click(exact('Sound on'));
-  fireEvent.click(exact('Close settings'));
+  fireEvent.click(button('Settings'));
+  fireEvent.click(button('Sound on'));
+  fireEvent.click(button('Close settings'));
   await act(async () => {});
   pick('Bear');
   pick('Pirate');
@@ -276,7 +275,7 @@ describe('demo once per device (shared helper, own key)', () => {
     expect(demo()).not.toBeNull();
     expect(screen.getByRole('img', { name: /^Demo: a finger taps/ })).toBeInTheDocument();
     expect(row()).toBeNull();
-    advance(PATTERN_DEMO_MS - 10);
+    advance(DEMO_MS - 10);
     expect(localStorage.getItem('bearmatics-pattern-demo-seen')).toBeNull();
     advance(20);
     expect(demo()).toBeNull();
@@ -295,9 +294,9 @@ describe('demo once per device (shared helper, own key)', () => {
   test('leaving mid-demo is not "seen"', () => {
     openLogic();
     start();
-    advance(PATTERN_DEMO_MS - 200);
+    advance(DEMO_MS - 200);
     back();
-    advance(PATTERN_DEMO_MS);
+    advance(DEMO_MS);
     expect(localStorage.getItem('bearmatics-pattern-demo-seen')).toBeNull();
     start();
     expect(demo()).not.toBeNull();
@@ -308,7 +307,7 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start(3);
     expect(demo()).not.toBeNull();
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     back();
     localStorage.removeItem('bearmatics-logic-demo-seen');
     fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
@@ -325,8 +324,8 @@ describe('demo once per device (shared helper, own key)', () => {
     expect(demo()).not.toBeNull();
     expect(document.querySelector('.pattern-choice')).toHaveAttribute('aria-disabled', 'true');
     pick('Pirate'); // no answer during the demo
-    expect(exact('Show me')).toHaveAttribute('aria-disabled', 'true');
-    advance(PATTERN_DEMO_MS + 10);
+    expect(button('Show me')).toHaveAttribute('aria-disabled', 'true');
+    advance(DEMO_MS + 10);
     expect(demo()).toBeNull();
     expect(feedback()).toHaveTextContent('');
     pick('Pirate');
@@ -349,7 +348,7 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start();
     expect(demo()).not.toBeNull();
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     expect(row()).not.toBeNull();
     back();
     start();
@@ -372,9 +371,9 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start();
     expect(document.querySelectorAll('.pattern-demo-still .pattern-demo-frame')).toHaveLength(3);
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     expect(demo()).not.toBeNull();
-    advance(PATTERN_STILL_DEMO_MS - PATTERN_DEMO_MS);
+    advance(STILL_DEMO_MS - DEMO_MS);
     expect(demo()).toBeNull();
     pick('Pirate');
     expect(document.querySelector('.pattern-arrive')).not.toBeNull();
@@ -416,7 +415,7 @@ describe('points', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
     );
-    fireEvent.click(exact('Logic'));
+    fireEvent.click(button('Logic'));
     start(4);
     for (let i = 0; i < 5; i++) {
       if (i === 2) pick('Bear');

@@ -21,11 +21,6 @@ export function playsAccountKey(account: Pick<Account, 'kind' | 'username' | 'ni
   return `${account.kind}:${account.kind === 'password' ? account.username : account.nickname}`;
 }
 
-/** The device's calendar date in Slovakia ('YYYY-MM-DD'), used when the server's is unknown. */
-export function deviceSlovakDay(ms: number): string {
-  return slovakDay(ms);
-}
-
 const dayNumber = (day: string) => dayStartUtc(day) / DAY_MS;
 const dayFromNumber = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 
@@ -35,13 +30,13 @@ const dayFromNumber = (n: number) => new Date(n * DAY_MS).toISOString().slice(0,
  * answered, so midnight still turns the day while the app stays open.
  */
 export function playDay(ms: number, shift: number): string {
-  return shift ? dayFromNumber(dayNumber(deviceSlovakDay(ms)) + shift) : deviceSlovakDay(ms);
+  return shift ? dayFromNumber(dayNumber(slovakDay(ms)) + shift) : slovakDay(ms);
 }
 
 /** Days between the device's Slovak date at `ms` and the server's `day`. */
 export function dayShift(ms: number, serverDay: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(serverDay)) return 0;
-  return dayNumber(serverDay) - dayNumber(deviceSlovakDay(ms));
+  return dayNumber(serverDay) - dayNumber(slovakDay(ms));
 }
 
 function readStore(): Store {

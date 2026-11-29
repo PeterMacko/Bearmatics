@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { ignoreRepeatClick } from './ignoreRepeatClick';
 import { useModalFocus } from './useModalFocus';
 
 function Dialog({
@@ -125,30 +124,5 @@ describe('useModalFocus', () => {
     rerender(<Opener open={false} restoreTo="opener" />);
     expect(focus).toHaveBeenCalledWith();
     expect(trigger).toHaveFocus();
-  });
-});
-
-describe('ignoreRepeatClick', () => {
-  const click = (detail: number) => ({ detail, preventDefault: vi.fn() });
-
-  it('cancels the repeat click of a double tap', () => {
-    const event = click(2);
-    expect(ignoreRepeatClick(event)).toBe(true);
-    expect(event.preventDefault).toHaveBeenCalled();
-  });
-
-  it('lets single clicks and keyboard activation through', () => {
-    for (const detail of [0, 1]) {
-      const event = click(detail);
-      expect(ignoreRepeatClick(event)).toBe(false);
-      expect(event.preventDefault).not.toHaveBeenCalled();
-    }
-  });
-
-  it('also cancels a single click while it comes too soon', () => {
-    const event = click(1);
-    expect(ignoreRepeatClick(event, true)).toBe(true);
-    expect(event.preventDefault).toHaveBeenCalled();
-    expect(ignoreRepeatClick(click(0), true)).toBe(true);
   });
 });

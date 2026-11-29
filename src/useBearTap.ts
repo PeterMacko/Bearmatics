@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { prefersReducedMotion } from './motion';
 
-/** How long the bubble and the happy face stay after a tap (the hop takes 1 s of it). */
+/** How long the bubble and the happy face stay after a tap (the hop takes 1 s of it). Exported
+ *  for styles/animationTimes.test.tsx only. */
 export const BEAR_TAP_MS = 1500;
-/** The summary's cheer (and a lesson's think) animation: taps wait until it has run. */
+/** The summary's cheer (and a lesson's think) animation: taps wait until it has run. Exported
+ *  for styles/animationTimes.test.tsx only. */
 export const BEAR_REACTION_MS = 700;
 
 /**

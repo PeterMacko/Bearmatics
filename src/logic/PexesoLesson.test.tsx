@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
-import { PLAYS_KEY, deviceSlovakDay } from '../progress/playCounts';
+import { slovakDay } from '../../shared/slovakDay';
+import { PLAYS_KEY } from '../progress/playCounts';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
-import { tap } from '../testing/ui';
+import { button, tap } from '../testing/ui';
 import * as pexeso from './pexeso';
 import { PEXESO_PICTURES, gameFromCards, type PexesoPicture } from './pexeso';
 import { openLogic } from '../testing/openCourse';
@@ -39,7 +40,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const exact = (name: string) => screen.getByRole('button', { name });
 const board = () => screen.getByRole('group', { name: /^(Cards|Karty)$/ });
 const cards = () => within(board()).getAllByRole('button');
 const card = (n: number) => cards()[n - 1];
@@ -96,7 +96,7 @@ describe('menu (AC 1)', () => {
       expect(pexeso.newGame).toHaveBeenLastCalledWith(pairs, Math.random);
       expect(cards()).toHaveLength(pairs * 2);
       expect(document.querySelector('.level-pill')).toHaveTextContent(`Level ${level}`);
-      fireEvent.click(exact('Choose level'));
+      fireEvent.click(button('Choose level'));
     }
   });
 });
@@ -309,7 +309,7 @@ describe('signed in: chip, hearts and points (AC 6-9)', () => {
     localStorage.setItem(
       PLAYS_KEY,
       JSON.stringify({
-        'password:kid': { day: deviceSlovakDay(Date.now()), counts: { 'logic:7': 2 } },
+        'password:kid': { day: slovakDay(Date.now()), counts: { 'logic:7': 2 } },
       }),
     );
     const { calls } = signedInServer();
@@ -345,7 +345,7 @@ async function openLogicReal() {
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(exact('Logic'));
+  fireEvent.click(button('Logic'));
 }
 
 describe('leaving and replaying (AC 8, pitfalls)', () => {
@@ -371,9 +371,9 @@ describe('leaving and replaying (AC 8, pitfalls)', () => {
     start(6);
     flip(1);
     flip(2); // a miss: its close timer runs
-    fireEvent.click(exact('Choose level'));
+    fireEvent.click(button('Choose level'));
     expect(screen.getByRole('dialog')).toHaveTextContent('Leave this trail?');
-    fireEvent.click(exact('Choose a new trail'));
+    fireEvent.click(button('Choose a new trail'));
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
       'Which puzzle shall we try?',
     );
@@ -395,9 +395,9 @@ describe('leaving and replaying (AC 8, pitfalls)', () => {
     start(6);
     solve(6);
     expect(pexeso.newGame).toHaveBeenCalledTimes(1);
-    fireEvent.click(exact('Play again'), { detail: 2 });
+    fireEvent.click(button('Play again'), { detail: 2 });
     expect(document.querySelector('.summary')).not.toBeNull();
-    fireEvent.click(exact('Play again'), { detail: 1 });
+    fireEvent.click(button('Play again'), { detail: 1 });
     expect(pexeso.newGame).toHaveBeenCalledTimes(2);
     expect(cards()).toHaveLength(12);
     expect(screen.getByRole('heading', { level: 2 })).toHaveFocus();
@@ -473,9 +473,9 @@ describe('help, Slovak and sounds (AC 11, 12)', () => {
     // Muted: nothing plays.
     tap('Play again');
     wait(700);
-    fireEvent.click(exact('Settings'));
+    fireEvent.click(button('Settings'));
     fireEvent.click(screen.getByRole('button', { name: /^Sound (on|requested)$/ }));
-    fireEvent.click(exact('Close settings'));
+    fireEvent.click(button('Close settings'));
     play.mockClear();
     flip(1);
     flip(7);

@@ -1,19 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { slovakDay } from '../../shared/slovakDay';
 import {
   MULTIPLIER_ROWS,
   multipliedPoints,
   multiplierFor,
   type MultiplierRow,
 } from './multipliers';
-import {
-  PLAYS_KEY,
-  addPlay,
-  dayShift,
-  deviceSlovakDay,
-  playDay,
-  playsAccountKey,
-  playsToday,
-} from './playCounts';
+import { PLAYS_KEY, addPlay, dayShift, playDay, playsAccountKey, playsToday } from './playCounts';
 
 describe('multiplier rows (SCRUM-202)', () => {
   const rows: MultiplierRow[] = [
@@ -145,10 +138,10 @@ describe('play counts on the device', () => {
 
 describe('the Slovak day', () => {
   it('changes at midnight in Bratislava (winter and summer time)', () => {
-    expect(deviceSlovakDay(Date.parse('2026-11-20T22:59:59Z'))).toBe('2026-11-20');
-    expect(deviceSlovakDay(Date.parse('2026-11-20T23:00:00Z'))).toBe('2026-11-21');
-    expect(deviceSlovakDay(Date.parse('2026-06-15T21:59:59Z'))).toBe('2026-06-15');
-    expect(deviceSlovakDay(Date.parse('2026-06-15T22:00:00Z'))).toBe('2026-06-16');
+    expect(slovakDay(Date.parse('2026-11-20T22:59:59Z'))).toBe('2026-11-20');
+    expect(slovakDay(Date.parse('2026-11-20T23:00:00Z'))).toBe('2026-11-21');
+    expect(slovakDay(Date.parse('2026-06-15T21:59:59Z'))).toBe('2026-06-15');
+    expect(slovakDay(Date.parse('2026-06-15T22:00:00Z'))).toBe('2026-06-16');
   });
   it("follows the server's day when the device clock is off, and still turns at midnight", () => {
     const now = Date.parse('2026-11-20T10:00:00Z');

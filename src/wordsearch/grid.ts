@@ -11,9 +11,6 @@ import { WORDS } from '../english/words';
 import { assertSessionSize } from '../session';
 import { GRID_RUDE_WORDS } from './gridRudeWords';
 
-// The tests read the cell type from here.
-export type { Cell };
-
 export const GRID = 6;
 export const WORDS_PER_PUZZLE = 5;
 

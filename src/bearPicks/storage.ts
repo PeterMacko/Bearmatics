@@ -19,7 +19,7 @@ export function readBearPicks(): BearPicksStore {
   const { age, size } = parsed as Record<string, unknown>;
   return {
     age: validAge(age) ? age : null,
-    size: isSessionSize(size as number) ? (size as PickSize) : 5,
+    size: isSessionSize(size) ? size : 5,
   };
 }
 

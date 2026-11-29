@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { inCompactLesson, pageOverflow } from '../fitToPage';
+import { inCompactLesson, pageOverflow } from '../lesson/fitToPage';
 import { LAYOUT } from '../layoutSelectors';
 import { watchResize } from '../watchResize';
 

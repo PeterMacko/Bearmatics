@@ -138,7 +138,7 @@ export default function CourseChoice({
   // Keyboard activation (detail 0) always works.
   // No Stop before (null): no settle time.
   const tooSoon = (event: { detail: number }) =>
-    event.detail > 0 && tooSoonAfter(settleSince ?? null, { unknown: false });
+    event.detail > 0 && settleSince != null && tooSoonAfter(settleSince);
   // Peter: the Bear picks button ends where the course cards end. The card list keeps room for
   // its scrollbar (Chromium: 15 px, overlay scrollbars: 0), so the button gets the same room.
   const sectionRef = useRef<HTMLElement>(null);
