@@ -30,7 +30,7 @@ const after = (ms: number) => {
 
 describe('useAppearedAt', () => {
   test('the time of the first effect, again when the reset key changes, not on a re-render', () => {
-    const { result, rerender } = renderHook(({ key }) => useAppearedAt(key), {
+    const { result, rerender } = renderHook(({ key }) => useAppearedAt({ resetKey: key }), {
       initialProps: { key: 'a' },
     });
     expect(result.current.current).toBe(1000);
@@ -42,7 +42,7 @@ describe('useAppearedAt', () => {
   });
 
   test('layout: taken in the layout effect, the same time on mount', () => {
-    const { result } = renderHook(() => useAppearedAt(undefined, { layout: true }));
+    const { result } = renderHook(() => useAppearedAt({ layout: true }));
     expect(result.current.current).toBe(1000);
   });
 });

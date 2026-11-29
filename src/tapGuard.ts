@@ -47,7 +47,10 @@ export function tooSoonAfter(
  * null before the first one. Read `.current` in the click handler. `layout`: take the time in a
  * layout effect (before paint) instead of a plain effect, as the screen did before.
  */
-export function useAppearedAt(resetKey?: unknown, { layout = false } = {}) {
+export function useAppearedAt({
+  resetKey,
+  layout = false,
+}: { resetKey?: unknown; layout?: boolean } = {}) {
   const at = useRef<number | null>(null);
   // One of the two effects takes the time; `layout` is fixed per screen.
   useLayoutEffect(() => {
