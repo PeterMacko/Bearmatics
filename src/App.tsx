@@ -30,8 +30,7 @@ import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
 import { isPexesoLevel } from './logic/pexeso';
 import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
-import { pickAnother, pickGame, type Game } from './bearPicks/picker';
-import { readBearPicks, writeBearPicks, type PickSize } from './bearPicks/storage';
+import { useBearPicks, usePicksState } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
@@ -52,21 +51,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
   const [course, setCourse] = useState<Course | null>(null);
-  // SCRUM-309 "Bear picks a game": the mode's screen (age or next game) with the game shown and
-  // when the screen appeared (double-tap guard); the child's age and exercise count (device
-  // storage); the game of the lesson running in the mode, and the last finished one.
-  const [pick, setPick] = useState<{
-    screen: 'age' | 'next';
-    game: Game | null;
-    shownAt: number;
-  } | null>(null);
-  const [pickAge, setPickAge] = useState<number | null>(null);
-  const [pickSize, setPickSize] = useState<PickSize>(5);
-  const [pickLesson, setPickLesson] = useState<Game | null>(null);
-  const pickLast = useRef<Game | null>(null);
-  // When Stop led to the course choice (QA321-01): the rest of its double tap must not open
-  // the course card that sits where Stop was.
-  const [courseSettleAt, setCourseSettleAt] = useState<number | null>(null);
+  // SCRUM-309 "Bear picks a game" (its actions: useBearPicks below).
+  const picksState = usePicksState();
+  const { pick, lesson: pickLesson } = picksState;
   const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
   const [englishSize, setEnglishSize] = useState(10);
   // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
@@ -208,10 +195,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
     for (const game of games) game.end();
     hideDemo();
-    // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game" (Next game opens it
-    // again right after this).
-    setPick(null);
-    setPickLesson(null);
+    // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
+    picksState.end();
   };
   // What to open after leaving a lesson (the profile button asks like Back, then opens it).
   const afterLeave = useRef<(() => void) | null>(null);
@@ -320,74 +305,24 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     playPop,
   });
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another.
-  const showPick = (screen: 'age' | 'next', game: Game | null) => {
-    focusMenuHeading.current = true;
-    setPick({ screen, game, shownAt: performance.now() });
-  };
-  const openBearPicks = () => {
-    // A fresh run: the age and count from the device (blocked storage: ask, start at 5).
-    const stored = readBearPicks();
-    setPickAge(stored.age);
-    setPickSize(stored.size);
-    pickLast.current = null;
-    if (stored.age === null) showPick('age', null);
-    else showPick('next', pickGame(stored.age, [], Math.random));
-  };
-  const choosePickAge = (age: number) => {
-    setPickAge(age);
-    writeBearPicks({ age, size: pickSize });
-    showPick('next', pickGame(age, [pickLast.current], Math.random));
-  };
-  const choosePickSize = (n: number) => {
-    setPickSize(n as PickSize);
-    writeBearPicks({ age: pickAge, size: n as PickSize });
-  };
-  const chooseAnother = () => {
-    if (!pick?.game || pickAge === null) return;
-    // Same screen (no new heading focus), but a new game under the finger: the guard time
-    // restarts, so a double tap picks once in every engine (QA321-04) and cannot start Play.
-    setPick({
-      ...pick,
-      game: pickAnother(pickAge, pick.game, pickLast.current, Math.random),
-      shownAt: performance.now(),
-    });
-  };
-  const stopPick = () => {
-    focusMenuHeading.current = true;
-    setPick(null);
-    setCourseSettleAt(performance.now());
-  };
-  /** Summary "Stop" in the mode: the course choice, guarded like Stop on the next-game screen. */
-  const stopPickSummary = () => {
-    endPractice();
-    setCourseSettleAt(performance.now());
-  };
-  const playPick = () => {
-    const game = pick?.game;
-    if (!game) return;
-    const size = pickSize;
-    setPick(null);
-    setPickLesson(game);
-    // Started from this tap (the English word plays from it, as from Start).
-    if (game.course === 'small')
-      maths.start({
-        size,
-        small: true,
-        level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
-      });
-    else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
-    else if (game.course === 'logic') startLogic({ level: game.shown, size });
-    else if (game.course === 'english') startEnglish({ level: game.shown, size });
-    else search.start({ level: game.shown, size });
-  };
-  /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
-  const nextPickGame = () => {
-    const last = pickLesson;
-    endPractice();
-    pickLast.current = last;
-    if (pickAge === null) showPick('age', null);
-    else showPick('next', pickGame(pickAge, [last], Math.random));
-  };
+  const picks = useBearPicks(picksState, {
+    onScreenChange: () => {
+      focusMenuHeading.current = true;
+    },
+    endPractice,
+    startGame: (game, size) => {
+      if (game.course === 'small')
+        maths.start({
+          size,
+          small: true,
+          level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
+        });
+      else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
+      else if (game.course === 'logic') startLogic({ level: game.shown, size });
+      else if (game.course === 'english') startEnglish({ level: game.shown, size });
+      else search.start({ level: game.shown, size });
+    },
+  });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessonKind: LessonKind | null =
@@ -426,7 +361,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                 ),
         }
       : pick
-        ? { label: t.backToCourses, onClick: stopPick }
+        ? { label: t.backToCourses, onClick: picks.stop }
         : course
           ? { label: t.backToCourses, onClick: () => navigate(null) }
           : null;
@@ -499,7 +434,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             if (inLesson) requestLeave(open);
             else {
               if (active) endPractice(); // the summary: nothing left to lose
-              setPick(null); // the profile ends "Bear picks a game" like Stop
+              picksState.setPick(null); // the profile ends "Bear picks a game" like Stop
               open();
             }
           }}
@@ -553,8 +488,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               points={summaryPoints}
               footer={summaryFooter}
               streak={summaryStreak}
-              onAgain={pickLesson ? nextPickGame : lessonKind.onAgain}
-              onBack={pickLesson ? stopPickSummary : endPractice}
+              onAgain={pickLesson ? picks.nextGame : lessonKind.onAgain}
+              onBack={pickLesson ? picks.stopSummary : endPractice}
               againLabel={pickLesson ? t.bearPicks.nextGame : undefined}
               backLabel={pickLesson ? t.bearPicks.stop : undefined}
             />
@@ -574,31 +509,31 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             onSubView={onSubView}
           />
         ) : pick ? (
-          pick.screen === 'next' && pick.game && pickAge !== null ? (
+          pick.screen === 'next' && pick.game && picksState.age !== null ? (
             <PickNextScreen
               t={t}
               game={pick.game}
-              age={pickAge}
-              size={pickSize}
+              age={picksState.age}
+              size={picksState.size}
               showSizes={!(pick.game.course === 'logic' && isPexesoLevel(pick.game.shown))}
               multiplier={nextMultiplier({ course: pick.game.course, level: pick.game.shown })}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
-              onSize={choosePickSize}
-              onPlay={playPick}
-              onAnother={chooseAnother}
-              onStop={stopPick}
-              onChangeAge={() => showPick('age', null)}
+              onSize={picks.chooseSize}
+              onPlay={picks.play}
+              onAnother={picks.another}
+              onStop={picks.stop}
+              onChangeAge={() => picks.show('age', null)}
               signedIn={!!account}
               signedOut={accountKnown && !account}
             />
           ) : (
             <PickAgeScreen
               t={t}
-              age={pickAge}
+              age={picksState.age}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
-              onAge={choosePickAge}
+              onAge={picks.chooseAge}
             />
           )
         ) : course === 'small' ? (
@@ -669,8 +604,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             t={t}
             headingRef={menuHeadingRef}
             onChoose={navigate}
-            onBearPicks={openBearPicks}
-            settleSince={courseSettleAt}
+            onBearPicks={picks.open}
+            settleSince={picksState.settleAt}
             signedOut={accountKnown && !account}
             signedIn={!!account}
           />
@@ -753,7 +688,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             setLeaveOpen(false);
             // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
             // tap on "Choose a new trail" must not open the card under it.
-            if (pickLesson) setCourseSettleAt(performance.now());
+            if (pickLesson) picksState.settle();
             endPractice();
             afterLeave.current?.();
             afterLeave.current = null;
