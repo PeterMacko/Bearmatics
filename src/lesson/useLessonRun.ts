@@ -29,10 +29,10 @@ export function useLessonRun({
   const nextPresentation = () => setPresentation((n) => n + 1);
   /**
    * The start of every lesson run: a new presentation, fresh feedback sounds, and the sound woken
-   * by this tap. English keeps its presentation (`keepPresentation`): its Start never bumped it.
+   * by this tap.
    */
-  const freshRun = ({ keepPresentation = false }: { keepPresentation?: boolean } = {}) => {
-    if (!keepPresentation) setPresentation((n) => n + 1);
+  const freshRun = () => {
+    setPresentation((n) => n + 1);
     resetForNewSession();
     void activateSound();
   };

@@ -77,7 +77,7 @@ export function useListenLesson(
   /** A new lesson; the Start tap is the gesture that lets the first word play straight away. */
   const start = (level: ListenLevel, size: number, bearPicks: boolean) => {
     beginRun(size, { course: 'english', level }, bearPicks);
-    freshRun({ keepPresentation: true });
+    freshRun();
     setChoice('');
     const created = createSession(generateWordSession(level, size));
     setSession(created);

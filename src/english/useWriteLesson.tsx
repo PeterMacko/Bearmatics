@@ -88,7 +88,7 @@ export function useWriteLesson(
   /** A new lesson; the Start tap is the gesture that lets the first word play straight away. */
   const start = (size: number, bearPicks: boolean) => {
     beginRun(size, { course: 'english', level: 3 }, bearPicks);
-    freshRun({ keepPresentation: true });
+    freshRun();
     setWritten('');
     setNote(null);
     setWrongAnswer(null);

@@ -24,20 +24,12 @@ function setup() {
   return { calls, beginLesson, result: hook.result };
 }
 
-test('freshRun: a new presentation, fresh sounds, then the sound woken; keepPresentation keeps it', () => {
+test('freshRun: a new presentation, fresh sounds, then the sound woken', () => {
   const { calls, result } = setup();
   expect(result.current.presentation).toBe(0);
   act(() => result.current.freshRun());
   expect(result.current.presentation).toBe(1);
   expect(calls).toEqual(['resetForNewSession', 'activateSound']);
-  act(() => result.current.freshRun({ keepPresentation: true }));
-  expect(result.current.presentation).toBe(1);
-  expect(calls).toEqual([
-    'resetForNewSession',
-    'activateSound',
-    'resetForNewSession',
-    'activateSound',
-  ]);
 });
 
 test('beginRun: the clock first, then the points lesson; bearPicks only when true', () => {
