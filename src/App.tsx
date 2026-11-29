@@ -2,13 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
-import HintPanel from './HintPanel';
-import HintDialog from './HintDialog';
-import LeaveDialog from './LeaveDialog';
+import AppDialogs from './AppDialogs';
 import CourseChoice from './CourseChoice';
 import EnglishHome, { type EnglishLevel } from './EnglishHome';
 import LevelMenu from './LevelMenu';
-import SettingsDialog from './SettingsDialog';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
@@ -35,14 +32,12 @@ import { AccountButton } from './AccountButton';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
 import StreakChip from './progress/StreakChip';
-import StreakOffer from './progress/StreakOffer';
-import LeaderboardDialog from './progress/LeaderboardDialog';
 import SummaryStreak from './progress/SummaryStreak';
 import BadgeButton from './progress/BadgeButton';
 import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
-import { MAX_HINT_STAGE, bearMood, hasProgress, progressValue } from './session';
+import { bearMood, hasProgress, progressValue } from './session';
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
@@ -611,90 +606,85 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           />
         )}
       </main>
-      {boardOpen && account && (
-        <LeaderboardDialog
-          t={t.points}
-          hidden={!account.leaderboard}
-          triggerRef={boardTrigger}
-          onClose={() => setBoardOpen(false)}
-        />
-      )}
-      {offerOpen && offer && (
-        <StreakOffer
-          t={t.points}
-          offer={offer.offer}
-          points={offer.points}
-          onAnswered={showProgress}
-          onWarm={() => {
-            setWarming(true);
-            playBadge();
-          }}
-          onClose={closeOffer}
-        />
-      )}
-      {settingsOpen && (
-        <SettingsDialog
-          t={t}
-          language={language}
-          soundEnabled={soundEnabled}
-          soundReady={soundReady}
-          soundBusy={soundBusy}
-          audioUnavailable={audioUnavailable}
-          triggerRef={settingsRef}
-          onLanguageChange={setLanguage}
-          onToggleSound={toggleSound}
-          onAbout={(event) => {
-            // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
-            if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
-              clearLessonStart(); // leaving for the About page leaves the lesson too
-              return;
-            }
-            event.preventDefault();
-            const href = event.currentTarget.href;
-            setSettingsOpen(false);
-            afterLeave.current = () => window.location.assign(href);
-            setLeaveOpen(true);
-          }}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-      {maths.hint && (
-        <HintDialog
-          title={t.hint}
-          closeLabel={t.closeHint}
-          nextLabel={maths.hint.session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
-          nextDisabled={maths.hint.session.hintStage >= MAX_HINT_STAGE}
-          onClose={() => mathsState.setHintOpen(false)}
-          onNext={maths.hint.showHint}
-          triggerRef={maths.hint.hintRef}
-        >
-          {maths.hint.session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
-          <HintPanel
-            exercise={maths.hint.current}
-            stage={maths.hint.session.hintStage}
-            language={language}
-          />
-        </HintDialog>
-      )}
-      {pexeso.helpDialog}
-      {leaveOpen && (
-        <LeaveDialog
-          t={t}
-          onStay={() => {
-            afterLeave.current = null;
-            setLeaveOpen(false);
-          }}
-          onLeave={() => {
-            setLeaveOpen(false);
-            // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
-            // tap on "Choose a new trail" must not open the card under it.
-            if (pickLesson) picksState.settle();
-            endPractice();
-            afterLeave.current?.();
-            afterLeave.current = null;
-          }}
-        />
-      )}
+      <AppDialogs
+        t={t}
+        language={language}
+        leaderboard={
+          boardOpen && account
+            ? {
+                hidden: !account.leaderboard,
+                triggerRef: boardTrigger,
+                onClose: () => setBoardOpen(false),
+              }
+            : null
+        }
+        offer={
+          offerOpen && offer
+            ? {
+                offer: offer.offer,
+                points: offer.points,
+                onAnswered: showProgress,
+                onWarm: () => {
+                  setWarming(true);
+                  playBadge();
+                },
+                onClose: closeOffer,
+              }
+            : null
+        }
+        settings={
+          settingsOpen
+            ? {
+                soundEnabled,
+                soundReady,
+                soundBusy,
+                audioUnavailable,
+                triggerRef: settingsRef,
+                onLanguageChange: setLanguage,
+                onToggleSound: toggleSound,
+                onAbout: (event) => {
+                  // SCRUM-218: the About page replaces the app; work in a lesson is asked about
+                  // first.
+                  if (
+                    !inLesson ||
+                    !lessonKind ||
+                    !hasProgress(lessonKind.progress, lessonKind.hasWork)
+                  ) {
+                    clearLessonStart(); // leaving for the About page leaves the lesson too
+                    return;
+                  }
+                  event.preventDefault();
+                  const href = event.currentTarget.href;
+                  setSettingsOpen(false);
+                  afterLeave.current = () => window.location.assign(href);
+                  setLeaveOpen(true);
+                },
+                onClose: () => setSettingsOpen(false),
+              }
+            : null
+        }
+        hint={maths.hint && { ...maths.hint, onClose: () => mathsState.setHintOpen(false) }}
+        pexesoHelp={pexeso.help}
+        leave={
+          leaveOpen
+            ? {
+                onStay: () => {
+                  afterLeave.current = null;
+                  setLeaveOpen(false);
+                },
+                onLeave: () => {
+                  setLeaveOpen(false);
+                  // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a
+                  // double tap on "Choose a new trail" must not open the card under it.
+                  if (pickLesson) picksState.settle();
+                  endPractice();
+                  afterLeave.current?.();
+                  afterLeave.current = null;
+                },
+              }
+            : null
+        }
+      />
     </div>
   );
 }

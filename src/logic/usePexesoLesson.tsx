@@ -3,13 +3,9 @@
 // the sound and run pieces that come later: usePexesoState sits where the state sat in App,
 // usePexesoLesson where the board focus effect sat, so App's effect order is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import HintDialog from '../HintDialog';
-import type { Copy } from '../i18n';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import { fill } from '../i18n';
-import { SCREEN_SETTLE_MS } from '../tapGuard';
-import { PexesoBack, PexesoFace } from './PexesoArt';
+import { fill, type Copy } from '../i18n';
 import PexesoView from './PexesoView';
 import {
   asSession,
@@ -181,31 +177,9 @@ export function usePexesoLesson(
         }
       : null;
 
-  const helpDialog = helpOpen && game && (
-    <HintDialog
-      title={t.pexeso.helpTitle}
-      closeLabel={t.closeHint}
-      titleId="pexeso-help-title"
-      closeOnShade
-      settleMs={SCREEN_SETTLE_MS}
-      onClose={() => setHelpOpen(false)}
-      triggerRef={helpRef}
-    >
-      <div className="pexeso-help-picture" role="img" aria-label={t.pexeso.helpPicture}>
-        <span className="pexeso-help-card">
-          <PexesoFace picture="apple" />
-        </span>
-        <span className="pexeso-help-card">
-          <PexesoFace picture="apple" />
-        </span>
-        <span className="pexeso-help-card pexeso-help-back">
-          <PexesoBack />
-        </span>
-      </div>
-      <p>{signedIn ? t.pexeso.helpText : t.pexeso.helpTextSignedOut}</p>
-      {signedOut && <p className="pexeso-help-note">{t.points.signIn}</p>}
-    </HintDialog>
-  );
+  /** The help window's part (App's windows): null while it is closed. */
+  const help =
+    helpOpen && game ? { signedIn, signedOut, helpRef, onClose: () => setHelpOpen(false) } : null;
 
-  return { kind, start, helpDialog };
+  return { kind, start, help };
 }
