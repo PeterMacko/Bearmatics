@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-// SCRUM-335 Wave 0 (review RF-07): logic.css keeps two blocks twice, word for word: the Logic
-// two-column layout and the Level 2 (6 slots) slot grid, once for a wide lesson column
-// (`@container logic (min-width: 520px)`) and once for wide-short windows
-// (`@media (min-width: 621px) and (max-height: 700px)` around `@container logic
-// (min-width: 440px)`). Until they are written once, an edit must change both copies: this test
-// finds the blocks by their at-rules (not by line numbers) and fails when a pair differs after
-// the indentation is normalised.
+// SCRUM-335 Wave 0 (review RF-07): the Logic style sheets keep two blocks twice, word for word:
+// the two-column layout (logic-two-column.css) and the Level 2 (6 slots) slot grid
+// (logic-level2.css), once for a wide lesson column (`@container logic (min-width: 520px)`) and
+// once for wide-short windows (`@media (min-width: 621px) and (max-height: 700px)` around
+// `@container logic (min-width: 440px)`). Plain CSS cannot write "this container size, or that
+// one in this window" as one condition (Wave 4 checked), so an edit must change both copies: this
+// test finds the blocks by their at-rules (not by line numbers) and fails when a pair differs
+// after the indentation is normalised.
 
 const WIDE = '@container logic (min-width: 520px)';
 const SHORT_OUTER = '@media (min-width: 621px) and (max-height: 700px)';
 const SHORT_INNER = '@container logic (min-width: 440px)';
 
-type Block = { prelude: string; body: string; line: number };
+type Block = { prelude: string; body: string; line: number; file?: string };
 
 /** The top-level `{ }` blocks of a style sheet (comments removed, line numbers kept). */
 function blocks(css: string): Block[] {
@@ -68,8 +69,16 @@ function twins(css: string) {
 }
 
 describe('logic.css twin blocks', () => {
-  const css = readFileSync('src/styles/logic.css', 'utf8');
-  const { wide, short } = twins(css);
+  // The two-column layout first, then the Level 2 slot grid (index.css order); read beside this
+  // test, whatever the working directory of the run.
+  const files = ['logic-two-column.css', 'logic-level2.css'];
+  const found = files.map((file) => {
+    const { wide, short } = twins(readFileSync(new URL(file, import.meta.url), 'utf8'));
+    const named = (b: Block) => ({ ...b, file });
+    return { wide: wide.map(named), short: short.map(named) };
+  });
+  const wide = found.flatMap((f) => f.wide);
+  const short = found.flatMap((f) => f.short);
 
   test('two wide-column blocks, each with its wide-short twin', () => {
     expect(wide).toHaveLength(2);
@@ -85,7 +94,7 @@ describe('logic.css twin blocks', () => {
   ])('%s: both copies are the same', (_name, i) => {
     expect(
       normalise(short[i].body),
-      `logic.css:${short[i].line} must equal logic.css:${wide[i].line}`,
+      `${short[i].file}:${short[i].line} must equal ${wide[i].file}:${wide[i].line}`,
     ).toBe(normalise(wide[i].body));
   });
 

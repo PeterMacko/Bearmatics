@@ -1,0 +1,148 @@
+/* Logic: the two-column lesson layout (a wide lesson column or a wide-short window). Part of
+   index.css, right after logic.css; keep the import order. */
+/* Two-column lessons: the board on the left; on the right the slots, the arrows as a cross with
+   Remove last in its free corner, Go and Show me; the feedback line under both (one line is
+   enough at this width; the board refits if it wraps). The wrappers become
+   invisible so every control is a cell of one grid; DOM and tab order stay: slots, Remove last,
+   arrows, Go, Show me. Used when the lesson column is wide (520 px), or a little narrower on
+   wide-short windows (e.g. a foldable in a browser with tab and address bars, 884x600). */
+@container logic (min-width: 520px) {
+  .logic-play {
+    --key: 56px;
+    grid-template-columns: minmax(0, 1fr) var(--key) var(--key) var(--key);
+    grid-template-areas:
+      'stage slots slots slots'
+      'stage . up remove'
+      'stage left down right'
+      'stage go go go'
+      'stage show show show'
+      'stage . . .'
+      'feedback feedback feedback feedback';
+    grid-template-rows: auto auto auto auto auto 1fr auto;
+    column-gap: 8px;
+    row-gap: 10px;
+    align-items: center;
+    justify-items: stretch;
+  }
+  .logic-play .arrow-plan,
+  .logic-play .arrow-pad,
+  .logic-play .logic-actions {
+    display: contents;
+  }
+  .logic-play .arrow-slots {
+    grid-area: slots;
+    justify-content: space-between;
+  }
+  .logic-play .arrow-slot {
+    width: calc((100% - 18px) / 4);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .logic-play .logic-remove {
+    grid-area: remove;
+  }
+  .logic-play .arrow-up {
+    grid-area: up;
+  }
+  .logic-play .arrow-left {
+    grid-area: left;
+  }
+  .logic-play .arrow-down {
+    grid-area: down;
+  }
+  .logic-play .arrow-right {
+    grid-area: right;
+  }
+  .logic-play .arrow-button,
+  .logic-play .logic-remove {
+    width: var(--key);
+    height: var(--key);
+  }
+  .logic-play .logic-actions .answer-button {
+    grid-area: go;
+    width: 100%;
+    min-width: 0;
+  }
+  .logic-play .logic-show-me {
+    grid-area: show;
+    width: 100%;
+  }
+  .logic-stage {
+    place-items: start center;
+    padding-right: 8px;
+  }
+  .logic-practice .feedback {
+    min-height: 1.4em;
+  }
+}
+@media (min-width: 621px) and (max-height: 700px) {
+  @container logic (min-width: 440px) {
+    .logic-play {
+      --key: 56px;
+      grid-template-columns: minmax(0, 1fr) var(--key) var(--key) var(--key);
+      grid-template-areas:
+        'stage slots slots slots'
+        'stage . up remove'
+        'stage left down right'
+        'stage go go go'
+        'stage show show show'
+        'stage . . .'
+        'feedback feedback feedback feedback';
+      grid-template-rows: auto auto auto auto auto 1fr auto;
+      column-gap: 8px;
+      row-gap: 10px;
+      align-items: center;
+      justify-items: stretch;
+    }
+    .logic-play .arrow-plan,
+    .logic-play .arrow-pad,
+    .logic-play .logic-actions {
+      display: contents;
+    }
+    .logic-play .arrow-slots {
+      grid-area: slots;
+      justify-content: space-between;
+    }
+    .logic-play .arrow-slot {
+      width: calc((100% - 18px) / 4);
+      height: auto;
+      aspect-ratio: 1;
+    }
+    .logic-play .logic-remove {
+      grid-area: remove;
+    }
+    .logic-play .arrow-up {
+      grid-area: up;
+    }
+    .logic-play .arrow-left {
+      grid-area: left;
+    }
+    .logic-play .arrow-down {
+      grid-area: down;
+    }
+    .logic-play .arrow-right {
+      grid-area: right;
+    }
+    .logic-play .arrow-button,
+    .logic-play .logic-remove {
+      width: var(--key);
+      height: var(--key);
+    }
+    .logic-play .logic-actions .answer-button {
+      grid-area: go;
+      width: 100%;
+      min-width: 0;
+    }
+    .logic-play .logic-show-me {
+      grid-area: show;
+      width: 100%;
+    }
+    .logic-stage {
+      place-items: start center;
+      padding-right: 8px;
+    }
+    .logic-practice .feedback {
+      min-height: 1.4em;
+    }
+  }
+}

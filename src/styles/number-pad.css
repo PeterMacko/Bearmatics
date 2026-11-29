@@ -1,0 +1,49 @@
+/* Firefox's lesson progress bar colour (the other progress bar rules are in practice.css), then the
+   number pad. Part of index.css, right after bear-moods.css; keep the import order. */
+progress::-moz-progress-bar {
+  background: var(--blue);
+}
+
+.number-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.number-pad button {
+  min-width: var(--target);
+  min-height: var(--target);
+  border: 1px solid #91afd2;
+  border-radius: 10px;
+  color: var(--blue-ink);
+  background: var(--paper);
+  font-size: 1.2rem;
+  font-weight: 700;
+  touch-action: manipulation;
+  padding: 2px;
+  overflow-wrap: anywhere;
+}
+.number-pad button:hover:not(:disabled) {
+  background: #deedff;
+}
+.number-pad button:active:not(:disabled) {
+  background: #c4dfff;
+}
+.number-pad button:disabled {
+  background: #f2efea;
+  color: #666372;
+  border-color: #d8d0c8;
+}
+.number-pad .pad-clear {
+  font-size: 0.85rem;
+}
+.input-mode-button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+  background: transparent;
+  color: var(--blue-ink);
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
