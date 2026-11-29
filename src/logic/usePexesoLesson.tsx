@@ -8,7 +8,7 @@ import type { LessonRun } from '../lesson/useLessonRun';
 import { fill, type Copy } from '../i18n';
 import PexesoView from './PexesoView';
 import {
-  asSession,
+  asProgress,
   closeMiss,
   newGame,
   PEXESO_CLOSE_MS,
@@ -32,7 +32,7 @@ export function usePexesoState() {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // The summary heading takes focus without scrolling.
   const running = useMemo<RunningLesson | null>(
-    () => game && { progress: asSession(game), summaryFocus: { preventScroll: true } },
+    () => game && { progress: asProgress(game), summaryFocus: { preventScroll: true } },
     [game],
   );
   const setGame = (next: PexesoGame | null) => {

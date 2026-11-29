@@ -1,6 +1,6 @@
 // SCRUM-245: one word search lesson as plain state (no React): the grids, the words found in
 // the grid on screen, the first tapped letter, the first-try score. The App turns it into a
-// lesson progress for the shared bar, bear, leave question and summary (asSession).
+// lesson progress for the shared bar, bear, leave question and summary (asProgress).
 import { sameCell, type Cell } from '../cell';
 import { fill, type Copy } from '../i18n';
 import type { LessonProgress } from '../session';
@@ -120,7 +120,7 @@ export function nextPuzzle(lesson: SearchLesson): SearchLesson {
  * (it re-keys the bear's reaction). No review round. Feedback is `correct` right after a found
  * word (happy bear); a wrong pair keeps the bear calm (only a soft flash, scope 3).
  */
-export function asSession(lesson: SearchLesson): LessonProgress & { reviewQueue: readonly [] } {
+export function asProgress(lesson: SearchLesson): LessonProgress {
   const words = lesson.puzzles.flatMap((puzzle) => puzzle.words.map((w) => w.word));
   return {
     exercises: words,
@@ -131,8 +131,6 @@ export function asSession(lesson: SearchLesson): LessonProgress & { reviewQueue:
     done: lesson.done,
     feedback: lesson.event?.kind === 'found' && !lesson.done ? 'correct' : 'ready',
     reviewing: false,
-    // Never read by the shell; lesson.test pins the empty review queue.
-    reviewQueue: [],
   };
 }
 

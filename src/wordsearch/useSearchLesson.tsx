@@ -11,7 +11,7 @@ import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { generateSearchLesson, type SearchLevel } from './grid';
 import {
-  asSession,
+  asProgress,
   createSearchLesson,
   currentPuzzle,
   findWord,
@@ -41,7 +41,7 @@ export function useSearchState() {
   // A pop and the word for a found word, nothing for a wrong pair (scope 3): the feedback does
   // not start the answer melodies; the completion fanfare stays.
   const running = useMemo<RunningLesson | null>(
-    () => lesson && { progress: asSession(lesson), sounds: 'fanfare-only' },
+    () => lesson && { progress: asProgress(lesson), sounds: 'fanfare-only' },
     [lesson],
   );
   /** Leaving the lesson. */
