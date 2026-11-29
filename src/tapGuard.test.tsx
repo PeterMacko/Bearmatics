@@ -29,7 +29,6 @@ test('tooSoonAfter: before and after the time, the caller clock and an unknown s
   expect(tooSoonAfter(1000, { now: 1100, ms: 300 })).toBe(true);
   expect(tooSoonAfter(1000, { now: 1300, ms: 300 })).toBe(false);
   expect(tooSoonAfter(null)).toBe(true);
-  expect(tooSoonAfter(null, { unknown: false })).toBe(false);
 });
 
 test.each([

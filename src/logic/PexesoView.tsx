@@ -1,12 +1,6 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type CSSProperties,
-  type MouseEvent,
-  type RefObject,
-} from 'react';
+import { useRef, type CSSProperties, type MouseEvent, type RefObject } from 'react';
 import { fill, type Copy } from '../i18n';
-import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter } from '../tapGuard';
+import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import PracticeHeader from '../lesson/PracticeHeader';
 import { PexesoBack, PexesoFace } from './PexesoArt';
 import { gamePoints, heartsLeft, type PexesoGame } from './pexeso';
@@ -71,10 +65,7 @@ export default function PexesoView({
 }) {
   const p = t.pexeso;
   // When the board appeared (null before its first layout counts as too soon).
-  const shownAt = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    shownAt.current = performance.now();
-  }, []);
+  const shownAt = useAppearedAt(undefined, { layout: true });
   const lastTap = useRef(-Infinity);
   const sectionRef = usePexesoFit(game.pairs, signedIn, t);
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {

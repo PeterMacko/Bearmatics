@@ -1,10 +1,9 @@
 import {
-  useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { SCREEN_SETTLE_MS, tooSoonAfter } from './tapGuard';
+import { SCREEN_SETTLE_MS, tooSoonAfter, useAppearedAt } from './tapGuard';
 
 /** How long a stray second tap is swallowed after closing (and ignored after opening). */
 export const STRAY_TAP_MS = SCREEN_SETTLE_MS;
@@ -61,10 +60,7 @@ export function useShadeClose(
 ) {
   const downOnShade = useRef(false);
   const upOnShade = useRef(false);
-  const openedAt = useRef<number | null>(null);
-  useEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
+  const openedAt = useAppearedAt();
   const onShade = (event: { target: EventTarget; currentTarget: EventTarget }) =>
     anywhere || event.target === event.currentTarget;
   /** A second press (detail > 1) or one in the first `settleMs`: part of a double tap. */
