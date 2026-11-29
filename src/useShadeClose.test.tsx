@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { releaseStrayTaps, STRAY_TAP_MS, swallowStrayTaps, useShadeClose } from './useShadeClose';
+import { SCREEN_SETTLE_MS } from './tapGuard';
+import { releaseStrayTaps, swallowStrayTaps, useShadeClose } from './useShadeClose';
 
 // SCRUM-335 Wave 0 (review RF-05): useShadeClose on its own (until now only through ProfileView
 // and Leaderboard): a tap that starts and ends on the shade closes, a drag does not, the settle
 // time and double taps, and the stray-tap swallow after a close (mousedown, click and dblclick
-// within STRAY_TAP_MS are cancelled; keyboard clicks, detail 0, are not).
+// within SCREEN_SETTLE_MS are cancelled; keyboard clicks, detail 0, are not).
 
 let now = 1000;
 const wait = (ms: number) => {
@@ -100,8 +101,8 @@ describe('shade tap', () => {
 describe('settle time', () => {
   test('taps in the first settleMs and second presses (detail > 1) are ignored', () => {
     const onClose = vi.fn();
-    render(<Modal onClose={onClose} settleMs={STRAY_TAP_MS} />);
-    wait(STRAY_TAP_MS - 1);
+    render(<Modal onClose={onClose} settleMs={SCREEN_SETTLE_MS} />);
+    wait(SCREEN_SETTLE_MS - 1);
     tapOn(shade());
     fireEvent.click(screen.getByRole('button', { name: 'Close' }), { detail: 1 });
     expect(onClose).not.toHaveBeenCalled();
@@ -115,7 +116,7 @@ describe('settle time', () => {
 
   test('keyboard activation of the own close button closes at once', () => {
     const onClose = vi.fn();
-    render(<Modal onClose={onClose} settleMs={STRAY_TAP_MS} />);
+    render(<Modal onClose={onClose} settleMs={SCREEN_SETTLE_MS} />);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }), { detail: 0 });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -139,7 +140,7 @@ describe('stray taps after closing', () => {
   }
 
   test('the stray-tap time is 600 ms', () => {
-    expect(STRAY_TAP_MS).toBe(600);
+    expect(SCREEN_SETTLE_MS).toBe(600);
   });
 
   test('a shade close swallows mousedown, click and dblclick for 600 ms, not keyboard clicks', () => {
@@ -149,7 +150,7 @@ describe('stray taps after closing', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
     const { button, reached } = pageButton();
-    wait(STRAY_TAP_MS - 1);
+    wait(SCREEN_SETTLE_MS - 1);
     expect(fireEvent.mouseDown(button)).toBe(false);
     expect(fireEvent.click(button, { detail: 1 })).toBe(false);
     expect(fireEvent.click(button, { detail: 2 })).toBe(false);

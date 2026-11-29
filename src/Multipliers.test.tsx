@@ -4,7 +4,8 @@ import App from './App';
 import { fakeServer, reply } from './testing/fakeServer';
 import { playFive } from './testing/lesson';
 import { openMathematics } from './testing/openMathematics';
-import { PLAYS_KEY, deviceSlovakDay } from './progress/playCounts';
+import { slovakDay } from '../shared/slovakDay';
+import { PLAYS_KEY } from './progress/playCounts';
 import { ACCOUNT } from './testing/account';
 
 // SCRUM-202: daily points multipliers in the app: menu signs and the summary calculation.
@@ -30,7 +31,7 @@ function server(signedIn = true) {
 const played = (counts: Record<string, number>) =>
   localStorage.setItem(
     PLAYS_KEY,
-    JSON.stringify({ 'password:kid': { day: deviceSlovakDay(Date.now()), counts } }),
+    JSON.stringify({ 'password:kid': { day: slovakDay(Date.now()), counts } }),
   );
 
 const toSlovak = () => {

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from './accounts';
 import { handleApi, type Env } from './api';
 import { randomHex, sha256Hex } from './crypto';
-import { slovakDay } from './streak';
+import { slovakDay } from '../shared/slovakDay';
 import { freshDb } from './testDb';
 
 const ORIGIN = 'https://bearmatics.test';

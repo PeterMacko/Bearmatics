@@ -2,7 +2,7 @@
 // A day is the calendar date in Slovak time (Europe/Bratislava, summer time included), decided
 // on the server so a changed device clock does not matter.
 import type { Offer, Streak } from '../shared/api-types';
-import { daysBetween, slovakDay } from '../shared/slovakDay';
+import { daysBetween } from '../shared/slovakDay';
 
 export type StreakState = {
   /** Days in a row with a finished lesson (missed days are never added). */
@@ -16,9 +16,6 @@ export type StreakState = {
 /** Longest break that can still be unlocked. */
 const MAX_MISSED = 7;
 const COST_PER_DAY = 10;
-
-// The tests import the day helpers from here.
-export { daysBetween, slovakDay };
 
 /** Days without a lesson between the last counted day and today (0 = played yesterday). */
 function missedDays(lastDay: string, today: string): number {

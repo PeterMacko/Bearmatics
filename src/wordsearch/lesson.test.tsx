@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { hasProgress, progressValue } from '../session';
 import { seeded } from '../testing/seeded';
-import { generateSearchLesson, type Cell, type Puzzle } from './grid';
+import type { Cell } from '../cell';
+import { generateSearchLesson, type Puzzle } from './grid';
 import {
   asSession,
   createSearchLesson,

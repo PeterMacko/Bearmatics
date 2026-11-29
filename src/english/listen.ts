@@ -1,6 +1,6 @@
 import type { AnswerResult } from '../math/engine';
 import { shuffled } from '../../shared/random';
-import { isSessionSize, SESSION_SIZES } from '../session';
+import { isSessionSize } from '../session';
 import { WORDS, type ListenLevel } from './words';
 
 /** One listen-and-choose question: the spoken target and four word buttons in display order. */
@@ -9,8 +9,6 @@ export type WordQuestion = Readonly<{
   target: string;
   options: readonly [string, string, string, string];
 }>;
-
-export { SESSION_SIZES };
 
 /**
  * A session of distinct target words (no repeats), each with its three approved alternatives

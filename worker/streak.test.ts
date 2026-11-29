@@ -1,11 +1,10 @@
 // SCRUM-118 rules 1-3 and 6 with fixed dates (AC 1).
 import { describe, expect, it } from 'vitest';
+import { daysBetween, slovakDay } from '../shared/slovakDay';
 import {
   answerOffer,
-  daysBetween,
   finishDay,
   openOffer,
-  slovakDay,
   streakView,
   unlockCost,
   type StreakState,

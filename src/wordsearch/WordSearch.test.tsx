@@ -5,6 +5,7 @@ import { FeedbackAudio } from '../audio';
 import { fakeServer, reply } from '../testing/fakeServer';
 import { seeded } from '../testing/seeded';
 import * as grid from './grid';
+import type { Cell } from '../cell';
 import type { Puzzle } from './grid';
 import { button, flush, heading } from '../testing/ui';
 
@@ -44,7 +45,7 @@ const melodies = () =>
 /** The cell button at (row, col), 0-based. */
 const cellButton = (row: number, col: number) =>
   document.querySelectorAll<HTMLButtonElement>('.ws-cell')[row * 6 + col];
-const tapCell = (cell: grid.Cell, detail = 1) =>
+const tapCell = (cell: Cell, detail = 1) =>
   fireEvent.click(cellButton(cell.row, cell.col), { detail });
 /** Taps the first and the last letter of word `i` of grid `p` (default: the one on screen). */
 function find(i: number, p = 0) {
@@ -52,7 +53,7 @@ function find(i: number, p = 0) {
   tapCell(cells[0]);
   tapCell(cells[cells.length - 1]);
 }
-function wrongPair(p = 0): [grid.Cell, grid.Cell] {
+function wrongPair(p = 0): [Cell, Cell] {
   for (let a = 0; a < 36; a++)
     for (let b = a + 1; b < 36; b++) {
       const first = { row: Math.floor(a / 6), col: a % 6 };

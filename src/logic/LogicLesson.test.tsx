@@ -5,7 +5,7 @@ import { fakeServer, reply } from '../testing/fakeServer';
 import { advance, button, heading, tap } from '../testing/ui';
 import * as bearPath from './bearPath';
 import type { BearPuzzle } from './bearPath';
-import { DEMO_MS } from './LogicDemo';
+import { DEMO_MS } from '../lesson/PictureDemo';
 import { BACK_MS, STEP_MS } from './LogicPracticeView';
 import { multiplierFor } from '../progress/multipliers';
 import { FeedbackAudio } from '../audio';

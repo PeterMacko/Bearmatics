@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
-import { PLAYS_KEY, deviceSlovakDay } from '../progress/playCounts';
+import { slovakDay } from '../../shared/slovakDay';
+import { PLAYS_KEY } from '../progress/playCounts';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
 import { tap } from '../testing/ui';
 import * as pexeso from './pexeso';
@@ -309,7 +310,7 @@ describe('signed in: chip, hearts and points (AC 6-9)', () => {
     localStorage.setItem(
       PLAYS_KEY,
       JSON.stringify({
-        'password:kid': { day: deviceSlovakDay(Date.now()), counts: { 'logic:7': 2 } },
+        'password:kid': { day: slovakDay(Date.now()), counts: { 'logic:7': 2 } },
       }),
     );
     const { calls } = signedInServer();

@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from './accounts';
 import { type Env } from './api';
 import { apiCaller, read } from './testApi';
 import { freshDb } from './testDb';
-import { slovakDay } from './streak';
+import { slovakDay } from '../shared/slovakDay';
 
 let db: Awaited<ReturnType<typeof freshDb>>;
 let env: Env;

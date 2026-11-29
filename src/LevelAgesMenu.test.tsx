@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { copy } from './i18n';
 import { LEVEL_AGES } from './levelAges';
-import { PLAYS_KEY, deviceSlovakDay } from './progress/playCounts';
+import { slovakDay } from '../shared/slovakDay';
+import { PLAYS_KEY } from './progress/playCounts';
 import { fakeServer, reply } from './testing/fakeServer';
 import { ACCOUNT } from './testing/account';
 
@@ -94,7 +95,7 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
     PLAYS_KEY,
     JSON.stringify({
       'password:kid': {
-        day: deviceSlovakDay(Date.now()),
+        day: slovakDay(Date.now()),
         counts: { 'math:1': 2, 'math:2': 4 },
       },
     }),

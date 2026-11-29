@@ -3,7 +3,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { BearLook } from '../../shared/bearLook';
 import { useModalFocus } from '../useModalFocus';
-import { STRAY_TAP_MS, useShadeClose } from '../useShadeClose';
+import { SCREEN_SETTLE_MS } from '../tapGuard';
+import { useShadeClose } from '../useShadeClose';
 import BearIcon from './BearIcon';
 
 export function BearFullScreen({
@@ -33,7 +34,10 @@ export function BearFullScreen({
   }, []);
   const onKeyDown = useModalFocus(ref, { onEscape: onClose, restoreTo: triggerRef });
   // Any tap closes; the second tap of a double tap on the bear button (within 600 ms) does not.
-  const { shadeProps, close } = useShadeClose(onClose, { anywhere: true, settleMs: STRAY_TAP_MS });
+  const { shadeProps, close } = useShadeClose(onClose, {
+    anywhere: true,
+    settleMs: SCREEN_SETTLE_MS,
+  });
   return (
     <div
       ref={ref}

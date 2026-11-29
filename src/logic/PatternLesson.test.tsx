@@ -6,7 +6,7 @@ import { DEMO_KEYS } from '../demoSeen';
 import { multiplierFor } from '../progress/multipliers';
 import { fakeServer, reply } from '../testing/fakeServer';
 import { advance, tap } from '../testing/ui';
-import { PATTERN_DEMO_MS, PATTERN_STILL_DEMO_MS } from './PatternDemo';
+import { DEMO_MS, STILL_DEMO_MS } from '../lesson/PictureDemo';
 import * as patterns from './patterns';
 import type { PatternItem, PatternRow } from './patterns';
 import { openLogic } from '../testing/openCourse';
@@ -276,7 +276,7 @@ describe('demo once per device (shared helper, own key)', () => {
     expect(demo()).not.toBeNull();
     expect(screen.getByRole('img', { name: /^Demo: a finger taps/ })).toBeInTheDocument();
     expect(row()).toBeNull();
-    advance(PATTERN_DEMO_MS - 10);
+    advance(DEMO_MS - 10);
     expect(localStorage.getItem('bearmatics-pattern-demo-seen')).toBeNull();
     advance(20);
     expect(demo()).toBeNull();
@@ -295,9 +295,9 @@ describe('demo once per device (shared helper, own key)', () => {
   test('leaving mid-demo is not "seen"', () => {
     openLogic();
     start();
-    advance(PATTERN_DEMO_MS - 200);
+    advance(DEMO_MS - 200);
     back();
-    advance(PATTERN_DEMO_MS);
+    advance(DEMO_MS);
     expect(localStorage.getItem('bearmatics-pattern-demo-seen')).toBeNull();
     start();
     expect(demo()).not.toBeNull();
@@ -308,7 +308,7 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start(3);
     expect(demo()).not.toBeNull();
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     back();
     localStorage.removeItem('bearmatics-logic-demo-seen');
     fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
@@ -326,7 +326,7 @@ describe('demo once per device (shared helper, own key)', () => {
     expect(document.querySelector('.pattern-choice')).toHaveAttribute('aria-disabled', 'true');
     pick('Pirate'); // no answer during the demo
     expect(exact('Show me')).toHaveAttribute('aria-disabled', 'true');
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     expect(demo()).toBeNull();
     expect(feedback()).toHaveTextContent('');
     pick('Pirate');
@@ -349,7 +349,7 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start();
     expect(demo()).not.toBeNull();
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     expect(row()).not.toBeNull();
     back();
     start();
@@ -372,9 +372,9 @@ describe('demo once per device (shared helper, own key)', () => {
     openLogic();
     start();
     expect(document.querySelectorAll('.pattern-demo-still .pattern-demo-frame')).toHaveLength(3);
-    advance(PATTERN_DEMO_MS + 10);
+    advance(DEMO_MS + 10);
     expect(demo()).not.toBeNull();
-    advance(PATTERN_STILL_DEMO_MS - PATTERN_DEMO_MS);
+    advance(STILL_DEMO_MS - DEMO_MS);
     expect(demo()).toBeNull();
     pick('Pirate');
     expect(document.querySelector('.pattern-arrive')).not.toBeNull();

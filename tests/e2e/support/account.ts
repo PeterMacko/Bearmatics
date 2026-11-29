@@ -58,9 +58,6 @@ export async function createAccount(
   await expect(page.getByRole('button', { name: `Your profile: ${nickname}` })).toBeVisible();
 }
 
-/** SCRUM-281 / QA287-01: the profile windows ignore button presses in their first 600 ms. */
-export const WINDOW_SETTLE_MS = SETTLE_WAIT_MS;
-
 /** Reads the open grown-up question ("5³ + 21 = ?") and types its answer. */
 export async function answerGrownUp(page: Page, offset = 0) {
   const shown = (await page.locator('.grown-up-question').textContent()) ?? '';
@@ -84,7 +81,7 @@ export async function leaveProfile(
   const window = page.getByRole('dialog');
   await expect(window).toBeVisible();
   await answerGrownUp(page);
-  await page.waitForTimeout(WINDOW_SETTLE_MS);
+  await page.waitForTimeout(SETTLE_WAIT_MS);
   await window
     .getByRole('button', { name: kind === 'delete' ? names.yes : names.signOut, exact: true })
     .click();
