@@ -85,6 +85,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const on = games.findIndex((game) => game.running);
   const running = on < 0 ? null : games[on].running;
   const active = running?.progress ?? null;
+  // The lesson plays its own cues: no answer melodies, only the completion fanfare.
+  const fanfareOnly = running?.sounds === 'fanfare-only';
   // Set on every screen change: the new screen's heading takes focus (effect below).
   const focusMenuHeading = useRef(false);
   // Optional account (SCRUM-97). Everything works signed out; the server may be missing.
@@ -142,8 +144,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     play,
     playGrowl,
   } = useFeedbackAudio(
-    running?.sounds === 'fanfare-only' ? undefined : active?.feedback,
-    running?.sounds === 'fanfare-only' ? undefined : active?.attempts,
+    fanfareOnly ? undefined : active?.feedback,
+    fanfareOnly ? undefined : active?.attempts,
     active?.done,
   );
   // SCRUM-148: the leaderboard window (from the points + bar button).
@@ -211,6 +213,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   useEffect(() => {
     if (!lessonDone) return;
     const options = running?.summaryFocus;
+    // Two calls, not focus(undefined): without options the call keeps having no argument.
     if (options) summaryRef.current?.focus(options);
     else summaryRef.current?.focus();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- focus only when a lesson ends
@@ -220,8 +223,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     t,
     course,
     touch,
-    settingsOpen,
-    leaveOpen,
+    windowOpen: settingsOpen || leaveOpen,
     nextRef,
     lessonRun,
     play,
@@ -257,8 +259,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     t,
     signedIn: !!account,
     signedOut: accountKnown && !account,
-    settingsOpen,
-    leaveOpen,
+    windowOpen: settingsOpen || leaveOpen,
     lessonRun,
     play,
   });

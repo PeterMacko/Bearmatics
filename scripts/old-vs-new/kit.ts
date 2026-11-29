@@ -90,19 +90,25 @@ export function assertSameSteps(base: string[], after: string[]) {
 /**
  * A step that throws (its snapshot has an `ERR` line; a lookup that finds nothing throws too)
  * fails the run, even when base and head throw alike: a flow that silently stops doing what it
- * says proves nothing. `expected` lists the labels of the steps that must throw; one of them that
- * no longer throws fails the run as well, so the list cannot go stale.
+ * says proves nothing. `expected` lists the steps that must throw, as `label` or
+ * `label :: message` (then the error must contain the message too, so a step that throws for
+ * another reason still fails); one of them that no longer throws fails the run as well, so the
+ * list cannot go stale.
  */
 export function assertNoUnexpectedErrors(steps: string[], expected: readonly string[] = []) {
   const all = steps
     .filter((s) => s.includes('\nERR '))
     .map((s) => ({
       label: s.split('\n')[0],
-      error: s.split('\n').find((l) => l.startsWith('ERR ')),
+      error: s.split('\n').find((l) => l.startsWith('ERR ')) ?? '',
     }));
-  const thrown = all.filter(({ label }) => !expected.includes(label));
+  const matches = (entry: string, t: { label: string; error: string }) => {
+    const [label, message] = entry.split(' :: ');
+    return t.label === label && (message === undefined || t.error.includes(message));
+  };
+  const thrown = all.filter((t) => !expected.some((entry) => matches(entry, t)));
   if (thrown.length)
     throw new Error(`steps threw:\n${thrown.map((t) => `  ${t.label} :: ${t.error}`).join('\n')}`);
-  const quiet = expected.filter((label) => !all.some((t) => t.label === label));
+  const quiet = expected.filter((entry) => !all.some((t) => matches(entry, t)));
   if (quiet.length) throw new Error(`expected to throw but did not: ${quiet.join(', ')}`);
 }

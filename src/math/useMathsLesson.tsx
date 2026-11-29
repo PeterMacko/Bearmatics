@@ -86,8 +86,7 @@ export function useMathsLesson(
     t,
     course,
     touch,
-    settingsOpen,
-    leaveOpen,
+    windowOpen,
     nextRef,
     lessonRun,
     play,
@@ -96,8 +95,8 @@ export function useMathsLesson(
     /** The course menu on screen (Small maths starts its own levels). */
     course: Course | null;
     touch: boolean;
-    settingsOpen: boolean;
-    leaveOpen: boolean;
+    /** Settings or the leave question is open (no new window over it). */
+    windowOpen: boolean;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
@@ -187,7 +186,7 @@ export function useMathsLesson(
     setAnswer('');
   };
   const openHint = () => {
-    if (settingsOpen || hintOpen || leaveOpen) return;
+    if (windowOpen || hintOpen) return;
     setSession((previous) => previous && openHintStage(previous));
     setHintOpen(true);
   };

@@ -690,9 +690,9 @@ const reduced =
     await flow();
   };
 
-// Flow name, flow, and the labels of its steps that are expected to throw (find nothing).
+// Flow name, flow, and its steps that are expected to throw (find nothing), as `label :: error`.
 // 'leave' after a back on a lesson without progress: the lesson ends at once, no dialog.
-const NO_DIALOG = ['leave'];
+const NO_DIALOG = ['leave :: no leave button'];
 const flows: [string, Flow, readonly string[]][] = [
   ['maths', maths, []],
   ['listen', listen, NO_DIALOG],
@@ -709,7 +709,7 @@ const flows: [string, Flow, readonly string[]][] = [
   ['bear picks', picks, NO_DIALOG],
   ['small take-away', smallTake, NO_DIALOG],
   ['menus', menus, []],
-  ['bear picks all', picksAll, [3, 7, 11, 15, 19, 23].map((i) => `leave ${i}`)],
+  ['bear picks all', picksAll, [3, 7, 11, 15, 19, 23].map((i) => `leave ${i} :: no leave button`)],
   ['bear path demo reduced', reduced(logic(1, true)), []],
   ['patterns demo reduced', reduced(logic(3, true)), NO_DIALOG],
 ];
