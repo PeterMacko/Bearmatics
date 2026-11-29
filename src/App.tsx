@@ -143,10 +143,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     activateSound,
     toggleSound,
     resetForNewSession,
-    playBadge,
-    playPop,
-    playStep,
-    playFlip,
+    play,
     playGrowl,
   } = useFeedbackAudio(
     running?.sounds === 'fanfare-only' ? undefined : active?.feedback,
@@ -174,7 +171,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     newBadge,
     shownFrame,
     nextMultiplier,
-  } = useLessonPoints({ account, accountKnown, finishedFirstTry, playBadge });
+  } = useLessonPoints({
+    account,
+    accountKnown,
+    finishedFirstTry,
+    playBadge: () => play('badge'),
+  });
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
   const { hideDemo } = lessonRun;
@@ -226,7 +228,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     leaveOpen,
     nextRef,
     lessonRun,
-    playPop,
+    play,
   });
   // English: the Start tap is the gesture that lets the first word play straight away; level 3
   // is listen and write. `pick`: started by Bear picks (SCRUM-309).
@@ -262,7 +264,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     settingsOpen,
     leaveOpen,
     lessonRun,
-    playFlip,
+    play,
   });
   const modalOpen =
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
@@ -280,7 +282,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     keysActive: !modalOpen,
     nextRef,
     lessonRun,
-    playStep,
+    play,
     onAgain: startLogic,
   });
   const patterns = usePatternLesson(patternState, {
@@ -297,7 +299,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPlaySource,
     nextRef,
     lessonRun,
-    playPop,
+    play,
   });
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another.
   const picks = useBearPicks(picksState, {
@@ -618,7 +620,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                 onAnswered: showProgress,
                 onWarm: () => {
                   setWarming(true);
-                  playBadge();
+                  play('badge');
                 },
                 onClose: closeOffer,
               }

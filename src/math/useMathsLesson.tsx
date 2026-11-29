@@ -90,7 +90,7 @@ export function useMathsLesson(
     leaveOpen,
     nextRef,
     lessonRun,
-    playPop,
+    play,
   }: {
     t: Copy;
     /** The course menu on screen (Small maths starts its own levels). */
@@ -100,7 +100,8 @@ export function useMathsLesson(
     leaveOpen: boolean;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    playPop: () => void;
+    /** A game cue (useFeedbackAudio's; follows Mute). */
+    play: (cue: 'pop') => void;
   },
 ) {
   const { level, size, smallLevel, smallSize, session, setSession, shown, setShown } = state;
@@ -206,7 +207,7 @@ export function useMathsLesson(
               current={current}
               pictureTheme={pictureTheme}
               presentation={presentation}
-              onPop={playPop}
+              onPop={() => play('pop')}
               status={lessonStatus(t, session, t.exercise)}
               answer={answer}
               padMode={padMode}

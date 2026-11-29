@@ -99,13 +99,12 @@ export function useFeedbackAudio(
       setAudioUnavailable(false);
     }
   };
-  /** A new bear badge (SCRUM-117): plays only when sound is on and already allowed. */
-  const playBadge = () => playIfOn('badge');
-  const playPop = () => playIfOn('pop');
-  /** SCRUM-262: the bear's soft step on the logic grid (follows Mute). */
-  const playStep = () => playIfOn('step');
-  /** SCRUM-324: a Pexeso card turns over (follows Mute). */
-  const playFlip = () => playIfOn('flip');
+  /**
+   * A game's own cue, only when sound is on and already allowed (follows Mute): a new bear badge
+   * (SCRUM-117), a moved picture's pop, the bear's soft step on the logic grid (SCRUM-262), a
+   * Pexeso card turning over (SCRUM-324).
+   */
+  const play = (cue: 'badge' | 'pop' | 'step' | 'flip') => playIfOn(cue);
   /**
    * SCRUM-172: the bear's growl when it is tapped. Follows Mute; the tap is a user gesture, so
    * it may also allow sound that no Start has allowed yet (menus).
@@ -131,10 +130,7 @@ export function useFeedbackAudio(
     activateSound,
     toggleSound,
     resetForNewSession,
-    playBadge,
-    playPop,
-    playStep,
-    playFlip,
+    play,
     playGrowl,
   };
 }

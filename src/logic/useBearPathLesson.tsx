@@ -52,7 +52,7 @@ export function useBearPathLesson(
     keysActive,
     nextRef,
     lessonRun,
-    playStep,
+    play,
     onAgain,
   }: {
     t: Copy;
@@ -60,7 +60,8 @@ export function useBearPathLesson(
     keysActive: boolean;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    playStep: () => void;
+    /** A game cue (useFeedbackAudio's; follows Mute). */
+    play: (cue: 'step') => void;
     /** Play again: the Logic course's start. */
     onAgain: () => void;
   },
@@ -124,7 +125,7 @@ export function useBearPathLesson(
               onNext={next}
               onShowMe={showDemo}
               onDemoDone={demoDone('bear-path')}
-              onStep={playStep}
+              onStep={() => play('step')}
             />
           ),
       }

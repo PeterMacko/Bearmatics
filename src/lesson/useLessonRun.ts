@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
 import { startLessonClock } from '../lessonTime';
-import type { LessonPlace } from '../progress/useLessonPoints';
+import type { LessonPlace } from '../progress/lessonRecord';
 
 export function useLessonRun({
   resetForNewSession,

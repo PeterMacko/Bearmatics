@@ -60,7 +60,7 @@ export function useSearchLesson(
     setPlaySource,
     nextRef,
     lessonRun,
-    playPop,
+    play,
   }: {
     t: Copy;
     words: ReturnType<typeof useWordPlayer>;
@@ -69,7 +69,8 @@ export function useSearchLesson(
     setPlaySource: (source: PlaySource) => void;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    playPop: () => void;
+    /** A game cue (useFeedbackAudio's; follows Mute). */
+    play: (cue: 'pop') => void;
   },
 ) {
   const { level, size, lesson, setLesson, latest } = state;
@@ -88,7 +89,7 @@ export function useSearchLesson(
     if (next === before) return;
     setLesson(next);
     if (next.event === before.event || next.event?.kind !== 'found') return;
-    playPop();
+    play('pop');
     setPlaySource({ kind: 'found' });
     void words.play(currentPuzzle(next).words[next.event.word].word);
   };

@@ -87,7 +87,7 @@ export function usePexesoLesson(
     settingsOpen,
     leaveOpen,
     lessonRun,
-    playFlip,
+    play,
   }: {
     t: Copy;
     signedIn: boolean;
@@ -96,7 +96,8 @@ export function usePexesoLesson(
     settingsOpen: boolean;
     leaveOpen: boolean;
     lessonRun: LessonRun;
-    playFlip: () => void;
+    /** A game cue (useFeedbackAudio's; follows Mute). */
+    play: (cue: 'flip') => void;
   },
 ) {
   const { game, latest, setGame, clearTimer, closeLater, level, setLevel } = state;
@@ -124,7 +125,7 @@ export function usePexesoLesson(
     // A card turned face up (not only the close of a miss): the soft flip.
     const faceUp = (g: PexesoGame, closed: boolean) =>
       (closed ? 0 : g.open.length) + 2 * g.foundPairs;
-    if (faceUp(after, false) > faceUp(before, before.closing)) playFlip();
+    if (faceUp(after, false) > faceUp(before, before.closing)) play('flip');
     setGame(after);
     if (after.closing) closeLater();
   };
