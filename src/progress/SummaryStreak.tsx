@@ -3,6 +3,7 @@ import type { Copy } from '../i18n';
 import type { Streak } from './api';
 import { streakLook } from './StreakChip';
 import StreakIcon from './StreakIcon';
+import { STREAK_SWITCH_MS } from './timing';
 
 /**
  * Streak beside the summary check mark (Peter's review of SCRUM-118): the streak from before
@@ -25,7 +26,7 @@ export default function SummaryStreak({
   const [switchedTo, setSwitchedTo] = useState<number | null>(null);
   useEffect(() => {
     if (!changes) return;
-    const timer = window.setTimeout(() => setSwitchedTo(streak.streak), 1000);
+    const timer = window.setTimeout(() => setSwitchedTo(streak.streak), STREAK_SWITCH_MS);
     return () => window.clearTimeout(timer);
   }, [changes, streak.streak]);
   const switched = !changes || switchedTo === streak.streak;

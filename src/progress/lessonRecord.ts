@@ -1,0 +1,94 @@
+// The running lesson's server record (no React): created at Start, its multiplier fixed when it
+// finishes (SCRUM-202), and what the summary shows once it is saved.
+import type { FinishReply } from '../../shared/api-types';
+import { lessonPoints, multiplierFor, type Multiplier, type PointsCourse } from './multipliers';
+import { playsToday } from './playCounts';
+import type { LessonSave } from './SummaryPoints';
+
+/**
+ * Where a lesson is played: course and level as shown in its menu (SCRUM-202). `bearPicks`:
+ * played in "Bear picks a game" (SCRUM-309, x1.5 on top of the table's multiplier).
+ */
+export type LessonPlace = { course: PointsCourse; level: number; bearPicks?: boolean };
+
+// The running lesson. Its server ID is requested at Start when the player is signed in; a
+// lesson started before the account has loaded asks for it as soon as the account is known.
+export type Lesson = {
+  size: number;
+  id: Promise<string | null>;
+  saved: boolean;
+  /** The account turned out to be signed out: nothing to save. */
+  signedOut: boolean;
+  /** A finish request was sent and its answer was lost, so "already counted" is expected. */
+  retried: boolean;
+  earned: number;
+  place: LessonPlace | null;
+  /** SCRUM-202: fixed when the lesson finishes (from today's plays before it); null before. */
+  multiplier: Multiplier | null;
+  /**
+   * The Slovak day the multiplier was looked up for, fixed with it. The play is counted under
+   * this same day, even when the save answer moves the server's day on (QA204-01).
+   */
+  day: string | null;
+  /** First-try answers (capped at the size) the multiplier applies to. */
+  firstTry: number;
+  /** This lesson was counted as today's play (once, also when a save is retried). */
+  counted: boolean;
+};
+
+/** A lesson at Start: no ID yet (the caller asks the server for one), nothing earned. */
+export function newLesson(size: number, place: LessonPlace | null): Lesson {
+  return {
+    size,
+    id: Promise.resolve(null),
+    saved: false,
+    signedOut: false,
+    retried: false,
+    earned: 0,
+    place,
+    multiplier: null,
+    day: null,
+    firstTry: 0,
+    counted: false,
+  };
+}
+
+/**
+ * Fixes the finished lesson's day, first-try score, multiplier and points (on `lesson` itself),
+ * from the plays saved before this one on `day`. Signed out (`playsKey` null) or no place: x1.
+ */
+export function fixMultiplier(
+  lesson: Lesson,
+  firstTry: number,
+  playsKey: string | null,
+  day: string,
+) {
+  lesson.day = day;
+  lesson.firstTry = Math.min(firstTry, lesson.size);
+  lesson.multiplier =
+    lesson.place && playsKey
+      ? multiplierFor(
+          lesson.place.course,
+          lesson.place.level,
+          playsToday(playsKey, day, lesson.place.course, lesson.place.level) + 1,
+        )
+      : 1;
+  lesson.earned = lessonPoints(lesson.firstTry, lesson.multiplier, !!lesson.place?.bearPicks);
+}
+
+/**
+ * What the summary shows for a saved lesson. A retry after a lost answer finds the lesson
+ * already counted (`added` 0): then it shows what the lesson gave.
+ */
+export function savedView(result: FinishReply, lesson: Lesson): LessonSave {
+  const added = result.added === 0 && lesson.retried ? lesson.earned : result.added;
+  return {
+    state: 'saved',
+    added,
+    before: result.points - added,
+    after: result.points,
+    firstTry: lesson.firstTry,
+    multiplier: lesson.multiplier ?? 1,
+    ...(lesson.place?.bearPicks && { bearPicks: true }),
+  };
+}
