@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { DEMO_KEYS } from './demoSeen';
 import * as bearPath from './logic/bearPath';
-import { BACK_MS, STEP_MS } from './logic/LogicPracticeView';
+import { BACK_MS, STEP_MS } from './logic/useBearWalk';
 import * as patterns from './logic/patterns';
 import type { PatternItem, PatternRow } from './logic/patterns';
 import { advance, button, tap } from './testing/ui';
