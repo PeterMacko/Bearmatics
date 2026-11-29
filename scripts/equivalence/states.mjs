@@ -1116,5 +1116,8 @@ for (const id of [
   'ws3-ready',
   'in-dress',
   'in-window-nickname',
+  // SCRUM-335 W2b: the shared fit loop (RF-03) also on patterns and Level 2 at 200% text
+  'pattern3-ready',
+  'logic2-ready',
 ])
   STATES[`${id}-200`] = large(STATES[id]);
