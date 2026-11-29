@@ -134,16 +134,19 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  const run = (progress: LessonProgress | null): RunningLesson | null => progress && { progress };
+  const asRunning = (progress: LessonProgress | null): RunningLesson | null =>
+    progress && { progress };
+  // Every game's state, in the order the lessons are ended on the way out.
+  const games = [bearPathState, patternState, searchState, pexesoState];
   // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
   const running =
-    run(session) ??
-    run(englishSession) ??
-    run(writeSession) ??
-    run(bearPathState.session) ??
-    run(patternState.session) ??
-    searchState.run ??
-    pexesoState.run;
+    asRunning(session) ??
+    asRunning(englishSession) ??
+    asRunning(writeSession) ??
+    bearPathState.running ??
+    patternState.running ??
+    searchState.running ??
+    pexesoState.running;
   const active = running?.progress ?? null;
   // Set on every screen change: the new screen's heading takes focus (effect below).
   const focusMenuHeading = useRef(false);
@@ -297,10 +300,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setSession(null);
     setEnglishSession(null);
     setWriteSession(null);
-    bearPathState.end();
-    patternState.end();
-    search.end();
-    pexeso.end();
+    for (const game of games) game.end();
     hideDemo();
     resetAnswers();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game" (Next game opens it
@@ -375,7 +375,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     settingsOpen,
     leaveOpen,
     lessonRun,
-    activateSound,
     playFlip,
   });
   const pictureTheme =
@@ -441,7 +440,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     keysActive: !modalOpen,
     nextRef,
     lessonRun,
-    activateSound,
     playStep,
     onAgain: startLogic,
   });
@@ -449,7 +447,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     t,
     nextRef,
     lessonRun,
-    activateSound,
     onAgain: startLogic,
   });
   // Its word preload effect runs here, where it ran in App.
@@ -460,7 +457,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPlaySource,
     nextRef,
     lessonRun,
-    activateSound,
     playPop,
   });
   // English: the Start/Next tap is the gesture that lets the new word play straight away.

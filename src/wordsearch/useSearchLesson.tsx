@@ -2,7 +2,7 @@
 // the lesson's progress early (sounds, summary focus) while starting and tapping need the sound,
 // word player and run pieces that come later: useSearchState sits where the state sat in App,
 // useSearchLesson where the word preload effect sat, so App's effect order is unchanged.
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Cell } from '../cell';
 import type { PlaySource } from '../english/playSource';
 import type { useWordPlayer } from '../english/wordPlayer';
@@ -23,8 +23,8 @@ import {
 import WordSearchView from './WordSearchView';
 
 /**
- * The menu's level and word count, and the lesson (its own state, see lesson.ts); `run` is its
- * progress for the bar, bear, leave question, summary and points (null: no lesson).
+ * The menu's level and word count, and the lesson (its own state, see lesson.ts); `running` is
+ * its progress for the bar, bear, leave question, summary and points (null: no lesson).
  */
 export function useSearchState() {
   const [level, setLevel] = useState<SearchLevel>(1);
@@ -37,14 +37,16 @@ export function useSearchState() {
     lessonRef.current = next;
     setLessonState(next);
   };
-  const latest = () => lessonRef.current;
+  const latest = useCallback(() => lessonRef.current, []);
   // A pop and the word for a found word, nothing for a wrong pair (scope 3): the feedback does
   // not start the answer melodies; the completion fanfare stays.
-  const run = useMemo<RunningLesson | null>(
+  const running = useMemo<RunningLesson | null>(
     () => lesson && { progress: asSession(lesson), sounds: 'fanfare-only' },
     [lesson],
   );
-  return { level, setLevel, size, setSize, lesson, setLesson, latest, run };
+  /** Leaving the lesson. */
+  const end = () => setLesson(null);
+  return { running, end, level, setLevel, size, setSize, lesson, setLesson, latest };
 }
 
 export type SearchState = ReturnType<typeof useSearchState>;
@@ -58,7 +60,6 @@ export function useSearchLesson(
     setPlaySource,
     nextRef,
     lessonRun,
-    activateSound,
     playPop,
   }: {
     t: Copy;
@@ -68,12 +69,11 @@ export function useSearchLesson(
     setPlaySource: (source: PlaySource) => void;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    activateSound: () => Promise<unknown>;
     playPop: () => void;
   },
 ) {
   const { level, size, lesson, setLesson, latest } = state;
-  const { presentation, nextPresentation, freshRun, beginRun } = lessonRun;
+  const { activateSound, presentation, nextPresentation, freshRun, beginRun } = lessonRun;
   /** A lesson of 5/10/20 words = 1/2/4 new grids; `pick`: started by Bear picks (SCRUM-309). */
   const start = (pick?: PickStart<SearchLevel>) => {
     const lessonLevel = pick ? pick.level : level;
@@ -106,8 +106,6 @@ export function useSearchLesson(
     nextPresentation();
     setLesson(nextPuzzle(current));
   };
-  /** Leaving the lesson. */
-  const end = () => setLesson(null);
   const puzzle = lesson && !lesson.done ? currentPuzzle(lesson) : null;
   useEffect(() => {
     if (puzzle) words.preload(puzzle.words.map((w) => w.word));
@@ -115,9 +113,9 @@ export function useSearchLesson(
   }, [puzzle]);
 
   const kind: LessonKind | null =
-    lesson && state.run
+    lesson && state.running
       ? {
-          ...state.run,
+          ...state.running,
           // A first letter tapped is unsent work (the leave question).
           hasWork: !!lesson.selected,
           trail: t.searchTrail,
@@ -158,5 +156,5 @@ export function useSearchLesson(
         }
       : null;
 
-  return { kind, start, end };
+  return { kind, start };
 }

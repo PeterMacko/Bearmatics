@@ -5,7 +5,7 @@
 import { useState, type RefObject } from 'react';
 import type { Copy } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
-import type { LessonKind } from '../lesson/types';
+import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import {
   advance,
@@ -42,7 +42,8 @@ export function useBearPathState() {
   const clearPlan = () => setArrows([]);
   /** Leaving the lesson. */
   const end = () => setSession(null);
-  return { level, session, setSession, arrows, setArrows, begin, clearPlan, end };
+  const running: RunningLesson | null = session && { progress: session };
+  return { running, end, level, session, setSession, arrows, setArrows, begin, clearPlan };
 }
 
 export type BearPathState = ReturnType<typeof useBearPathState>;
@@ -54,7 +55,6 @@ export function useBearPathLesson(
     keysActive,
     nextRef,
     lessonRun,
-    activateSound,
     playStep,
     onAgain,
   }: {
@@ -63,13 +63,12 @@ export function useBearPathLesson(
     keysActive: boolean;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    activateSound: () => Promise<unknown>;
     playStep: () => void;
     /** Play again: the Logic course's start. */
     onAgain: () => void;
   },
 ) {
-  const { presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
+  const { activateSound, presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
   const puzzle = session ? currentExercise(session) : undefined;
   const next = () => {
     showNext();

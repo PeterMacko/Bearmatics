@@ -5,7 +5,7 @@
 import { useState, type RefObject } from 'react';
 import type { Copy } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
-import type { LessonKind } from '../lesson/types';
+import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { advance, createSession, currentExercise, submitAnswer, type Session } from '../session';
 import PatternPracticeView from './PatternPracticeView';
@@ -23,7 +23,8 @@ export function usePatternState() {
     setSession(createSession(generatePatternSession(level, size)));
   /** Leaving the lesson. */
   const end = () => setSession(null);
-  return { session, setSession, begin, end };
+  const running: RunningLesson | null = session && { progress: session };
+  return { running, end, session, setSession, begin };
 }
 
 export type PatternState = ReturnType<typeof usePatternState>;
@@ -34,18 +35,16 @@ export function usePatternLesson(
     t,
     nextRef,
     lessonRun,
-    activateSound,
     onAgain,
   }: {
     t: Copy;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    activateSound: () => Promise<unknown>;
     /** Play again: the Logic course's start. */
     onAgain: () => void;
   },
 ) {
-  const { presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
+  const { activateSound, presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
   const row = session ? currentExercise(session) : undefined;
   const choose = (key: string) => {
     void activateSound();

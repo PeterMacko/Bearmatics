@@ -55,6 +55,8 @@ export function useLessonRun({
   };
 
   return {
+    /** The sound woken by the calling tap (useFeedbackAudio's, handed on to the games). */
+    activateSound,
     presentation,
     nextPresentation,
     freshRun,
