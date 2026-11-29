@@ -1,14 +1,13 @@
 import type { RefObject } from 'react';
 import type { Copy } from '../i18n';
-import {
-  GoogleNewView,
-  PrivacyView,
-  ProfileView,
-  SignInView,
-  SignUpView,
-  type AccountScreen,
-} from './AccountViews';
 import type { Account } from './api';
+import { GoogleNewView } from './GoogleNewView';
+import { PrivacyView } from './PrivacyView';
+import { ProfileView } from './ProfileView';
+import { SignInView } from './SignInView';
+import { SignUpView } from './SignUpView';
+
+export type AccountScreen = 'signin' | 'signup' | 'profile' | 'google-new' | 'privacy';
 
 /** The open account screen (sign in, create, Google completion, profile or privacy). */
 export default function AccountScreens({

@@ -3,10 +3,10 @@
 // for pointer taps (detail 1), double-tap repeats (detail 2) and keyboard clicks (detail 0).
 // Base and working-tree components get the same props and steps; after each step the page,
 // the focused element and every callback call must be the same. Run: scripts/old-vs-new/run.mjs.
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import * as nProfile from '../../src/account/ProfileWindows';
+import * as nProfile from '../../src/account/windows/GrownUpWindow';
 import * as oProfile from '../../.old-vs-new/base/src/account/ProfileWindows';
 import * as nFull from '../../src/account/BearFullScreen';
 import * as oFull from '../../.old-vs-new/base/src/account/BearFullScreen';
@@ -22,7 +22,7 @@ import * as nPex from '../../src/logic/pexeso';
 import * as oPex from '../../.old-vs-new/base/src/logic/pexeso';
 import nStreakOffer from '../../src/progress/StreakOffer';
 import oStreakOffer from '../../.old-vs-new/base/src/progress/StreakOffer';
-import { appendStats, assertNoUnexpectedErrors, assertSameSteps } from './kit';
+import { appendStats, assertNoUnexpectedErrors, assertSameSteps, desc, pageStep } from './kit';
 
 const SIDES = {
   base: {
@@ -52,17 +52,6 @@ let now = 1000;
 let log: string[] = [];
 let snaps: string[] = [];
 
-const desc = (el: Element | null) =>
-  el
-    ? `${el.tagName}.${el.getAttribute('class') ?? ''}[${el.getAttribute('aria-label') ?? ''}](${(el.textContent ?? '').slice(0, 40)})`
-    : 'null';
-const norm = (html: string) => {
-  const ids = new Map<string, string>();
-  return html.replace(/(«r[0-9a-z]+»|:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, (m) => {
-    if (!ids.has(m)) ids.set(m, `ID${ids.size}`);
-    return ids.get(m)!;
-  });
-};
 const arg = (a: unknown) =>
   a instanceof Element
     ? desc(a)
@@ -93,16 +82,7 @@ const shadeTap = (sel: string, detail = 1) => {
 };
 
 async function step(label: string, fn: () => unknown) {
-  try {
-    await act(async () => {
-      await fn();
-    });
-  } catch (e) {
-    log.push(`ERR ${(e as Error).message.split('\n')[0]}`);
-  }
-  snaps.push(
-    `${label}\n${norm(document.body.innerHTML)}\nACTIVE ${norm(desc(document.activeElement))}\n${log.join('\n')}`,
-  );
+  snaps.push(await pageStep(label, fn, log));
   log = [];
 }
 

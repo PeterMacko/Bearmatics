@@ -1,7 +1,7 @@
 import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { GrownUpWindow } from './account/ProfileWindows';
+import { GrownUpWindow } from './account/windows/GrownUpWindow';
 import CourseChoice from './CourseChoice';
 import HintDialog from './HintDialog';
 import { copy } from './i18n';
@@ -30,7 +30,7 @@ const after = (ms: number) => {
 
 describe('useAppearedAt', () => {
   test('the time of the first effect, again when the reset key changes, not on a re-render', () => {
-    const { result, rerender } = renderHook(({ key }) => useAppearedAt(key), {
+    const { result, rerender } = renderHook(({ key }) => useAppearedAt({ resetKey: key }), {
       initialProps: { key: 'a' },
     });
     expect(result.current.current).toBe(1000);
@@ -42,7 +42,7 @@ describe('useAppearedAt', () => {
   });
 
   test('layout: taken in the layout effect, the same time on mount', () => {
-    const { result } = renderHook(() => useAppearedAt(undefined, { layout: true }));
+    const { result } = renderHook(() => useAppearedAt({ layout: true }));
     expect(result.current.current).toBe(1000);
   });
 });

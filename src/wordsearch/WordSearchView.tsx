@@ -1,46 +1,20 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type RefObject,
-} from 'react';
-import { shuffled } from '../../shared/random';
-import { boardCells, sameCell, type Cell } from '../cell';
-import { fill, type Copy } from '../i18n';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import type { Cell } from '../cell';
+import type { Copy } from '../i18n';
 import FeedbackLine from '../lesson/FeedbackLine';
 import NextButton from '../lesson/NextButton';
-import { TAP_GAP_MS } from '../tapGuard';
 import PracticeHeader from '../lesson/PracticeHeader';
-import SpeakerIcon from '../english/SpeakerIcon';
 import type { PlaySource } from '../english/playSource';
-import { GRID, gridLetters } from './grid';
-import { currentPuzzle, puzzleSolved, type SearchLesson } from './lesson';
+import { currentPuzzle, puzzleSolved, searchMessage, type SearchLesson } from './lesson';
+import LettersPanel from './LettersPanel';
+import SearchGrid from './SearchGrid';
+import { useLettersMode } from './useLettersMode';
 import useSearchFit from './useSearchFit';
+import WordList from './WordList';
 
 /** How long a wrong pair flashes before it clears (scope 3: a soft flash). Exported for
  *  styles/animationTimes.test.tsx only. */
 export const FLASH_MS = 650;
-const CELLS: readonly Cell[] = boardCells(GRID);
-const KEY_STEPS: Record<string, [number, number]> = {
-  ArrowUp: [-1, 0],
-  ArrowDown: [1, 0],
-  ArrowLeft: [0, -1],
-  ArrowRight: [0, 1],
-};
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-
-/** The letter buttons of the "letters in order" mode: the word's letters and two others. */
-function letterChoices(word: string): string[] {
-  const letters = [...new Set(gridLetters(word))];
-  const others = [...ALPHABET].filter((letter) => !letters.includes(letter));
-  for (let i = 0; i < 2; i++)
-    letters.push(others.splice(Math.floor(Math.random() * others.length), 1)[0]);
-  return shuffled(letters, Math.random);
-}
 
 /**
  * Word search lesson (SCRUM-241): the 6 x 6 letter grid and, below it, the words (levels 1 and
@@ -83,13 +57,9 @@ export default function WordSearchView({
   const puzzle = currentPuzzle(lesson);
   const { level, found, selected, event } = lesson;
   const solved = puzzleSolved(lesson);
-  const [focusCell, setFocusCell] = useState<Cell>({ row: 0, col: 0 });
   const [flash, setFlash] = useState<readonly Cell[]>([]);
   const [lettersMode, setLettersMode] = useState(false);
-  const [chosen, setChosen] = useState('');
   const cellRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  /** The letter the last pointer tap marked, and when (the quick-second-tap guard). */
-  const markedAt = useRef<{ cell: Cell; at: number } | null>(null);
   // Next leaves its place (side column / top-right corner) when it does not fit there; the
   // choice holds for this label only, so a language change checks the new label in place.
   const [belowFor, setBelowFor] = useState<string | null>(null);
@@ -131,71 +101,8 @@ export default function WordSearchView({
   // Letters mode: the next word to spell is the first one not found yet.
   const target = puzzle.words.findIndex((_, i) => !found.includes(i));
   const targetWord = target === -1 ? '' : puzzle.words[target].word;
-  const choices = useMemo(() => (targetWord ? letterChoices(targetWord) : []), [targetWord]);
-  useEffect(() => setChosen(''), [targetWord]);
+  const letters = useLettersMode({ target, targetWord, solved, onWrongLetter, onFoundByLetters });
 
-  /** Colour of a cell: the most recently found word lying on it. */
-  const cellWord = (cell: Cell) => {
-    for (let i = found.length - 1; i >= 0; i--)
-      if (puzzle.words[found[i]].cells.some((c) => sameCell(c, cell))) return found[i];
-    return -1;
-  };
-
-  const tap = (cell: Cell, e: MouseEvent) => {
-    // The second click of a double tap on the marked letter would cancel it: ignore it. Firefox
-    // reports a quick second touch tap with detail 1, so a pointer tap on the same letter soon
-    // after the tap that marked it counts as part of that tap too. A quick tap on a different
-    // letter is a real second tap and goes through; keyboard (detail 0) is never ignored.
-    const now = Date.now();
-    if (selected && sameCell(selected, cell) && e.detail > 0) {
-      const marked = markedAt.current;
-      if (
-        e.detail > 1 ||
-        (marked && sameCell(marked.cell, cell) && now - marked.at < TAP_GAP_MS.letter)
-      )
-        return;
-    }
-    markedAt.current = selected || e.detail === 0 ? null : { cell, at: now };
-    setFocusCell(cell);
-    onTap(cell);
-  };
-  const moveFocus = (e: KeyboardEvent) => {
-    const step = KEY_STEPS[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const row = Math.min(GRID - 1, Math.max(0, focusCell.row + step[0]));
-    const col = Math.min(GRID - 1, Math.max(0, focusCell.col + step[1]));
-    setFocusCell({ row, col });
-    cellRefs.current[row * GRID + col]?.focus();
-  };
-
-  const chooseLetter = (letter: string) => {
-    if (target === -1 || solved) return;
-    const letters = gridLetters(targetWord);
-    if (letters[chosen.length] !== letter) {
-      onWrongLetter();
-      return;
-    }
-    const next = chosen + letter;
-    if (next.length === letters.length) {
-      setChosen('');
-      onFoundByLetters(target);
-    } else setChosen(next);
-  };
-
-  const lettersWrong = event?.kind === 'wrong' && event.cells.length === 0;
-  const lastFound = event?.kind === 'found' ? puzzle.words[event.word]?.word : undefined;
-  const message = solved
-    ? t.searchAllFound
-    : selected
-      ? t.searchSecond
-      : event?.kind === 'found' && lastFound
-        ? fill(t.searchFound, { word: gridLetters(lastFound) })
-        : event?.kind === 'wrong'
-          ? lettersWrong
-            ? t.searchLetterWrong
-            : t.searchWrong
-          : t.searchReady;
   const feedbackKind = solved || event?.kind === 'found' ? 'correct' : 'ready';
 
   const nextActions = (
@@ -216,38 +123,15 @@ export default function WordSearchView({
       <h2>{t.searchTitles[level]}</h2>
       <div className="ws-play">
         <div className="ws-stage">
-          <div
-            className="ws-board"
-            role="group"
-            aria-label={t.searchGrid}
-            aria-describedby="ws-keys"
-            onKeyDown={moveFocus}
-          >
-            {CELLS.map((cell, i) => {
-              const letter = puzzle.rows[cell.row][cell.col];
-              const word = cellWord(cell);
-              const name = fill(t.searchCell, { row: cell.row + 1, col: cell.col + 1, letter });
-              const isSelected = !!selected && sameCell(selected, cell);
-              return (
-                <button
-                  key={i}
-                  ref={(node) => {
-                    cellRefs.current[i] = node;
-                  }}
-                  type="button"
-                  className="ws-cell"
-                  tabIndex={sameCell(cell, focusCell) ? 0 : -1}
-                  aria-label={word === -1 ? name : fill(t.searchCellFound, { cell: name })}
-                  aria-pressed={isSelected}
-                  data-word={word === -1 ? undefined : word}
-                  data-flash={flash.some((c) => sameCell(c, cell)) || undefined}
-                  onClick={(e) => tap(cell, e)}
-                >
-                  {letter}
-                </button>
-              );
-            })}
-          </div>
+          <SearchGrid
+            t={t}
+            puzzle={puzzle}
+            found={found}
+            selected={selected}
+            flash={flash}
+            cellRefs={cellRefs}
+            onTap={onTap}
+          />
         </div>
         <div className="ws-side">
           <button
@@ -260,99 +144,32 @@ export default function WordSearchView({
             {t.searchLettersMode}
           </button>
           {lettersMode && target !== -1 && (
-            <div className="ws-letters">
-              <p className="ws-letters-word">
-                {fill(t.searchLettersWord, { n: target + 1, total: puzzle.words.length })}
-                {level !== 2 && <>: {gridLetters(targetWord)}</>}
-              </p>
-              <button
-                type="button"
-                className="ws-speaker"
-                data-playing={playing?.kind === 'ws-letters' || undefined}
-                aria-label={t.playWord}
-                onClick={() => onPlay(target, { kind: 'ws-letters' })}
-              >
-                <SpeakerIcon />
-              </button>
-              <p className="ws-letters-chosen" aria-live="polite">
-                {t.searchLettersPrompt}{' '}
-                {fill(t.searchLettersChosen, {
-                  letters: chosen ? [...chosen].join(', ') : t.searchLettersNone,
-                })}
-              </p>
-              <div className="ws-letter-buttons" role="group" aria-label={t.searchLetterButtons}>
-                {choices.map((letter) => (
-                  <button
-                    key={letter}
-                    type="button"
-                    className="ws-letter"
-                    onClick={() => chooseLetter(letter)}
-                  >
-                    {letter}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <LettersPanel
+              t={t}
+              level={level}
+              target={target}
+              total={puzzle.words.length}
+              targetWord={targetWord}
+              chosen={letters.chosen}
+              choices={letters.choices}
+              playing={playing?.kind === 'ws-letters'}
+              onPlay={() => onPlay(target, { kind: 'ws-letters' })}
+              onLetter={letters.chooseLetter}
+            />
           )}
-          {level === 2 ? (
-            <ul className="ws-words ws-speakers" aria-label={t.searchWordList}>
-              {puzzle.words.map(({ word }, i) => {
-                const isFound = found.includes(i);
-                return (
-                  <li key={word} data-found={isFound || undefined} data-word={i}>
-                    <button
-                      type="button"
-                      className="ws-speaker"
-                      data-playing={
-                        (playing?.kind === 'ws-word' && playing.index === i) || undefined
-                      }
-                      aria-label={
-                        isFound
-                          ? fill(t.searchSpeakerFound, { n: i + 1, word: gridLetters(word) })
-                          : fill(t.searchSpeaker, { n: i + 1 })
-                      }
-                      onClick={() => onPlay(i, { kind: 'ws-word', index: i })}
-                    >
-                      <SpeakerIcon />
-                    </button>
-                    {isFound && (
-                      <s className="ws-revealed" aria-hidden="true">
-                        {gridLetters(word)}
-                      </s>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <ul className="ws-words" aria-label={t.searchWordList}>
-              {puzzle.words.map(({ word }, i) => {
-                const isFound = found.includes(i);
-                return (
-                  <li key={word} data-found={isFound || undefined} data-word={i}>
-                    <button
-                      type="button"
-                      className="ws-word"
-                      data-playing={
-                        (playing?.kind === 'ws-word' && playing.index === i) || undefined
-                      }
-                      aria-label={
-                        isFound ? fill(t.searchWordFound, { word: gridLetters(word) }) : undefined
-                      }
-                      onClick={() => onPlay(i, { kind: 'ws-word', index: i })}
-                    >
-                      {isFound ? <s>{gridLetters(word)}</s> : gridLetters(word)}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <WordList
+            t={t}
+            words={puzzle.words}
+            found={found}
+            speakers={level === 2}
+            playing={playing}
+            onPlay={onPlay}
+          />
           <FeedbackLine
             kind={feedbackKind}
             playError={playFailed ? { t, onRetry: onRetryPlay } : null}
           >
-            {message}
+            {searchMessage(t, lesson)}
           </FeedbackLine>
           {solved && !nextBelow && nextActions}
         </div>

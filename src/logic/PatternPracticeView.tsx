@@ -176,7 +176,7 @@ export default function PatternPracticeView({
           <ShowMeButton
             t={t}
             className="pattern-show-me"
-            ariaDisabled={demo || undefined}
+            disabled={demo}
             onShowMe={() => {
               setFrom(null);
               onShowMe();

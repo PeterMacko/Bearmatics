@@ -63,7 +63,7 @@ export default function PexesoView({
 }) {
   const p = t.pexeso;
   // When the board appeared (null before its first layout counts as too soon).
-  const shownAt = useAppearedAt(undefined, { layout: true });
+  const shownAt = useAppearedAt({ layout: true });
   const lastTap = useRef(-Infinity);
   const sectionRef = usePexesoFit(game.pairs, signedIn, t);
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {

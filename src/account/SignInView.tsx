@@ -12,7 +12,6 @@ import {
   type Common,
 } from './fields';
 import { passwordKey } from './passwordKey';
-import { errorText } from './problems';
 
 export function SignInView({
   t,
@@ -30,12 +29,11 @@ export function SignInView({
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(t);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void run(
-      async () => onSignedIn(await api.signIn(username, await passwordKey(username, password))),
-      (e) => errorText(t, e),
+    void run(async () =>
+      onSignedIn(await api.signIn(username, await passwordKey(username, password))),
     );
   };
   return (

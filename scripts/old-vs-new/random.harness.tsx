@@ -2,7 +2,7 @@
 // working tree, 200 seeds each. Same output, same number of rng() calls and the same next value
 // of the stream (a changed call count shifts every later lesson of a seeded run), and the same
 // error for a size the generator rejects. Run: node scripts/old-vs-new/run.mjs.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import * as nLook from '../../shared/bearLook';
 import * as oLook from '../../.old-vs-new/base/shared/bearLook';
 import * as nGrownUp from '../../src/account/grownUp';
@@ -24,6 +24,8 @@ import * as oEngine from '../../.old-vs-new/base/src/math/engine';
 import { seeded } from '../../src/testing/seeded';
 import * as nGrid from '../../src/wordsearch/grid';
 import * as oGrid from '../../.old-vs-new/base/src/wordsearch/grid';
+import * as oRandom from '../../.old-vs-new/base/shared/random';
+import * as nLetters from '../../src/wordsearch/useLettersMode';
 import { appendStats } from './kit';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
@@ -113,6 +115,38 @@ describe('random draws', () => {
           (r) => oGrid.generateSearchLesson(level, size, r),
           (r) => nGrid.generateSearchLesson(level, size, r),
         );
+    done();
+  });
+  test('word search letters mode: letter choices (Math.random as in the app)', () => {
+    compared = 0;
+    // ffde8eb src/wordsearch/WordSearchView.tsx:34-43, module-private there: copied verbatim.
+    const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    function baseLetterChoices(word: string): string[] {
+      const letters = [...new Set(oGrid.gridLetters(word))];
+      const others = [...ALPHABET].filter((letter) => !letters.includes(letter));
+      for (let i = 0; i < 2; i++)
+        letters.push(others.splice(Math.floor(Math.random() * others.length), 1)[0]);
+      return oRandom.shuffled(letters, Math.random);
+    }
+    // The app calls it without an rng (Math.random): stub Math.random with the seeded stream.
+    const viaMath = (fn: () => unknown) => (rng: () => number) => {
+      const spy = vi.spyOn(Math, 'random').mockImplementation(rng);
+      try {
+        return fn();
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    for (const word of nGrid.SEARCH_WORDS.slice(0, 40)) {
+      same(
+        viaMath(() => baseLetterChoices(word)),
+        viaMath(() => nLetters.letterChoices(word)),
+      );
+      same(
+        viaMath(() => baseLetterChoices(word)),
+        (r) => nLetters.letterChoices(word, r),
+      );
+    }
     done();
   });
   test('Bear picks, bear looks, grown-up question', () => {

@@ -23,6 +23,12 @@ export function staticFrame(points: number): PointsFrame {
 }
 
 const LEVEL_PAUSE_MS = 1400;
+/** The whole fill takes about this long, one point per step... */
+const FILL_MS = 1500;
+/** ...with each step between these (many points fill faster, few slower). */
+const STEP_MS = { min: 60, max: 250 } as const;
+/** The full bar of a reached badge stays at least this long before the level change. */
+const FULL_BAR_MS = 450;
 
 /**
  * Frames for the summary animation (SCRUM-117, Peter): the bar fills point by point from the old
@@ -32,13 +38,13 @@ const LEVEL_PAUSE_MS = 1400;
 export function pointsFrames(before: number, after: number): PointsFrame[] {
   const start = staticFrame(before);
   if (after <= before) return [{ ...staticFrame(after), hold: 0 }];
-  const step = Math.max(60, Math.min(250, Math.round(1500 / (after - before))));
+  const step = Math.max(STEP_MS.min, Math.min(STEP_MS.max, Math.round(FILL_MS / (after - before))));
   const frames: PointsFrame[] = [{ ...start, hold: step }];
   let badge = start.badge;
   for (let points = before + 1; points <= after; points++) {
     if (points >= badgeThreshold(badge + 1)) {
       // Reached the next badge: full bar of the old badge, then the change, then 0.
-      frames.push({ points, badge, share: 1, hold: Math.max(step, 450) });
+      frames.push({ points, badge, share: 1, hold: Math.max(step, FULL_BAR_MS) });
       badge++;
       frames.push({ points, badge, share: 0, levelUp: badge, jump: true, hold: LEVEL_PAUSE_MS });
       continue;

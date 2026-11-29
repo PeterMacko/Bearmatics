@@ -2,8 +2,9 @@
 // the grid on screen, the first tapped letter, the first-try score. The App turns it into a
 // lesson progress for the shared bar, bear, leave question and summary (asSession).
 import { sameCell, type Cell } from '../cell';
+import { fill, type Copy } from '../i18n';
 import type { LessonProgress } from '../session';
-import { checkSelection, type Puzzle, type SearchLevel } from './grid';
+import { checkSelection, gridLetters, type Puzzle, type SearchLevel } from './grid';
 
 /** What the last action did (the view reacts once per `seq`). */
 type SearchEvent =
@@ -133,4 +134,21 @@ export function asSession(lesson: SearchLesson): LessonProgress & { reviewQueue:
     // Never read by the shell; lesson.test pins the empty review queue.
     reviewQueue: [],
   };
+}
+
+/**
+ * The feedback line of the grid on screen: all found, waiting for the last letter, the word just
+ * found, a wrong pair or a wrong letter (letters mode), or the start text.
+ */
+export function searchMessage(t: Copy, lesson: SearchLesson): string {
+  const { selected, event } = lesson;
+  if (puzzleSolved(lesson)) return t.searchAllFound;
+  if (selected) return t.searchSecond;
+  const lastFound =
+    event?.kind === 'found' ? currentPuzzle(lesson).words[event.word]?.word : undefined;
+  if (event?.kind === 'found' && lastFound)
+    return fill(t.searchFound, { word: gridLetters(lastFound) });
+  if (event?.kind === 'wrong')
+    return event.cells.length === 0 ? t.searchLetterWrong : t.searchWrong;
+  return t.searchReady;
 }

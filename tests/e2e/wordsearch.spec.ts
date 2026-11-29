@@ -334,6 +334,11 @@ test('selection: a quick second tap with detail 1 on the marked letter keeps it;
   await page.waitForTimeout(600);
   await cell(page, a).tap();
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'false');
+  // Every tap was detail 1: the time rule (not the detail rule) kept the mark at tap three and
+  // cancelled it at tap four.
+  expect(await page.evaluate(() => (window as unknown as { details: number[] }).details)).toEqual([
+    1, 1, 1, 1,
+  ]);
   await context.close();
 });
 
