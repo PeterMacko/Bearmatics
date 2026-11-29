@@ -5,7 +5,7 @@
 // Pure functions; the random source is passed in (seeded in tests).
 import { PEXESO_PAIR_COUNTS } from '../../shared/lessonSizes';
 import { shuffled } from '../../shared/random';
-import type { Session } from '../session';
+import type { LessonProgress } from '../session';
 
 export type PexesoLevel = 6 | 7 | 8;
 export const PEXESO_LEVELS: readonly PexesoLevel[] = [6, 7, 8];
@@ -174,11 +174,11 @@ export function boardShape(pairs: PexesoPairs, landscape: boolean): { cols: numb
 }
 
 /**
- * The game in the shape of a lesson Session (the bar, progress, leave question, summary and
- * points read it): one "exercise" per pair; `firstTry` is the game's points before the daily
- * and Bear picks multipliers; feedback 'correct' right after a pair (the correct cue).
+ * The game as lesson progress (the bar, progress, leave question, summary and points read it):
+ * one "exercise" per pair; `firstTry` is the game's points before the daily and Bear picks
+ * multipliers; feedback 'correct' right after a pair (the correct cue). No hints, no review.
  */
-export function asSession(game: PexesoGame): Session<PexesoPicture> {
+export function asSession(game: PexesoGame): LessonProgress {
   const done = isFinished(game);
   const pictures = [...new Set(game.cards)];
   return {
@@ -189,8 +189,6 @@ export function asSession(game: PexesoGame): Session<PexesoPicture> {
     solved: false,
     done,
     feedback: !done && game.last?.kind === 'pair' && game.open.length === 0 ? 'correct' : 'ready',
-    hintStage: 0,
     reviewing: false,
-    reviewQueue: [],
   };
 }

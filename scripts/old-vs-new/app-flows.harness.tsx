@@ -68,6 +68,11 @@ const q = <T extends Element = HTMLElement>(sel: string) => {
   if (!el) throw new Error(`no ${sel}`);
   return el;
 };
+/** A lookup that finds nothing throws, so the step fails like any other (see the flow table). */
+const must = <T,>(found: T | null | undefined, what: string): T => {
+  if (found == null) throw new Error(`no ${what}`);
+  return found;
+};
 const nextBtn = () => q('button.primary[data-state="correct"]');
 const back = () => fireEvent.click(q('.back-button'), { detail: 1 });
 const again = () => fireEvent.click(q('.summary button.primary'), { detail: 1 });
@@ -78,7 +83,7 @@ const leaveYes = () => {
     [...dialog.querySelectorAll('button')].find((b) =>
       /Choose a new|Leave/.test(b.textContent ?? ''),
     );
-  if (yes) fireEvent.click(yes, { detail: 1 });
+  fireEvent.click(must(yes, 'leave button'), { detail: 1 });
 };
 
 let played: string[] = [];
@@ -105,8 +110,13 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   vi.spyOn(Math, 'random').mockImplementation(rnd);
   for (const m of [nMath, oMath])
-    vi.spyOn(m, 'generateSession').mockImplementation((_l, size) =>
-      Array(size).fill({ level: 1, operation: '+', values: [1, 2, 3], blank: 2 }),
+    vi.spyOn(m, 'generateSession').mockImplementation((l, size) =>
+      Array(size).fill(
+        // Level 8 (Small maths take-away) shows the basket only for its own level.
+        l === 8
+          ? { level: 8, operation: '-', values: [3, 1, 2], blank: 2 }
+          : { level: 1, operation: '+', values: [1, 2, 3], blank: 2 },
+      ),
     );
   for (const m of [nBear, oBear])
     vi.spyOn(m, 'generateBearSession').mockImplementation((size) =>
@@ -189,21 +199,16 @@ const maths: Flow = async () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '9' } });
     fireEvent.click(btn('Check answer'));
   });
-  await step('hint', () => {
-    const hint = document.querySelector<HTMLElement>('.hint-button');
-    if (hint) fireEvent.click(hint, { detail: 1 });
-  });
+  await step('hint', () => fireEvent.click(q('.hint-button'), { detail: 1 }));
   await step('shade too soon', () => {
-    const shade = document.querySelector('.hint-backdrop');
-    if (!shade) return;
+    const shade = q('.hint-backdrop');
     fireEvent.pointerDown(shade);
     fireEvent.pointerUp(shade);
     fireEvent.click(shade, { detail: 1 });
   });
   await step('wait', () => wait(700));
   await step('shade', () => {
-    const shade = document.querySelector('.hint-backdrop');
-    if (!shade) return;
+    const shade = q('.hint-backdrop');
     fireEvent.pointerDown(shade);
     fireEvent.pointerUp(shade);
     fireEvent.click(shade, { detail: 1 });
@@ -311,10 +316,7 @@ const logic =
         }
       }
       if (i === 1) {
-        await step('show me', () => {
-          const show = document.querySelector<HTMLElement>('.logic-show-me');
-          if (show) fireEvent.click(show, { detail: 1 });
-        });
+        await step('show me', () => fireEvent.click(q('.logic-show-me'), { detail: 1 }));
         for (let k = 0; k < 6; k++) await step(`show ${k}`, () => wait(1000));
       }
       await step(`next ${i}`, () => {
@@ -326,6 +328,8 @@ const logic =
     }
     await step('again', () => again());
     await step('settle again', () => wait(5000));
+    // Bear path: one planned arrow is unsent work, so Back asks (patterns have none).
+    if (level === 1) await step('plan again', () => tap('Right'));
     await step('back', () => back());
     await step('leave', () => leaveYes());
   };
@@ -353,14 +357,10 @@ const pexeso =
       fireEvent.click(cards()[1], { detail: 2 });
     });
     await step('close', () => wait(1600));
-    await step('help', () => {
-      const help = document.querySelector<HTMLElement>('.pexeso-help-button');
-      if (help) fireEvent.click(help, { detail: 1 });
-    });
+    await step('help', () => fireEvent.click(q('.pexeso-help-button'), { detail: 1 }));
     await step('help close', () => {
       wait(700);
-      const close = document.querySelector<HTMLElement>('.dialog-close');
-      if (close) fireEvent.click(close, { detail: 1 });
+      fireEvent.click(q('.dialog-close'), { detail: 1 });
     });
     for (let i = 0; i < pairs && !document.querySelector('.summary'); i++) {
       await step(`a ${i}`, () => {
@@ -393,7 +393,7 @@ const search: Flow = async () => {
   const letters = () =>
     [...document.querySelectorAll('.ws-cell')].map((c) => (c.textContent ?? '').trim());
   const words = () =>
-    [...document.querySelectorAll('.ws-word, .ws-words li, .ws-word-list button')]
+    [...document.querySelectorAll('.ws-word, .ws-words li')]
       .map((w) =>
         (w.textContent ?? '')
           .trim()
@@ -437,8 +437,7 @@ const search: Flow = async () => {
     for (const w of words()) {
       await step(`find ${g} ${w}`, () => {
         wait(600);
-        const at = locate(w);
-        if (!at) return void log.push(`nf ${w}`);
+        const at = must(locate(w), `word ${w} in the grid`);
         fireEvent.click(cell(at[0], at[1]), { detail: 1 });
         wait(600);
         fireEvent.click(cell(at[2], at[3]), { detail: 1 });
@@ -446,28 +445,31 @@ const search: Flow = async () => {
     }
     await step(`settle ${g}`, () => wait(1000));
     await step(`next ${g}`, () => {
-      const next = document.querySelector<HTMLElement>('button.primary[data-state="correct"]');
-      if (!next) return;
+      const next = nextBtn();
       fireEvent.click(next, { detail: 1 });
       fireEvent.click(next, { detail: 2 });
     });
     await step(`after ${g}`, () => wait(600));
   }
   await step('summary again', () => again());
+  // A first letter tapped is unsent work, so Back asks.
+  await step('letter again', () => {
+    wait(700);
+    fireEvent.click(cell(0, 0), { detail: 1 });
+  });
   await step('back', () => back());
   await step('leave', () => leaveYes());
 };
 const picks: Flow = async () => {
   await step('open', () => tap('Bear picks a game'));
-  await step('age soon', () => {
-    const age = screen.queryAllByRole('button').find((b) => (b.textContent ?? '').startsWith('6'));
-    if (age) fireEvent.click(age, { detail: 1 });
-  });
+  const age = (n: string) =>
+    must(
+      screen.queryAllByRole('button').find((b) => (b.textContent ?? '').startsWith(n)),
+      `age ${n}`,
+    );
+  await step('age soon', () => fireEvent.click(age('6'), { detail: 1 }));
   await step('wait', () => wait(700));
-  await step('age', () => {
-    const age = screen.queryAllByRole('button').find((b) => (b.textContent ?? '').startsWith('6'));
-    if (age) fireEvent.click(age, { detail: 1 });
-  });
+  await step('age', () => fireEvent.click(age('6'), { detail: 1 }));
   await step('another soon', () => fireEvent.click(q('.pick-another'), { detail: 1 }));
   await step('w', () => wait(700));
   await step('another', () => fireEvent.click(q('.pick-another'), { detail: 1 }));
@@ -494,8 +496,7 @@ const smallTake: Flow = async () => {
   await step('start', () => tap('Let’s count'));
   for (let k = 0; k < 4; k++)
     await step(`basket ${k}`, () => {
-      const items = document.querySelectorAll<HTMLElement>('.basket-picture');
-      if (items[0]) fireEvent.click(items[0], { detail: 1 });
+      fireEvent.click(q('.basket-picture'), { detail: 1 });
       if (k === 1) wait(400);
     });
   await step('back', () => back());
@@ -524,10 +525,7 @@ const menus: Flow = async () => {
     }
     await step('level 0 again', () => fireEvent.click(levels()[0]));
     await clickCounts('level 0 again');
-    await step('age badge', () => {
-      const badge = document.querySelector<HTMLElement>('.level-age');
-      if (badge) fireEvent.click(badge);
-    });
+    await step('age badge', () => fireEvent.click(q('.level-age')));
     await step('wait', () => wait(5000));
     await step('back', () => back());
   }
@@ -537,13 +535,13 @@ const picksAll: Flow = async () => {
   await step('wait', () => wait(700));
   await step('age 9', () => {
     const age = screen.queryAllByRole('button').find((b) => (b.textContent ?? '').startsWith('9'));
-    if (age) fireEvent.click(age, { detail: 1 });
+    fireEvent.click(must(age, 'age 9'), { detail: 1 });
   });
   for (let i = 0; i < 24; i++) {
     await step(`w${i}`, () => wait(700));
     await step(`size ${i}`, () => {
       const r = document.querySelectorAll<HTMLInputElement>('input[name="pick-size"]');
-      if (r.length) fireEvent.click(r[i % r.length]);
+      fireEvent.click(must(r[i % r.length], 'pick-size radio'));
     });
     if (i % 4 === 3) {
       await step(`play ${i}`, () => fireEvent.click(q('.pick-play'), { detail: 1 }));
@@ -573,23 +571,27 @@ const reduced =
     await flow();
   };
 
-test.each([
-  ['maths', maths],
-  ['listen', listen],
-  ['write', write],
-  ['bear path demo', logic(1, true)],
-  ['bear path', logic(1, false)],
-  ['patterns demo', logic(3, true)],
-  ['pexeso 6', pexeso(6)],
-  ['pexeso 7', pexeso(7)],
-  ['word search', search],
-  ['bear picks', picks],
-  ['small take-away', smallTake],
-  ['menus', menus],
-  ['bear picks all', picksAll],
-  ['bear path demo reduced', reduced(logic(1, true))],
-  ['patterns demo reduced', reduced(logic(3, true))],
-])('%s: base and head identical', async (_n, flow) => {
-  // No flow has a step that may throw today; list such step labels here per flow if needed.
-  await compare(flow);
+// Flow name, flow, and the labels of its steps that are expected to throw (find nothing).
+// 'leave' after a back on a lesson without progress: the lesson ends at once, no dialog.
+const NO_DIALOG = ['leave'];
+const flows: [string, Flow, readonly string[]][] = [
+  ['maths', maths, []],
+  ['listen', listen, NO_DIALOG],
+  ['write', write, []],
+  ['bear path demo', logic(1, true), []],
+  ['bear path', logic(1, false), []],
+  ['patterns demo', logic(3, true), NO_DIALOG],
+  ['pexeso 6', pexeso(6), []],
+  ['pexeso 7', pexeso(7), []],
+  ['word search', search, []],
+  ['bear picks', picks, NO_DIALOG],
+  ['small take-away', smallTake, NO_DIALOG],
+  ['menus', menus, []],
+  ['bear picks all', picksAll, [3, 7, 11, 15, 19, 23].map((i) => `leave ${i}`)],
+  ['bear path demo reduced', reduced(logic(1, true)), []],
+  ['patterns demo reduced', reduced(logic(3, true)), NO_DIALOG],
+];
+
+test.each(flows)('%s: base and head identical', async (_n, flow, expectedErrors) => {
+  await compare(flow, expectedErrors);
 });
