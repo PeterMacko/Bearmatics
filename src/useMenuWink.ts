@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { REDUCED_MOTION_QUERY } from './motion';
 
+/** The menu bear winks after this long without a wink... */
+export const WINK_EVERY_MS = 30000;
+/** ...and keeps its eye shut this long. */
+export const WINK_MS = 240;
+
 /** Opt-in idle gesture: never used by practice or expression feedback. */
 export function useMenuWink(enabled: boolean) {
   const [winking, setWinking] = useState(false);
@@ -17,8 +22,8 @@ export function useMenuWink(enabled: boolean) {
         timer = setTimeout(() => {
           setWinking(false);
           schedule();
-        }, 240);
-      }, 30000);
+        }, WINK_MS);
+      }, WINK_EVERY_MS);
     };
     const restart = () => {
       clearTimeout(timer);

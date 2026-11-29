@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FeedbackAudio } from './audio';
 import type { Feedback } from './session';
+
+/** A sound of the feedback audio (`FeedbackAudio.play`). */
+type Cue = Parameters<FeedbackAudio['play']>[0];
 
 /**
  * Feedback sounds for a practice session. Sound is wanted by default but only activated by
@@ -33,6 +36,24 @@ export function useFeedbackAudio(
     },
     [audio],
   );
+  /** Sound on and allowed: plays `cue`. */
+  const playIfOn = (cue: Cue) => {
+    if (desiredSound.current && readySound.current) audio.play(cue);
+  };
+  /**
+   * Like playIfOn; a play that fails marks sound as unavailable (until it is allowed again).
+   * The same function while `audio` stays, so the effects below run when they did before.
+   */
+  const playOrMarkFailed = useCallback(
+    (cue: Cue) => {
+      if (desiredSound.current && readySound.current && !audio.play(cue)) {
+        readySound.current = false;
+        setSoundReady(false);
+        setAudioUnavailable(true);
+      }
+    },
+    [audio],
+  );
   useEffect(() => {
     if (feedback !== 'correct' && feedback !== 'incorrect') {
       lastReaction.current = '';
@@ -41,22 +62,14 @@ export function useFeedbackAudio(
     const key = `${feedback}:${attempts}`;
     if (lastReaction.current === key) return;
     lastReaction.current = key;
-    if (desiredSound.current && readySound.current && !audio.play(feedback)) {
-      readySound.current = false;
-      setSoundReady(false);
-      setAudioUnavailable(true);
-    }
-  }, [feedback, attempts, soundEnabled, audio]);
+    playOrMarkFailed(feedback);
+  }, [feedback, attempts, soundEnabled, playOrMarkFailed]);
   useEffect(() => {
     if (!done || completionConsumed.current) return;
     // Consume even when muted/blocked/pending: activation must not replay history.
     completionConsumed.current = true;
-    if (desiredSound.current && readySound.current && !audio.play('complete')) {
-      readySound.current = false;
-      setSoundReady(false);
-      setAudioUnavailable(true);
-    }
-  }, [done, audio]);
+    playOrMarkFailed('complete');
+  }, [done, playOrMarkFailed]);
   // Only invoke synchronously from interaction handlers, never from effects.
   const activateSound = async () => {
     if (!desiredSound.current || readySound.current || pendingSound.current) return;
@@ -87,20 +100,12 @@ export function useFeedbackAudio(
     }
   };
   /** A new bear badge (SCRUM-117): plays only when sound is on and already allowed. */
-  const playBadge = () => {
-    if (desiredSound.current && readySound.current) audio.play('badge');
-  };
-  const playPop = () => {
-    if (desiredSound.current && readySound.current) audio.play('pop');
-  };
+  const playBadge = () => playIfOn('badge');
+  const playPop = () => playIfOn('pop');
   /** SCRUM-262: the bear's soft step on the logic grid (follows Mute). */
-  const playStep = () => {
-    if (desiredSound.current && readySound.current) audio.play('step');
-  };
+  const playStep = () => playIfOn('step');
   /** SCRUM-324: a Pexeso card turns over (follows Mute). */
-  const playFlip = () => {
-    if (desiredSound.current && readySound.current) audio.play('flip');
-  };
+  const playFlip = () => playIfOn('flip');
   /**
    * SCRUM-172: the bear's growl when it is tapped. Follows Mute; the tap is a user gesture, so
    * it may also allow sound that no Start has allowed yet (menus).
@@ -111,9 +116,7 @@ export function useFeedbackAudio(
       audio.play('growl');
       return;
     }
-    void activateSound().then(() => {
-      if (desiredSound.current && readySound.current) audio.play('growl');
-    });
+    void activateSound().then(() => playIfOn('growl'));
   };
   /** Call when a new session starts so its reactions and fanfare can play. */
   const resetForNewSession = () => {
