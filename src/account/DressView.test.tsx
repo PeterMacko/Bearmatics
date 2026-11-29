@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BearLook } from '../../shared/bearLook';
 import { copy } from '../i18n';
 import AccountScreens from './AccountScreens';
-import type { AccountScreen } from './AccountViews';
+import type { AccountScreen } from './AccountScreens';
 import type { Account } from './api';
 import { describeLook } from './bearLook';
 

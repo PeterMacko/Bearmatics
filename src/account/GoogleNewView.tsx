@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import * as api from './api';
 import { AccountError, type Account } from './api';
-import { DressView, LookChoice, useDressing, useLookChoice } from './DressView';
+import { NewBearFields, useNewBear } from './NewBearFields';
 import {
-  Field,
   GoogleButton,
   Message,
   ParentCheck,
@@ -22,10 +21,9 @@ export function GoogleNewView({
   onSignedIn,
 }: Common & { onSignedIn: (account: Account) => void }) {
   const [nickname, setNickname] = useState('');
-  const choice = useLookChoice();
-  const dress = useDressing(onSubView);
+  const bear = useNewBear(t, onSubView);
   const [parent, setParent] = useState(false);
-  const { busy, error, setError, run } = useAction();
+  const { busy, error, setError, run } = useAction(t);
   const [expired, setExpired] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -39,7 +37,7 @@ export function GoogleNewView({
         onSignedIn(
           await api.completeGoogle({
             nickname: nickname.trim(),
-            look: choice.look,
+            look: bear.choice.look,
             parentConfirmed: parent,
           }),
         ),
@@ -49,38 +47,11 @@ export function GoogleNewView({
       },
     );
   };
-  if (dress.dressing) {
-    return (
-      <DressView
-        t={t}
-        initial={choice.look}
-        onSave={(look) => {
-          choice.replace(look);
-          dress.close();
-        }}
-        onCancel={dress.close}
-      />
-    );
-  }
+  if (bear.dressView) return bear.dressView;
   return (
     <Screen t={t} title={t.googleNewTitle} intro={t.googleNewIntro} headingRef={headingRef}>
       <form className="account-form" onSubmit={submit} noValidate aria-busy={busy}>
-        <Field
-          label={t.nickname}
-          hint={t.nicknameHint}
-          value={nickname}
-          onChange={setNickname}
-          autoComplete="off"
-          maxLength={20}
-        />
-        <LookChoice
-          t={t}
-          looks={choice.looks}
-          chosen={choice.chosen}
-          onChoose={choice.setChosen}
-          onCustomize={dress.open}
-          customizeRef={dress.opener}
-        />
+        <NewBearFields t={t} nickname={nickname} onNickname={setNickname} bear={bear} />
         <ParentCheck t={t} checked={parent} onChange={setParent} onPrivacy={onPrivacy} />
         <Message error={error} />
         {expired ? (

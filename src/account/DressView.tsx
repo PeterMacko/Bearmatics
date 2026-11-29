@@ -17,7 +17,6 @@ import { describeLook } from './bearLook';
 import LookPartIcon from './LookPartIcon';
 import { useDressLayout } from './useDressLayout';
 import { Message, useAction, type T } from './fields';
-import { errorText } from './problems';
 
 /** Tells App that a sub-screen is open (`close` cancels it, used by the bar's Back). */
 type SubView = (close: (() => void) | null) => void;
@@ -103,17 +102,14 @@ export function DressView({
 }) {
   const [look, setLook] = useState(initial);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const action = useAction();
+  const action = useAction(t);
   useEffect(() => {
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
   }, []);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void action.run(
-      async () => onSave(look),
-      (e) => errorText(t, e),
-    );
+    void action.run(async () => onSave(look));
   };
   const surprise = () => {
     let next = randomLook();

@@ -3,7 +3,7 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { copy } from '../i18n';
 import AccountScreens from './AccountScreens';
-import type { AccountScreen } from './AccountViews';
+import type { AccountScreen } from './AccountScreens';
 
 const t = copy.en.account;
 const show = (props: { screen: AccountScreen; notice?: string; signedIn?: boolean }) =>

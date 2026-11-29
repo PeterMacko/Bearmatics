@@ -2,6 +2,7 @@
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Copy } from '../i18n';
 import MenuHeading from '../MenuHeading';
+import { errorText } from './problems';
 
 export type T = Copy['account'];
 
@@ -14,14 +15,20 @@ export type Common = {
   onSubView?: (close: (() => void) | null) => void;
 };
 
-/** Runs one request at a time with a busy flag and a single message line. */
-export function useAction() {
+/**
+ * Runs one request at a time with a busy flag and a single message line. A failure shows the
+ * account error's text (`errorText`) unless the call gives its own `onError`.
+ */
+export function useAction(t: T) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   // A ref, not state: a fast double tap must not send the request twice.
   const running = useRef(false);
-  const run = async (work: () => Promise<void>, onError: (e: unknown) => string) => {
+  const run = async (
+    work: () => Promise<void>,
+    onError: (e: unknown) => string = (e) => errorText(t, e),
+  ) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { GrownUpWindow } from './account/ProfileWindows';
+import { GrownUpWindow } from './account/windows/GrownUpWindow';
 import { PickAgeScreen } from './bearPicks/BearPicksScreens';
 import CourseChoice from './CourseChoice';
 import { copy } from './i18n';

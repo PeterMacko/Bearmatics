@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AccountScreen } from './AccountViews';
+import type { AccountScreen } from './AccountScreens';
 import { googleAvailable, loadAccount, type Account } from './api';
 
 /**

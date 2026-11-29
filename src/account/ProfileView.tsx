@@ -9,13 +9,11 @@ import { DressView, useDressing } from './DressView';
 import * as api from './api';
 import type { Account } from './api';
 import { PrivacyLink, type Common, type T } from './fields';
-import {
-  EmailWindow,
-  GrownUpWindow,
-  LeaderboardWindow,
-  NicknameWindow,
-  PasswordWindow,
-} from './ProfileWindows';
+import { EmailWindow } from './windows/EmailWindow';
+import { GrownUpWindow } from './windows/GrownUpWindow';
+import { LeaderboardWindow } from './windows/LeaderboardWindow';
+import { NicknameWindow } from './windows/NicknameWindow';
+import { PasswordWindow } from './windows/PasswordWindow';
 
 type ProfileWindowName = 'nickname' | 'email' | 'leaderboard' | 'password' | 'sign-out' | 'delete';
 

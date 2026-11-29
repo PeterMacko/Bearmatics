@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import * as api from './api';
 import type { Account } from './api';
-import { DressView, LookChoice, useDressing, useLookChoice } from './DressView';
 import {
   Field,
   Message,
@@ -11,8 +10,9 @@ import {
   useAction,
   type Common,
 } from './fields';
+import { NewBearFields, useNewBear } from './NewBearFields';
 import { passwordKey } from './passwordKey';
-import { errorText, firstProblem, nicknameProblem } from './problems';
+import { firstProblem, nicknameProblem } from './problems';
 import { validEmail, validPassword, validUsername } from './rules';
 
 export function SignUpView({
@@ -27,11 +27,10 @@ export function SignUpView({
   const [again, setAgain] = useState('');
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
-  const choice = useLookChoice();
-  const dress = useDressing(onSubView);
+  const bear = useNewBear(t, onSubView);
   const [parent, setParent] = useState(false);
   const [checked, setChecked] = useState(false);
-  const { busy, error, setError, run } = useAction();
+  const { busy, error, setError, run } = useAction(t);
   const nicknameWrong = nicknameProblem(t, nickname);
   const problem = firstProblem([
     !validUsername(username) && t.errors.username,
@@ -48,34 +47,20 @@ export function SignUpView({
       setError(problem);
       return;
     }
-    void run(
-      async () =>
-        onSignedIn(
-          await api.signUp({
-            username,
-            key: await passwordKey(username, password),
-            email: email.trim(),
-            nickname: nickname.trim(),
-            look: choice.look,
-            parentConfirmed: parent,
-          }),
-        ),
-      (e) => errorText(t, e),
+    void run(async () =>
+      onSignedIn(
+        await api.signUp({
+          username,
+          key: await passwordKey(username, password),
+          email: email.trim(),
+          nickname: nickname.trim(),
+          look: bear.choice.look,
+          parentConfirmed: parent,
+        }),
+      ),
     );
   };
-  if (dress.dressing) {
-    return (
-      <DressView
-        t={t}
-        initial={choice.look}
-        onSave={(look) => {
-          choice.replace(look);
-          dress.close();
-        }}
-        onCancel={dress.close}
-      />
-    );
-  }
+  if (bear.dressView) return bear.dressView;
   return (
     <Screen t={t} title={t.createTitle} intro={t.createIntro} headingRef={headingRef}>
       <form className="account-form" onSubmit={submit} noValidate aria-busy={busy}>
@@ -116,22 +101,12 @@ export function SignUpView({
           maxLength={254}
           invalid={checked && !validEmail(email)}
         />
-        <Field
-          label={t.nickname}
-          hint={t.nicknameHint}
-          value={nickname}
-          onChange={setNickname}
-          autoComplete="off"
-          maxLength={20}
-          invalid={checked && !!nicknameWrong}
-        />
-        <LookChoice
+        <NewBearFields
           t={t}
-          looks={choice.looks}
-          chosen={choice.chosen}
-          onChoose={choice.setChosen}
-          onCustomize={dress.open}
-          customizeRef={dress.opener}
+          nickname={nickname}
+          onNickname={setNickname}
+          nicknameInvalid={checked && !!nicknameWrong}
+          bear={bear}
         />
         <ParentCheck t={t} checked={parent} onChange={setParent} onPrivacy={onPrivacy} />
         <Message error={error} />
