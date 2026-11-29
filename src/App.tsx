@@ -50,7 +50,6 @@ import { useBearPathLesson, useBearPathState } from './logic/useBearPathLesson';
 import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
 import { isPexesoLevel } from './logic/pexeso';
 import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
-import { demoSeen } from './demoSeen';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { pickAnother, pickGame, type Game } from './bearPicks/picker';
 import { readBearPicks, writeBearPicks, type PickSize } from './bearPicks/storage';
@@ -366,7 +365,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const current = session ? currentExercise(session) : undefined;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
-  const { presentation, freshRun, beginRun, showNext, showDemo, hideDemo } = lessonRun;
+  const { presentation, freshRun, beginRun, showNext, hideDemo } = lessonRun;
   // Its board focus effect runs here, where it ran in App.
   const pexeso = usePexesoLesson(pexesoState, {
     t,
@@ -413,27 +412,14 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const showHint = () => setSession((previous) => previous && nextHintStage(previous));
   const modalOpen =
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
-  // SCRUM-262: a Logic lesson starts with the picture demo (SCRUM-289: only until it has been
-  // seen once on this device), then the first puzzle.
+  // SCRUM-262: the Logic menu's level picks the game (1-2 bear path, 3-5 patterns, 6-8 Pexeso);
+  // each game starts its own lesson (the two picture games with their demo).
   const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
     const lessonLevel = pick ? pick.level : logicLevel;
-    if (isPexesoLevel(lessonLevel)) {
-      pexeso.start(lessonLevel, !!pick);
-      return;
-    }
     const lessonSize = pick ? pick.size : logicSize;
-    freshRun();
-    beginRun(lessonSize, { course: 'logic', level: lessonLevel }, !!pick);
-    bearPathState.clearPlan();
-    // SCRUM-289 / SCRUM-299: each game's demo plays until it has been seen to the end once on
-    // this device (one shared helper, one flag per game).
-    if (demoSeen(isPatternLevel(lessonLevel) ? 'patterns' : 'bear-path')) hideDemo();
-    else showDemo();
-    if (isPatternLevel(lessonLevel)) {
-      patternState.begin(lessonLevel, lessonSize);
-      return;
-    }
-    bearPathState.begin(lessonLevel, lessonSize);
+    if (isPexesoLevel(lessonLevel)) pexeso.start(lessonLevel, !!pick);
+    else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);
+    else bearPath.start(lessonLevel, lessonSize, !!pick);
   };
   const bearPath = useBearPathLesson(bearPathState, {
     t,

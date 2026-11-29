@@ -3,6 +3,7 @@
 // lesson), the lesson's screen needs the sound and run pieces that come later: useBearPathState
 // sits where the state sat in App, useBearPathLesson after the Logic start (no effects in either).
 import { useState, type RefObject } from 'react';
+import { demoSeen } from '../demoSeen';
 import type { Copy } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, RunningLesson } from '../lesson/types';
@@ -31,25 +32,18 @@ export function useBearPathState() {
   const [level, setLevel] = useState<LogicLevel>(1);
   const [session, setSession] = useState<Session<BearPuzzle> | null>(null);
   const [arrows, setArrows] = useState<Arrow[]>([]);
-  /** A new lesson's puzzles (the Logic start runs the shared prologue first). */
-  const begin = (lessonLevel: LogicLevel, size: number) => {
-    setLevel(lessonLevel);
-    setSession(
-      createSession(lessonLevel === 2 ? generateStoneSession(size) : generateBearSession(size)),
-    );
-  };
   /** No arrows planned (every lesson start and every way out). */
   const clearPlan = () => setArrows([]);
   /** Leaving the lesson. */
   const end = () => setSession(null);
   const running: RunningLesson | null = session && { progress: session };
-  return { running, end, level, session, setSession, arrows, setArrows, begin, clearPlan };
+  return { running, end, level, setLevel, session, setSession, arrows, setArrows, clearPlan };
 }
 
 export type BearPathState = ReturnType<typeof useBearPathState>;
 
 export function useBearPathLesson(
-  { level, session, setSession, arrows, setArrows }: BearPathState,
+  { level, setLevel, session, setSession, arrows, setArrows, clearPlan }: BearPathState,
   {
     t,
     keysActive,
@@ -68,8 +62,24 @@ export function useBearPathLesson(
     onAgain: () => void;
   },
 ) {
-  const { activateSound, presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
+  const { activateSound, presentation, freshRun, beginRun, showNext } = lessonRun;
+  const { demoRun, showDemo, hideDemo, demoDone } = lessonRun;
   const puzzle = session ? currentExercise(session) : undefined;
+  /**
+   * A new lesson: the shared prologue, no arrows planned, the picture demo until it has been seen
+   * to the end once on this device (SCRUM-289), then the puzzles.
+   */
+  const start = (lessonLevel: LogicLevel, size: number, bearPicks: boolean) => {
+    freshRun();
+    beginRun(size, { course: 'logic', level: lessonLevel }, bearPicks);
+    clearPlan();
+    if (demoSeen('bear-path')) hideDemo();
+    else showDemo();
+    setLevel(lessonLevel);
+    setSession(
+      createSession(lessonLevel === 2 ? generateStoneSession(size) : generateBearSession(size)),
+    );
+  };
   const next = () => {
     showNext();
     setArrows([]);
@@ -117,5 +127,5 @@ export function useBearPathLesson(
       }
     : null;
 
-  return { kind };
+  return { kind, start };
 }
