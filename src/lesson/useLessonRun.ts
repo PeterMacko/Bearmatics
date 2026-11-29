@@ -1,0 +1,70 @@
+// The pieces every lesson run shares (SCRUM-335 RF-01): the presentation counter, the picture
+// demo, and the start/Next prologue. No effects: App calls it right after the sound and points
+// hooks it builds on, where these pieces used to sit.
+import { useRef, useState } from 'react';
+import { markDemoSeen, type DemoName } from '../demoSeen';
+import { startLessonClock } from '../lessonTime';
+import type { LessonPlace } from '../progress/useLessonPoints';
+
+export function useLessonRun({
+  resetForNewSession,
+  activateSound,
+  beginLesson,
+}: {
+  /** Fresh feedback sounds for a new run (useFeedbackAudio). */
+  resetForNewSession: () => void;
+  /** Wakes the sound from the tap that called (useFeedbackAudio). */
+  activateSound: () => Promise<unknown>;
+  /** The points lesson (useLessonPoints). */
+  beginLesson: (lessonSize: number, place: LessonPlace) => void;
+}) {
+  // Counts presentations (new example, review repeat, new lesson): lesson views are keyed by it
+  // and the take-away basket starts full for each (SCRUM-156).
+  const [presentation, setPresentation] = useState(0);
+  // Non-zero while the picture demo shows (SCRUM-262); each showing gets a new number.
+  const [demoRun, setDemoRun] = useState(0);
+  const demoCount = useRef(0);
+
+  /** A new presentation without the rest of Next (Word search's next grid). */
+  const nextPresentation = () => setPresentation((n) => n + 1);
+  /**
+   * The start of every lesson run: a new presentation, fresh feedback sounds, and the sound woken
+   * by this tap. English keeps its presentation (`keepPresentation`): its Start never bumped it.
+   */
+  const freshRun = ({ keepPresentation = false }: { keepPresentation?: boolean } = {}) => {
+    if (!keepPresentation) setPresentation((n) => n + 1);
+    resetForNewSession();
+    void activateSound();
+  };
+  /** SCRUM-211: the lesson clock starts with the first exercise; the points lesson with it. */
+  const beginRun = (lessonSize: number, place: LessonPlace, bearPicks: boolean) => {
+    startLessonClock(lessonSize);
+    beginLesson(lessonSize, { ...place, ...(bearPicks && { bearPicks: true }) });
+  };
+  /** Next in a lesson: the tap wakes the sound and shows a new presentation. */
+  const showNext = () => {
+    void activateSound();
+    setPresentation((n) => n + 1);
+  };
+  const showDemo = () => setDemoRun(++demoCount.current);
+  const hideDemo = () => setDemoRun(0);
+  /** A demo played to its end (leaving earlier unmounts it without this call). */
+  const demoDone = (name: DemoName) => () => {
+    markDemoSeen(name);
+    setDemoRun(0);
+  };
+
+  return {
+    presentation,
+    nextPresentation,
+    freshRun,
+    beginRun,
+    showNext,
+    demoRun,
+    showDemo,
+    hideDemo,
+    demoDone,
+  };
+}
+
+export type LessonRun = ReturnType<typeof useLessonRun>;

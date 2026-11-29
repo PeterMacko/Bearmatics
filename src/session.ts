@@ -17,6 +17,16 @@ export type Session<E = Exercise> = {
   reviewQueue: readonly E[];
 };
 
+/**
+ * What the lesson shell reads of any lesson: progress bar, bear, feedback sounds, leave question,
+ * summary and points. A `Session` is one; Pexeso and Word search build one from their own state
+ * (`asSession`). `hintStage` exists only where hints do (maths): an opened hint is progress.
+ */
+export type LessonProgress = Pick<
+  Session<unknown>,
+  'exercises' | 'index' | 'firstTry' | 'attempts' | 'solved' | 'done' | 'feedback' | 'reviewing'
+> & { hintStage?: number };
+
 export const MAX_HINT_STAGE = 3;
 
 /** Exercise counts a child can choose for a lesson (shared with the server's check). */
@@ -124,15 +134,21 @@ export function nextHintStage<E>(session: Session<E>): Session<E> {
   return { ...session, hintStage: session.hintStage + 1 };
 }
 
-/** Leaving needs confirmation once any progress or a typed answer would be lost. */
-export function hasProgress<E>(session: Session<E>, answer: string): boolean {
+/**
+ * Leaving needs confirmation once any progress or unsent work would be lost: a typed answer
+ * (blank does not count) or a game's own flag (a first card turned, arrows planned).
+ */
+export function hasProgress(session: LessonProgress, work: string | boolean): boolean {
   return Boolean(
-    session.index > 0 || session.attempts > 0 || session.hintStage > 0 || answer.trim(),
+    session.index > 0 ||
+    session.attempts > 0 ||
+    (session.hintStage ?? 0) > 0 ||
+    (typeof work === 'string' ? work.trim() : work),
   );
 }
 
 /** Value for the top progress bar (all originals count as done while reviewing). */
-export function progressValue<E>(session: Session<E>): number {
+export function progressValue(session: LessonProgress): number {
   return session.reviewing ? session.exercises.length : session.index + (session.solved ? 1 : 0);
 }
 
@@ -146,7 +162,7 @@ export function nextAction<E>(session: Session<E>): 'next' | 'finish' | 'reviewS
   return session.reviewQueue.length > 0 || session.attempts > 1 ? 'reviewStart' : 'finish';
 }
 
-export function bearMood<E>(session: Session<E> | null): 'happy' | 'sad' | 'neutral' {
+export function bearMood(session: LessonProgress | null): 'happy' | 'sad' | 'neutral' {
   if (session?.done || session?.feedback === 'correct') return 'happy';
   return session?.feedback === 'incorrect' ? 'sad' : 'neutral';
 }
