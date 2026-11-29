@@ -7,7 +7,6 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { generateSession, type Level } from './math/engine';
@@ -34,6 +33,7 @@ import {
   startLessonClock,
 } from './lessonTime';
 import { lessonStatus } from './lesson/lessonText';
+import type { LessonKind, PickStart, RunningLesson } from './lesson/types';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU } from './courseMenus';
 import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
@@ -53,7 +53,6 @@ import { useFeedbackAudio } from './useFeedbackAudio';
 import {
   ARROW_LIMIT,
   bearChecker,
-  encodeArrows,
   generateBearSession,
   generateStoneSession,
   type Arrow,
@@ -116,24 +115,9 @@ import {
   openHintStage,
   progressValue,
   submitAnswer,
+  type LessonProgress,
   type Session,
 } from './session';
-
-/** The lesson on screen, whichever kind (maths, listen, write). */
-type LessonKind = {
-  session: Session<unknown>;
-  /** What the child has typed or chosen (unsent work counts for the leave question). */
-  answer: string;
-  /** Name of the top progress bar. */
-  trail: string;
-  eyebrow?: string;
-  finishedLabel?: string;
-  onAgain: () => void;
-  practice: () => ReactNode;
-};
-
-/** SCRUM-309: a lesson started by "Bear picks a game" (its level and exercise count). */
-type PickStart<L> = { level: L; size: number };
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
@@ -206,7 +190,11 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     pexesoTimer.current = 0;
   };
   useEffect(() => () => window.clearTimeout(pexesoTimer.current), []);
-  const pexesoSession = useMemo(() => pexeso && pexesoAsSession(pexeso), [pexeso]);
+  // Pexeso's summary heading takes focus without scrolling.
+  const pexesoRun = useMemo<RunningLesson | null>(
+    () => pexeso && { progress: pexesoAsSession(pexeso), summaryFocus: { preventScroll: true } },
+    [pexeso],
+  );
   const demoCount = useRef(0);
   const showDemo = () => setDemoRun(++demoCount.current);
   // A demo played to its end (leaving earlier unmounts it without this call).
@@ -214,8 +202,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     markDemoSeen(name);
     setDemoRun(0);
   };
-  // SCRUM-241: Word search. The lesson keeps its own state; `searchSession` is its Session shape
-  // for the bar, bear, leave question, summary and points.
+  // SCRUM-241: Word search. The lesson keeps its own state; `searchRun` is its progress for the
+  // bar, bear, leave question, summary and points.
   const [searchLevel, setSearchLevel] = useState<SearchLevel>(1);
   const [searchSize, setSearchSize] = useState(10);
   const [searchLesson, setSearchLessonState] = useState<SearchLesson | null>(null);
@@ -226,16 +214,23 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     searchRef.current = next;
     setSearchLessonState(next);
   };
-  const searchSession = useMemo(() => searchLesson && asSession(searchLesson), [searchLesson]);
-  // The practice on screen, maths or English: drives bear, progress, Back and feedback sounds.
-  const active: Session<unknown> | null =
-    session ??
-    englishSession ??
-    writeSession ??
-    logicSession ??
-    patternSession ??
-    searchSession ??
-    pexesoSession;
+  // Word search plays a pop and the word for a found word, nothing for a wrong pair (scope 3),
+  // so its feedback does not start the answer melodies; the completion fanfare stays.
+  const searchRun = useMemo<RunningLesson | null>(
+    () => searchLesson && { progress: asSession(searchLesson), sounds: 'fanfare-only' },
+    [searchLesson],
+  );
+  const run = (progress: LessonProgress | null): RunningLesson | null => progress && { progress };
+  // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
+  const running =
+    run(session) ??
+    run(englishSession) ??
+    run(writeSession) ??
+    run(logicSession) ??
+    run(patternSession) ??
+    searchRun ??
+    pexesoRun;
+  const active = running?.progress ?? null;
   // Set on every screen change: the new screen's heading takes focus (effect below).
   const focusMenuHeading = useRef(false);
   // Optional account (SCRUM-97). Everything works signed out; the server may be missing.
@@ -326,11 +321,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     playStep,
     playFlip,
     playGrowl,
-    // Word search plays a pop and the word for a found word, nothing for a wrong pair (scope 3),
-    // so its feedback does not start the answer melodies; the completion fanfare stays.
   } = useFeedbackAudio(
-    searchLesson ? undefined : active?.feedback,
-    searchLesson ? undefined : active?.attempts,
+    running?.sounds === 'fanfare-only' ? undefined : active?.feedback,
+    running?.sounds === 'fanfare-only' ? undefined : active?.attempts,
     active?.done,
   );
   // SCRUM-148: the leaderboard window (from the points + bar button).
@@ -408,7 +401,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const requestLeave = (then: (() => void) | null = null) => {
     if (settingsOpen || hintOpen || leaveOpen || pexesoHelpOpen) return;
     afterLeave.current = then;
-    if (lessonKind && hasProgress(lessonKind.session, lessonKind.answer)) setLeaveOpen(true);
+    if (lessonKind && hasProgress(lessonKind.progress, lessonKind.hasWork)) setLeaveOpen(true);
     else {
       endPractice();
       then?.();
@@ -417,12 +410,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
-  // When any lesson ends, its summary heading takes focus (Pexeso without scrolling). Only one
-  // lesson runs at a time, so this is the moment the lesson on screen turns done.
+  // When any lesson ends, its summary heading takes focus (with the lesson's focus options). Only
+  // one lesson runs at a time, so this is the moment the lesson on screen turns done.
   const lessonDone = !!active?.done;
   useEffect(() => {
     if (!lessonDone) return;
-    if (pexesoSession?.done) summaryRef.current?.focus({ preventScroll: true });
+    const options = running?.summaryFocus;
+    if (options) summaryRef.current?.focus(options);
     else summaryRef.current?.focus();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- focus only when a lesson ends
   }, [lessonDone]);
@@ -779,13 +773,26 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoHelpOpen;
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessonKind: LessonKind | null =
-    pexeso && pexesoSession
+    pexeso && pexesoRun
       ? {
-          session: pexesoSession,
+          ...pexesoRun,
           // A first card turned over is unsent work (the leave question).
-          answer: pexeso.open.length === 1 ? 'open' : '',
+          hasWork: pexeso.open.length === 1,
           trail: t.logicTrail,
           eyebrow: t.logicTrail,
+          // SCRUM-324: a miss waiting to close: the bear's kind "hmm" (lucky or forgotten alike).
+          bear: pexeso.closing ? { mood: 'thinking', reacting: true } : undefined,
+          summaryLines: (
+            <>
+              <p className="completed-total">
+                {fill(t.pexeso.summaryPairs, { pairs: pexeso.foundPairs })}
+              </p>
+              <p className="first-try pexeso-turns">
+                {fill(t.pexeso.summaryTurns, { turns: pexeso.turns })}
+              </p>
+            </>
+          ),
+          timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
           onAgain: () => startPexeso(pexesoLevel, false),
           practice: () => (
             <PexesoView
@@ -804,11 +811,11 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             />
           ),
         }
-      : searchLesson && searchSession
+      : searchLesson && searchRun
         ? {
-            session: searchSession,
+            ...searchRun,
             // A first letter tapped is unsent work (the leave question).
-            answer: searchLesson.selected ? 'selected' : '',
+            hasWork: !!searchLesson.selected,
             trail: t.searchTrail,
             eyebrow: t.searchTrail,
             finishedLabel: t.searchFinished,
@@ -849,8 +856,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           }
         : patternSession
           ? {
-              session: patternSession,
-              answer: '',
+              progress: patternSession,
+              hasWork: false,
               trail: t.logicTrail,
               eyebrow: t.logicTrail,
               onAgain: startLogic,
@@ -872,8 +879,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             }
           : logicSession
             ? {
-                session: logicSession,
-                answer: encodeArrows(logicArrows),
+                progress: logicSession,
+                // Planned arrows are unsent work.
+                hasWork: logicArrows.length > 0,
                 trail: t.logicTrail,
                 eyebrow: t.logicTrail,
                 onAgain: startLogic,
@@ -912,8 +920,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               }
             : writeSession
               ? {
-                  session: writeSession,
-                  answer: written,
+                  progress: writeSession,
+                  hasWork: !!written.trim(),
                   trail: t.englishTrail,
                   eyebrow: t.englishTrail,
                   finishedLabel: t.writeFinished,
@@ -952,8 +960,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                 }
               : englishSession
                 ? {
-                    session: englishSession,
-                    answer: choice,
+                    progress: englishSession,
+                    hasWork: !!choice.trim(),
                     trail: t.englishTrail,
                     eyebrow: t.englishTrail,
                     finishedLabel: t.englishFinished,
@@ -982,8 +990,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                   }
                 : session
                   ? {
-                      session,
-                      answer,
+                      progress: session,
+                      hasWork: !!answer.trim(),
                       trail: t.trail,
                       onAgain: start,
                       practice: () =>
@@ -1015,8 +1023,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                     }
                   : null;
 
-  // SCRUM-324: a Pexeso miss waiting to close: the bear's kind "hmm" (lucky or forgotten alike).
-  const pexesoMiss = !!pexeso?.closing;
+  // The bear: from the progress, unless the game wants another face (a Pexeso miss).
+  const bearRule = lessonKind?.bear;
   // A lesson in progress (not its summary): the bar shows no profile, so a child cannot leave
   // the lesson by mistake (SCRUM-133). Back still asks before leaving.
   const inLesson = !!active && !active.done;
@@ -1079,12 +1087,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     <div
       className={`app-shell ${!active && !accountScreen ? 'menu-shell' : ''} ${!active && accountScreen ? 'account-shell' : ''} ${compact && active && !active.done ? 'compact-practice' : ''}`}
     >
-      {lessonKind && !lessonKind.session.done && (
+      {lessonKind && !lessonKind.progress.done && (
         <progress
           className="viewport-progress"
           aria-label={lessonKind.trail}
-          max={lessonKind.session.exercises.length}
-          value={progressValue(lessonKind.session)}
+          max={lessonKind.progress.exercises.length}
+          value={progressValue(lessonKind.progress)}
         />
       )}
       <h1 className="sr-only">Bearmatics</h1>
@@ -1140,10 +1148,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             <span className="scene-ring" />
             <Bear
               idleWink={!active}
-              key={`${active?.done}:${active?.feedback}:${active?.attempts}:${pexesoMiss}`}
-              mood={pexesoMiss ? 'thinking' : bearMood(active)}
+              key={`${active?.done}:${active?.feedback}:${active?.attempts}:${!!bearRule}`}
+              mood={bearRule ? bearRule.mood : bearMood(active)}
               reacting={
-                pexesoMiss ||
+                !!bearRule?.reacting ||
                 (!!active &&
                   !active.done &&
                   (active.feedback === 'correct' || active.feedback === 'incorrect'))
@@ -1156,35 +1164,16 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           </div>
         </aside>
         {lessonKind ? (
-          lessonKind.session.done ? (
+          lessonKind.progress.done ? (
             <SummaryView
               t={t}
               eyebrow={lessonKind.eyebrow}
               finishedLabel={lessonKind.finishedLabel}
-              total={lessonKind.session.exercises.length}
-              firstTry={lessonKind.session.firstTry}
-              lines={
-                pexeso ? (
-                  <>
-                    <p className="completed-total">
-                      {fill(t.pexeso.summaryPairs, { pairs: pexeso.foundPairs })}
-                    </p>
-                    <p className="first-try pexeso-turns">
-                      {fill(t.pexeso.summaryTurns, { turns: pexeso.turns })}
-                    </p>
-                  </>
-                ) : undefined
-              }
+              total={lessonKind.progress.exercises.length}
+              firstTry={lessonKind.progress.firstTry}
+              lines={lessonKind.summaryLines}
               headingRef={summaryRef}
-              time={
-                lessonTime &&
-                lessonTimeText(
-                  pexeso
-                    ? { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken }
-                    : t.lessonTime,
-                  lessonTime,
-                )
-              }
+              time={lessonTime && lessonTimeText(lessonKind.timeCopy ?? t.lessonTime, lessonTime)}
               points={summaryPoints}
               footer={summaryFooter}
               streak={summaryStreak}
@@ -1345,7 +1334,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           onToggleSound={toggleSound}
           onAbout={(event) => {
             // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
-            if (!inLesson || !lessonKind || !hasProgress(lessonKind.session, lessonKind.answer)) {
+            if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
               clearLessonStart(); // leaving for the About page leaves the lesson too
               return;
             }
