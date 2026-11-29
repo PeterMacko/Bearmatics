@@ -17,7 +17,6 @@ import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import HintPanel from './HintPanel';
 import HintDialog from './HintDialog';
 import LeaveDialog from './LeaveDialog';
-import type { Cell } from './cell';
 import CourseChoice from './CourseChoice';
 import EnglishHome, { type EnglishLevel } from './EnglishHome';
 import LevelMenu from './LevelMenu';
@@ -29,6 +28,7 @@ import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTim
 import { lessonStatus } from './lesson/lessonText';
 import type { LessonKind, PickStart, RunningLesson } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
+import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU } from './courseMenus';
 import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
@@ -61,18 +61,6 @@ import { isPexesoLevel } from './logic/pexeso';
 import { checkPattern, generatePatternSession, type PatternRow } from './logic/patterns';
 import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { demoSeen } from './demoSeen';
-import { generateSearchLesson, type SearchLevel } from './wordsearch/grid';
-import {
-  asSession,
-  createSearchLesson,
-  currentPuzzle,
-  findWord,
-  nextPuzzle,
-  tapCell,
-  wrongTry,
-  type SearchLesson,
-} from './wordsearch/lesson';
-import WordSearchView from './wordsearch/WordSearchView';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { pickAnother, pickGame, type Game } from './bearPicks/picker';
 import { readBearPicks, writeBearPicks, type PickSize } from './bearPicks/storage';
@@ -158,24 +146,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [logicArrows, setLogicArrows] = useState<Arrow[]>([]);
   // SCRUM-324: Logic Levels 6-8 Pexeso (the game itself: usePexesoLesson below).
   const pexesoState = usePexesoState();
-  // SCRUM-241: Word search. The lesson keeps its own state; `searchRun` is its progress for the
-  // bar, bear, leave question, summary and points.
-  const [searchLevel, setSearchLevel] = useState<SearchLevel>(1);
-  const [searchSize, setSearchSize] = useState(10);
-  const [searchLesson, setSearchLessonState] = useState<SearchLesson | null>(null);
-  // The latest lesson for tap handlers: two taps in one batch (before a render) still see each
-  // other, so a quick first + last tap always counts as a pair.
-  const searchRef = useRef<SearchLesson | null>(null);
-  const setSearchLesson = (next: SearchLesson | null) => {
-    searchRef.current = next;
-    setSearchLessonState(next);
-  };
-  // Word search plays a pop and the word for a found word, nothing for a wrong pair (scope 3),
-  // so its feedback does not start the answer melodies; the completion fanfare stays.
-  const searchRun = useMemo<RunningLesson | null>(
-    () => searchLesson && { progress: asSession(searchLesson), sounds: 'fanfare-only' },
-    [searchLesson],
-  );
+  // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
+  const searchState = useSearchState();
   const run = (progress: LessonProgress | null): RunningLesson | null => progress && { progress };
   // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
   const running =
@@ -184,7 +156,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     run(writeSession) ??
     run(logicSession) ??
     run(patternSession) ??
-    searchRun ??
+    searchState.run ??
     pexesoState.run;
   const active = running?.progress ?? null;
   // Set on every screen change: the new screen's heading takes focus (effect below).
@@ -341,7 +313,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setWriteSession(null);
     setLogicSession(null);
     setPatternSession(null);
-    setSearchLesson(null);
+    search.end();
     pexeso.end();
     hideDemo();
     resetAnswers();
@@ -408,17 +380,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const current = session ? currentExercise(session) : undefined;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
-  const {
-    presentation,
-    nextPresentation,
-    freshRun,
-    beginRun,
-    showNext,
-    demoRun,
-    showDemo,
-    hideDemo,
-    demoDone,
-  } = lessonRun;
+  const { presentation, freshRun, beginRun, showNext, demoRun, showDemo, hideDemo, demoDone } =
+    lessonRun;
   // Its board focus effect runs here, where it ran in App.
   const pexeso = usePexesoLesson(pexesoState, {
     t,
@@ -506,43 +469,17 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     showNext();
     setPatternSession((previous) => previous && advance(previous));
   };
-  // SCRUM-241: a word search lesson of 5/10/20 words = 1/2/4 new grids.
-  const startSearch = (pick?: PickStart<SearchLevel>) => {
-    const lessonLevel = pick ? pick.level : searchLevel;
-    const lessonSize = pick ? pick.size : searchSize;
-    freshRun();
-    words.stop();
-    beginRun(lessonSize, { course: 'wordsearch', level: lessonLevel }, !!pick);
-    setSearchLesson(createSearchLesson(lessonLevel, generateSearchLesson(lessonLevel, lessonSize)));
-  };
-  /** A found word: a pop (follows Mute) and the word itself (always), from the tap's gesture. */
-  const afterSearch = (before: SearchLesson, after: SearchLesson) => {
-    if (after === before) return;
-    setSearchLesson(after);
-    if (after.event === before.event || after.event?.kind !== 'found') return;
-    playPop();
-    setPlaySource({ kind: 'found' });
-    void words.play(currentPuzzle(after).words[after.event.word].word);
-  };
-  const tapSearch = (cell: Cell) => {
-    const current = searchRef.current;
-    if (!current) return;
-    void activateSound();
-    afterSearch(current, tapCell(current, cell));
-  };
-  const nextSearch = () => {
-    const current = searchRef.current;
-    if (!current) return;
-    void activateSound();
-    words.stop();
-    nextPresentation();
-    setSearchLesson(nextPuzzle(current));
-  };
-  const searchPuzzle = searchLesson && !searchLesson.done ? currentPuzzle(searchLesson) : null;
-  useEffect(() => {
-    if (searchPuzzle) words.preload(searchPuzzle.words.map((w) => w.word));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per grid
-  }, [searchPuzzle]);
+  // Its word preload effect runs here, where it ran in App.
+  const search = useSearchLesson(searchState, {
+    t,
+    words,
+    playSource,
+    setPlaySource,
+    nextRef,
+    lessonRun,
+    activateSound,
+    playPop,
+  });
   // English: the Start/Next tap is the gesture that lets the new word play straight away.
   const startEnglish = (pick?: PickStart<EnglishLevel>) => {
     const lessonLevel = pick ? pick.level : englishLevel;
@@ -676,7 +613,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     else if (game.course === 'math') start({ level: game.shown, size, small: false });
     else if (game.course === 'logic') startLogic({ level: game.shown, size });
     else if (game.course === 'english') startEnglish({ level: game.shown, size });
-    else startSearch({ level: game.shown, size });
+    else search.start({ level: game.shown, size });
   };
   /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
   const nextPickGame = () => {
@@ -692,216 +629,174 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessonKind: LessonKind | null =
     pexeso.kind ??
-    (searchLesson && searchRun
+    search.kind ??
+    (patternSession
       ? {
-          ...searchRun,
-          // A first letter tapped is unsent work (the leave question).
-          hasWork: !!searchLesson.selected,
-          trail: t.searchTrail,
-          eyebrow: t.searchTrail,
-          finishedLabel: t.searchFinished,
-          onAgain: startSearch,
+          progress: patternSession,
+          hasWork: false,
+          trail: t.logicTrail,
+          eyebrow: t.logicTrail,
+          onAgain: startLogic,
           practice: () =>
-            searchPuzzle && (
-              <WordSearchView
+            patternRow && (
+              <PatternPracticeView
                 key={presentation}
                 t={t}
-                lesson={searchLesson}
-                // "1 of 2" stays on one line where the position wraps beside the bear.
-                position={`${t.searchPuzzle} ${searchLesson.index + 1}\u00a0${t.of}\u00a0${searchLesson.puzzles.length}`}
-                playing={words.playing ? playSource : null}
-                playFailed={words.failed}
-                nextLabel={
-                  searchLesson.index === searchLesson.puzzles.length - 1 ? t.finish : t.searchNext
-                }
+                row={patternRow}
+                status={lessonStatus(t, patternSession, t.exercise)}
+                demoRun={demoRun}
                 nextRef={nextRef}
-                onTap={tapSearch}
-                onPlay={(index, source) => {
-                  setPlaySource(source);
-                  void words.play(searchPuzzle.words[index].word);
-                }}
-                onFoundByLetters={(index) => {
-                  const current = searchRef.current;
-                  if (!current) return;
-                  void activateSound();
-                  afterSearch(current, findWord(current, index));
-                }}
-                onWrongLetter={() => {
-                  const current = searchRef.current;
-                  if (current) setSearchLesson(wrongTry(current));
-                }}
-                onRetryPlay={() => void words.retry()}
-                onNext={nextSearch}
+                onChoose={choosePattern}
+                onNext={nextPattern}
+                onShowMe={showDemo}
+                onDemoDone={demoDone('patterns')}
               />
             ),
         }
-      : patternSession
+      : logicSession
         ? {
-            progress: patternSession,
-            hasWork: false,
+            progress: logicSession,
+            // Planned arrows are unsent work.
+            hasWork: logicArrows.length > 0,
             trail: t.logicTrail,
             eyebrow: t.logicTrail,
             onAgain: startLogic,
             practice: () =>
-              patternRow && (
-                <PatternPracticeView
+              logicPuzzle && (
+                <LogicPracticeView
                   key={presentation}
                   t={t}
-                  row={patternRow}
-                  status={lessonStatus(t, patternSession, t.exercise)}
+                  puzzle={logicPuzzle}
+                  level={logicLessonLevel}
+                  maxArrows={ARROW_LIMIT[logicLessonLevel]}
+                  first={logicSession.index === 0 && !logicSession.reviewing}
+                  status={lessonStatus(t, logicSession, t.exercise)}
+                  arrows={logicArrows}
+                  keysActive={!modalOpen}
                   demoRun={demoRun}
                   nextRef={nextRef}
-                  onChoose={choosePattern}
-                  onNext={nextPattern}
+                  onArrowsChange={(next) => {
+                    setLogicArrows(next);
+                    setLogicSession((previous) => previous && clearFeedback(previous));
+                  }}
+                  onGo={() => void activateSound()}
+                  onWalked={(walked) =>
+                    setLogicSession(
+                      (previous) =>
+                        previous && submitAnswer(previous, walked, bearChecker(logicLessonLevel)),
+                    )
+                  }
+                  onNext={nextLogic}
                   onShowMe={showDemo}
-                  onDemoDone={demoDone('patterns')}
+                  onDemoDone={demoDone('bear-path')}
+                  onStep={playStep}
                 />
               ),
           }
-        : logicSession
+        : writeSession
           ? {
-              progress: logicSession,
-              // Planned arrows are unsent work.
-              hasWork: logicArrows.length > 0,
-              trail: t.logicTrail,
-              eyebrow: t.logicTrail,
-              onAgain: startLogic,
+              progress: writeSession,
+              hasWork: !!written.trim(),
+              trail: t.englishTrail,
+              eyebrow: t.englishTrail,
+              finishedLabel: t.writeFinished,
+              onAgain: startEnglish,
               practice: () =>
-                logicPuzzle && (
-                  <LogicPracticeView
-                    key={presentation}
+                writeQuestion && (
+                  <EnglishWriteView
                     t={t}
-                    puzzle={logicPuzzle}
-                    level={logicLessonLevel}
-                    maxArrows={ARROW_LIMIT[logicLessonLevel]}
-                    first={logicSession.index === 0 && !logicSession.reviewing}
-                    status={lessonStatus(t, logicSession, t.exercise)}
-                    arrows={logicArrows}
-                    keysActive={!modalOpen}
-                    demoRun={demoRun}
-                    nextRef={nextRef}
-                    onArrowsChange={(next) => {
-                      setLogicArrows(next);
-                      setLogicSession((previous) => previous && clearFeedback(previous));
+                    question={writeQuestion}
+                    status={lessonStatus(t, writeSession, t.englishWord, true)}
+                    attempts={writeSession.attempts}
+                    wrongAnswer={wrongAnswer}
+                    prompt={writeNote}
+                    answer={written}
+                    playing={!!words.playing && playSource?.kind === 'speaker'}
+                    playFailed={words.failed}
+                    keyboard={keyboard}
+                    speakerRef={speakerRef}
+                    inputRef={writeInputRef}
+                    onAnswerChange={(value) => {
+                      if (writeSession.solved) return;
+                      setWritten(value);
+                      setWriteNote(null);
+                      if (writeSession.feedback !== 'ready')
+                        setWriteSession((previous) => previous && clearFeedback(previous));
                     }}
-                    onGo={() => void activateSound()}
-                    onWalked={(walked) =>
-                      setLogicSession(
-                        (previous) =>
-                          previous && submitAnswer(previous, walked, bearChecker(logicLessonLevel)),
-                      )
-                    }
-                    onNext={nextLogic}
-                    onShowMe={showDemo}
-                    onDemoDone={demoDone('bear-path')}
-                    onStep={playStep}
+                    onReplay={() => {
+                      setPlaySource({ kind: 'speaker' });
+                      void words.play(writeQuestion.target);
+                    }}
+                    onRetryPlay={() => void words.retry()}
+                    onCheck={checkWrite}
+                    onNext={nextWrite}
                   />
                 ),
             }
-          : writeSession
+          : englishSession
             ? {
-                progress: writeSession,
-                hasWork: !!written.trim(),
+                progress: englishSession,
+                hasWork: !!choice.trim(),
                 trail: t.englishTrail,
                 eyebrow: t.englishTrail,
-                finishedLabel: t.writeFinished,
+                finishedLabel: t.englishFinished,
                 onAgain: startEnglish,
                 practice: () =>
-                  writeQuestion && (
-                    <EnglishWriteView
+                  englishQuestion && (
+                    <EnglishPracticeView
                       t={t}
-                      question={writeQuestion}
-                      status={lessonStatus(t, writeSession, t.englishWord, true)}
-                      attempts={writeSession.attempts}
-                      wrongAnswer={wrongAnswer}
-                      prompt={writeNote}
-                      answer={written}
-                      playing={!!words.playing && playSource?.kind === 'speaker'}
+                      question={englishQuestion}
+                      status={lessonStatus(t, englishSession, t.englishWord, true)}
+                      choice={choice}
+                      playing={words.playing ? playSource : null}
                       playFailed={words.failed}
-                      keyboard={keyboard}
                       speakerRef={speakerRef}
-                      inputRef={writeInputRef}
-                      onAnswerChange={(value) => {
-                        if (writeSession.solved) return;
-                        setWritten(value);
-                        setWriteNote(null);
-                        if (writeSession.feedback !== 'ready')
-                          setWriteSession((previous) => previous && clearFeedback(previous));
-                      }}
+                      nextRef={nextRef}
                       onReplay={() => {
                         setPlaySource({ kind: 'speaker' });
-                        void words.play(writeQuestion.target);
+                        void words.play(englishQuestion.target);
                       }}
                       onRetryPlay={() => void words.retry()}
-                      onCheck={checkWrite}
-                      onNext={nextWrite}
+                      onChoose={chooseWord}
+                      onCheck={checkChoice}
+                      onNext={nextWord}
                     />
                   ),
               }
-            : englishSession
+            : session
               ? {
-                  progress: englishSession,
-                  hasWork: !!choice.trim(),
-                  trail: t.englishTrail,
-                  eyebrow: t.englishTrail,
-                  finishedLabel: t.englishFinished,
-                  onAgain: startEnglish,
+                  progress: session,
+                  hasWork: !!answer.trim(),
+                  trail: t.trail,
+                  onAgain: start,
                   practice: () =>
-                    englishQuestion && (
-                      <EnglishPracticeView
+                    current && (
+                      <PracticeView
                         t={t}
-                        question={englishQuestion}
-                        status={lessonStatus(t, englishSession, t.englishWord, true)}
-                        choice={choice}
-                        playing={words.playing ? playSource : null}
-                        playFailed={words.failed}
-                        speakerRef={speakerRef}
+                        level={mathShown}
+                        current={current}
+                        pictureTheme={pictureTheme}
+                        presentation={presentation}
+                        onPop={playPop}
+                        status={lessonStatus(t, session, t.exercise)}
+                        answer={answer}
+                        padMode={padMode}
+                        touch={touch}
+                        hintOpen={hintOpen}
+                        inputRef={inputRef}
                         nextRef={nextRef}
-                        onReplay={() => {
-                          setPlaySource({ kind: 'speaker' });
-                          void words.play(englishQuestion.target);
-                        }}
-                        onRetryPlay={() => void words.retry()}
-                        onChoose={chooseWord}
-                        onCheck={checkChoice}
-                        onNext={nextWord}
+                        hintRef={hintRef}
+                        onSubmit={submit}
+                        onAnswerChange={editAnswer}
+                        onAnswerKey={handleAnswerKey}
+                        onPadKey={padEdit}
+                        onNext={next}
+                        onOpenHint={openHint}
+                        onToggleInputMode={toggleInputMode}
                       />
                     ),
                 }
-              : session
-                ? {
-                    progress: session,
-                    hasWork: !!answer.trim(),
-                    trail: t.trail,
-                    onAgain: start,
-                    practice: () =>
-                      current && (
-                        <PracticeView
-                          t={t}
-                          level={mathShown}
-                          current={current}
-                          pictureTheme={pictureTheme}
-                          presentation={presentation}
-                          onPop={playPop}
-                          status={lessonStatus(t, session, t.exercise)}
-                          answer={answer}
-                          padMode={padMode}
-                          touch={touch}
-                          hintOpen={hintOpen}
-                          inputRef={inputRef}
-                          nextRef={nextRef}
-                          hintRef={hintRef}
-                          onSubmit={submit}
-                          onAnswerChange={editAnswer}
-                          onAnswerKey={handleAnswerKey}
-                          onPadKey={padEdit}
-                          onNext={next}
-                          onOpenHint={openHint}
-                          onToggleInputMode={toggleInputMode}
-                        />
-                      ),
-                  }
-                : null);
+              : null);
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
@@ -1136,13 +1031,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             t={t}
             {...COURSE_MENU.wordsearch(t)}
             headingRef={menuHeadingRef}
-            level={searchLevel}
-            size={searchSize}
+            level={searchState.level}
+            size={searchState.size}
             course="wordsearch"
             nextMultiplier={(shown) => nextMultiplier({ course: 'wordsearch', level: shown })}
-            onLevelChange={setSearchLevel}
-            onSizeChange={setSearchSize}
-            onStart={startSearch}
+            onLevelChange={searchState.setLevel}
+            onSizeChange={searchState.setSize}
+            onStart={search.start}
           />
         ) : course === 'math' ? (
           <LevelMenu
