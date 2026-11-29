@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import AppDialogs from './AppDialogs';
 import CourseChoice from './CourseChoice';
-import EnglishHome, { type EnglishLevel } from './EnglishHome';
-import LevelMenu from './LevelMenu';
+import type { EnglishLevel } from './english/levels';
+import LevelMenu, { type MenuState } from './LevelMenu';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
@@ -13,7 +13,7 @@ import type { LessonKind, PickStart } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU } from './courseMenus';
+import { COURSE_MENU, type CourseMenu } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
@@ -389,6 +389,59 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       <SummaryStreak t={t.points} before={streakAtStart.current} streak={streak} />
     ) : null;
 
+  // Every course menu: the course's registry entry, its state and the next-play multipliers.
+  const levelMenu = <L extends number>(menu: CourseMenu<L>, state: MenuState<L>) => (
+    <LevelMenu
+      t={t}
+      {...menu}
+      headingRef={menuHeadingRef}
+      nextMultiplier={(shown) => nextMultiplier({ course: menu.course, level: shown })}
+      {...state}
+    />
+  );
+  const courseMenu: Record<Course, () => ReactNode> = {
+    small: () =>
+      levelMenu(COURSE_MENU.small(t), {
+        level: mathsState.smallLevel,
+        size: mathsState.smallSize,
+        onLevelChange: mathsState.setSmallLevel,
+        onSizeChange: mathsState.setSmallSize,
+        onStart: maths.start,
+      }),
+    logic: () =>
+      levelMenu(COURSE_MENU.logic(t), {
+        level: logicLevel,
+        size: logicSize,
+        onLevelChange: setLogicLevel,
+        onSizeChange: setLogicSize,
+        onStart: startLogic,
+      }),
+    wordsearch: () =>
+      levelMenu(COURSE_MENU.wordsearch(t), {
+        level: searchState.level,
+        size: searchState.size,
+        onLevelChange: searchState.setLevel,
+        onSizeChange: searchState.setSize,
+        onStart: search.start,
+      }),
+    math: () =>
+      levelMenu(COURSE_MENU.math(t), {
+        level: mathsState.level,
+        size: mathsState.size,
+        onLevelChange: mathsState.setLevel,
+        onSizeChange: mathsState.setSize,
+        onStart: maths.start,
+      }),
+    english: () =>
+      levelMenu(COURSE_MENU.english(t), {
+        level: englishLevel,
+        size: englishSize,
+        onLevelChange: setEnglishLevel,
+        onSizeChange: setEnglishSize,
+        onStart: startEnglish,
+      }),
+  };
+
   return (
     <div
       className={`app-shell ${!active && !accountScreen ? 'menu-shell' : ''} ${!active && accountScreen ? 'account-shell' : ''} ${compact && active && !active.done ? 'compact-practice' : ''}`}
@@ -531,69 +584,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               onAge={picks.chooseAge}
             />
           )
-        ) : course === 'small' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.small(t)}
-            headingRef={menuHeadingRef}
-            level={mathsState.smallLevel}
-            size={mathsState.smallSize}
-            course="small"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'small', level: shown })}
-            onLevelChange={mathsState.setSmallLevel}
-            onSizeChange={mathsState.setSmallSize}
-            onStart={maths.start}
-          />
-        ) : course === 'logic' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.logic(t)}
-            headingRef={menuHeadingRef}
-            level={logicLevel}
-            size={logicSize}
-            course="logic"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'logic', level: shown })}
-            onLevelChange={setLogicLevel}
-            onSizeChange={setLogicSize}
-            onStart={startLogic}
-          />
-        ) : course === 'wordsearch' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.wordsearch(t)}
-            headingRef={menuHeadingRef}
-            level={searchState.level}
-            size={searchState.size}
-            course="wordsearch"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'wordsearch', level: shown })}
-            onLevelChange={searchState.setLevel}
-            onSizeChange={searchState.setSize}
-            onStart={search.start}
-          />
-        ) : course === 'math' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.math(t)}
-            headingRef={menuHeadingRef}
-            level={mathsState.level}
-            size={mathsState.size}
-            course="math"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'math', level: shown })}
-            onLevelChange={mathsState.setLevel}
-            onSizeChange={mathsState.setSize}
-            onStart={maths.start}
-          />
-        ) : course === 'english' ? (
-          <EnglishHome
-            t={t}
-            level={englishLevel}
-            size={englishSize}
-            headingRef={menuHeadingRef}
-            nextMultiplier={(shown) => nextMultiplier({ course: 'english', level: shown })}
-            onLevelChange={setEnglishLevel}
-            onSizeChange={setEnglishSize}
-            onStart={startEnglish}
-          />
+        ) : course ? (
+          courseMenu[course]()
         ) : (
           <CourseChoice
             t={t}

@@ -2,7 +2,7 @@
 // Pure functions; the random source is passed in (seeded in tests).
 
 import { pickOne } from '../../shared/random';
-import type { EnglishLevel } from '../EnglishHome';
+import type { EnglishLevel } from '../english/levels';
 import { LEVEL_AGES, type AgeRow } from '../levelAges';
 import type { LogicMenuLevel } from '../logic/levels';
 import type { Level } from '../math/engine';

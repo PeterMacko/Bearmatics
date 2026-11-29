@@ -1,7 +1,6 @@
-import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course } from './courses';
+import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course, type MenuLevel } from './courses';
 import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
 import type { Copy } from './i18n';
-import type { MenuLevel } from './LevelMenu';
 import { LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
 import { isPexesoLevel } from './logic/pexeso';
 import type { Level } from './math/engine';
@@ -13,6 +12,8 @@ import { SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
  * differences are visible in the DOM and stay: class, radio names, the start button's type.
  */
 export type CourseMenu<L extends number> = {
+  /** SCRUM-308: the course, for each level's suggested age (src/levelAges.ts) and multiplier. */
+  course: Course;
   className?: string;
   heading: { eyebrow: string; title: string; intro: string };
   levels: readonly MenuLevel<L>[];
@@ -23,22 +24,29 @@ export type CourseMenu<L extends number> = {
   levelName?: string;
   /** `name` of the exercise-count radios (default `size`). */
   sizeName?: string;
-  /** Levels without an exercise count (Pexeso). */
+  /**
+   * Levels without an exercise count (Pexeso). A method, not a function property: method
+   * parameters are bivariant, so a `CourseMenu<LogicMenuLevel>` is still a `CourseMenu<number>`
+   * (the registry's `satisfies` and `levelNames`).
+   */
   withoutSize?(level: L): boolean;
 };
 
 export const COURSE_MENU = {
   small: (t: Copy): CourseMenu<Level> => ({
+    course: 'small',
     levels: menuLevels(t, SMALL_MATH_LEVELS),
     heading: { eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro },
     startLabel: t.start,
   }),
   math: (t: Copy): CourseMenu<Level> => ({
+    course: 'math',
     levels: menuLevels(t, MATH_LEVELS),
     heading: { eyebrow: t.trail, title: t.choose, intro: t.intro },
     startLabel: t.start,
   }),
   logic: (t: Copy): CourseMenu<LogicMenuLevel> => ({
+    course: 'logic',
     className: 'selection logic-home',
     levels: LOGIC_MENU_LEVELS.map((value) => ({
       value,
@@ -54,6 +62,7 @@ export const COURSE_MENU = {
     withoutSize: isPexesoLevel,
   }),
   english: (t: Copy): CourseMenu<EnglishLevel> => ({
+    course: 'english',
     className: 'selection english-home',
     heading: { eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro },
     levels: ENGLISH_LEVELS.map((n) => ({ value: n, shown: n, title: t.englishLevels[n] })),
@@ -63,6 +72,7 @@ export const COURSE_MENU = {
     startType: 'button',
   }),
   wordsearch: (t: Copy): CourseMenu<SearchLevel> => ({
+    course: 'wordsearch',
     className: 'selection wordsearch-home',
     levels: SEARCH_LEVELS.map((value) => ({
       value,
