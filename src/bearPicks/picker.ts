@@ -2,20 +2,35 @@
 // Pure functions; the random source is passed in (seeded in tests).
 
 import { pickOne } from '../../shared/random';
+import type { EnglishLevel } from '../EnglishHome';
 import { LEVEL_AGES, type AgeRow } from '../levelAges';
-import type { PointsCourse } from '../progress/multipliers';
+import type { LogicMenuLevel } from '../logic/levels';
+import type { Level } from '../math/engine';
+import type { SearchLevel } from '../wordsearch/grid';
 
-/** One game = one course level as shown in that course's menu. */
-export type Game = { course: PointsCourse; shown: number };
+/**
+ * One game = one course level as shown in that course's menu: Small maths 1-3 (its menu
+ * numbers, see SMALL_MATH_LEVELS), Maths 1-7 (= engine levels), Logic 1-8, English 1-3, Word
+ * search 1-3.
+ */
+export type Game =
+  | { course: 'small'; shown: number }
+  | { course: 'math'; shown: Level }
+  | { course: 'logic'; shown: LogicMenuLevel }
+  | { course: 'english'; shown: EnglishLevel }
+  | { course: 'wordsearch'; shown: SearchLevel };
 
 export const sameGame = (a: Game | null | undefined, b: Game | null | undefined) =>
   !!a && !!b && a.course === b.course && a.shown === b.shown;
 
 /** Every game whose age range contains `age` (9 = "9 and older"), in table order. */
 export function gamesForAge(age: number, rows: readonly AgeRow[] = LEVEL_AGES): Game[] {
-  return rows
-    .filter((r) => age >= r.from && age <= r.to)
-    .map((r) => ({ course: r.course, shown: r.shown }));
+  return (
+    rows
+      .filter((r) => age >= r.from && age <= r.to)
+      // The table has one row per menu level (levelAges.test.tsx), so its numbers are levels.
+      .map((r) => ({ course: r.course, shown: r.shown }) as Game)
+  );
 }
 
 /**

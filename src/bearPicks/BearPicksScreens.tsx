@@ -11,15 +11,15 @@ import type { Game } from './picker';
 
 /** A game's course name and level name as the menus show them. */
 function gameNames(t: Copy, game: Game): { course: string; level: string } {
-  const { course, shown } = game;
-  if (course === 'small') {
-    const value = SMALL_MATH_LEVELS.find((l) => l.shown === shown)?.value ?? 0;
+  if (game.course === 'small') {
+    const value = SMALL_MATH_LEVELS.find((l) => l.shown === game.shown)?.value ?? 0;
     return { course: t.smallCourse, level: t.levels[value] };
   }
-  if (course === 'math') return { course: t.mathCourse, level: t.levels[shown as 1] };
-  if (course === 'logic') return { course: t.logicCourse, level: t.logicLevels[shown as 1] };
-  if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[shown as 1] };
-  return { course: t.searchCourse, level: t.searchLevels[shown as 1] };
+  if (game.course === 'math') return { course: t.mathCourse, level: t.levels[game.shown] };
+  if (game.course === 'logic') return { course: t.logicCourse, level: t.logicLevels[game.shown] };
+  if (game.course === 'english')
+    return { course: t.englishCourse, level: t.englishLevels[game.shown] };
+  return { course: t.searchCourse, level: t.searchLevels[game.shown] };
 }
 
 /**

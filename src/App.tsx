@@ -55,7 +55,6 @@ import {
   encodeArrows,
   generateBearSession,
   generateStoneSession,
-  LOGIC_LEVELS,
   type Arrow,
   type BearPuzzle,
   type LogicLevel,
@@ -70,19 +69,13 @@ import {
   isPexesoLevel,
   newGame,
   PEXESO_CLOSE_MS,
-  PEXESO_LEVELS,
   PEXESO_PAIRS,
   tapCard,
   type PexesoGame,
   type PexesoLevel,
 } from './logic/pexeso';
-import {
-  checkPattern,
-  generatePatternSession,
-  PATTERN_LEVELS,
-  type PatternLevel,
-  type PatternRow,
-} from './logic/patterns';
+import { checkPattern, generatePatternSession, type PatternRow } from './logic/patterns';
+import { isPatternLevel, LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
 import { demoSeen, markDemoSeen, type DemoName } from './demoSeen';
 import { generateSearchLesson, SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
 import {
@@ -139,7 +132,7 @@ type LessonKind = {
 };
 
 /** SCRUM-309: a lesson started by "Bear picks a game" (its level and exercise count). */
-type PickStart = { level: number; size: number };
+type PickStart<L> = { level: L; size: number };
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
@@ -189,7 +182,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [logicSize, setLogicSize] = useState(10);
   // SCRUM-289: Level 2 "Around the stones". The lesson keeps the level it started with.
   // SCRUM-299: Levels 3-5 "What comes next?" picture patterns (their own session and screen).
-  const [logicLevel, setLogicLevel] = useState<LogicLevel | PatternLevel | PexesoLevel>(1);
+  const [logicLevel, setLogicLevel] = useState<LogicMenuLevel>(1);
   const [logicLessonLevel, setLogicLessonLevel] = useState<LogicLevel>(1);
   const [logicSession, setLogicSession] = useState<Session<BearPuzzle> | null>(null);
   const [patternSession, setPatternSession] = useState<Session<PatternRow> | null>(null);
@@ -497,9 +490,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       ? PICTURE_THEMES[session.exercises.indexOf(current) % PICTURE_THEMES.length]
       : PICTURE_THEMES[0];
   // `pick`: started by "Bear picks a game" with its own level and size (SCRUM-309).
-  const start = (pick?: PickStart & { small: boolean }) => {
+  const start = (pick?: PickStart<Level> & { small: boolean }) => {
     const small = pick ? pick.small : course === 'small';
-    const lessonLevel = pick ? (pick.level as Level) : small ? smallLevel : level;
+    const lessonLevel = pick ? pick.level : small ? smallLevel : level;
     const lessonSize = pick ? pick.size : small ? smallSize : size;
     const shown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
     freshRun();
@@ -528,8 +521,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const showHint = () => setSession((previous) => previous && nextHintStage(previous));
   // SCRUM-262: a Logic lesson starts with the picture demo (SCRUM-289: only until it has been
   // seen once on this device), then the first puzzle.
-  const startLogic = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as LogicLevel | PatternLevel) : logicLevel;
+  const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
+    const lessonLevel = pick ? pick.level : logicLevel;
     if (isPexesoLevel(lessonLevel)) {
       startPexeso(lessonLevel, !!pick);
       return;
@@ -540,15 +533,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setLogicArrows([]);
     // SCRUM-289 / SCRUM-299: each game's demo plays until it has been seen to the end once on
     // this device (one shared helper, one flag per game).
-    if (demoSeen(lessonLevel >= 3 ? 'patterns' : 'bear-path')) setDemoRun(0);
+    if (demoSeen(isPatternLevel(lessonLevel) ? 'patterns' : 'bear-path')) setDemoRun(0);
     else showDemo();
-    if (lessonLevel >= 3) {
-      setPatternSession(
-        createSession(generatePatternSession(lessonLevel as PatternLevel, lessonSize)),
-      );
+    if (isPatternLevel(lessonLevel)) {
+      setPatternSession(createSession(generatePatternSession(lessonLevel, lessonSize)));
       return;
     }
-    setLogicLessonLevel(lessonLevel as LogicLevel);
+    setLogicLessonLevel(lessonLevel);
     setLogicSession(
       createSession(
         lessonLevel === 2 ? generateStoneSession(lessonSize) : generateBearSession(lessonSize),
@@ -603,8 +594,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPatternSession((previous) => previous && advance(previous));
   };
   // SCRUM-241: a word search lesson of 5/10/20 words = 1/2/4 new grids.
-  const startSearch = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as SearchLevel) : searchLevel;
+  const startSearch = (pick?: PickStart<SearchLevel>) => {
+    const lessonLevel = pick ? pick.level : searchLevel;
     const lessonSize = pick ? pick.size : searchSize;
     freshRun();
     words.stop();
@@ -640,8 +631,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per grid
   }, [searchPuzzle]);
   // English: the Start/Next tap is the gesture that lets the new word play straight away.
-  const startEnglish = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as EnglishLevel) : englishLevel;
+  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
+    const lessonLevel = pick ? pick.level : englishLevel;
     const lessonSize = pick ? pick.size : englishSize;
     beginRun(lessonSize, { course: 'english', level: lessonLevel }, !!pick);
     freshRun(false);
@@ -759,20 +750,20 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const playPick = () => {
     const game = pick?.game;
     if (!game) return;
-    const at = { level: game.shown, size: pickSize };
+    const size = pickSize;
     setPick(null);
     setPickLesson(game);
     // Started from this tap (the English word plays from it, as from Start).
     if (game.course === 'small')
       start({
-        ...at,
+        size,
         small: true,
         level: SMALL_MATH_LEVELS.find((l) => l.shown === game.shown)!.value,
       });
-    else if (game.course === 'math') start({ ...at, small: false });
-    else if (game.course === 'logic') startLogic(at);
-    else if (game.course === 'english') startEnglish(at);
-    else startSearch(at);
+    else if (game.course === 'math') start({ level: game.shown, size, small: false });
+    else if (game.course === 'logic') startLogic({ level: game.shown, size });
+    else if (game.course === 'english') startEnglish({ level: game.shown, size });
+    else startSearch({ level: game.shown, size });
   };
   /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
   const nextPickGame = () => {
@@ -1263,7 +1254,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           <LevelMenu
             t={t}
             className="selection logic-home"
-            levels={[...LOGIC_LEVELS, ...PATTERN_LEVELS, ...PEXESO_LEVELS].map((value) => ({
+            levels={LOGIC_MENU_LEVELS.map((value) => ({
               value,
               shown: value,
               title: t.logicLevels[value],
