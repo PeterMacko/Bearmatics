@@ -7,7 +7,7 @@ import PracticeHeader from '../lesson/PracticeHeader';
 import ShowMeButton from '../lesson/ShowMeButton';
 import { useLessonFocus } from '../lesson/useLessonFocus';
 import { prefersReducedMotion } from '../motion';
-import type { Feedback } from '../session';
+import type { LessonStatus } from '../lesson/lessonText';
 import { capitalize, itemName, PatternPicture, rowLabel } from './PatternArt';
 import PatternDemo from './PatternDemo';
 import { answerOf, itemKey, type PatternRow } from './patterns';
@@ -22,11 +22,7 @@ import usePatternFit from './usePatternFit';
 export default function PatternPracticeView({
   t,
   row,
-  position,
-  reviewing,
-  solved,
-  feedback,
-  nextLabel,
+  status: { position, reviewing, solved, feedback, nextLabel },
   demoRun,
   nextRef,
   onChoose,
@@ -36,11 +32,7 @@ export default function PatternPracticeView({
 }: {
   t: Copy;
   row: PatternRow;
-  position: string;
-  reviewing: boolean;
-  solved: boolean;
-  feedback: Feedback;
-  nextLabel: string;
+  status: LessonStatus;
   /** Non-zero while the demo shows (a new number restarts it). */
   demoRun: number;
   nextRef: RefObject<HTMLButtonElement | null>;

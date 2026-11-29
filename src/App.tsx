@@ -33,11 +33,12 @@ import {
   measureLessonTime,
   startLessonClock,
 } from './lessonTime';
-import { nextLabel, positionText } from './lesson/lessonText';
+import { lessonStatus } from './lesson/lessonText';
 import { useMenuLayout } from './useMenuLayout';
 import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
 import EnglishPracticeView from './english/EnglishPracticeView';
 import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
+import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
 import EnglishWriteView from './english/EnglishWriteView';
 import { useKeyboardViewport } from './english/useKeyboardViewport';
@@ -181,7 +182,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const keyboard = useKeyboardViewport(writeInputRef, !!writeSession && !writeSession.done);
   // What started the current sound: the speaker or one word button. Only that control animates,
   // so playing the target never highlights its button and a word tap never animates the speaker.
-  const [playSource, setPlaySource] = useState<string | null>(null);
+  const [playSource, setPlaySource] = useState<PlaySource | null>(null);
   const words = useWordPlayer();
   // SCRUM-262: Logic course, level 1 (bear goes to the honey). The planned arrows are unsent
   // work (leave question); `demoRun` is non-zero while the picture demo shows.
@@ -616,7 +617,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setSearchLesson(after);
     if (after.event === before.event || after.event?.kind !== 'found') return;
     playPop();
-    setPlaySource('found');
+    setPlaySource({ kind: 'found' });
     void words.play(currentPuzzle(after).words[after.event.word].word);
   };
   const tapSearch = (cell: Cell) => {
@@ -658,12 +659,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       setEnglishSession(created);
       first = created.exercises[0].target;
     }
-    setPlaySource('speaker');
+    setPlaySource({ kind: 'speaker' });
     void words.play(first);
   };
   const chooseWord = (word: string) => {
     if (!englishSession || englishSession.solved) return;
-    setPlaySource(word);
+    setPlaySource({ kind: 'word', word });
     void words.play(word);
     setChoice(word);
     setEnglishSession((previous) => previous && clearFeedback(previous));
@@ -689,7 +690,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // After Next in an English lesson: the new word plays from this tap; the summary is quiet.
   const playFollowing = <E extends { target: string }>(following: Session<E>) => {
     const question = currentExercise(following);
-    setPlaySource('speaker');
+    setPlaySource({ kind: 'speaker' });
     if (!following.done && question) void words.play(question.target);
     else words.stop();
   };
@@ -867,11 +868,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                     key={presentation}
                     t={t}
                     row={patternRow}
-                    position={positionText(t, patternSession, t.exercise)}
-                    reviewing={patternSession.reviewing}
-                    solved={patternSession.solved}
-                    feedback={patternSession.feedback}
-                    nextLabel={nextLabel(t, patternSession)}
+                    status={lessonStatus(t, patternSession, t.exercise)}
                     demoRun={demoRun}
                     nextRef={nextRef}
                     onChoose={choosePattern}
@@ -897,12 +894,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                       level={logicLessonLevel}
                       maxArrows={ARROW_LIMIT[logicLessonLevel]}
                       first={logicSession.index === 0 && !logicSession.reviewing}
-                      position={positionText(t, logicSession, t.exercise)}
-                      reviewing={logicSession.reviewing}
-                      solved={logicSession.solved}
-                      feedback={logicSession.feedback}
+                      status={lessonStatus(t, logicSession, t.exercise)}
                       arrows={logicArrows}
-                      nextLabel={nextLabel(t, logicSession)}
                       keysActive={!modalOpen}
                       demoRun={demoRun}
                       nextRef={nextRef}
@@ -938,17 +931,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                       <EnglishWriteView
                         t={t}
                         question={writeQuestion}
-                        position={positionText(t, writeSession, t.englishWord)}
-                        reviewing={writeSession.reviewing}
-                        solved={writeSession.solved}
-                        feedback={writeSession.feedback}
+                        status={lessonStatus(t, writeSession, t.englishWord, true)}
                         attempts={writeSession.attempts}
                         wrongAnswer={wrongAnswer}
                         prompt={writeNote}
                         answer={written}
-                        playing={!!words.playing && playSource === 'speaker'}
+                        playing={!!words.playing && playSource?.kind === 'speaker'}
                         playFailed={words.failed}
-                        nextLabel={nextLabel(t, writeSession, true)}
                         keyboard={keyboard}
                         speakerRef={speakerRef}
                         inputRef={writeInputRef}
@@ -960,7 +949,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                             setWriteSession((previous) => previous && clearFeedback(previous));
                         }}
                         onReplay={() => {
-                          setPlaySource('speaker');
+                          setPlaySource({ kind: 'speaker' });
                           void words.play(writeQuestion.target);
                         }}
                         onRetryPlay={() => void words.retry()}
@@ -982,18 +971,14 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                         <EnglishPracticeView
                           t={t}
                           question={englishQuestion}
-                          position={positionText(t, englishSession, t.englishWord)}
-                          reviewing={englishSession.reviewing}
-                          solved={englishSession.solved}
-                          feedback={englishSession.feedback}
+                          status={lessonStatus(t, englishSession, t.englishWord, true)}
                           choice={choice}
                           playing={words.playing ? playSource : null}
                           playFailed={words.failed}
-                          nextLabel={nextLabel(t, englishSession, true)}
                           speakerRef={speakerRef}
                           nextRef={nextRef}
                           onReplay={() => {
-                            setPlaySource('speaker');
+                            setPlaySource({ kind: 'speaker' });
                             void words.play(englishQuestion.target);
                           }}
                           onRetryPlay={() => void words.retry()}
@@ -1018,11 +1003,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                             pictureTheme={pictureTheme}
                             presentation={presentation}
                             onPop={playPop}
-                            position={positionText(t, session, t.exercise)}
-                            reviewing={session.reviewing}
-                            solved={session.solved}
-                            feedback={session.feedback}
-                            nextLabel={nextLabel(t, session)}
+                            status={lessonStatus(t, session, t.exercise)}
                             answer={answer}
                             padMode={padMode}
                             touch={touch}

@@ -3,7 +3,7 @@ import type { Copy } from '../i18n';
 import AnswerActions from '../lesson/AnswerActions';
 import FeedbackLine from '../lesson/FeedbackLine';
 import PracticeHeader from '../lesson/PracticeHeader';
-import type { Feedback } from '../session';
+import type { LessonStatus } from '../lesson/lessonText';
 import SpeakerButton from './SpeakerButton';
 import type { KeyboardViewport } from './useKeyboardViewport';
 import type { WriteQuestion } from './write';
@@ -17,17 +17,13 @@ import type { WriteQuestion } from './write';
 export default function EnglishWriteView({
   t,
   question,
-  position,
-  reviewing,
-  solved,
-  feedback,
+  status: { position, reviewing, solved, feedback, nextLabel },
   attempts,
   wrongAnswer,
   prompt,
   answer,
   playing,
   playFailed,
-  nextLabel,
   keyboard,
   speakerRef,
   inputRef,
@@ -39,10 +35,7 @@ export default function EnglishWriteView({
 }: {
   t: Copy;
   question: WriteQuestion;
-  position: string;
-  reviewing: boolean;
-  solved: boolean;
-  feedback: Feedback;
+  status: LessonStatus;
   attempts: number;
   /** The last wrong answer in this question, shown so the child can see the mistake. */
   wrongAnswer: string | null;
@@ -51,7 +44,6 @@ export default function EnglishWriteView({
   answer: string;
   playing: boolean;
   playFailed: boolean;
-  nextLabel: string;
   keyboard: KeyboardViewport;
   speakerRef: RefObject<HTMLButtonElement | null>;
   inputRef: RefObject<HTMLInputElement | null>;
