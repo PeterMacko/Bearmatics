@@ -17,8 +17,27 @@ export function appendStats(line: string, notes: string[], steps: string[]) {
     writeFileSync(join(OUT, `dump-${name.replace(/\W+/g, '_')}.txt`), steps.join('\n=====\n'));
 }
 
+/**
+ * Intended markup changes (run.mjs `--replace 'FROM=>TO'`, like the equivalence tool's
+ * `--dom-replace`): FROM is replaced by TO in the base snapshots before comparing; the count goes
+ * into stats.txt, so a replacement that never matched shows as 0.
+ */
+const REPLACE: [string, string][] = JSON.parse(process.env.OLD_VS_NEW_REPLACE ?? '[]');
+
 /** Throws at the first step whose snapshot differs, with the differing lines around the change. */
-export function assertSameSteps(before: string[], after: string[]) {
+export function assertSameSteps(base: string[], after: string[]) {
+  let replaced = 0;
+  const before = base.map((snap) =>
+    REPLACE.reduce((text, [from, to]) => {
+      const parts = text.split(from);
+      replaced += parts.length - 1;
+      return parts.join(to);
+    }, snap),
+  );
+  if (REPLACE.length) {
+    const name = expect.getState().currentTestName ?? 'unknown';
+    appendFileSync(join(OUT, 'stats.txt'), `${name}: replaced ${replaced}\n`);
+  }
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
     if (before[i] === after[i]) continue;
     const a = (before[i] ?? '').split('\n');
