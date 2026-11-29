@@ -7,7 +7,7 @@ import NextButton from '../lesson/NextButton';
 import PracticeHeader from '../lesson/PracticeHeader';
 import ShowMeButton from '../lesson/ShowMeButton';
 import { useLessonFocus } from '../lesson/useLessonFocus';
-import { useLessonKeys } from '../lesson/useLessonKeys';
+import { useLessonKeys } from './useLessonKeys';
 import { prefersReducedMotion } from '../motion';
 import type { LessonStatus } from '../lesson/lessonText';
 import type { Arrow, BearPuzzle } from './bearPath';
