@@ -34,8 +34,11 @@ export function useBearPathState() {
   const [arrows, setArrows] = useState<Arrow[]>([]);
   /** No arrows planned (every lesson start and every way out). */
   const clearPlan = () => setArrows([]);
-  /** Leaving the lesson. */
-  const end = () => setSession(null);
+  /** Leaving the lesson: no session, no arrows. */
+  const end = () => {
+    setSession(null);
+    clearPlan();
+  };
   const running: RunningLesson | null = session && { progress: session };
   return { running, end, level, setLevel, session, setSession, arrows, setArrows, clearPlan };
 }

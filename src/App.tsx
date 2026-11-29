@@ -12,25 +12,16 @@ import SettingsDialog from './SettingsDialog';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
-import { lessonStatus } from './lesson/lessonText';
-import type { LessonKind, PickStart, RunningLesson } from './lesson/types';
+import type { LessonKind, PickStart } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import EnglishPracticeView from './english/EnglishPracticeView';
-import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
 import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
-import EnglishWriteView from './english/EnglishWriteView';
-import { useKeyboardViewport } from './english/useKeyboardViewport';
-import {
-  checkWritten,
-  generateWriteSession,
-  writePrompt,
-  type WriteQuestion,
-} from './english/write';
+import { useListenLesson, useListenState } from './english/useListenLesson';
+import { useWriteLesson, useWriteState } from './english/useWriteLesson';
 import { useFeedbackAudio } from './useFeedbackAudio';
 import { useMathsLesson, useMathsState } from './math/useMathsLesson';
 import { usePatternLesson, usePatternState } from './logic/usePatternLesson';
@@ -52,19 +43,7 @@ import BadgeButton from './progress/BadgeButton';
 import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
-import {
-  MAX_HINT_STAGE,
-  advance,
-  bearMood,
-  clearFeedback,
-  createSession,
-  currentExercise,
-  hasProgress,
-  progressValue,
-  submitAnswer,
-  type LessonProgress,
-  type Session,
-} from './session';
+import { MAX_HINT_STAGE, bearMood, hasProgress, progressValue } from './session';
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
@@ -90,15 +69,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [courseSettleAt, setCourseSettleAt] = useState<number | null>(null);
   const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
   const [englishSize, setEnglishSize] = useState(10);
-  const [englishSession, setEnglishSession] = useState<Session<WordQuestion> | null>(null);
-  const [choice, setChoice] = useState('');
-  // English level 3 (listen and write).
-  const [writeSession, setWriteSession] = useState<Session<WriteQuestion> | null>(null);
-  const [written, setWritten] = useState('');
-  const [writeNote, setWriteNote] = useState<'empty' | 'letters' | null>(null);
-  const [wrongAnswer, setWrongAnswer] = useState<string | null>(null);
-  const writeInputRef = useRef<HTMLInputElement>(null);
-  const keyboard = useKeyboardViewport(writeInputRef, !!writeSession && !writeSession.done);
+  // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
+  // keyboard effect stays App's first effect.
+  const listenState = useListenState();
+  const writeState = useWriteState();
   // What started the current sound: the speaker or one word button. Only that control animates,
   // so playing the target never highlights its button and a word tap never animates the speaker.
   const [playSource, setPlaySource] = useState<PlaySource | null>(null);
@@ -113,15 +87,21 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  const asRunning = (progress: LessonProgress | null): RunningLesson | null =>
-    progress && { progress };
   // Every game's state, in the order the lessons are ended on the way out.
-  const games = [mathsState, bearPathState, patternState, searchState, pexesoState];
+  const games = [
+    mathsState,
+    listenState,
+    writeState,
+    bearPathState,
+    patternState,
+    searchState,
+    pexesoState,
+  ];
   // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
   const running =
     mathsState.running ??
-    asRunning(englishSession) ??
-    asRunning(writeSession) ??
+    listenState.running ??
+    writeState.running ??
     bearPathState.running ??
     patternState.running ??
     searchState.running ??
@@ -215,29 +195,19 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   } = useLessonPoints({ account, accountKnown, finishedFirstTry, playBadge });
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
-  const { freshRun, beginRun, hideDemo } = lessonRun;
+  const { hideDemo } = lessonRun;
   const nextRef = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLHeadingElement>(null);
   const t = copy[language];
-  // Every lesson's typed or chosen answer; each start sets its own again anyway.
-  const resetAnswers = () => {
-    setChoice('');
-    setWritten('');
-    setWriteNote(null);
-    setWrongAnswer(null);
-    bearPathState.clearPlan();
-  };
   // Both ways out of a lesson (Back/summary and the leave dialog) end here.
   const endPractice = () => {
     endLesson();
     clearLessonStart(); // SCRUM-211: leaving a lesson removes its start time
     focusMenuHeading.current = true;
     words.stop();
-    setEnglishSession(null);
-    setWriteSession(null);
+    // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
     for (const game of games) game.end();
     hideDemo();
-    resetAnswers();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game" (Next game opens it
     // again right after this).
     setPick(null);
@@ -278,29 +248,32 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
     playPop,
   });
-  const speakerRef = useRef<HTMLButtonElement>(null);
-  const englishQuestion = englishSession ? currentExercise(englishSession) : undefined;
-  useEffect(() => {
-    if (!englishSession || englishSession.done) return; // the summary effect above
-    if (englishSession.solved) nextRef.current?.focus();
-    else speakerRef.current?.focus();
-    // Same rule as maths: move focus only on a new question, solved or done.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- intentional partial dependencies (see above)
-  }, [englishQuestion, englishSession?.solved, englishSession?.done]);
-  useEffect(() => {
-    if (!englishSession || !englishQuestion) return;
-    // Warm the cache for this question's buttons and the next target.
-    const following = englishSession.exercises[englishSession.index + 1];
-    words.preload([...englishQuestion.options, ...(following ? following.options : [])]);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per question
-  }, [englishQuestion]);
-  const writeQuestion = writeSession ? currentExercise(writeSession) : undefined;
-  useEffect(() => {
-    // The input keeps focus through the question (Enter checks, then Enter goes on), so an open
-    // on-screen keyboard stays open between words. The summary effect above covers done.
-    if (writeSession && !writeSession.done) writeInputRef.current?.focus({ preventScroll: true });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- move focus per question only
-  }, [writeQuestion, writeSession?.done]);
+  // English: the Start tap is the gesture that lets the first word play straight away; level 3
+  // is listen and write. `pick`: started by Bear picks (SCRUM-309).
+  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
+    const lessonLevel = pick ? pick.level : englishLevel;
+    const lessonSize = pick ? pick.size : englishSize;
+    if (lessonLevel === 3) write.start(lessonSize, !!pick);
+    else listen.start(lessonLevel, lessonSize, !!pick);
+  };
+  // Their focus and word preload effects run here, where they ran in App.
+  const listen = useListenLesson(listenState, {
+    t,
+    words,
+    playSource,
+    setPlaySource,
+    nextRef,
+    lessonRun,
+    onAgain: startEnglish,
+  });
+  const write = useWriteLesson(writeState, {
+    t,
+    words,
+    playSource,
+    setPlaySource,
+    lessonRun,
+    onAgain: startEnglish,
+  });
   // Its board focus effect runs here, where it ran in App.
   const pexeso = usePexesoLesson(pexesoState, {
     t,
@@ -346,80 +319,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
     playPop,
   });
-  // English: the Start/Next tap is the gesture that lets the new word play straight away.
-  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
-    const lessonLevel = pick ? pick.level : englishLevel;
-    const lessonSize = pick ? pick.size : englishSize;
-    beginRun(lessonSize, { course: 'english', level: lessonLevel }, !!pick);
-    freshRun({ keepPresentation: true });
-    let first: string;
-    if (lessonLevel === 3) {
-      setWritten('');
-      setWriteNote(null);
-      setWrongAnswer(null);
-      const created = createSession(generateWriteSession(lessonSize));
-      setWriteSession(created);
-      first = created.exercises[0].target;
-    } else {
-      setChoice('');
-      const created = createSession(generateWordSession(lessonLevel, lessonSize));
-      setEnglishSession(created);
-      first = created.exercises[0].target;
-    }
-    setPlaySource({ kind: 'speaker' });
-    void words.play(first);
-  };
-  const chooseWord = (word: string) => {
-    if (!englishSession || englishSession.solved) return;
-    setPlaySource({ kind: 'word', word });
-    void words.play(word);
-    setChoice(word);
-    setEnglishSession((previous) => previous && clearFeedback(previous));
-  };
-  const checkChoice = () => {
-    void activateSound();
-    setEnglishSession((previous) => previous && submitAnswer(previous, choice, checkWord));
-  };
-  const checkWrite = () => {
-    if (!writeSession || writeSession.solved) return;
-    void activateSound();
-    const note = writePrompt(written);
-    setWriteNote(note);
-    if (note) return; // empty or not letters: a gentle prompt, not a try
-    const checked = submitAnswer(writeSession, written, checkWritten);
-    setWriteSession(checked);
-    // Wrong: the word is shown; the input clears for writing it once.
-    if (checked.feedback === 'incorrect') {
-      setWrongAnswer(written.trim());
-      setWritten('');
-    }
-  };
-  // After Next in an English lesson: the new word plays from this tap; the summary is quiet.
-  const playFollowing = <E extends { target: string }>(following: Session<E>) => {
-    const question = currentExercise(following);
-    setPlaySource({ kind: 'speaker' });
-    if (!following.done && question) void words.play(question.target);
-    else words.stop();
-  };
-  const nextWrite = () => {
-    if (!writeSession) return;
-    void activateSound();
-    const following = advance(writeSession);
-    setWriteSession(following);
-    setWritten('');
-    setWriteNote(null);
-    setWrongAnswer(null);
-    playFollowing(following);
-  };
-  const nextWord = () => {
-    if (!englishSession) return;
-    void activateSound();
-    const following = advance(englishSession);
-    setEnglishSession(following);
-    setChoice('');
-    playFollowing(following);
-  };
-
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another.
   const showPick = (screen: 'age' | 'next', game: Game | null) => {
     focusMenuHeading.current = true;
@@ -496,77 +395,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     search.kind ??
     patterns.kind ??
     bearPath.kind ??
-    (writeSession
-      ? {
-          progress: writeSession,
-          hasWork: !!written.trim(),
-          trail: t.englishTrail,
-          eyebrow: t.englishTrail,
-          finishedLabel: t.writeFinished,
-          onAgain: startEnglish,
-          practice: () =>
-            writeQuestion && (
-              <EnglishWriteView
-                t={t}
-                question={writeQuestion}
-                status={lessonStatus(t, writeSession, t.englishWord, true)}
-                attempts={writeSession.attempts}
-                wrongAnswer={wrongAnswer}
-                prompt={writeNote}
-                answer={written}
-                playing={!!words.playing && playSource?.kind === 'speaker'}
-                playFailed={words.failed}
-                keyboard={keyboard}
-                speakerRef={speakerRef}
-                inputRef={writeInputRef}
-                onAnswerChange={(value) => {
-                  if (writeSession.solved) return;
-                  setWritten(value);
-                  setWriteNote(null);
-                  if (writeSession.feedback !== 'ready')
-                    setWriteSession((previous) => previous && clearFeedback(previous));
-                }}
-                onReplay={() => {
-                  setPlaySource({ kind: 'speaker' });
-                  void words.play(writeQuestion.target);
-                }}
-                onRetryPlay={() => void words.retry()}
-                onCheck={checkWrite}
-                onNext={nextWrite}
-              />
-            ),
-        }
-      : englishSession
-        ? {
-            progress: englishSession,
-            hasWork: !!choice.trim(),
-            trail: t.englishTrail,
-            eyebrow: t.englishTrail,
-            finishedLabel: t.englishFinished,
-            onAgain: startEnglish,
-            practice: () =>
-              englishQuestion && (
-                <EnglishPracticeView
-                  t={t}
-                  question={englishQuestion}
-                  status={lessonStatus(t, englishSession, t.englishWord, true)}
-                  choice={choice}
-                  playing={words.playing ? playSource : null}
-                  playFailed={words.failed}
-                  speakerRef={speakerRef}
-                  nextRef={nextRef}
-                  onReplay={() => {
-                    setPlaySource({ kind: 'speaker' });
-                    void words.play(englishQuestion.target);
-                  }}
-                  onRetryPlay={() => void words.retry()}
-                  onChoose={chooseWord}
-                  onCheck={checkChoice}
-                  onNext={nextWord}
-                />
-              ),
-          }
-        : null) ??
+    write.kind ??
+    listen.kind ??
     maths.kind;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
