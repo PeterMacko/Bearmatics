@@ -1,11 +1,11 @@
 import type { RefObject } from 'react';
+import { COURSE_MENU } from './courseMenus';
+import type { EnglishLevel } from './english/levels';
 import type { Copy } from './i18n';
 import LevelMenu from './LevelMenu';
 import type { Multiplier } from './progress/multipliers';
 
-/** English course level: 1-2 listen and choose (english/words.ts ListenLevel), 3 listen and write. */
-export type EnglishLevel = 1 | 2 | 3;
-export const ENGLISH_LEVELS: readonly EnglishLevel[] = [1, 2, 3];
+export { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
 
 /**
  * English course home: levels and exercise count in the same menu layout as Mathematics.
@@ -35,15 +35,9 @@ export default function EnglishHome({
     <LevelMenu
       t={t}
       course="english"
-      className="selection english-home"
-      heading={{ eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro }}
-      levels={ENGLISH_LEVELS.map((n) => ({ value: n, shown: n, title: t.englishLevels[n] }))}
+      {...COURSE_MENU.english(t)}
       level={level}
       size={size}
-      levelName="english-level"
-      sizeName="english-size"
-      startLabel={t.englishStart}
-      startType="button"
       onLevelChange={onLevelChange}
       onSizeChange={onSizeChange}
       onStart={onStart}

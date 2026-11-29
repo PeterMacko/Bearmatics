@@ -1,6 +1,6 @@
 import type { MouseEvent, RefObject } from 'react';
 import { COURSE_ICONS } from '../CourseChoice';
-import { SMALL_MATH_LEVELS } from '../courses';
+import { levelNames } from '../courseMenus';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import { ignoreSettlingTap } from '../tapGuard';
@@ -10,19 +10,6 @@ import MenuHeading from '../MenuHeading';
 import type { Multiplier } from '../progress/multipliers';
 import SizeChoice from '../SizeChoice';
 import type { Game } from './picker';
-
-/** A game's course name and level name as the menus show them. */
-function gameNames(t: Copy, game: Game): { course: string; level: string } {
-  if (game.course === 'small') {
-    const value = SMALL_MATH_LEVELS.find((l) => l.shown === game.shown)?.value ?? 0;
-    return { course: t.smallCourse, level: t.levels[value] };
-  }
-  if (game.course === 'math') return { course: t.mathCourse, level: t.levels[game.shown] };
-  if (game.course === 'logic') return { course: t.logicCourse, level: t.logicLevels[game.shown] };
-  if (game.course === 'english')
-    return { course: t.englishCourse, level: t.englishLevels[game.shown] };
-  return { course: t.searchCourse, level: t.searchLevels[game.shown] };
-}
 
 /**
  * Guard for buttons that appear under the finger: the repeat click of a double tap
@@ -120,7 +107,7 @@ export function PickNextScreen({
   showSizes?: boolean;
 }) {
   const c = t.bearPicks;
-  const names = gameNames(t, game);
+  const names = levelNames(t, game.course, game.shown);
   const { ages, sign } = levelTags(game.course, game.shown, multiplier);
   const CourseIcon = COURSE_ICONS[game.course];
   return (

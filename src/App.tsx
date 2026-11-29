@@ -35,7 +35,8 @@ import {
 } from './lessonTime';
 import { lessonStatus } from './lesson/lessonText';
 import { useMenuLayout } from './useMenuLayout';
-import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
+import { COURSE_MENU } from './courseMenus';
+import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
 import EnglishPracticeView from './english/EnglishPracticeView';
 import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
 import type { PlaySource } from './english/playSource';
@@ -75,9 +76,9 @@ import {
   type PexesoLevel,
 } from './logic/pexeso';
 import { checkPattern, generatePatternSession, type PatternRow } from './logic/patterns';
-import { isPatternLevel, LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
+import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { demoSeen, markDemoSeen, type DemoName } from './demoSeen';
-import { generateSearchLesson, SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
+import { generateSearchLesson, type SearchLevel } from './wordsearch/grid';
 import {
   asSession,
   createSearchLesson,
@@ -758,7 +759,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       start({
         size,
         small: true,
-        level: SMALL_MATH_LEVELS.find((l) => l.shown === game.shown)!.value,
+        level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
       });
     else if (game.course === 'math') start({ level: game.shown, size, small: false });
     else if (game.course === 'logic') startLogic({ level: game.shown, size });
@@ -1238,9 +1239,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'small' ? (
           <LevelMenu
             t={t}
-            levels={menuLevels(t, SMALL_MATH_LEVELS)}
-            heading={{ eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro }}
-            startLabel={t.start}
+            {...COURSE_MENU.small(t)}
             headingRef={menuHeadingRef}
             level={smallLevel}
             size={smallSize}
@@ -1253,18 +1252,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'logic' ? (
           <LevelMenu
             t={t}
-            className="selection logic-home"
-            levels={LOGIC_MENU_LEVELS.map((value) => ({
-              value,
-              shown: value,
-              title: t.logicLevels[value],
-              detail: t.logicDetails[value],
-            }))}
-            heading={{ eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro }}
-            startLabel={t.logicStart}
-            startType="button"
-            levelName="logic-level"
-            sizeName="logic-size"
+            {...COURSE_MENU.logic(t)}
             headingRef={menuHeadingRef}
             level={logicLevel}
             size={logicSize}
@@ -1272,24 +1260,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             nextMultiplier={(shown) => nextMultiplier({ course: 'logic', level: shown })}
             onLevelChange={setLogicLevel}
             onSizeChange={setLogicSize}
-            withoutSize={isPexesoLevel}
             onStart={startLogic}
           />
         ) : course === 'wordsearch' ? (
           <LevelMenu
             t={t}
-            className="selection wordsearch-home"
-            levels={SEARCH_LEVELS.map((value) => ({
-              value,
-              shown: value,
-              title: t.searchLevels[value],
-              detail: t.searchDetails[value],
-            }))}
-            heading={{ eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro }}
-            startLabel={t.searchStart}
-            startType="button"
-            levelName="search-level"
-            sizeName="search-size"
+            {...COURSE_MENU.wordsearch(t)}
             headingRef={menuHeadingRef}
             level={searchLevel}
             size={searchSize}
@@ -1302,9 +1278,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'math' ? (
           <LevelMenu
             t={t}
-            levels={menuLevels(t, MATH_LEVELS)}
-            heading={{ eyebrow: t.trail, title: t.choose, intro: t.intro }}
-            startLabel={t.start}
+            {...COURSE_MENU.math(t)}
             headingRef={menuHeadingRef}
             level={level}
             size={size}

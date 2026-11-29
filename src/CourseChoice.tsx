@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { courseCards } from './courseMenus';
 import type { Course } from './courses';
 import type { Copy } from './i18n';
 import { ignoreRepeatClick, tooSoonAfter } from './tapGuard';
@@ -157,13 +158,7 @@ export default function CourseChoice({
     measure();
     return watchResize(measure, [list], { frame: 'next' });
   }, []);
-  const courses: { id: Course; title: string; detail: string }[] = [
-    { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
-    { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
-    { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
-    { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
-    { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
-  ];
+  const courses = courseCards(t);
   return (
     <section
       ref={sectionRef}
