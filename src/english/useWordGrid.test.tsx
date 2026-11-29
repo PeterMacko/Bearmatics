@@ -192,7 +192,7 @@ describe('useWordGrid', () => {
     const after = refits(layout);
     expect(after.resize.length).toBeGreaterThan(0);
     expect(after.observer).toEqual(after.resize);
-    // The squares measure their words' own text, so no font listener.
+    // No font listener (the hook watches sizes only; the app uses system fonts).
     expect(after.fonts).toEqual([]);
     unmount();
     expect(layout.observed()).toEqual([]);

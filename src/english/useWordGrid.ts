@@ -71,7 +71,7 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       }
     };
     fit();
-    // Refit when anything around the grid changes size (bear, header, fonts, rotation).
+    // Refit when anything around the grid changes size (bear, header, rotation).
     return watchResize(fit, [el.closest('section')?.parentElement], { frame: 'last' });
   }, [key, refit]);
   return grid;

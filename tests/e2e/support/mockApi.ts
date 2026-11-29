@@ -79,13 +79,9 @@ export async function mockLessonApi(page: Page, o: LessonApi) {
       return json({ lessonId: o.lessonId }, o.lessonStatus);
     }
     if (path === '/api/progress/lessons/finish') {
-      if (typeof o.finish !== 'function') {
-        if (o.record) finished.push(request.postDataJSON());
-        return json(o.finish);
-      }
       const body = request.postDataJSON();
       if (o.record) finished.push(body);
-      return json(o.finish(body));
+      return json(typeof o.finish === 'function' ? o.finish(body) : o.finish);
     }
     if (o.leaderboard && path === '/api/leaderboard')
       return json(o.leaderboard.body, o.leaderboard.status);
