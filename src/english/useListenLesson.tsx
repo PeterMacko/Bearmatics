@@ -117,7 +117,7 @@ export function useListenLesson(
             <EnglishPracticeView
               t={t}
               question={question}
-              status={lessonStatus(t, session, t.englishWord, true)}
+              status={lessonStatus(t, session, 'word')}
               choice={choice}
               playing={words.playing ? playSource : null}
               playFailed={words.failed}

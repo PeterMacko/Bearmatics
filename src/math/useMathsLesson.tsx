@@ -207,7 +207,7 @@ export function useMathsLesson(
               pictureTheme={pictureTheme}
               presentation={presentation}
               onPop={() => play('pop')}
-              status={lessonStatus(t, session, t.exercise)}
+              status={lessonStatus(t, session)}
               answer={answer}
               padMode={padMode}
               touch={touch}

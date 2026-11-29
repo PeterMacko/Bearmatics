@@ -135,7 +135,7 @@ export function useWriteLesson(
             <EnglishWriteView
               t={t}
               question={question}
-              status={lessonStatus(t, session, t.englishWord, true)}
+              status={lessonStatus(t, session, 'word')}
               attempts={session.attempts}
               wrongAnswer={wrongAnswer}
               prompt={note}

@@ -25,15 +25,18 @@ export type LessonStatus = {
   nextLabel: string;
 };
 
-/** The lesson status of a session (unit = exercise or word; English lessons say "Next word"). */
+/**
+ * The lesson status of a session. `kind`: what one step is, an exercise ("Exercise 3 of 10") or
+ * an English word ("Word 3 of 10", and "Next word").
+ */
 export function lessonStatus<E>(
   t: Copy,
   session: Session<E>,
-  unit: string,
-  english = false,
+  kind: 'exercise' | 'word' = 'exercise',
 ): LessonStatus {
+  const english = kind === 'word';
   return {
-    position: positionText(t, session, unit),
+    position: positionText(t, session, english ? t.englishWord : t.exercise),
     reviewing: session.reviewing,
     solved: session.solved,
     feedback: session.feedback,

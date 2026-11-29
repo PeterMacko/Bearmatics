@@ -27,7 +27,7 @@ test.each([
 ])('lessonStatus %s = positionText, the session flags and nextLabel', (_, s) => {
   for (const english of [false, true]) {
     const unit = english ? copy.sk.englishWord : copy.sk.exercise;
-    expect(lessonStatus(copy.sk, s, unit, english)).toEqual({
+    expect(lessonStatus(copy.sk, s, english ? 'word' : 'exercise')).toEqual({
       position: positionText(copy.sk, s, unit),
       reviewing: s.reviewing,
       solved: s.solved,
@@ -39,9 +39,7 @@ test.each([
 
 test('English lessons say "Next word", the others "Next"', () => {
   const solved = session({ solved: true, feedback: 'correct' });
-  expect(lessonStatus(copy.en, solved, copy.en.englishWord, true).nextLabel).toBe(
-    copy.en.englishNext,
-  );
-  expect(lessonStatus(copy.en, solved, copy.en.exercise).nextLabel).toBe(copy.en.next);
-  expect(lessonStatus(copy.en, solved, copy.en.exercise).position).toBe('Exercise 1 of 3');
+  expect(lessonStatus(copy.en, solved, 'word').nextLabel).toBe(copy.en.englishNext);
+  expect(lessonStatus(copy.en, solved, 'exercise').nextLabel).toBe(copy.en.next);
+  expect(lessonStatus(copy.en, solved, 'exercise').position).toBe('Exercise 1 of 3');
 });

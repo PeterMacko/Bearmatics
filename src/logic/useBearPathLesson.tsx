@@ -107,7 +107,7 @@ export function useBearPathLesson(
               level={level}
               maxArrows={ARROW_LIMIT[level]}
               first={session.index === 0 && !session.reviewing}
-              status={lessonStatus(t, session, t.exercise)}
+              status={lessonStatus(t, session)}
               arrows={arrows}
               keysActive={keysActive}
               demoRun={demoRun}

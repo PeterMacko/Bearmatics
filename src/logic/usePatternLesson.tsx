@@ -75,7 +75,7 @@ export function usePatternLesson(
               key={presentation}
               t={t}
               row={row}
-              status={lessonStatus(t, session, t.exercise)}
+              status={lessonStatus(t, session)}
               demoRun={demoRun}
               nextRef={nextRef}
               onChoose={choose}
