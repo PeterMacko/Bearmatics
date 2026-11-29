@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fakeLayout } from './testing/fakeLayout';
+import { fakeLayout } from '../testing/fakeLayout';
 import { inCompactLesson, PAGE_MARGIN, pageOverflow, shrinkToFit } from './fitToPage';
 
 // SCRUM-335 RF-03: the measure and the shrink loop the fit hooks share.

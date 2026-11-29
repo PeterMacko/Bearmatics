@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { revealInPane } from '../revealInPane';
 import { watchResize } from '../watchResize';
 
 /** Classes the dress-screen layout looks up inside its section (see DressView). */
@@ -29,11 +30,7 @@ export function useDressLayout(key: string, minPaneRem = 10) {
     const pane = screen.querySelector<HTMLElement>(DRESS.pane)!;
     const reveal = (choice: HTMLElement | null) => {
       if (!choice || screen.dataset.dressMode !== 'contained') return;
-      const bounds = pane.getBoundingClientRect();
-      const box = choice.getBoundingClientRect();
-      // 8 px keeps the focus ring (3 px + 2 px offset) inside the pane.
-      if (box.top < bounds.top + 8) pane.scrollTop -= bounds.top + 8 - box.top;
-      else if (box.bottom > bounds.bottom - 8) pane.scrollTop += box.bottom - bounds.bottom + 8;
+      revealInPane(pane, choice);
     };
     const measure = () => {
       // Always probe the contained geometry first in this synchronous task (no flicker, no

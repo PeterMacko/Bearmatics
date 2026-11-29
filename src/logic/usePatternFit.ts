@@ -1,4 +1,4 @@
-import { inCompactLesson, shrinkToFit, useSectionFit } from '../fitToPage';
+import { inCompactLesson, shrinkToFit, useSectionFit } from '../lesson/fitToPage';
 
 /** Gap between the places of a row (narrower where 7 places would drop under 40 px). */
 const PLACE_GAP = { wide: 6, narrow: 3 } as const;
@@ -12,6 +12,8 @@ const MAX_PLACE = {
 } as const;
 /** The choices below the row grow with the place (about 1.3x), so they share the shrink. */
 const CHOICES_SHARE = 1.3;
+/** Room kept free beside the row, in px (the row itself has no border). */
+const ROW_SLACK = 4;
 
 /**
  * Sizes the pattern row (`--place`, `--cols` on the lesson section) to the room the screen has:
@@ -28,13 +30,12 @@ export default function usePatternFit(...keys: unknown[]) {
     const kind = section.dataset.dice ? 'dice' : 'pictures';
     const max = MAX_PLACE[kind][inCompactLesson(section) ? 'compact' : 'wide'];
     const min = kind === 'pictures' && places === 8 ? MIN_PLACE.eight : MIN_PLACE[kind];
-    const width = stage.clientWidth - 4;
+    const width = stage.clientWidth - ROW_SLACK;
     if (!(width > 0)) return; // no layout (unit tests)
     let gap: number = PLACE_GAP.wide;
     const across = (cols: number) => Math.floor((width - (cols - 1) * gap) / cols);
     const cols = places;
     if (across(cols) < min) gap = PLACE_GAP.narrow;
-    const lines = Math.ceil(places / cols);
     const byWidth = across(cols);
     section.style.setProperty('--cols', String(cols));
     section.style.setProperty('--place-gap', `${gap}px`);
@@ -45,7 +46,8 @@ export default function usePatternFit(...keys: unknown[]) {
       size: place,
       floor: Math.min(min, byWidth),
       passes: 4,
-      perPixel: lines + CHOICES_SHARE,
+      // One line of places (cols = places) plus the choices.
+      perPixel: 1 + CHOICES_SHARE,
       set,
       parts: () => play.children,
     });

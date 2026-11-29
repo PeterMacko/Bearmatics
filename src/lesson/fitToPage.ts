@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
-import { LAYOUT } from './layoutSelectors';
-import { watchResize } from './watchResize';
+import { LAYOUT } from '../layoutSelectors';
+import { watchResize } from '../watchResize';
 
 /** Room the fit hooks keep below a lesson's last part, in px. */
 export const PAGE_MARGIN = 8;
