@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 /**
  * A made-up page layout for the fit hooks (jsdom has none): the test says how wide and tall
@@ -103,6 +103,12 @@ export function fakeLayout(layout: FakeLayout) {
       window.dispatchEvent(new Event('resize'));
       runFrames();
     },
+    /** Two window resizes before the animation frame runs. */
+    resizeTwice: () => {
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('resize'));
+      runFrames();
+    },
     /** Calls the live ResizeObservers (like their own first call after `observe`). */
     observe: () => {
       observers.forEach((callback) => callback());
@@ -140,4 +146,26 @@ export function refits(layout: ReturnType<typeof fakeLayout>) {
     fonts: run(layout.fontsLoaded),
     observer: run(layout.observe),
   };
+}
+
+/**
+ * The pinned watch of a fit hook: it observes `watched` only; a window resize, web fonts
+ * finishing (unless `fonts: false`: then no font listener) and a ResizeObserver call give the
+ * same refit; after `unmount` nothing is observed and nothing refits.
+ */
+export function expectWatchedThenSilent(
+  layout: ReturnType<typeof fakeLayout>,
+  watched: Element | null,
+  unmount: () => void,
+  { fonts = true } = {},
+) {
+  expect(layout.observed()).toEqual([watched]);
+  const after = refits(layout);
+  expect(after.resize.length).toBeGreaterThan(0);
+  if (fonts) expect(after.fonts).toEqual(after.resize);
+  else expect(after.fonts).toEqual([]);
+  expect(after.observer).toEqual(after.resize);
+  unmount();
+  expect(layout.observed()).toEqual([]);
+  expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
 }
