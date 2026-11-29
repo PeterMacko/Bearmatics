@@ -8,7 +8,8 @@ import {
   type Progress,
   type Streak,
 } from './api';
-import { pointsFrames, reducedMotion, staticFrame, usePointsAnimation } from './animation';
+import { prefersReducedMotion } from '../motion';
+import { pointsFrames, staticFrame, usePointsAnimation } from './animation';
 import { lessonPoints, multiplierFor, type Multiplier, type PointsCourse } from './multipliers';
 import { addPlay, dayShift, playDay, playsAccountKey, playsToday } from './playCounts';
 import type { LessonSave } from './SummaryPoints';
@@ -17,7 +18,7 @@ import type { LessonSave } from './SummaryPoints';
  * Where a lesson is played: course and level as shown in its menu (SCRUM-202). `bearPicks`:
  * played in "Bear picks a game" (SCRUM-309, x1.5 on top of the table's multiplier).
  */
-type LessonPlace = { course: PointsCourse; level: number; bearPicks?: boolean };
+export type LessonPlace = { course: PointsCourse; level: number; bearPicks?: boolean };
 
 // The running lesson. Its server ID is requested at Start when the player is signed in; a
 // lesson started before the account has loaded asks for it as soon as the account is known.
@@ -241,7 +242,7 @@ export function useLessonPoints({
   // SCRUM-118: open the unlock offer once the points have filled the bar.
   useEffect(() => {
     if (!offer || lessonSave?.state !== 'saved') return;
-    const reduce = reducedMotion();
+    const reduce = prefersReducedMotion();
     const fill = pointsFrames(lessonSave.before, lessonSave.after).reduce(
       (sum, f) => sum + f.hold,
       0,
