@@ -4,7 +4,7 @@
 // the hook's returned values (and `nextMultiplier`), the badge chimes and localStorage.
 // Run: node scripts/old-vs-new/run.mjs.
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import type { Account } from '../../src/account/api';
 import { useLessonPoints as newHook } from '../../src/progress/useLessonPoints';
 import { useLessonPoints as oldHook } from '../../.old-vs-new/base/src/progress/useLessonPoints';
