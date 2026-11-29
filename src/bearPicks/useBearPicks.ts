@@ -4,7 +4,8 @@
 // that come later. Neither has an effect, so their places in App are free.
 import { useRef, useState } from 'react';
 import { pickAnother, pickGame, type Game } from './picker';
-import { readBearPicks, writeBearPicks, type PickSize } from './storage';
+import type { SessionSize } from '../../shared/lessonSizes';
+import { readBearPicks, writeBearPicks } from './storage';
 
 /**
  * The mode's screen (age or next game) with the game shown and when the screen appeared
@@ -19,7 +20,7 @@ export function usePicksState() {
     shownAt: number;
   } | null>(null);
   const [age, setAge] = useState<number | null>(null);
-  const [size, setSize] = useState<PickSize>(5);
+  const [size, setSize] = useState<SessionSize>(5);
   const [lesson, setLesson] = useState<Game | null>(null);
   const [settleAt, setSettleAt] = useState<number | null>(null);
   /** Leaving a lesson or its summary ends the mode (Next game opens it again right after). */
@@ -46,7 +47,7 @@ export function useBearPicks(
     /** Both ways out of a lesson (App). */
     endPractice: () => void;
     /** Starts the game's lesson from this tap (the English word plays from it, as from Start). */
-    startGame: (game: Game, size: PickSize) => void;
+    startGame: (game: Game, size: SessionSize) => void;
   },
 ) {
   const { pick, setPick, age, setAge, size, setSize, lesson, setLesson, settle } = state;
@@ -69,9 +70,9 @@ export function useBearPicks(
     writeBearPicks({ age: chosen, size });
     show('next', pickGame(chosen, [last.current], Math.random));
   };
-  const chooseSize = (n: number) => {
-    setSize(n as PickSize);
-    writeBearPicks({ age, size: n as PickSize });
+  const chooseSize = (n: SessionSize) => {
+    setSize(n);
+    writeBearPicks({ age, size: n });
   };
   const another = () => {
     if (!pick?.game || age === null) return;

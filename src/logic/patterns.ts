@@ -9,7 +9,7 @@
 import type { AnswerResult } from '../math/engine';
 import { PICTURE_THEMES, type PictureTheme } from '../PictureGroup';
 import { pickOne, shuffled } from '../../shared/random';
-import { isSessionSize } from '../session';
+import { isSessionSize } from '../../shared/lessonSizes';
 import type { Arrow } from './bearPath';
 
 export type PatternLevel = 3 | 4 | 5;

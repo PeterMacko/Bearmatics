@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { seeded } from '../testing/seeded';
-import { SESSION_SIZES } from '../session';
+import { SESSION_SIZES } from '../../shared/lessonSizes';
 import { checkWord, generateWordSession } from './listen';
 import { allWords, audioFile, WORDS } from './words';
 

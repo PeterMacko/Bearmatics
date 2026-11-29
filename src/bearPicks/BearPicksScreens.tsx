@@ -1,3 +1,4 @@
+import type { SessionSize } from '../../shared/lessonSizes';
 import type { MouseEvent, RefObject } from 'react';
 import { COURSE_ICONS } from '../CourseChoice';
 import { levelNames } from '../courseMenus';
@@ -94,7 +95,7 @@ export function PickNextScreen({
   multiplier: Multiplier | null;
   shownAt: number;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  onSize: (size: number) => void;
+  onSize: (size: SessionSize) => void;
   onPlay: () => void;
   onAnother: () => void;
   onStop: () => void;
