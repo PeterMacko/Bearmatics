@@ -3,7 +3,7 @@
 // the same seeded Math.random, mocked lesson generators, fake timers and performance.now. After
 // every step it compares body.innerHTML (useId ids rebased), the focused element and every
 // focus()/scrollTo() call. Any difference fails the flow. Run: node scripts/old-vs-new/run.mjs.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import NewApp from '../../src/App';
@@ -19,7 +19,7 @@ import * as oPex from '../../.old-vs-new/base/src/logic/pexeso';
 import * as nGrid from '../../src/wordsearch/grid';
 import * as oGrid from '../../.old-vs-new/base/src/wordsearch/grid';
 import { seeded } from '../../src/testing/seeded';
-import { appendStats, assertNoUnexpectedErrors, assertSameSteps } from './kit';
+import { appendStats, assertNoUnexpectedErrors, assertSameSteps, desc, pageStep } from './kit';
 
 let now = 1000;
 let log: string[] = [];
@@ -32,33 +32,11 @@ const rnd = () => {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const desc = (el: Element | null) =>
-  el
-    ? `${el.tagName}.${el.getAttribute('class') ?? ''}[${el.getAttribute('aria-label') ?? ''}](${(el.textContent ?? '').slice(0, 40)})`
-    : 'null';
-function norm(html: string) {
-  const ids = new Map<string, string>();
-  return html.replace(/(«r[0-9a-z]+»|:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, (m) => {
-    if (!ids.has(m)) ids.set(m, `ID${ids.size}`);
-    return ids.get(m)!;
-  });
-}
-function snap(label: string) {
-  snaps.push(
-    `${label}\n${norm(document.body.innerHTML)}\nACTIVE ${norm(desc(document.activeElement))}\n${log.join('\n')}`,
-  );
+async function step(label: string, fn: () => unknown) {
+  snaps.push(await pageStep(label, fn, log));
   log = [];
 }
-async function step(label: string, fn: () => unknown) {
-  try {
-    await act(async () => {
-      await fn();
-    });
-  } catch (e) {
-    log.push(`ERR ${(e as Error).message.split('\n')[0]}`);
-  }
-  snap(label);
-}
+
 const wait = (ms: number) => {
   now += ms;
   vi.advanceTimersByTime(ms);

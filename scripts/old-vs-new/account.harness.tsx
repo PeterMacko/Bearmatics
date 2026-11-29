@@ -3,7 +3,7 @@
 // same steps against the same fake server. After every step it compares body.innerHTML (useId
 // ids rebased), the focused element, every request (method, path, body) and the callbacks.
 // Run: node scripts/old-vs-new/run.mjs.
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import { copy } from '../../src/i18n';
@@ -14,7 +14,7 @@ import { SignUpView as NewSignUp } from '../../src/account/SignUpView';
 import { SignUpView as OldSignUp } from '../../.old-vs-new/base/src/account/SignUpView';
 import { GoogleNewView as NewGoogle } from '../../src/account/GoogleNewView';
 import { GoogleNewView as OldGoogle } from '../../.old-vs-new/base/src/account/GoogleNewView';
-import { appendStats, assertNoUnexpectedErrors, assertSameSteps } from './kit';
+import { appendStats, assertNoUnexpectedErrors, assertSameSteps, pageStep } from './kit';
 
 // The password key (PBKDF2 in WebCrypto) takes a varying time: the same fake key in both builds.
 vi.mock('../../src/account/passwordKey', () => ({
@@ -47,34 +47,19 @@ let log: string[] = [];
 let snaps: string[] = [];
 let replies: { status: number; body: unknown }[] = [];
 
-const desc = (el: Element | null) =>
-  el
-    ? `${el.tagName}.${el.getAttribute('class') ?? ''}[${el.getAttribute('aria-label') ?? ''}](${(el.textContent ?? '').slice(0, 40)})`
-    : 'null';
-function norm(html: string) {
-  const ids = new Map<string, string>();
-  return html.replace(/(«r[0-9a-z]+»|:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, (m) => {
-    if (!ids.has(m)) ids.set(m, `ID${ids.size}`);
-    return ids.get(m)!;
-  });
-}
-function snap(label: string) {
+async function step(label: string, fn: () => unknown) {
   snaps.push(
-    `${label}\n${norm(document.body.innerHTML)}\nACTIVE ${norm(desc(document.activeElement))}\n${log.join('\n')}`,
+    await pageStep(
+      label,
+      async () => {
+        await fn();
+        // The fake server answers outside fake timers: let its answers land.
+        for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 20));
+      },
+      log,
+    ),
   );
   log = [];
-}
-async function step(label: string, fn: () => unknown) {
-  try {
-    await act(async () => {
-      await fn();
-    });
-    // passwordKey (WebCrypto) and the fake server answer outside fake timers: let them land.
-    for (let i = 0; i < 5; i++) await act(() => new Promise((r) => setTimeout(r, 20)));
-  } catch (e) {
-    log.push(`ERR ${(e as Error).message.split('\n')[0]}`);
-  }
-  snap(label);
 }
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => {
   const el = document.querySelector<T>(sel);

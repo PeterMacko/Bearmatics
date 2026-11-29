@@ -2,6 +2,7 @@
 // .old-vs-new/stats.txt (with OLD_VS_NEW_DUMP=1 also every head step in dump-<test>.txt).
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { act } from '@testing-library/react';
 import { expect } from 'vitest';
 
 // run.mjs starts vitest in the repository root.
@@ -23,6 +24,36 @@ export function appendStats(line: string, notes: string[], steps: string[]) {
  * into stats.txt, so a replacement that never matched shows as 0.
  */
 const REPLACE: [string, string][] = JSON.parse(process.env.OLD_VS_NEW_REPLACE ?? '[]');
+
+/** One element in a few words: tag, class, aria-label and the start of its text. */
+export const desc = (el: Element | null) =>
+  el
+    ? `${el.tagName}.${el.getAttribute('class') ?? ''}[${el.getAttribute('aria-label') ?? ''}](${(el.textContent ?? '').slice(0, 40)})`
+    : 'null';
+
+/** React's useId ids renumbered from the first one seen (each build counts from its own). */
+export function norm(html: string) {
+  const ids = new Map<string, string>();
+  return html.replace(/(«r[0-9a-z]+»|:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, (m) => {
+    if (!ids.has(m)) ids.set(m, `ID${ids.size}`);
+    return ids.get(m)!;
+  });
+}
+
+/**
+ * Runs one step inside act(); a throwing step logs an `ERR` line into `log` instead. Then the
+ * page snapshot: the label, the page HTML, the focused element and the step's log lines.
+ */
+export async function pageStep(label: string, fn: () => unknown, log: string[]) {
+  try {
+    await act(async () => {
+      await fn();
+    });
+  } catch (e) {
+    log.push(`ERR ${(e as Error).message.split('\n')[0]}`);
+  }
+  return `${label}\n${norm(document.body.innerHTML)}\nACTIVE ${norm(desc(document.activeElement))}\n${log.join('\n')}`;
+}
 
 /** Throws at the first step whose snapshot differs, with the differing lines around the change. */
 export function assertSameSteps(base: string[], after: string[]) {
