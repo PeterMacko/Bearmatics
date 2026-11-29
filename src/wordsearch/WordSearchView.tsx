@@ -23,8 +23,6 @@ import useSearchFit from './useSearchFit';
 
 /** How long a wrong pair flashes before it clears (scope 3: a soft flash). */
 export const FLASH_MS = 650;
-/** A pointer tap on the marked letter this soon after the tap that marked it is ignored. */
-
 const CELLS: readonly Cell[] = boardCells(GRID);
 const KEY_STEPS: Record<string, [number, number]> = {
   ArrowUp: [-1, 0],

@@ -16,7 +16,6 @@ import { openLogic } from '../testing/openCourse';
 const at = (row: number, col: number) => ({ row, col });
 /** Bear at row 2, column 1; honey at row 3, column 3 (1-based): right, right, down. */
 const PUZZLE: BearPuzzle = { bear: at(1, 0), honey: at(2, 2) };
-const exact = (name: string) => screen.getByRole('button', { name });
 const board = () => document.querySelector<HTMLElement>('.logic-board')!;
 const bear = () => document.querySelector<HTMLElement>('.logic-bear')!;
 const bearCell = () => [
@@ -61,14 +60,14 @@ test('course choice: Small maths, Logic, Maths, English, Word search with the Lo
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
   expect(titles).toEqual(['Small maths', 'Logic', 'Maths', 'English', 'Word search']);
   // SCRUM-324: the card text also mentions the pairs (Pexeso, Levels 6-8).
-  expect(exact('Logic')).toHaveAccessibleDescription(
+  expect(button('Logic')).toHaveAccessibleDescription(
     'Think ahead: guide the bear to the honey, find the pairs',
   );
   expect(document.querySelector('.course-logic .course-icon svg')).not.toBeNull();
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  expect(exact('Logika')).toHaveAccessibleDescription(
+  expect(button('Logika')).toHaveAccessibleDescription(
     'Mysli dopredu: priveď medveďa k medu, nájdi dvojice',
   );
 });
@@ -112,7 +111,7 @@ test('Slovak level menu and lesson texts', () => {
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(exact('Logika'));
+  fireEvent.click(button('Logika'));
   expect(screen.getByRole('radio', { name: /^Úroveň 1 · Medveď ide po med/ })).toBeChecked();
   expect(screen.getByText('Naplánuj cestu šípkami, najviac 4 kroky')).toBeInTheDocument();
   tap('Poďme plánovať');
@@ -127,7 +126,7 @@ test('Slovak level menu and lesson texts', () => {
     'Choď',
     'Ukáž mi',
   ])
-    expect(exact(name)).toBeInTheDocument();
+    expect(button(name)).toBeInTheDocument();
   plan('Vpravo', 'Vpravo', 'Dole');
   expect(screen.getByRole('list', { name: 'Šípky: vpravo, vpravo, dole' })).toBeInTheDocument();
 });
@@ -154,7 +153,7 @@ test('the demo plays first and locks the lesson; then the board is focused and r
 
 test('arrow slots: up to 4, the bear does not move before Go, Remove last; Go needs an arrow', () => {
   startLesson();
-  expect(exact('Go')).toHaveAttribute('aria-disabled', 'true');
+  expect(button('Go')).toHaveAttribute('aria-disabled', 'true');
   tap('Go'); // not an attempt: nothing happens
   advance(3000);
   expect(feedback()).toHaveTextContent('');
@@ -164,10 +163,10 @@ test('arrow slots: up to 4, the bear does not move before Go, Remove last; Go ne
   expect(bearCell()).toEqual(['1', '0']);
   plan('Up', 'Left');
   expect(slots()).toHaveAccessibleName('Arrows: right, right, down, up');
-  expect(exact('Up')).toHaveAttribute('aria-disabled', 'true');
+  expect(button('Up')).toHaveAttribute('aria-disabled', 'true');
   tap('Remove last arrow');
   expect(slots()).toHaveAccessibleName('Arrows: right, right, down');
-  expect(exact('Go')).toHaveAttribute('aria-disabled', 'false');
+  expect(button('Go')).toHaveAttribute('aria-disabled', 'false');
   expect(bearCell()).toEqual(['1', '0']);
 });
 
@@ -191,7 +190,7 @@ test('right: the bear walks cell by cell (current slot marked) and ends on the h
   expect(feedback()).toHaveTextContent('');
   advance(STEP_MS);
   expect(feedback()).toHaveTextContent('The bear found the honey! Well done.');
-  expect(exact('Next exercise')).toHaveFocus();
+  expect(button('Next exercise')).toHaveFocus();
   expect(paws()).toBe(0);
 });
 
@@ -308,7 +307,7 @@ test('keyboard: arrows add, Backspace removes, Enter goes; Enter on a button kee
   key('Backspace');
   key('ArrowDown');
   // Enter on a focused button (Show me) is that button's, not Go.
-  key('Enter', exact('Show me'));
+  key('Enter', button('Show me'));
   advance(STEP_MS * 4 + BACK_MS);
   expect(bearCell()).toEqual(['1', '0']);
   expect(feedback()).toHaveTextContent('');
@@ -329,7 +328,7 @@ test('keyboard: arrows add, Backspace removes, Enter goes; Enter on a button kee
 test('a double tap on Go walks once; Show me replays the demo without touching the plan', () => {
   startLesson();
   plan('Right', 'Down');
-  const goButton = exact('Go');
+  const goButton = button('Go');
   fireEvent.click(goButton, { detail: 1 });
   fireEvent.click(goButton, { detail: 2 });
   advance(STEP_MS * 2 + BACK_MS + 300);
@@ -408,7 +407,7 @@ test('signed in: the finished lesson saves its first-try points and shows them w
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(exact('Logic'));
+  fireEvent.click(button('Logic'));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   tap('Let’s plan');
   advance(DEMO_MS + 10);
@@ -475,7 +474,7 @@ test('Level 2: stones on the board and in its text (one / two), 6 arrow slots, n
   plan('Up', 'Right', 'Right', 'Down', 'Down', 'Left');
   expect(slots()).toHaveAccessibleName('Arrows: up, right, right, down, down, left');
   for (const name of ['Up', 'Down', 'Left', 'Right'])
-    expect(exact(name)).toHaveAttribute('aria-disabled', 'true');
+    expect(button(name)).toHaveAttribute('aria-disabled', 'true');
   plan('Up');
   key('ArrowUp');
   expect(slots()).toHaveAccessibleName('Arrows: up, right, right, down, down, left');
@@ -530,7 +529,7 @@ test('Level 2 in Slovak: stone texts (kameň / kamene) and the bump into a stone
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(exact('Logika'));
+  fireEvent.click(button('Logika'));
   fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 2 · Okolo kameňov/ }));
   expect(screen.getByText('Nájdi voľnú cestu, najviac 6 krokov')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: '5 príkladov' }));
@@ -611,7 +610,7 @@ test('Level 2 points: x1 (no multiplier row) and the play is counted as logic le
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(exact('Logic'));
+  fireEvent.click(button('Logic'));
   fireEvent.click(screen.getByRole('radio', { name: /^Level 2 · Around the stones/ }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   tap('Let’s plan');

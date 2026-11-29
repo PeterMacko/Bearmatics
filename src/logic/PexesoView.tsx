@@ -6,8 +6,6 @@ import { PexesoBack, PexesoFace } from './PexesoArt';
 import { gamePoints, heartsLeft, type PexesoGame } from './pexeso';
 import usePexesoFit from './usePexesoFit';
 
-/** A deliberate next card tap comes at least this long after the previous accepted one. */
-
 const counted = (forms: readonly string[], n: number) =>
   fill(n === 1 ? forms[0] : n >= 2 && n <= 4 ? forms[1] : forms[2], { n });
 

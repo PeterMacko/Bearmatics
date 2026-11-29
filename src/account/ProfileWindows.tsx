@@ -35,8 +35,6 @@ type EditProps = WindowProps & {
   onDone: (note: string) => void;
 };
 
-/** A press counts only after the window has been open this long (double-tap guard). */
-
 /**
  * iPhone and iPad keep the page and cover it with the on-screen keyboard (only the visual
  * viewport shrinks): the window then stays inside the visible part and scrolls inside, so its
