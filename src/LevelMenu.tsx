@@ -1,10 +1,10 @@
 import { useState, type RefObject } from 'react';
 import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
-import { ageRange } from './levelAges';
 import MenuHeading from './MenuHeading';
-import { multiplierName, type Multiplier, type PointsCourse } from './progress/multipliers';
-import { SESSION_SIZES } from './session';
+import { levelTags } from './levelTags';
+import type { Multiplier, PointsCourse } from './progress/multipliers';
+import SizeChoice from './SizeChoice';
 
 /** One level in a menu: its value, the number the child sees, its name and optional detail. */
 export type MenuLevel<L extends number> = {
@@ -75,8 +75,7 @@ export default function LevelMenu<L extends number>({
         <legend className="sr-only">{t.level}</legend>
         {levels.map(({ value, shown, title, detail }) => {
           const next = nextMultiplier?.(shown);
-          const sign = next && next !== 1 ? multiplierName(next) : null;
-          const ages = ageRange(course, shown);
+          const { ages, sign } = levelTags(course, shown, next);
           return (
             <label className={`level-option level-${shown}`} key={value}>
               <input
@@ -133,26 +132,13 @@ export default function LevelMenu<L extends number>({
         {/* SCRUM-324: levels without a count (Pexeso) keep the fieldset's room, invisible and
             out of reach, so the menu does not reflow and Start does not move when a level is
             chosen. */}
-        <fieldset
-          className={`session-options${withoutSize?.(level) ? ' session-options-off' : ''}`}
-          aria-hidden={withoutSize?.(level) || undefined}
-          inert={withoutSize?.(level) || undefined}
-        >
-          <legend>{t.count}</legend>
-          {SESSION_SIZES.map((n) => (
-            <label key={n}>
-              <input
-                type="radio"
-                name={sizeName}
-                checked={size === n}
-                onChange={() => onSizeChange(n)}
-              />
-              <span>
-                {n} <span>{t.exercises}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <SizeChoice
+          t={t}
+          name={sizeName}
+          size={size}
+          off={withoutSize?.(level)}
+          onChange={onSizeChange}
+        />
         <button
           type={startType}
           className="primary start-button"

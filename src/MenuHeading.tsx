@@ -1,6 +1,9 @@
 import type { RefObject } from 'react';
 
-/** Menu heading: eyebrow, then a focusable screen heading. Back lives in the app bar (SCRUM-133). */
+/**
+ * Menu heading: eyebrow, then a focusable screen heading and the intro line (none without
+ * `intro`). Back lives in the app bar (SCRUM-133).
+ */
 export default function MenuHeading({
   eyebrow,
   title,
@@ -9,7 +12,7 @@ export default function MenuHeading({
 }: {
   eyebrow: string;
   title: string;
-  intro: string;
+  intro?: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   return (
@@ -18,7 +21,7 @@ export default function MenuHeading({
       <h2 ref={headingRef} tabIndex={-1}>
         {title}
       </h2>
-      <p className="intro">{intro}</p>
+      {intro !== undefined && <p className="intro">{intro}</p>}
     </div>
   );
 }
