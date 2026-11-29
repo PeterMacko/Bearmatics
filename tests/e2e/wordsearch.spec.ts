@@ -327,8 +327,11 @@ test('selection: a quick second tap with detail 1 on the marked letter keeps it;
   await page.clock.runFor(100);
   await cell(page, a).tap();
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'true');
-  // A slow, deliberate second tap cancels it.
+  // A slow, deliberate second tap cancels it. The page clock moves past the letter guard; the
+  // browser's own double-tap detection runs on real time, so wait that out too (a longer real
+  // wait under load only makes the tap slower, which this step wants).
   await page.clock.runFor(600);
+  await page.waitForTimeout(600);
   await cell(page, a).tap();
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'false');
   await context.close();
