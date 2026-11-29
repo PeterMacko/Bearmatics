@@ -1,5 +1,5 @@
 // SCRUM-262: original drawings for the Logic course (bear on the grid, honey pot, paw dots,
-// arrows, the Go and Show me icons). All decorative: the board and buttons carry the text.
+// arrows, the Go icon). All decorative: the board and buttons carry the text.
 import type { Arrow } from './bearPath';
 
 /** The bear's head on the grid: neutral, happy (found the honey) or gently sad. */
@@ -139,22 +139,6 @@ export function RemoveIcon() {
         strokeWidth="2.2"
         strokeLinecap="round"
       />
-    </svg>
-  );
-}
-
-/** Show me: an eye. */
-export function EyeIcon() {
-  return (
-    <svg className="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="12" r="3.2" fill="currentColor" />
     </svg>
   );
 }

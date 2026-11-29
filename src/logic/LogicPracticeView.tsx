@@ -173,7 +173,7 @@ export default function LogicPracticeView({
           )}
           <ShowMeButton
             t={t}
-            ariaDisabled={locked}
+            disabled={locked}
             onShowMe={() => {
               walk.backToStart(true);
               onShowMe();

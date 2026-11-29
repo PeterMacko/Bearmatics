@@ -38,19 +38,18 @@ test.each([
 });
 
 test.each([
-  // [aria-disabled prop, click detail, runs, attribute in the DOM]
-  [false, 1, true, 'false'],
-  [undefined, 1, true, null],
+  // [disabled, click detail, runs, attribute in the DOM] (W3c: one form, no "false" attribute)
+  [false, 1, true, null],
   [true, 1, false, 'true'],
-  [false, 2, false, 'false'],
-  [false, 0, true, 'false'],
-])('ShowMeButton aria-disabled=%s, detail %s: runs %s', (ariaDisabled, detail, runs, attr) => {
+  [false, 2, false, null],
+  [false, 0, true, null],
+])('ShowMeButton disabled=%s, detail %s: runs %s', (disabled, detail, runs, attr) => {
   const onShowMe = vi.fn();
   render(
     <ShowMeButton
       t={copy.en}
       className="pattern-show-me"
-      ariaDisabled={ariaDisabled}
+      disabled={disabled}
       onShowMe={onShowMe}
     />,
   );
