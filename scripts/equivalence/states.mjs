@@ -1083,6 +1083,59 @@ Object.assign(STATES, {
     'sign-out',
   ),
   'in-window-delete': profileWindow('.profile-buttons .danger-button', 'delete'),
+  // SCRUM-335 W3a (before the game hooks, W0-W2a follow-up 6): a patterns summary, the Pexeso
+  // help window and the streak unlock offer after a signed-in summary.
+  'pattern3-summary': {
+    async steps(page, lang) {
+      await home(page, lang);
+      await startPatterns(page, 3);
+      for (let i = 0; i < 5; i++) {
+        await solvePattern(page);
+        await page.locator('.pattern-actions .answer-button[data-state="correct"]').click();
+        await tick(page, 500);
+        if (i < 4) await page.locator('.pattern-choice:not([aria-disabled])').first().waitFor();
+      }
+      await page.locator('.summary').waitFor();
+      await tick(page, 3_000);
+    },
+  },
+  'pexeso6-help': {
+    async steps(page, lang) {
+      await home(page, lang);
+      await startPexeso(page, 6);
+      await page.locator('.pexeso-help-button').click();
+      await page.locator('[role=dialog]').waitFor();
+      await tick(page, 700);
+    },
+  },
+  'in-maths1-offer': {
+    signedIn: true,
+    async steps(page, lang) {
+      // A frozen streak: the finished lesson's answer carries an unlock offer (the later route
+      // wins over mockApi's).
+      await page.route('**/api/progress/lessons/finish', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            points: 52,
+            streak: 12,
+            frozen: true,
+            today: false,
+            added: 12,
+            offer: { streak: 12, missed: 2, cost: 14 },
+          }),
+        }),
+      );
+      await signedInHome(page, lang);
+      await startLesson(page, 'maths', 0);
+      await finishLesson(page);
+      // The offer opens once the points have filled the bar (timers after the save).
+      for (let i = 0; i < 20 && !(await page.locator('.streak-offer').count()); i++)
+        await tick(page, 1_000);
+      await page.locator('.streak-offer').waitFor();
+      await tick(page, 700);
+    },
+  },
   'in-bear-full': {
     signedIn: true,
     async steps(page, lang) {
