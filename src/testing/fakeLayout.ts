@@ -63,6 +63,8 @@ export function fakeLayout(layout: FakeLayout) {
   });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   const observers = new Set<() => void>();
+  // What each live ResizeObserver was given to observe.
+  const targets = new Map<() => void, Element[]>();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -70,13 +72,26 @@ export function fakeLayout(layout: FakeLayout) {
       constructor(callback: () => void) {
         this.callback = callback;
         observers.add(callback);
+        targets.set(callback, []);
       }
-      observe() {}
+      observe(target: Element) {
+        targets.get(this.callback)?.push(target);
+      }
       disconnect() {
         observers.delete(this.callback);
+        targets.delete(this.callback);
       }
     },
   );
+  // jsdom has no document.fonts: a stand-in the hooks can listen to (see fontsLoaded).
+  const fonts = new EventTarget();
+  const hadFonts = Object.prototype.hasOwnProperty.call(document, 'fonts');
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+  const runFrames = () => {
+    const waiting = [...frames.values()];
+    frames.clear();
+    waiting.forEach((callback) => callback(0));
+  };
   return {
     calls,
     /** The values set for one custom property, in order. */
@@ -86,20 +101,43 @@ export function fakeLayout(layout: FakeLayout) {
     /** Fires a window resize and runs the animation frame it waits for. */
     resize: () => {
       window.dispatchEvent(new Event('resize'));
-      const waiting = [...frames.values()];
-      frames.clear();
-      waiting.forEach((callback) => callback(0));
+      runFrames();
     },
     /** Calls the live ResizeObservers (like their own first call after `observe`). */
     observe: () => {
       observers.forEach((callback) => callback());
-      const waiting = [...frames.values()];
-      frames.clear();
-      waiting.forEach((callback) => callback(0));
+      runFrames();
     },
-    stop: () => vi.unstubAllGlobals(),
+    /** The elements the live ResizeObservers watch. */
+    observed: () => [...targets.values()].flat(),
+    /** Fires `loadingdone` on document.fonts (web fonts finished) and runs the frame it waits for. */
+    fontsLoaded: () => {
+      fonts.dispatchEvent(new Event('loadingdone'));
+      runFrames();
+    },
+    stop: () => {
+      vi.unstubAllGlobals();
+      if (!hadFonts) delete (document as { fonts?: unknown }).fonts;
+    },
   };
 }
 
 /** The number of pixels in a custom property ('64px' -> 64), NaN when unset. */
 export const px = (el: HTMLElement, name: string) => parseFloat(el.style.getPropertyValue(name));
+
+/**
+ * The style calls of one refit by each trigger, after the first fit: a window resize, web fonts
+ * finishing (`fontsLoaded`) and a ResizeObserver call. All empty after the hook unmounted.
+ */
+export function refits(layout: ReturnType<typeof fakeLayout>) {
+  const run = (trigger: () => void) => {
+    layout.clear();
+    trigger();
+    return [...layout.calls];
+  };
+  return {
+    resize: run(layout.resize),
+    fonts: run(layout.fontsLoaded),
+    observer: run(layout.observe),
+  };
+}

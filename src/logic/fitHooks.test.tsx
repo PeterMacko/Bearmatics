@@ -1,6 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fakeLayout, px } from '../testing/fakeLayout';
+import { fakeLayout, px, refits } from '../testing/fakeLayout';
 import useBoardFit from './useBoardFit';
 import usePatternFit from './usePatternFit';
 import usePexesoFit from './usePexesoFit';
@@ -153,6 +153,19 @@ describe('useBoardFit (bear path --cell)', () => {
     rerender(<Board keys={[2]} />);
     expect(layout.values('--cell')).toEqual(['56px', '96px']);
   });
+
+  test("watches the section's parent and web fonts; nothing refits after unmount", () => {
+    const layout = setup({});
+    const { unmount } = render(<Board />);
+    expect(layout.observed()).toEqual([section().parentElement]);
+    const after = refits(layout);
+    expect(after.resize.length).toBeGreaterThan(0);
+    expect(after.fonts).toEqual(after.resize);
+    expect(after.observer).toEqual(after.resize);
+    unmount();
+    expect(layout.observed()).toEqual([]);
+    expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
+  });
 });
 
 describe('usePatternFit (pattern row --place, --cols, --place-gap)', () => {
@@ -285,6 +298,19 @@ describe('usePatternFit (pattern row --place, --cols, --place-gap)', () => {
     rerender(<Row keys={['b']} />);
     expect(fitted(layout).place).toEqual(['84px']);
   });
+
+  test("watches the section's parent and web fonts; nothing refits after unmount", () => {
+    const layout = setup(800);
+    const { unmount } = render(<Row />);
+    expect(layout.observed()).toEqual([section().parentElement]);
+    const after = refits(layout);
+    expect(after.resize.length).toBeGreaterThan(0);
+    expect(after.fonts).toEqual(after.resize);
+    expect(after.observer).toEqual(after.resize);
+    unmount();
+    expect(layout.observed()).toEqual([]);
+    expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
+  });
 });
 
 describe('usePexesoFit (board --card, --cols, --rows, data-shape)', () => {
@@ -407,5 +433,17 @@ describe('usePexesoFit (board --card, --cols, --rows, data-shape)', () => {
     layout.clear();
     rerender(<Board keys={['y']} pairs={10} />);
     expect(section().dataset.shape).toBe('4x5');
+  });
+  test("watches the section's parent and web fonts; nothing refits after unmount", () => {
+    const layout = setup({});
+    const { unmount } = render(<Board />);
+    expect(layout.observed()).toEqual([section().parentElement]);
+    const after = refits(layout);
+    expect(after.resize.length).toBeGreaterThan(0);
+    expect(after.fonts).toEqual(after.resize);
+    expect(after.observer).toEqual(after.resize);
+    unmount();
+    expect(layout.observed()).toEqual([]);
+    expect(refits(layout)).toEqual({ resize: [], fonts: [], observer: [] });
   });
 });
