@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react';
 import type { Copy } from '../i18n';
-import { ignoreRepeatClick } from '../ignoreRepeatClick';
+import { ignoreRepeatClick } from '../tapGuard';
 import FeedbackLine from '../lesson/FeedbackLine';
 import NextButton from '../lesson/NextButton';
 import PracticeHeader from '../lesson/PracticeHeader';

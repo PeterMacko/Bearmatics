@@ -1,7 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import type { Copy } from './i18n';
 import Icon from './Icon';
-import { ignoreRepeatClick } from './ignoreRepeatClick';
+import { ignoreRepeatClick } from './tapGuard';
 
 /** Completion screen with the first-try score. */
 export default function SummaryView({

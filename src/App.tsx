@@ -12,7 +12,7 @@ import {
 import { flushSync } from 'react-dom';
 import { generateSession, type Level } from './math/engine';
 import { copy, fill, type Language } from './i18n';
-import { SCREEN_SETTLE_MS } from './ignoreRepeatClick';
+import { SCREEN_SETTLE_MS } from './tapGuard';
 import Bear from './Bear';
 import { PICTURE_THEMES } from './PictureGroup';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';

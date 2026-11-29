@@ -1,5 +1,5 @@
 import type { MouseEvent, RefObject } from 'react';
-import { ignoreRepeatClick } from '../ignoreRepeatClick';
+import { ignoreRepeatClick } from '../tapGuard';
 
 /**
  * The green Next button of a solved exercise (label + arrow; focused through `nextRef`).

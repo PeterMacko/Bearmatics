@@ -9,7 +9,7 @@ import {
 import { fill, type Copy } from '../i18n';
 import { boardCells, sameCell, type Cell } from '../cell';
 import Icon from '../Icon';
-import { ignoreRepeatClick } from '../ignoreRepeatClick';
+import { ignoreRepeatClick } from '../tapGuard';
 import FeedbackLine from '../lesson/FeedbackLine';
 import NextButton from '../lesson/NextButton';
 import PracticeHeader from '../lesson/PracticeHeader';

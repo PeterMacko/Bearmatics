@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
 import type { Copy } from '../i18n';
-import { ignoreRepeatClick } from '../ignoreRepeatClick';
+import { ignoreRepeatClick } from '../tapGuard';
 import { EyeIcon } from '../logic/LogicArt';
 
 /**
