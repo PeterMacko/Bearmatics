@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { inCompactLesson, pageOverflow } from '../fitToPage';
 import { LAYOUT } from '../layoutSelectors';
 import { watchResize } from '../watchResize';
 
@@ -21,23 +22,14 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       const gap = parseFloat(style.columnGap) || 10;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // Phones (compact layout) up to 340 px; tablets and desktops may use up to 440 px.
-      const compact = el.closest(LAYOUT.compactPractice) !== null;
-      const max = cols === 4 ? 560 : compact ? 340 : 440;
+      const max = cols === 4 ? 560 : inCompactLesson(el) ? 340 : 440;
       const min = cols === 4 ? 4 * 6.5 * rem + 3 * gap : 2 * 6.5 * rem + gap;
       el.style.width = `${max}px`;
       el.style.minWidth = '0';
       const form = el.closest('form');
-      // Page coordinates (add scrollY) so a scrolled page (200% text) is measured correctly.
-      const bottoms = [el, ...(form ? Array.from(form.children) : [])].map(
-        (child) => child.getBoundingClientRect().bottom + window.scrollY,
-      );
-      // clientHeight is the layout viewport; innerHeight can grow while mobile browsers zoom out.
-      const viewport = document.documentElement.clientHeight || window.innerHeight;
-      const overflow = Math.max(
-        document.documentElement.scrollHeight - viewport,
-        Math.max(...bottoms) + 8 - viewport,
-        0,
-      );
+      // Page coordinates (pageOverflow adds scrollY) so a scrolled page (200% text) is measured
+      // correctly.
+      const overflow = pageOverflow([el, ...(form ? Array.from(form.children) : [])]);
       let width = Math.min(max, el.getBoundingClientRect().width);
       width -= overflow * (cols === 4 ? 4 : 1);
       width = Math.floor(Math.max(Math.min(min, el.parentElement?.clientWidth ?? min), width));
