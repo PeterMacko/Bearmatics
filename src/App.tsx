@@ -69,7 +69,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  // Every game's state, in the order the lessons are ended on the way out.
+  // Every game's state (one lesson runs at a time), in the order the lessons are ended on the way
+  // out; the lesson hooks below are listed in the same order.
   const games = [
     mathsState,
     listenState,
@@ -79,15 +80,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     searchState,
     pexesoState,
   ];
-  // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
-  const running =
-    mathsState.running ??
-    listenState.running ??
-    writeState.running ??
-    bearPathState.running ??
-    patternState.running ??
-    searchState.running ??
-    pexesoState.running;
+  // The game whose lesson is on screen (-1: none). Its running lesson drives the bear, progress,
+  // Back and feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
+  const on = games.findIndex((game) => game.running);
+  const running = on < 0 ? null : games[on].running;
   const active = running?.progress ?? null;
   // Set on every screen change: the new screen's heading takes focus (effect below).
   const focusMenuHeading = useRef(false);
@@ -323,13 +319,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessonKind: LessonKind | null =
-    pexeso.kind ??
-    search.kind ??
-    patterns.kind ??
-    bearPath.kind ??
-    write.kind ??
-    listen.kind ??
-    maths.kind;
+    on < 0 ? null : [maths, listen, write, bearPath, patterns, search, pexeso][on].kind;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
