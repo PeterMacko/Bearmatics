@@ -9,8 +9,9 @@ import { FLASH_MS } from '../wordsearch/WordSearchView';
 // CSS cannot read a TS constant without a new style attribute in the markup, so this test keeps
 // each CSS copy equal to its constant: change one, and it fails until the other follows.
 
+// Beside this test file, whatever the working directory of the run.
 const css = (file: string) =>
-  readFileSync(`src/styles/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The value of `property` in the first top-level rule written exactly as `selector`. */
 function declaration(file: string, selector: string, property: string): string {

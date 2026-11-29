@@ -7,6 +7,7 @@ import CourseChoice from './CourseChoice';
 import { copy } from './i18n';
 import PexesoView from './logic/PexesoView';
 import { newGame } from './logic/pexeso';
+import { seeded } from './testing/seeded';
 import StreakOffer from './progress/StreakOffer';
 
 // SCRUM-335 (owner review of W2a): each tap guard keeps its own keyboard rule. A keyboard click
@@ -107,7 +108,7 @@ describe("'pass': the keyboard goes through at once, a pointer tap waits", () =>
       <PexesoView
         t={t}
         level={6}
-        game={newGame(6, Math.random)}
+        game={newGame(6, seeded(6))}
         signedIn={false}
         headingRef={createRef()}
         helpRef={createRef()}

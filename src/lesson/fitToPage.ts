@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { LAYOUT } from '../layoutSelectors';
 import { watchResize } from '../watchResize';
 
-/** Room the fit hooks keep below a lesson's last part, in px. */
+/** Room the fit hooks keep below a lesson's last part, in px (exported for the tests only). */
 export const PAGE_MARGIN = 8;
 /** Less overflow than this is rounding, not overflow. */
 const TOLERANCE = 0.5;

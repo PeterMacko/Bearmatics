@@ -21,7 +21,8 @@ import { GRID, gridLetters } from './grid';
 import { currentPuzzle, puzzleSolved, type SearchLesson } from './lesson';
 import useSearchFit from './useSearchFit';
 
-/** How long a wrong pair flashes before it clears (scope 3: a soft flash). */
+/** How long a wrong pair flashes before it clears (scope 3: a soft flash). Exported for
+ *  styles/animationTimes.test.tsx only. */
 export const FLASH_MS = 650;
 const CELLS: readonly Cell[] = boardCells(GRID);
 const KEY_STEPS: Record<string, [number, number]> = {

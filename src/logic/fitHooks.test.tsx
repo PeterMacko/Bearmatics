@@ -381,7 +381,7 @@ describe('usePexesoFit (board --card, --cols, --rows, data-shape)', () => {
     expect(shape(layout)).toEqual({ cols: ['4'], rows: ['3'], card: ['48px'], data: '4x3' });
   });
 
-  test('largest card 128, 96 on phones; gap 6 unless CSS says else', () => {
+  test('largest card on phones: 96 (larger windows: 128, see the shape test)', () => {
     const phone = setup({});
     render(<Board compact />);
     expect(shape(phone).card).toEqual(['48px', '96px']);
