@@ -57,7 +57,7 @@ export default function StreakOffer({
   const body = useRef<HTMLDivElement>(null);
   // When the step changes, the new buttons appear where the old ones were. A double tap (or a
   // tap right after the change) must not answer the new question (QA131-01).
-  const stepAt = useAppearedAt(`${step} ${error}`);
+  const stepAt = useAppearedAt({ resetKey: `${step} ${error}` });
   const opened = useRef(false);
   useEffect(() => {
     if (step === 'busy') return;
@@ -68,8 +68,9 @@ export default function StreakOffer({
   }, [step, error]);
   const deliberate =
     (action: () => void) => (event: { detail: number; preventDefault: () => void }) => {
-      // The keyboard waits too (QA131-01). Before the first step's time is taken: 0, as ever.
-      if (!ignoreSettlingTap(event, stepAt.current ?? 0, 'wait')) action();
+      // The keyboard waits too (QA131-01). Before the first step's time is taken: too soon, like
+      // the other screens (no tap can come before that first effect).
+      if (!ignoreSettlingTap(event, stepAt.current, 'wait')) action();
     };
   // Closing uncovers the summary: a quick second tap must not land on Play again behind the
   // dialog (QA131-06), so clicks are swallowed for a moment after closing.
