@@ -89,7 +89,7 @@
   background: #fdeb9c;
   border-color: #d6b93b;
 }
-/* A wrong pair: a soft flash, then it clears (FLASH_MS). */
+/* A wrong pair: a soft flash, then it clears (FLASH_MS, styles/animationTimes.test.tsx). */
 .ws-cell[data-flash] {
   animation: ws-flash 0.65s ease-in-out;
 }

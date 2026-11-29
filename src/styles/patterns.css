@@ -310,7 +310,8 @@
   display: block;
   width: 100%;
 }
-/* Moving: the finger comes in and taps the middle (right) choice, the picture flies to "?". */
+/* Moving: the finger comes in and taps the middle (right) choice, the picture flies to "?".
+   3.2s = DEMO_MS (styles/animationTimes.test.tsx). */
 .pattern-demo-moving .pattern-demo-finger {
   animation: pattern-demo-finger 3.2s ease-in-out both;
 }
