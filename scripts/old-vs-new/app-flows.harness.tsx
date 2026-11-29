@@ -1,13 +1,17 @@
 // Old-vs-new jsdom harness (developer check, not in CI): the base revision's App (extracted by
 // run.mjs into .old-vs-new/base/) and the working tree's App play the same scripted flows with
 // the same seeded Math.random, mocked lesson generators, fake timers and performance.now. After
-// every step it compares body.innerHTML (useId ids rebased), the focused element and every
-// focus()/scrollTo() call. Any difference fails the flow. Run: node scripts/old-vs-new/run.mjs.
+// every step it compares body.innerHTML (useId ids rebased), the focused element, every
+// focus()/scrollTo() call, every feedback sound (FeedbackAudio stubbed: sound can be allowed and
+// every play succeeds) and every word played or paused. Any difference fails the flow.
+// Run: node scripts/old-vs-new/run.mjs.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import NewApp from '../../src/App';
 import OldApp from '../../.old-vs-new/base/src/App';
+import { FeedbackAudio as NewAudio } from '../../src/audio';
+import { FeedbackAudio as OldAudio } from '../../.old-vs-new/base/src/audio';
 import * as nMath from '../../src/math/engine';
 import * as oMath from '../../.old-vs-new/base/src/math/engine';
 import * as nBear from '../../src/logic/bearPath';
@@ -85,10 +89,28 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
     this: HTMLMediaElement,
   ) {
-    played.push(decodeURIComponent(this.src.split('/').pop()!.replace('.mp3', '')));
+    const word = decodeURIComponent(this.src.split('/').pop()!.replace('.mp3', ''));
+    played.push(word);
+    log.push(`word play ${word}`);
     return Promise.resolve();
   });
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    log.push(`word pause ${decodeURIComponent(this.src.split('/').pop() ?? '')}`);
+  });
+  // Feedback sounds: jsdom has no AudioContext, so without the stub sound is never allowed and
+  // no cue would ever play. Every allow succeeds, every cue plays and goes into the step log.
+  for (const A of [NewAudio, OldAudio] as (typeof NewAudio)[]) {
+    vi.spyOn(A.prototype, 'setEnabled').mockImplementation(async (value: boolean) => {
+      log.push(`sound enabled ${value}`);
+      return value;
+    });
+    vi.spyOn(A.prototype, 'play').mockImplementation((cue) => {
+      log.push(`sound ${cue}`);
+      return true;
+    });
+  }
   vi.spyOn(Math, 'random').mockImplementation(rnd);
   for (const m of [nMath, oMath])
     vi.spyOn(m, 'generateSession').mockImplementation((l, size) =>
@@ -171,8 +193,10 @@ async function compare(flow: Flow, expectedErrors: readonly string[] = []) {
     .map((x) => `${x.split('\n')[0]} :: ${x.split('\n').find((l) => l.startsWith('ERR '))}`);
   const summary = after.findIndex((x) => x.includes('class="summary') || x.includes('summary-'));
   const focusCalls = after.join('').split('\nfocus ').length - 1;
+  const sounds = after.join('').split('\nsound ').length - 1;
+  const words = after.join('').split('\nword ').length - 1;
   appendStats(
-    `steps=${after.length} errSteps=${errs} focusCalls=${focusCalls} firstSummaryStep=${summary}`,
+    `steps=${after.length} errSteps=${errs} focusCalls=${focusCalls} sounds=${sounds} words=${words} firstSummaryStep=${summary}`,
     errLabels,
     after,
   );
