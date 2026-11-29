@@ -83,7 +83,6 @@ const q = <T extends HTMLElement = HTMLElement>(sel: string) => {
 };
 const all = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
 const click = (el: HTMLElement) => fireEvent.click(el, { detail: 1 });
-const type = (sel: string, value: string) => fireEvent.change(q(sel), { target: { value } });
 const settle = () => {
   now += 700;
 };
