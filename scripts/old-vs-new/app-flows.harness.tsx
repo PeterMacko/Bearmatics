@@ -328,6 +328,8 @@ const logic =
     }
     await step('again', () => again());
     await step('settle again', () => wait(5000));
+    // Bear path: one planned arrow is unsent work, so Back asks (patterns have none).
+    if (level === 1) await step('plan again', () => tap('Right'));
     await step('back', () => back());
     await step('leave', () => leaveYes());
   };
@@ -450,6 +452,11 @@ const search: Flow = async () => {
     await step(`after ${g}`, () => wait(600));
   }
   await step('summary again', () => again());
+  // A first letter tapped is unsent work, so Back asks.
+  await step('letter again', () => {
+    wait(700);
+    fireEvent.click(cell(0, 0), { detail: 1 });
+  });
   await step('back', () => back());
   await step('leave', () => leaveYes());
 };
@@ -571,17 +578,17 @@ const flows: [string, Flow, readonly string[]][] = [
   ['maths', maths, []],
   ['listen', listen, NO_DIALOG],
   ['write', write, []],
-  ['bear path demo', logic(1, true), NO_DIALOG],
-  ['bear path', logic(1, false), NO_DIALOG],
+  ['bear path demo', logic(1, true), []],
+  ['bear path', logic(1, false), []],
   ['patterns demo', logic(3, true), NO_DIALOG],
   ['pexeso 6', pexeso(6), []],
   ['pexeso 7', pexeso(7), []],
-  ['word search', search, NO_DIALOG],
+  ['word search', search, []],
   ['bear picks', picks, NO_DIALOG],
   ['small take-away', smallTake, NO_DIALOG],
   ['menus', menus, []],
   ['bear picks all', picksAll, [3, 7, 11, 15, 19, 23].map((i) => `leave ${i}`)],
-  ['bear path demo reduced', reduced(logic(1, true)), NO_DIALOG],
+  ['bear path demo reduced', reduced(logic(1, true)), []],
   ['patterns demo reduced', reduced(logic(3, true)), NO_DIALOG],
 ];
 
