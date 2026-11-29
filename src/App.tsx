@@ -1,18 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
-import { flushSync } from 'react-dom';
-import { generateSession, type Level } from './math/engine';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
-import { PICTURE_THEMES } from './PictureGroup';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import HintPanel from './HintPanel';
 import HintDialog from './HintDialog';
@@ -20,7 +8,6 @@ import LeaveDialog from './LeaveDialog';
 import CourseChoice from './CourseChoice';
 import EnglishHome, { type EnglishLevel } from './EnglishHome';
 import LevelMenu from './LevelMenu';
-import PracticeView from './PracticeView';
 import SettingsDialog from './SettingsDialog';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
@@ -31,7 +18,7 @@ import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU } from './courseMenus';
-import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
+import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import EnglishPracticeView from './english/EnglishPracticeView';
 import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
 import type { PlaySource } from './english/playSource';
@@ -45,6 +32,7 @@ import {
   type WriteQuestion,
 } from './english/write';
 import { useFeedbackAudio } from './useFeedbackAudio';
+import { useMathsLesson, useMathsState } from './math/useMathsLesson';
 import { usePatternLesson, usePatternState } from './logic/usePatternLesson';
 import { useBearPathLesson, useBearPathState } from './logic/useBearPathLesson';
 import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
@@ -72,8 +60,6 @@ import {
   createSession,
   currentExercise,
   hasProgress,
-  nextHintStage,
-  openHintStage,
   progressValue,
   submitAnswer,
   type LessonProgress,
@@ -83,12 +69,8 @@ import {
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
   const [language, setLanguage] = useState<Language>(startLanguage);
-  const [level, setLevel] = useState<Level>(1);
-  const [size, setSize] = useState(10);
-  // Small maths (SCRUM-141) keeps its own choice while the app is open.
-  const [smallLevel, setSmallLevel] = useState<Level>(SMALL_MATH_LEVELS[0].value);
-  const [smallSize, setSmallSize] = useState(10);
-  const [session, setSession] = useState<Session | null>(null);
+  // Maths and Small maths (the lesson itself: useMathsLesson below).
+  const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
   const [course, setCourse] = useState<Course | null>(null);
   // SCRUM-309 "Bear picks a game": the mode's screen (age or next game) with the game shown and
@@ -106,8 +88,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // When Stop led to the course choice (QA321-01): the rest of its double tap must not open
   // the course card that sits where Stop was.
   const [courseSettleAt, setCourseSettleAt] = useState<number | null>(null);
-  // The maths lesson's level as shown in its course menu (Small maths or Maths).
-  const [mathShown, setMathShown] = useState(1);
   const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
   const [englishSize, setEnglishSize] = useState(10);
   const [englishSession, setEnglishSession] = useState<Session<WordQuestion> | null>(null);
@@ -136,10 +116,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const asRunning = (progress: LessonProgress | null): RunningLesson | null =>
     progress && { progress };
   // Every game's state, in the order the lessons are ended on the way out.
-  const games = [bearPathState, patternState, searchState, pexesoState];
+  const games = [mathsState, bearPathState, patternState, searchState, pexesoState];
   // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
   const running =
-    asRunning(session) ??
+    mathsState.running ??
     asRunning(englishSession) ??
     asRunning(writeSession) ??
     bearPathState.running ??
@@ -166,7 +146,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const menuRef = useMenuLayout(
     !active && !accountScreen && !pick,
     language,
-    level,
+    mathsState.level,
     course ?? 'choice',
   );
   const menuHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -187,43 +167,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     menuHeadingRef.current?.focus({ preventScroll: true });
   }, [course, accountScreen, practising, pick?.screen, pick?.shownAt]);
   useAccountLoad(accountState);
-  const [answer, setAnswer] = useState('');
   const compact = useCompactPractice();
   const touch = useTouchCapability();
-  const [inputMode, setInputMode] = useState<'pad' | 'native'>('native');
-  const padMode = touch || inputMode === 'pad';
-  const editAnswer = (value: string) => {
-    if (!session || session.solved || session.done) return;
-    setAnswer(value);
-    setSession((previous) => previous && clearFeedback(previous));
-  };
-  const padEdit = (key: string) => {
-    editAnswer(
-      key === 'clear' ? '' : key === 'backspace' ? answer.slice(0, -1) : (answer + key).slice(0, 3),
-    );
-  };
-  const handleAnswerKey = (event: KeyboardEvent<HTMLElement>) => {
-    if (
-      !padMode ||
-      session?.solved ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing
-    )
-      return;
-    if (/^[0-9]$/.test(event.key) || event.key === 'Backspace' || event.key === 'Delete') {
-      event.preventDefault();
-      padEdit(
-        event.key === 'Backspace' ? 'backspace' : event.key === 'Delete' ? 'clear' : event.key,
-      );
-    }
-  };
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [hintOpen, setHintOpen] = useState(false);
+  const { hintOpen } = mathsState;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLButtonElement>(null);
-  const hintRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
     soundReady,
@@ -264,26 +213,14 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     shownFrame,
     nextMultiplier,
   } = useLessonPoints({ account, accountKnown, finishedFirstTry, playBadge });
-  const inputRef = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (padMode && input && document.activeElement === input) {
-      input.blur();
-      input.focus({ preventScroll: true });
-    }
-  }, [padMode]);
+  // Presentation counter, picture demo and the start/Next prologue of every lesson run.
+  const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
+  const { freshRun, beginRun, hideDemo } = lessonRun;
   const nextRef = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLHeadingElement>(null);
   const t = copy[language];
-  const toggleInputMode = () => {
-    // Commit readonly before focusing; the editable fallback is a user gesture.
-    inputRef.current?.blur();
-    flushSync(() => setInputMode(padMode ? 'native' : 'pad'));
-    inputRef.current?.focus();
-  };
   // Every lesson's typed or chosen answer; each start sets its own again anyway.
   const resetAnswers = () => {
-    setAnswer('');
     setChoice('');
     setWritten('');
     setWriteNote(null);
@@ -296,7 +233,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     clearLessonStart(); // SCRUM-211: leaving a lesson removes its start time
     focusMenuHeading.current = true;
     words.stop();
-    setSession(null);
     setEnglishSession(null);
     setWriteSession(null);
     for (const game of games) game.end();
@@ -331,14 +267,17 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     else summaryRef.current?.focus();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- focus only when a lesson ends
   }, [lessonDone]);
-  useEffect(() => {
-    if (!session || session.done) return; // the summary effect above
-    if (session.solved) nextRef.current?.focus();
-    else inputRef.current?.focus();
-    // Move focus only when the exercise, solved or done state changes; depending on the whole
-    // session would re-focus on every attempt or hint step.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- intentional partial dependencies (see above)
-  }, [session?.index, session?.solved, session?.done]);
+  // Its focus effect runs here, where it ran in App.
+  const maths = useMathsLesson(mathsState, {
+    t,
+    course,
+    touch,
+    settingsOpen,
+    leaveOpen,
+    nextRef,
+    lessonRun,
+    playPop,
+  });
   const speakerRef = useRef<HTMLButtonElement>(null);
   const englishQuestion = englishSession ? currentExercise(englishSession) : undefined;
   useEffect(() => {
@@ -362,10 +301,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     if (writeSession && !writeSession.done) writeInputRef.current?.focus({ preventScroll: true });
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- move focus per question only
   }, [writeQuestion, writeSession?.done]);
-  const current = session ? currentExercise(session) : undefined;
-  // Presentation counter, picture demo and the start/Next prologue of every lesson run.
-  const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
-  const { presentation, freshRun, beginRun, showNext, hideDemo } = lessonRun;
   // Its board focus effect runs here, where it ran in App.
   const pexeso = usePexesoLesson(pexesoState, {
     t,
@@ -376,40 +311,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
     playFlip,
   });
-  const pictureTheme =
-    session && current
-      ? PICTURE_THEMES[session.exercises.indexOf(current) % PICTURE_THEMES.length]
-      : PICTURE_THEMES[0];
-  // `pick`: started by "Bear picks a game" with its own level and size (SCRUM-309).
-  const start = (pick?: PickStart<Level> & { small: boolean }) => {
-    const small = pick ? pick.small : course === 'small';
-    const lessonLevel = pick ? pick.level : small ? smallLevel : level;
-    const lessonSize = pick ? pick.size : small ? smallSize : size;
-    const shown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
-    freshRun();
-    setAnswer('');
-    // SCRUM-211: the first example appears with this tap; a new lesson overwrites the start.
-    beginRun(lessonSize, { course: small ? 'small' : 'math', level: shown }, !!pick);
-    setMathShown(shown);
-    setSession(createSession(generateSession(lessonLevel, lessonSize)));
-  };
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void activateSound();
-    setSession((previous) => previous && submitAnswer(previous, answer));
-  }
-  const next = () => {
-    showNext();
-    setHintOpen(false);
-    setSession((previous) => previous && advance(previous));
-    setAnswer('');
-  };
-  const openHint = () => {
-    if (settingsOpen || hintOpen || leaveOpen) return;
-    setSession((previous) => previous && openHintStage(previous));
-    setHintOpen(true);
-  };
-  const showHint = () => setSession((previous) => previous && nextHintStage(previous));
   const modalOpen =
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
   // SCRUM-262: the Logic menu's level picks the game (1-2 bear path, 3-5 patterns, 6-8 Pexeso);
@@ -570,12 +471,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPickLesson(game);
     // Started from this tap (the English word plays from it, as from Start).
     if (game.course === 'small')
-      start({
+      maths.start({
         size,
         small: true,
         level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
       });
-    else if (game.course === 'math') start({ level: game.shown, size, small: false });
+    else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
     else if (game.course === 'logic') startLogic({ level: game.shown, size });
     else if (game.course === 'english') startEnglish({ level: game.shown, size });
     else search.start({ level: game.shown, size });
@@ -665,40 +566,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                 />
               ),
           }
-        : session
-          ? {
-              progress: session,
-              hasWork: !!answer.trim(),
-              trail: t.trail,
-              onAgain: start,
-              practice: () =>
-                current && (
-                  <PracticeView
-                    t={t}
-                    level={mathShown}
-                    current={current}
-                    pictureTheme={pictureTheme}
-                    presentation={presentation}
-                    onPop={playPop}
-                    status={lessonStatus(t, session, t.exercise)}
-                    answer={answer}
-                    padMode={padMode}
-                    touch={touch}
-                    hintOpen={hintOpen}
-                    inputRef={inputRef}
-                    nextRef={nextRef}
-                    hintRef={hintRef}
-                    onSubmit={submit}
-                    onAnswerChange={editAnswer}
-                    onAnswerKey={handleAnswerKey}
-                    onPadKey={padEdit}
-                    onNext={next}
-                    onOpenHint={openHint}
-                    onToggleInputMode={toggleInputMode}
-                  />
-                ),
-            }
-          : null);
+        : null) ??
+    maths.kind;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
@@ -907,13 +776,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             t={t}
             {...COURSE_MENU.small(t)}
             headingRef={menuHeadingRef}
-            level={smallLevel}
-            size={smallSize}
+            level={mathsState.smallLevel}
+            size={mathsState.smallSize}
             course="small"
             nextMultiplier={(shown) => nextMultiplier({ course: 'small', level: shown })}
-            onLevelChange={setSmallLevel}
-            onSizeChange={setSmallSize}
-            onStart={start}
+            onLevelChange={mathsState.setSmallLevel}
+            onSizeChange={mathsState.setSmallSize}
+            onStart={maths.start}
           />
         ) : course === 'logic' ? (
           <LevelMenu
@@ -946,13 +815,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             t={t}
             {...COURSE_MENU.math(t)}
             headingRef={menuHeadingRef}
-            level={level}
-            size={size}
+            level={mathsState.level}
+            size={mathsState.size}
             course="math"
             nextMultiplier={(shown) => nextMultiplier({ course: 'math', level: shown })}
-            onLevelChange={setLevel}
-            onSizeChange={setSize}
-            onStart={start}
+            onLevelChange={mathsState.setLevel}
+            onSizeChange={mathsState.setSize}
+            onStart={maths.start}
           />
         ) : course === 'english' ? (
           <EnglishHome
@@ -1024,18 +893,22 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           onClose={() => setSettingsOpen(false)}
         />
       )}
-      {hintOpen && session && current && (
+      {maths.hint && (
         <HintDialog
           title={t.hint}
           closeLabel={t.closeHint}
-          nextLabel={session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
-          nextDisabled={session.hintStage >= MAX_HINT_STAGE}
-          onClose={() => setHintOpen(false)}
-          onNext={showHint}
-          triggerRef={hintRef}
+          nextLabel={maths.hint.session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
+          nextDisabled={maths.hint.session.hintStage >= MAX_HINT_STAGE}
+          onClose={() => mathsState.setHintOpen(false)}
+          onNext={maths.hint.showHint}
+          triggerRef={maths.hint.hintRef}
         >
-          {session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
-          <HintPanel exercise={current} stage={session.hintStage} language={language} />
+          {maths.hint.session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
+          <HintPanel
+            exercise={maths.hint.current}
+            stage={maths.hint.session.hintStage}
+            language={language}
+          />
         </HintDialog>
       )}
       {pexeso.helpDialog}
