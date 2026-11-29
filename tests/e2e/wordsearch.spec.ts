@@ -297,7 +297,11 @@ test('selection: a quick second tap with detail 1 on the marked letter keeps it;
     hasTouch: true,
   });
   const page = await context.newPage();
+  // Playwright's fake clock: it runs normally until paused below, then the letter guard's
+  // Date.now() moves only with runFor, so a loaded runner cannot stretch the quick taps.
+  await page.clock.install();
   await startSearch(page, { level: 1 });
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await page.evaluate(() => {
     const details: number[] = [];
     (window as unknown as { details: number[] }).details = details;
@@ -320,11 +324,11 @@ test('selection: a quick second tap with detail 1 on the marked letter keeps it;
   ]);
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'true');
   // A touch tap right after it (Firefox: detail 1) keeps the mark too.
-  await page.waitForTimeout(100);
+  await page.clock.runFor(100);
   await cell(page, a).tap();
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'true');
   // A slow, deliberate second tap cancels it.
-  await page.waitForTimeout(600);
+  await page.clock.runFor(600);
   await cell(page, a).tap();
   await expect(cell(page, a)).toHaveAttribute('aria-pressed', 'false');
   await context.close();
