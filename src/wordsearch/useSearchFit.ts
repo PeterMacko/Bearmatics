@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { LAYOUT } from '../layoutSelectors';
+import { inCompactLesson, shrinkToFit } from '../fitToPage';
 import { watchResize } from '../watchResize';
 import { GRID } from './grid';
 
@@ -59,8 +59,7 @@ export default function useSearchFit(keys: unknown[], place?: NextPlace) {
       const style = getComputedStyle(section);
       const gap = parseFloat(style.getPropertyValue('--cell-gap')) || 0;
       const pad = parseFloat(style.getPropertyValue('--board-pad')) || 0;
-      const compact = section.closest(LAYOUT.compactPractice) !== null;
-      const max = compact ? MAX_CELL.compact : MAX_CELL.wide;
+      const max = inCompactLesson(section) ? MAX_CELL.compact : MAX_CELL.wide;
       const set = (cell: number) => section.style.setProperty('--cell', `${cell}px`);
       set(MIN_CELL);
       // Two columns (grid beside the words): the grid may take the row minus the words' column.
@@ -71,26 +70,16 @@ export default function useSearchFit(keys: unknown[], place?: NextPlace) {
         : stage.clientWidth;
       const byWidth = Math.floor((room - 2 * pad - 4 - (GRID - 1) * gap) / GRID);
       if (!(byWidth > 0)) return; // no layout (unit tests)
-      let cell = Math.max(MIN_CELL, Math.min(max, byWidth));
+      const cell = Math.max(MIN_CELL, Math.min(max, byWidth));
       set(cell);
-      for (let i = 0; i < 3; i++) {
-        // clientHeight is the layout viewport; innerHeight can grow while mobile browsers zoom out.
-        const viewport = document.documentElement.clientHeight || window.innerHeight;
-        const parts = section.querySelectorAll('.ws-board, .ws-side > *, .ws-actions');
-        const bottoms = Array.from(parts).map(
-          (child) => child.getBoundingClientRect().bottom + window.scrollY,
-        );
-        const overflow = Math.max(
-          document.documentElement.scrollHeight - viewport,
-          Math.max(...bottoms) + 8 - viewport,
-          0,
-        );
-        if (overflow < 0.5) break;
-        const next = Math.max(MIN_CELL, Math.floor(cell - overflow / GRID));
-        if (next === cell) break;
-        cell = next;
-        set(cell);
-      }
+      shrinkToFit({
+        size: cell,
+        floor: MIN_CELL,
+        passes: 3,
+        perPixel: GRID,
+        set,
+        parts: () => section.querySelectorAll('.ws-board, .ws-side > *, .ws-actions'),
+      });
     };
     // What can let Next fit its place again: the window and the text size (not the lesson's
     // own height, which changes when Next moves, nor the observer's first call). The layout

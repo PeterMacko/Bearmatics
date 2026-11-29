@@ -16,12 +16,13 @@ import NextButton from '../lesson/NextButton';
 import { TAP_GAP_MS } from '../tapGuard';
 import PracticeHeader from '../lesson/PracticeHeader';
 import SpeakerIcon from '../english/SpeakerIcon';
+import type { PlaySource } from '../english/playSource';
 import { GRID, gridLetters } from './grid';
 import { currentPuzzle, puzzleSolved, type SearchLesson } from './lesson';
 import useSearchFit from './useSearchFit';
 
 /** How long a wrong pair flashes before it clears (scope 3: a soft flash). */
-const FLASH_MS = 650;
+export const FLASH_MS = 650;
 /** A pointer tap on the marked letter this soon after the tap that marked it is ignored. */
 
 const CELLS: readonly Cell[] = boardCells(GRID);
@@ -67,14 +68,14 @@ export default function WordSearchView({
   t: Copy;
   lesson: SearchLesson;
   position: string;
-  /** The control whose sound is playing (`word-<i>`, `letters`), or null. */
-  playing: string | null;
+  /** The control whose sound is playing (a word of the list, the letters button), or null. */
+  playing: PlaySource | null;
   playFailed: boolean;
   nextLabel: string;
   nextRef: RefObject<HTMLButtonElement | null>;
   onTap: (cell: Cell) => void;
   /** Play word `index` of the grid; `source` names the control (for its playing highlight). */
-  onPlay: (index: number, source: string) => void;
+  onPlay: (index: number, source: PlaySource) => void;
   onFoundByLetters: (index: number) => void;
   onWrongLetter: () => void;
   onRetryPlay: () => void;
@@ -268,9 +269,9 @@ export default function WordSearchView({
               <button
                 type="button"
                 className="ws-speaker"
-                data-playing={playing === 'letters' || undefined}
+                data-playing={playing?.kind === 'ws-letters' || undefined}
                 aria-label={t.playWord}
-                onClick={() => onPlay(target, 'letters')}
+                onClick={() => onPlay(target, { kind: 'ws-letters' })}
               >
                 <SpeakerIcon />
               </button>
@@ -303,13 +304,15 @@ export default function WordSearchView({
                     <button
                       type="button"
                       className="ws-speaker"
-                      data-playing={playing === `word-${i}` || undefined}
+                      data-playing={
+                        (playing?.kind === 'ws-word' && playing.index === i) || undefined
+                      }
                       aria-label={
                         isFound
                           ? fill(t.searchSpeakerFound, { n: i + 1, word: gridLetters(word) })
                           : fill(t.searchSpeaker, { n: i + 1 })
                       }
-                      onClick={() => onPlay(i, `word-${i}`)}
+                      onClick={() => onPlay(i, { kind: 'ws-word', index: i })}
                     >
                       <SpeakerIcon />
                     </button>
@@ -331,11 +334,13 @@ export default function WordSearchView({
                     <button
                       type="button"
                       className="ws-word"
-                      data-playing={playing === `word-${i}` || undefined}
+                      data-playing={
+                        (playing?.kind === 'ws-word' && playing.index === i) || undefined
+                      }
                       aria-label={
                         isFound ? fill(t.searchWordFound, { word: gridLetters(word) }) : undefined
                       }
-                      onClick={() => onPlay(i, `word-${i}`)}
+                      onClick={() => onPlay(i, { kind: 'ws-word', index: i })}
                     >
                       {isFound ? <s>{gridLetters(word)}</s> : gridLetters(word)}
                     </button>

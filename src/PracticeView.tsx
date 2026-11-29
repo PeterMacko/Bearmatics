@@ -4,7 +4,7 @@ import { fill, type Copy } from './i18n';
 import PictureGroup, { type PictureTheme } from './PictureGroup';
 import TakeAwayBasket from './TakeAwayBasket';
 import { OPERATOR_SYMBOLS } from './operatorSymbols';
-import type { Feedback } from './session';
+import type { LessonStatus } from './lesson/lessonText';
 import { levelTraits } from './levelTraits';
 import AnswerActions from './lesson/AnswerActions';
 import FeedbackLine from './lesson/FeedbackLine';
@@ -20,11 +20,7 @@ export default function PracticeView({
   pictureTheme,
   presentation,
   onPop,
-  position,
-  reviewing,
-  solved,
-  feedback,
-  nextLabel,
+  status: { position, reviewing, solved, feedback, nextLabel },
   answer,
   padMode,
   touch,
@@ -48,11 +44,7 @@ export default function PracticeView({
   /** Changes for every new example and review repeat (the take-away basket starts full). */
   presentation: number;
   onPop: () => void;
-  position: string;
-  reviewing: boolean;
-  solved: boolean;
-  feedback: Feedback;
-  nextLabel: string;
+  status: LessonStatus;
   answer: string;
   padMode: boolean;
   touch: boolean;

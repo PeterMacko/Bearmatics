@@ -33,11 +33,13 @@ import {
   measureLessonTime,
   startLessonClock,
 } from './lessonTime';
-import { nextLabel, positionText } from './lesson/lessonText';
+import { lessonStatus } from './lesson/lessonText';
 import { useMenuLayout } from './useMenuLayout';
-import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
+import { COURSE_MENU } from './courseMenus';
+import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
 import EnglishPracticeView from './english/EnglishPracticeView';
 import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
+import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
 import EnglishWriteView from './english/EnglishWriteView';
 import { useKeyboardViewport } from './english/useKeyboardViewport';
@@ -54,7 +56,6 @@ import {
   encodeArrows,
   generateBearSession,
   generateStoneSession,
-  LOGIC_LEVELS,
   type Arrow,
   type BearPuzzle,
   type LogicLevel,
@@ -69,21 +70,15 @@ import {
   isPexesoLevel,
   newGame,
   PEXESO_CLOSE_MS,
-  PEXESO_LEVELS,
   PEXESO_PAIRS,
   tapCard,
   type PexesoGame,
   type PexesoLevel,
 } from './logic/pexeso';
-import {
-  checkPattern,
-  generatePatternSession,
-  PATTERN_LEVELS,
-  type PatternLevel,
-  type PatternRow,
-} from './logic/patterns';
+import { checkPattern, generatePatternSession, type PatternRow } from './logic/patterns';
+import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { demoSeen, markDemoSeen, type DemoName } from './demoSeen';
-import { generateSearchLesson, SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
+import { generateSearchLesson, type SearchLevel } from './wordsearch/grid';
 import {
   asSession,
   createSearchLesson,
@@ -138,7 +133,7 @@ type LessonKind = {
 };
 
 /** SCRUM-309: a lesson started by "Bear picks a game" (its level and exercise count). */
-type PickStart = { level: number; size: number };
+type PickStart<L> = { level: L; size: number };
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
@@ -181,14 +176,14 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const keyboard = useKeyboardViewport(writeInputRef, !!writeSession && !writeSession.done);
   // What started the current sound: the speaker or one word button. Only that control animates,
   // so playing the target never highlights its button and a word tap never animates the speaker.
-  const [playSource, setPlaySource] = useState<string | null>(null);
+  const [playSource, setPlaySource] = useState<PlaySource | null>(null);
   const words = useWordPlayer();
   // SCRUM-262: Logic course, level 1 (bear goes to the honey). The planned arrows are unsent
   // work (leave question); `demoRun` is non-zero while the picture demo shows.
   const [logicSize, setLogicSize] = useState(10);
   // SCRUM-289: Level 2 "Around the stones". The lesson keeps the level it started with.
   // SCRUM-299: Levels 3-5 "What comes next?" picture patterns (their own session and screen).
-  const [logicLevel, setLogicLevel] = useState<LogicLevel | PatternLevel | PexesoLevel>(1);
+  const [logicLevel, setLogicLevel] = useState<LogicMenuLevel>(1);
   const [logicLessonLevel, setLogicLessonLevel] = useState<LogicLevel>(1);
   const [logicSession, setLogicSession] = useState<Session<BearPuzzle> | null>(null);
   const [patternSession, setPatternSession] = useState<Session<PatternRow> | null>(null);
@@ -496,9 +491,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       ? PICTURE_THEMES[session.exercises.indexOf(current) % PICTURE_THEMES.length]
       : PICTURE_THEMES[0];
   // `pick`: started by "Bear picks a game" with its own level and size (SCRUM-309).
-  const start = (pick?: PickStart & { small: boolean }) => {
+  const start = (pick?: PickStart<Level> & { small: boolean }) => {
     const small = pick ? pick.small : course === 'small';
-    const lessonLevel = pick ? (pick.level as Level) : small ? smallLevel : level;
+    const lessonLevel = pick ? pick.level : small ? smallLevel : level;
     const lessonSize = pick ? pick.size : small ? smallSize : size;
     const shown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
     freshRun();
@@ -527,8 +522,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const showHint = () => setSession((previous) => previous && nextHintStage(previous));
   // SCRUM-262: a Logic lesson starts with the picture demo (SCRUM-289: only until it has been
   // seen once on this device), then the first puzzle.
-  const startLogic = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as LogicLevel | PatternLevel) : logicLevel;
+  const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
+    const lessonLevel = pick ? pick.level : logicLevel;
     if (isPexesoLevel(lessonLevel)) {
       startPexeso(lessonLevel, !!pick);
       return;
@@ -539,15 +534,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setLogicArrows([]);
     // SCRUM-289 / SCRUM-299: each game's demo plays until it has been seen to the end once on
     // this device (one shared helper, one flag per game).
-    if (demoSeen(lessonLevel >= 3 ? 'patterns' : 'bear-path')) setDemoRun(0);
+    if (demoSeen(isPatternLevel(lessonLevel) ? 'patterns' : 'bear-path')) setDemoRun(0);
     else showDemo();
-    if (lessonLevel >= 3) {
-      setPatternSession(
-        createSession(generatePatternSession(lessonLevel as PatternLevel, lessonSize)),
-      );
+    if (isPatternLevel(lessonLevel)) {
+      setPatternSession(createSession(generatePatternSession(lessonLevel, lessonSize)));
       return;
     }
-    setLogicLessonLevel(lessonLevel as LogicLevel);
+    setLogicLessonLevel(lessonLevel);
     setLogicSession(
       createSession(
         lessonLevel === 2 ? generateStoneSession(lessonSize) : generateBearSession(lessonSize),
@@ -602,8 +595,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPatternSession((previous) => previous && advance(previous));
   };
   // SCRUM-241: a word search lesson of 5/10/20 words = 1/2/4 new grids.
-  const startSearch = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as SearchLevel) : searchLevel;
+  const startSearch = (pick?: PickStart<SearchLevel>) => {
+    const lessonLevel = pick ? pick.level : searchLevel;
     const lessonSize = pick ? pick.size : searchSize;
     freshRun();
     words.stop();
@@ -616,7 +609,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setSearchLesson(after);
     if (after.event === before.event || after.event?.kind !== 'found') return;
     playPop();
-    setPlaySource('found');
+    setPlaySource({ kind: 'found' });
     void words.play(currentPuzzle(after).words[after.event.word].word);
   };
   const tapSearch = (cell: Cell) => {
@@ -639,8 +632,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per grid
   }, [searchPuzzle]);
   // English: the Start/Next tap is the gesture that lets the new word play straight away.
-  const startEnglish = (pick?: PickStart) => {
-    const lessonLevel = pick ? (pick.level as EnglishLevel) : englishLevel;
+  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
+    const lessonLevel = pick ? pick.level : englishLevel;
     const lessonSize = pick ? pick.size : englishSize;
     beginRun(lessonSize, { course: 'english', level: lessonLevel }, !!pick);
     freshRun(false);
@@ -658,12 +651,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       setEnglishSession(created);
       first = created.exercises[0].target;
     }
-    setPlaySource('speaker');
+    setPlaySource({ kind: 'speaker' });
     void words.play(first);
   };
   const chooseWord = (word: string) => {
     if (!englishSession || englishSession.solved) return;
-    setPlaySource(word);
+    setPlaySource({ kind: 'word', word });
     void words.play(word);
     setChoice(word);
     setEnglishSession((previous) => previous && clearFeedback(previous));
@@ -689,7 +682,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // After Next in an English lesson: the new word plays from this tap; the summary is quiet.
   const playFollowing = <E extends { target: string }>(following: Session<E>) => {
     const question = currentExercise(following);
-    setPlaySource('speaker');
+    setPlaySource({ kind: 'speaker' });
     if (!following.done && question) void words.play(question.target);
     else words.stop();
   };
@@ -758,20 +751,20 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const playPick = () => {
     const game = pick?.game;
     if (!game) return;
-    const at = { level: game.shown, size: pickSize };
+    const size = pickSize;
     setPick(null);
     setPickLesson(game);
     // Started from this tap (the English word plays from it, as from Start).
     if (game.course === 'small')
       start({
-        ...at,
+        size,
         small: true,
-        level: SMALL_MATH_LEVELS.find((l) => l.shown === game.shown)!.value,
+        level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
       });
-    else if (game.course === 'math') start({ ...at, small: false });
-    else if (game.course === 'logic') startLogic(at);
-    else if (game.course === 'english') startEnglish(at);
-    else startSearch(at);
+    else if (game.course === 'math') start({ level: game.shown, size, small: false });
+    else if (game.course === 'logic') startLogic({ level: game.shown, size });
+    else if (game.course === 'english') startEnglish({ level: game.shown, size });
+    else startSearch({ level: game.shown, size });
   };
   /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
   const nextPickGame = () => {
@@ -867,11 +860,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                     key={presentation}
                     t={t}
                     row={patternRow}
-                    position={positionText(t, patternSession, t.exercise)}
-                    reviewing={patternSession.reviewing}
-                    solved={patternSession.solved}
-                    feedback={patternSession.feedback}
-                    nextLabel={nextLabel(t, patternSession)}
+                    status={lessonStatus(t, patternSession, t.exercise)}
                     demoRun={demoRun}
                     nextRef={nextRef}
                     onChoose={choosePattern}
@@ -897,12 +886,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                       level={logicLessonLevel}
                       maxArrows={ARROW_LIMIT[logicLessonLevel]}
                       first={logicSession.index === 0 && !logicSession.reviewing}
-                      position={positionText(t, logicSession, t.exercise)}
-                      reviewing={logicSession.reviewing}
-                      solved={logicSession.solved}
-                      feedback={logicSession.feedback}
+                      status={lessonStatus(t, logicSession, t.exercise)}
                       arrows={logicArrows}
-                      nextLabel={nextLabel(t, logicSession)}
                       keysActive={!modalOpen}
                       demoRun={demoRun}
                       nextRef={nextRef}
@@ -938,17 +923,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                       <EnglishWriteView
                         t={t}
                         question={writeQuestion}
-                        position={positionText(t, writeSession, t.englishWord)}
-                        reviewing={writeSession.reviewing}
-                        solved={writeSession.solved}
-                        feedback={writeSession.feedback}
+                        status={lessonStatus(t, writeSession, t.englishWord, true)}
                         attempts={writeSession.attempts}
                         wrongAnswer={wrongAnswer}
                         prompt={writeNote}
                         answer={written}
-                        playing={!!words.playing && playSource === 'speaker'}
+                        playing={!!words.playing && playSource?.kind === 'speaker'}
                         playFailed={words.failed}
-                        nextLabel={nextLabel(t, writeSession, true)}
                         keyboard={keyboard}
                         speakerRef={speakerRef}
                         inputRef={writeInputRef}
@@ -960,7 +941,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                             setWriteSession((previous) => previous && clearFeedback(previous));
                         }}
                         onReplay={() => {
-                          setPlaySource('speaker');
+                          setPlaySource({ kind: 'speaker' });
                           void words.play(writeQuestion.target);
                         }}
                         onRetryPlay={() => void words.retry()}
@@ -982,18 +963,14 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                         <EnglishPracticeView
                           t={t}
                           question={englishQuestion}
-                          position={positionText(t, englishSession, t.englishWord)}
-                          reviewing={englishSession.reviewing}
-                          solved={englishSession.solved}
-                          feedback={englishSession.feedback}
+                          status={lessonStatus(t, englishSession, t.englishWord, true)}
                           choice={choice}
                           playing={words.playing ? playSource : null}
                           playFailed={words.failed}
-                          nextLabel={nextLabel(t, englishSession, true)}
                           speakerRef={speakerRef}
                           nextRef={nextRef}
                           onReplay={() => {
-                            setPlaySource('speaker');
+                            setPlaySource({ kind: 'speaker' });
                             void words.play(englishQuestion.target);
                           }}
                           onRetryPlay={() => void words.retry()}
@@ -1018,11 +995,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                             pictureTheme={pictureTheme}
                             presentation={presentation}
                             onPop={playPop}
-                            position={positionText(t, session, t.exercise)}
-                            reviewing={session.reviewing}
-                            solved={session.solved}
-                            feedback={session.feedback}
-                            nextLabel={nextLabel(t, session)}
+                            status={lessonStatus(t, session, t.exercise)}
                             answer={answer}
                             padMode={padMode}
                             touch={touch}
@@ -1266,9 +1239,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'small' ? (
           <LevelMenu
             t={t}
-            levels={menuLevels(t, SMALL_MATH_LEVELS)}
-            heading={{ eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro }}
-            startLabel={t.start}
+            {...COURSE_MENU.small(t)}
             headingRef={menuHeadingRef}
             level={smallLevel}
             size={smallSize}
@@ -1281,18 +1252,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'logic' ? (
           <LevelMenu
             t={t}
-            className="selection logic-home"
-            levels={[...LOGIC_LEVELS, ...PATTERN_LEVELS, ...PEXESO_LEVELS].map((value) => ({
-              value,
-              shown: value,
-              title: t.logicLevels[value],
-              detail: t.logicDetails[value],
-            }))}
-            heading={{ eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro }}
-            startLabel={t.logicStart}
-            startType="button"
-            levelName="logic-level"
-            sizeName="logic-size"
+            {...COURSE_MENU.logic(t)}
             headingRef={menuHeadingRef}
             level={logicLevel}
             size={logicSize}
@@ -1300,24 +1260,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             nextMultiplier={(shown) => nextMultiplier({ course: 'logic', level: shown })}
             onLevelChange={setLogicLevel}
             onSizeChange={setLogicSize}
-            withoutSize={isPexesoLevel}
             onStart={startLogic}
           />
         ) : course === 'wordsearch' ? (
           <LevelMenu
             t={t}
-            className="selection wordsearch-home"
-            levels={SEARCH_LEVELS.map((value) => ({
-              value,
-              shown: value,
-              title: t.searchLevels[value],
-              detail: t.searchDetails[value],
-            }))}
-            heading={{ eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro }}
-            startLabel={t.searchStart}
-            startType="button"
-            levelName="search-level"
-            sizeName="search-size"
+            {...COURSE_MENU.wordsearch(t)}
             headingRef={menuHeadingRef}
             level={searchLevel}
             size={searchSize}
@@ -1330,9 +1278,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         ) : course === 'math' ? (
           <LevelMenu
             t={t}
-            levels={menuLevels(t, MATH_LEVELS)}
-            heading={{ eyebrow: t.trail, title: t.choose, intro: t.intro }}
-            startLabel={t.start}
+            {...COURSE_MENU.math(t)}
             headingRef={menuHeadingRef}
             level={level}
             size={size}

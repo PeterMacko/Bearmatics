@@ -1,0 +1,97 @@
+import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course } from './courses';
+import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
+import type { Copy } from './i18n';
+import type { MenuLevel } from './LevelMenu';
+import { LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
+import { isPexesoLevel } from './logic/pexeso';
+import type { Level } from './math/engine';
+import { SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
+
+/**
+ * The course registry: what each course's level menu shows apart from its state (App adds the
+ * chosen level and count, the handlers and the next-play multipliers). The per-course
+ * differences are visible in the DOM and stay: class, radio names, the start button's type.
+ */
+export type CourseMenu<L extends number> = {
+  className?: string;
+  heading: { eyebrow: string; title: string; intro: string };
+  levels: readonly MenuLevel<L>[];
+  startLabel: string;
+  /** The Logic, English and Word search start buttons have type="button"; maths ones none. */
+  startType?: 'button';
+  /** `name` of the level radios (default `level`). */
+  levelName?: string;
+  /** `name` of the exercise-count radios (default `size`). */
+  sizeName?: string;
+  /** Levels without an exercise count (Pexeso). */
+  withoutSize?(level: L): boolean;
+};
+
+export const COURSE_MENU = {
+  small: (t: Copy): CourseMenu<Level> => ({
+    levels: menuLevels(t, SMALL_MATH_LEVELS),
+    heading: { eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro },
+    startLabel: t.start,
+  }),
+  math: (t: Copy): CourseMenu<Level> => ({
+    levels: menuLevels(t, MATH_LEVELS),
+    heading: { eyebrow: t.trail, title: t.choose, intro: t.intro },
+    startLabel: t.start,
+  }),
+  logic: (t: Copy): CourseMenu<LogicMenuLevel> => ({
+    className: 'selection logic-home',
+    levels: LOGIC_MENU_LEVELS.map((value) => ({
+      value,
+      shown: value,
+      title: t.logicLevels[value],
+      detail: t.logicDetails[value],
+    })),
+    heading: { eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro },
+    startLabel: t.logicStart,
+    startType: 'button',
+    levelName: 'logic-level',
+    sizeName: 'logic-size',
+    withoutSize: isPexesoLevel,
+  }),
+  english: (t: Copy): CourseMenu<EnglishLevel> => ({
+    className: 'selection english-home',
+    heading: { eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro },
+    levels: ENGLISH_LEVELS.map((n) => ({ value: n, shown: n, title: t.englishLevels[n] })),
+    levelName: 'english-level',
+    sizeName: 'english-size',
+    startLabel: t.englishStart,
+    startType: 'button',
+  }),
+  wordsearch: (t: Copy): CourseMenu<SearchLevel> => ({
+    className: 'selection wordsearch-home',
+    levels: SEARCH_LEVELS.map((value) => ({
+      value,
+      shown: value,
+      title: t.searchLevels[value],
+      detail: t.searchDetails[value],
+    })),
+    heading: { eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro },
+    startLabel: t.searchStart,
+    startType: 'button',
+    levelName: 'search-level',
+    sizeName: 'search-size',
+  }),
+} as const satisfies Record<Course, (t: Copy) => CourseMenu<number>>;
+
+/** The course choice's cards in order: each course's name and one line about it. */
+export const courseCards = (t: Copy): { id: Course; title: string; detail: string }[] => [
+  { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
+  { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
+  { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
+  { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
+  { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
+];
+
+/** A course's name and the name of one of its levels (by the number its menu shows). */
+export function levelNames(t: Copy, course: Course, shown: number) {
+  const menu: CourseMenu<number> = COURSE_MENU[course](t);
+  return {
+    course: courseCards(t).find((card) => card.id === course)?.title ?? '',
+    level: menu.levels.find((l) => l.shown === shown)?.title ?? '',
+  };
+}

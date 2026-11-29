@@ -16,7 +16,7 @@ import PracticeHeader from '../lesson/PracticeHeader';
 import ShowMeButton from '../lesson/ShowMeButton';
 import { useLessonFocus } from '../lesson/useLessonFocus';
 import { prefersReducedMotion } from '../motion';
-import type { Feedback } from '../session';
+import type { LessonStatus } from '../lesson/lessonText';
 import { encodeArrows, GRID_SIZE, walkArrows, type Arrow, type BearPuzzle } from './bearPath';
 import { ArrowIcon, GridBear, HoneyPot, Paw, QuestionBalloon, RemoveIcon, Stone } from './LogicArt';
 import LogicDemo from './LogicDemo';
@@ -55,12 +55,8 @@ export default function LogicPracticeView({
   level,
   maxArrows,
   first = false,
-  position,
-  reviewing,
-  solved,
-  feedback,
+  status: { position, reviewing, solved, feedback, nextLabel },
   arrows,
-  nextLabel,
   keysActive,
   demoRun,
   nextRef,
@@ -79,12 +75,8 @@ export default function LogicPracticeView({
   maxArrows: number;
   /** The first puzzle of the lesson: the "?" balloon pops in when the bear first appears. */
   first?: boolean;
-  position: string;
-  reviewing: boolean;
-  solved: boolean;
-  feedback: Feedback;
+  status: LessonStatus;
   arrows: readonly Arrow[];
-  nextLabel: string;
   /** False while a dialog is open: no lesson key handling then. */
   keysActive: boolean;
   /** Non-zero while the demo shows (a new number restarts it). */

@@ -1,26 +1,15 @@
 import type { MouseEvent, RefObject } from 'react';
 import { COURSE_ICONS } from '../CourseChoice';
-import { SMALL_MATH_LEVELS } from '../courses';
+import { levelNames } from '../courseMenus';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import { ignoreSettlingTap } from '../tapGuard';
-import { ageRange, MAX_AGE, MIN_AGE } from '../levelAges';
-import { multiplierName, type Multiplier } from '../progress/multipliers';
-import { SESSION_SIZES } from '../session';
+import { MAX_AGE, MIN_AGE } from '../levelAges';
+import { levelTags } from '../levelTags';
+import MenuHeading from '../MenuHeading';
+import type { Multiplier } from '../progress/multipliers';
+import SizeChoice from '../SizeChoice';
 import type { Game } from './picker';
-
-/** A game's course name and level name as the menus show them. */
-function gameNames(t: Copy, game: Game): { course: string; level: string } {
-  const { course, shown } = game;
-  if (course === 'small') {
-    const value = SMALL_MATH_LEVELS.find((l) => l.shown === shown)?.value ?? 0;
-    return { course: t.smallCourse, level: t.levels[value] };
-  }
-  if (course === 'math') return { course: t.mathCourse, level: t.levels[shown as 1] };
-  if (course === 'logic') return { course: t.logicCourse, level: t.logicLevels[shown as 1] };
-  if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[shown as 1] };
-  return { course: t.searchCourse, level: t.searchLevels[shown as 1] };
-}
 
 /**
  * Guard for buttons that appear under the finger: the repeat click of a double tap
@@ -51,13 +40,12 @@ export function PickAgeScreen({
   const c = t.bearPicks;
   return (
     <section className="selection pick-screen pick-age">
-      <div className="menu-heading">
-        <p className="eyebrow">{c.eyebrow}</p>
-        <h2 ref={headingRef} tabIndex={-1}>
-          {c.ageTitle}
-        </h2>
-        <p className="intro">{c.ageIntro}</p>
-      </div>
+      <MenuHeading
+        eyebrow={c.eyebrow}
+        title={c.ageTitle}
+        intro={c.ageIntro}
+        headingRef={headingRef}
+      />
       <div className="pick-panel">
         <div className="pick-ages" role="group" aria-label={c.ages}>
           {AGES.map((n) => (
@@ -119,18 +107,12 @@ export function PickNextScreen({
   showSizes?: boolean;
 }) {
   const c = t.bearPicks;
-  const names = gameNames(t, game);
-  const ages = ageRange(game.course, game.shown);
-  const sign = multiplier && multiplier !== 1 ? multiplierName(multiplier) : null;
+  const names = levelNames(t, game.course, game.shown);
+  const { ages, sign } = levelTags(game.course, game.shown, multiplier);
   const CourseIcon = COURSE_ICONS[game.course];
   return (
     <section className="selection pick-screen pick-next">
-      <div className="menu-heading">
-        <p className="eyebrow">{c.eyebrow}</p>
-        <h2 ref={headingRef} tabIndex={-1}>
-          {c.nextTitle}
-        </h2>
-      </div>
+      <MenuHeading eyebrow={c.eyebrow} title={c.nextTitle} headingRef={headingRef} />
       <div className="pick-panel">
         {/* Announced again when Choose another shows a new game. */}
         <div className={`pick-game course-${game.course}`} aria-live="polite" aria-atomic="true">
@@ -177,26 +159,14 @@ export function PickNextScreen({
         {signedOut && <p className="pick-note">{t.signInNote}</p>}
         {/* SCRUM-324: Pexeso has no count: the fieldset keeps its room (invisible, out of reach),
             so Play, Choose another and Stop never move under the finger between games. */}
-        <fieldset
-          className={`session-options pick-sizes${showSizes ? '' : ' session-options-off'}`}
-          aria-hidden={!showSizes || undefined}
-          inert={!showSizes || undefined}
-        >
-          <legend>{t.count}</legend>
-          {SESSION_SIZES.map((n) => (
-            <label key={n}>
-              <input
-                type="radio"
-                name="pick-size"
-                checked={size === n}
-                onChange={() => onSize(n)}
-              />
-              <span>
-                {n} <span>{t.exercises}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <SizeChoice
+          t={t}
+          name="pick-size"
+          size={size}
+          off={!showSizes}
+          className="pick-sizes"
+          onChange={onSize}
+        />
         <div className="pick-actions">
           <button
             type="button"

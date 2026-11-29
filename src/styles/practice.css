@@ -560,6 +560,7 @@ progress::-webkit-progress-value {
 .bear-arm-right {
   transform-origin: 191px 177px;
 }
+/* The cheer runs BEAR_REACTION_MS, the wave and think end within it (animationTimes.test.tsx). */
 .bear-happy .bear-character {
   animation: bear-cheer 0.7s ease-out 1;
 }

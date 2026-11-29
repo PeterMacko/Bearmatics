@@ -3,8 +3,9 @@ import type { Copy } from '../i18n';
 import AnswerActions from '../lesson/AnswerActions';
 import FeedbackLine from '../lesson/FeedbackLine';
 import PracticeHeader from '../lesson/PracticeHeader';
-import type { Feedback } from '../session';
+import type { LessonStatus } from '../lesson/lessonText';
 import type { WordQuestion } from './listen';
+import type { PlaySource } from './playSource';
 import SpeakerButton from './SpeakerButton';
 import useWordGrid from './useWordGrid';
 
@@ -16,14 +17,10 @@ import useWordGrid from './useWordGrid';
 export default function EnglishPracticeView({
   t,
   question,
-  position,
-  reviewing,
-  solved,
-  feedback,
+  status: { position, reviewing, solved, feedback, nextLabel },
   choice,
   playing,
   playFailed,
-  nextLabel,
   speakerRef,
   nextRef,
   onReplay,
@@ -34,15 +31,11 @@ export default function EnglishPracticeView({
 }: {
   t: Copy;
   question: WordQuestion;
-  position: string;
-  reviewing: boolean;
-  solved: boolean;
-  feedback: Feedback;
+  status: LessonStatus;
   choice: string;
-  /** 'speaker' or the word whose button started the sound; null when silent. */
-  playing: string | null;
+  /** The speaker or the word button that started the sound; null when silent. */
+  playing: PlaySource | null;
   playFailed: boolean;
-  nextLabel: string;
   speakerRef: RefObject<HTMLButtonElement | null>;
   nextRef: RefObject<HTMLButtonElement | null>;
   onReplay: () => void;
@@ -51,7 +44,7 @@ export default function EnglishPracticeView({
   onCheck: () => void;
   onNext: () => void;
 }) {
-  const speaking = playing === 'speaker';
+  const speaking = playing?.kind === 'speaker';
   const gridRef = useWordGrid(question, playFailed);
   return (
     <section className="practice english-practice">
@@ -77,7 +70,7 @@ export default function EnglishPracticeView({
                 className="word-option"
                 aria-pressed={selected}
                 data-state={state || undefined}
-                data-playing={playing === word}
+                data-playing={playing?.kind === 'word' && playing.word === word}
                 disabled={solved}
                 onClick={() => onChoose(word)}
               >

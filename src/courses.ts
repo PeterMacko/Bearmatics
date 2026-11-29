@@ -30,6 +30,11 @@ export function shownLevel(levels: CourseLevel[], level: Level) {
   return levels.find((item) => item.value === level)?.shown ?? level;
 }
 
+/** The engine level behind a level number shown in a maths course; undefined when none. */
+export function engineLevel(levels: CourseLevel[], shown: number) {
+  return levels.find((item) => item.shown === shown)?.value;
+}
+
 /** A maths course's levels for the level menu: name and detail line from the copy. */
 export function menuLevels(t: Copy, levels: CourseLevel[]): MenuLevel<Level>[] {
   return levels.map(({ value, shown }) => ({
