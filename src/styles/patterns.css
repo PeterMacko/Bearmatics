@@ -54,7 +54,7 @@
   background: var(--paper);
 }
 .pattern-gap {
-  border: 3px dashed #6489b3;
+  border: 3px dashed var(--blue-soft);
   background: var(--sky);
 }
 .pattern-gap[data-filled] {
@@ -138,10 +138,10 @@
   margin: 0;
   padding: 4px;
   box-sizing: border-box;
-  border: 2px solid #6489b3;
+  border: 2px solid var(--blue-soft);
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 3px 0 #b9cde4;
+  box-shadow: 0 3px 0 var(--blue-line);
   cursor: pointer;
 }
 .pattern-choice .pattern-picture {
@@ -267,7 +267,7 @@
   background: var(--paper);
 }
 .pattern-demo-gap {
-  border: 2px dashed #6489b3;
+  border: 2px dashed var(--blue-soft);
   background: var(--sky);
 }
 .pattern-demo-question {
@@ -288,7 +288,7 @@
 .pattern-demo-choice {
   width: calc(var(--d) * 1.2);
   height: calc(var(--d) * 1.2);
-  border: 2px solid #6489b3;
+  border: 2px solid var(--blue-soft);
   background: #fff;
 }
 .pattern-demo-mover {

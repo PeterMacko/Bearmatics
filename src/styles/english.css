@@ -11,11 +11,11 @@
   width: clamp(64px, 10vh, 112px);
   height: clamp(64px, 10vh, 112px);
   border-radius: 50%;
-  border: 3px solid #6489b3;
+  border: 3px solid var(--blue-soft);
   background: #e9f2ff;
   color: var(--blue-ink);
   cursor: pointer;
-  box-shadow: 0 4px 0 #b9cde4;
+  box-shadow: 0 4px 0 var(--blue-line);
 }
 .speaker-button svg {
   width: 64%;
@@ -466,16 +466,12 @@
 .app-shell
   .write-practice[data-keyboard='short']
   .write-shown:not(:empty)
-  ~ .feedback:not(.play-error),
-.visually-hidden {
+  ~ .feedback:not(.play-error) {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.visually-hidden {
-  white-space: nowrap;
 }
 
 /* SCRUM-80: the child's wrong answer, quoted in the feedback line. */

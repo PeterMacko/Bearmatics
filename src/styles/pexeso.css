@@ -140,13 +140,13 @@
   border: 2px solid #4f7fb8;
   border-radius: 10px;
   background: #5b8bc4;
-  box-shadow: 0 2px 0 #b9cde4;
+  box-shadow: 0 2px 0 var(--blue-line);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 .pexeso-card[data-state='open'] {
-  border-color: #6489b3;
+  border-color: var(--blue-soft);
   background: var(--paper);
 }
 .pexeso-card[data-state='found'] {
