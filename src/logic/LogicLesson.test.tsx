@@ -6,7 +6,7 @@ import { advance, button, heading, tap } from '../testing/ui';
 import * as bearPath from './bearPath';
 import type { BearPuzzle } from './bearPath';
 import { DEMO_MS } from '../lesson/PictureDemo';
-import { BACK_MS, STEP_MS } from './useBearWalk';
+import { BACK_MS, STEP_MS, WALK_START_MS } from './useBearWalk';
 import { multiplierFor } from '../progress/multipliers';
 import { FeedbackAudio } from '../audio';
 import { openLogic } from '../testing/openCourse';
@@ -192,6 +192,21 @@ test('right: the bear walks cell by cell (current slot marked) and ends on the h
   expect(feedback()).toHaveTextContent('The bear found the honey! Well done.');
   expect(button('Next exercise')).toHaveFocus();
   expect(paws()).toBe(0);
+});
+
+// W3c follow-up 8: the first step comes exactly WALK_START_MS after Go, not a moment earlier.
+test('Go: no step at WALK_START_MS - 1 ms, the first step at WALK_START_MS', () => {
+  startLesson();
+  plan('Right', 'Down', 'Right');
+  tap('Go');
+  advance(WALK_START_MS - 1);
+  expect(bearCell()).toEqual(['1', '0']);
+  expect(document.querySelector('.arrow-slot[data-current]')).toBeNull();
+  advance(1);
+  expect(bearCell()).toEqual(['1', '1']);
+  expect(document.querySelector('.arrow-slot[data-current]')).toBe(
+    document.querySelectorAll('.arrow-slot')[0],
+  );
 });
 
 test('wrong (ends elsewhere): paw dots, the bear goes back, arrows stay; a change clears dots', () => {

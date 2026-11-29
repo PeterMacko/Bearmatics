@@ -138,6 +138,13 @@ describe('session steps', () => {
     expect(hasProgress(advance(solveWith(fresh())), '')).toBe(true);
   });
 
+  // W3a follow-up 8: the games pass their own unsent-work flag as a boolean.
+  test('hasProgress with a game flag: false is no work, true is', () => {
+    expect(hasProgress(fresh(), false)).toBe(false);
+    expect(hasProgress(fresh(), true)).toBe(true);
+    expect(hasProgress(submitAnswer(fresh(), '9'), false)).toBe(true);
+  });
+
   test('progress counts the solved current exercise', () => {
     expect(progressValue(fresh())).toBe(0);
     expect(progressValue(solveWith(fresh()))).toBe(1);
