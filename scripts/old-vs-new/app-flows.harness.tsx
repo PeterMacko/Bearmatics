@@ -16,6 +16,9 @@ import * as nPat from '../../src/logic/patterns';
 import * as oPat from '../../.old-vs-new/base/src/logic/patterns';
 import * as nPex from '../../src/logic/pexeso';
 import * as oPex from '../../.old-vs-new/base/src/logic/pexeso';
+import * as nGrid from '../../src/wordsearch/grid';
+import * as oGrid from '../../.old-vs-new/base/src/wordsearch/grid';
+import { seeded } from '../../src/testing/seeded';
 import { appendStats, assertNoUnexpectedErrors, assertSameSteps } from './kit';
 
 let now = 1000;
@@ -134,6 +137,14 @@ beforeEach(() => {
     vi.spyOn(m, 'generatePatternSession').mockImplementation((_l, size) =>
       Array.from({ length: size }, () => row),
     );
+  // Word search grids from their own seeded stream: level 2 drew different grids in two runs of
+  // the same build (base vs base) with the shared Math.random stream.
+  for (const m of [nGrid, oGrid] as (typeof nGrid)[]) {
+    const original = m.generateSearchLesson;
+    vi.spyOn(m, 'generateSearchLesson').mockImplementation((level, size) =>
+      original(level, size, seeded(size * 10 + level)),
+    );
+  }
   for (const m of [nPex, oPex] as (typeof nPex)[])
     vi.spyOn(m, 'newGame').mockImplementation((pairs) =>
       m.gameFromCards([...m.PEXESO_PICTURES.slice(0, pairs), ...m.PEXESO_PICTURES.slice(0, pairs)]),
@@ -382,49 +393,49 @@ const pexeso =
     await step('back', () => back());
     await step('leave', () => leaveYes());
   };
+const cell = (r: number, c: number) =>
+  document.querySelectorAll<HTMLElement>('.ws-cell')[r * 6 + c];
+const letters = () =>
+  [...document.querySelectorAll('.ws-cell')].map((c) => (c.textContent ?? '').trim());
+const words = () =>
+  [...document.querySelectorAll('.ws-word, .ws-words li, .ws-word-list button')]
+    .map((w) =>
+      (w.textContent ?? '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-ZÁ-Ž]/g, ''),
+    )
+    .filter(Boolean);
+function locate(word: string): [number, number, number, number] | null {
+  const L = letters().map((l) => l.toUpperCase());
+  for (let r = 0; r < 6; r++)
+    for (let c = 0; c < 6; c++)
+      for (const [dr, dc] of [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [-1, 1],
+        [0, -1],
+        [-1, 0],
+        [-1, -1],
+        [1, -1],
+      ]) {
+        let ok = true;
+        for (let k = 0; k < word.length && ok; k++) {
+          const rr = r + dr * k;
+          const cc = c + dc * k;
+          ok = rr >= 0 && rr < 6 && cc >= 0 && cc < 6 && L[rr * 6 + cc] === word[k];
+        }
+        if (ok) return [r, c, r + dr * (word.length - 1), c + dc * (word.length - 1)];
+      }
+  return null;
+}
 const search: Flow = async () => {
   await step('open', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Word search', exact: true } as never)),
   );
   await step('size', () => radio('5 exercises'));
   await step('start', () => tap(/Let’s search/));
-  const cell = (r: number, c: number) =>
-    document.querySelectorAll<HTMLElement>('.ws-cell')[r * 6 + c];
-  const letters = () =>
-    [...document.querySelectorAll('.ws-cell')].map((c) => (c.textContent ?? '').trim());
-  const words = () =>
-    [...document.querySelectorAll('.ws-word, .ws-words li, .ws-word-list button')]
-      .map((w) =>
-        (w.textContent ?? '')
-          .trim()
-          .toUpperCase()
-          .replace(/[^A-ZÁ-Ž]/g, ''),
-      )
-      .filter(Boolean);
-  function locate(word: string): [number, number, number, number] | null {
-    const L = letters().map((l) => l.toUpperCase());
-    for (let r = 0; r < 6; r++)
-      for (let c = 0; c < 6; c++)
-        for (const [dr, dc] of [
-          [0, 1],
-          [1, 0],
-          [1, 1],
-          [-1, 1],
-          [0, -1],
-          [-1, 0],
-          [-1, -1],
-          [1, -1],
-        ]) {
-          let ok = true;
-          for (let k = 0; k < word.length && ok; k++) {
-            const rr = r + dr * k;
-            const cc = c + dc * k;
-            ok = rr >= 0 && rr < 6 && cc >= 0 && cc < 6 && L[rr * 6 + cc] === word[k];
-          }
-          if (ok) return [r, c, r + dr * (word.length - 1), c + dc * (word.length - 1)];
-        }
-    return null;
-  }
   await step('words', () => log.push(`words ${words().join(',')}`));
   for (let g = 0; g < 3 && !document.querySelector('.summary'); g++) {
     await step(`dbl ${g}`, () => {
@@ -454,6 +465,112 @@ const search: Flow = async () => {
     await step(`after ${g}`, () => wait(600));
   }
   await step('summary again', () => again());
+  await step('back', () => back());
+  await step('leave', () => leaveYes());
+};
+// Word search levels 2 and 3 (SCRUM-335 W3c, RF-12): arrow keys in the grid, the word list's
+// speakers/words, letters mode (wrong letter, a spelled word, a half-spelled word kept while the
+// mode is off, then cleared when that word is found in the grid).
+const searchLevel =
+  (level: 2 | 3): Flow =>
+  async () => {
+    await step('open', () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Word search', exact: true } as never)),
+    );
+    await step('level', () => radio(new RegExp(`^Level ${level} `)));
+    await step('size', () => radio('5 exercises'));
+    await step('start', () => tap(/Let’s search/));
+    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'Enter'])
+      await step(`key ${key}`, () => fireEvent.keyDown(document.activeElement!, { key }));
+    await step('word 2', () => fireEvent.click(q('.ws-words li:nth-child(2) button')));
+    await step('letters on', () => fireEvent.click(q('.ws-letters-toggle')));
+    const target = async (label: string) => {
+      played = [];
+      await step(`${label} speaker`, () => fireEvent.click(q('.ws-letters .ws-speaker')));
+      return (played[played.length - 1] ?? '').toUpperCase();
+    };
+    const letter = (l: string) =>
+      [...document.querySelectorAll<HTMLElement>('.ws-letter')].find((b) => b.textContent === l);
+    const first = await target('first');
+    log.push(`target ${first}`);
+    await step('letter wrong', () => {
+      const wrong = [...document.querySelectorAll<HTMLElement>('.ws-letter')].find(
+        (b) => b.textContent !== first[0],
+      );
+      fireEvent.click(wrong!);
+    });
+    for (const [k, l] of [...first].entries())
+      await step(`letter ${k}`, () => fireEvent.click(letter(l) ?? q('.no-letter')));
+    const second = await target('second');
+    log.push(`target ${second}`);
+    await step('half', () => fireEvent.click(letter(second[0]) ?? q('.no-letter')));
+    await step('letters off', () => fireEvent.click(q('.ws-letters-toggle')));
+    await step('letters on again', () => fireEvent.click(q('.ws-letters-toggle')));
+    await step('grid find', () => {
+      const at = locate(second);
+      if (!at) throw new Error(`not in grid ${second}`);
+      fireEvent.click(cell(at[0], at[1]), { detail: 1 });
+      wait(600);
+      fireEvent.click(cell(at[2], at[3]), { detail: 1 });
+    });
+    await step('grid settle', () => wait(1000));
+    for (let w = 0; w < 5 && !document.querySelector('[data-solved]'); w++) {
+      const word = await target(`spell ${w}`);
+      for (const [k, l] of [...word].entries())
+        await step(`spell ${w} ${k}`, () => fireEvent.click(letter(l) ?? q('.no-letter')));
+    }
+    await step('solved letter', () => {
+      const any = document.querySelector<HTMLElement>('.ws-letter');
+      if (any) fireEvent.click(any);
+    });
+    await step('words solved', () => fireEvent.click(q('.ws-words li:nth-child(1) button')));
+    await step('settle', () => wait(1000));
+    await step('back', () => back());
+    await step('leave', () => leaveYes());
+  };
+// Logic by keyboard and wrong walks (SCRUM-335 W3c, RF-11): bump at the edge, a missed honey,
+// new input and Show me during the walk back, Remove, keys that are ignored, Enter on Next.
+const logicKeys: Flow = async () => {
+  const key = (k: string, init: Record<string, unknown> = {}) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...init });
+  await step('open', () => tap('Logic'));
+  await step('level', () => radio(/^Level 1 ·/));
+  await step('size', () => radio('5 exercises'));
+  await step('start', () => tap('Let’s plan'));
+  for (let k = 0; k < 6; k++) await step(`demo ${k}`, () => wait(1000));
+  await step('settle', () => wait(4600));
+  await step('up', () => key('ArrowUp'));
+  await step('up 2', () => key('ArrowUp'));
+  await step('enter go', () => key('Enter'));
+  await step('enter while walking', () => key('Enter'));
+  await step('arrow while walking', () => key('ArrowRight'));
+  for (let k = 0; k < 4; k++) await step(`bump walk ${k}`, () => wait(300));
+  await step('arrow during back', () => key('ArrowDown'));
+  await step('back done', () => wait(800));
+  for (let k = 0; k < 4; k++) await step(`backspace ${k}`, () => key('Backspace'));
+  await step('ctrl arrow', () => key('ArrowRight', { ctrlKey: true }));
+  await step('alt arrow', () => key('ArrowRight', { altKey: true }));
+  await step('down', () => key('ArrowDown'));
+  await step('enter repeat', () => key('Enter', { repeat: true }));
+  await step('go click', () => tap('Go'));
+  for (let k = 0; k < 3; k++) await step(`miss walk ${k}`, () => wait(300));
+  await step('go again during back', () => tap('Go'));
+  for (let k = 0; k < 3; k++) await step(`miss walk 2 ${k}`, () => wait(300));
+  await step('show me during back', () => fireEvent.click(q('.logic-show-me'), { detail: 1 }));
+  for (let k = 0; k < 6; k++) await step(`show ${k}`, () => wait(1000));
+  await step('remove click', () => fireEvent.click(q('.logic-remove'), { detail: 1 }));
+  await step('remove empty', () => fireEvent.click(q('.logic-remove'), { detail: 1 }));
+  await step('pad right', () => tap('Right'));
+  for (const k of ['ArrowRight', 'ArrowDown', 'ArrowDown']) await step(`plan ${k}`, () => key(k));
+  await step('too many', () => key('ArrowUp'));
+  await step('pad too many', () => tap('Left'));
+  await step('fix', () => key('Backspace'));
+  await step('enter go right', () => key('Enter'));
+  for (let k = 0; k < 4; k++) await step(`right walk ${k}`, () => wait(400));
+  await step('arrow solved', () => key('ArrowLeft'));
+  await step('enter on Next', () => key('Enter'));
+  await step('enter on body', () => fireEvent.keyDown(document.body, { key: 'Enter' }));
+  await step('after next', () => wait(600));
   await step('back', () => back());
   await step('leave', () => leaveYes());
 };
@@ -583,6 +700,9 @@ test.each([
   ['pexeso 6', pexeso(6)],
   ['pexeso 7', pexeso(7)],
   ['word search', search],
+  ['word search level 2 letters', searchLevel(2)],
+  ['word search level 3 letters', searchLevel(3)],
+  ['bear path keys and wrong walks', logicKeys],
   ['bear picks', picks],
   ['small take-away', smallTake],
   ['menus', menus],
