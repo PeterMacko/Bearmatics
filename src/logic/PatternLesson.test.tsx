@@ -118,6 +118,20 @@ describe('menu', () => {
   });
 });
 
+// W3a follow-up 8: patterns have no unsent work, only progress (the other five games have this test).
+test('leave: Back from a fresh lesson leaves at once; after a choice it asks first', () => {
+  seen();
+  openLogic();
+  start();
+  back();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Let’s plan' })).toBeInTheDocument();
+  start();
+  pick('Bear');
+  back();
+  expect(screen.getByRole('dialog', { name: 'Leave this trail?' })).toBeInTheDocument();
+});
+
 describe('answering', () => {
   test('the row reads its pictures and "question mark"; choices are named, never "right"', () => {
     seen();

@@ -3,9 +3,10 @@
 // the sound and run pieces that come later: usePatternState sits where the state sat in App,
 // usePatternLesson after the Logic start (no effects in either).
 import { useState, type RefObject } from 'react';
+import { demoSeen } from '../demoSeen';
 import type { Copy } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
-import type { LessonKind } from '../lesson/types';
+import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { advance, createSession, currentExercise, submitAnswer, type Session } from '../session';
 import PatternPracticeView from './PatternPracticeView';
@@ -18,12 +19,10 @@ import {
 
 export function usePatternState() {
   const [session, setSession] = useState<Session<PatternRow> | null>(null);
-  /** A new lesson's rows (the Logic start runs the shared prologue first). */
-  const begin = (level: PatternLevel, size: number) =>
-    setSession(createSession(generatePatternSession(level, size)));
   /** Leaving the lesson. */
   const end = () => setSession(null);
-  return { session, setSession, begin, end };
+  const running: RunningLesson | null = session && { progress: session };
+  return { running, end, session, setSession };
 }
 
 export type PatternState = ReturnType<typeof usePatternState>;
@@ -34,19 +33,26 @@ export function usePatternLesson(
     t,
     nextRef,
     lessonRun,
-    activateSound,
     onAgain,
   }: {
     t: Copy;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    activateSound: () => Promise<unknown>;
     /** Play again: the Logic course's start. */
     onAgain: () => void;
   },
 ) {
-  const { presentation, showNext, demoRun, showDemo, demoDone } = lessonRun;
+  const { activateSound, presentation, freshRun, beginRun, showNext } = lessonRun;
+  const { demoRun, showDemo, hideDemo, demoDone } = lessonRun;
   const row = session ? currentExercise(session) : undefined;
+  /** A new lesson: the shared prologue, the picture demo until seen once (SCRUM-299), the rows. */
+  const start = (level: PatternLevel, size: number, bearPicks: boolean) => {
+    freshRun();
+    beginRun(size, { course: 'logic', level }, bearPicks);
+    if (demoSeen('patterns')) hideDemo();
+    else showDemo();
+    setSession(createSession(generatePatternSession(level, size)));
+  };
   const choose = (key: string) => {
     void activateSound();
     setSession((previous) => previous && submitAnswer(previous, key, checkPattern));
@@ -69,7 +75,7 @@ export function usePatternLesson(
               key={presentation}
               t={t}
               row={row}
-              status={lessonStatus(t, session, t.exercise)}
+              status={lessonStatus(t, session)}
               demoRun={demoRun}
               nextRef={nextRef}
               onChoose={choose}
@@ -81,5 +87,5 @@ export function usePatternLesson(
       }
     : null;
 
-  return { kind };
+  return { kind, start };
 }

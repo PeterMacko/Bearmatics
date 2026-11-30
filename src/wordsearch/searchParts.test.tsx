@@ -25,6 +25,22 @@ test('letterChoices: the word letters once each plus two others; 2 + one rng() p
   expect(letterChoices('cab', () => 0)).toEqual(['A', 'B', 'D', 'E', 'C']);
 });
 
+// W3c follow-up 8: one seeded golden list, so a changed draw order fails in CI (the old-vs-new
+// harness pinned it alone before).
+test('letterChoices: seeded golden lists', () => {
+  expect(
+    (
+      [
+        ['apple', 1],
+        ['apple', 2],
+        ['bear', 3],
+        ['honey', 4],
+        ['cab', 5],
+      ] as const
+    ).map(([word, seed]) => letterChoices(word, seeded(seed)).join('')),
+  ).toEqual(['HLPAKE', 'NHALEP', 'BIAERP', 'ORFNHYE', 'UCBIA']);
+});
+
 test('searchMessage: start, second letter, found, wrong pair, wrong letter, all found', () => {
   const lesson = createSearchLesson(1, generateSearchLesson(1, 5, seeded(7)));
   const puzzle = lesson.puzzles[0];

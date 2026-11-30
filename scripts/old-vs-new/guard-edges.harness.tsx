@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as nProfile from '../../src/account/windows/GrownUpWindow';
-import * as oProfile from '../../.old-vs-new/base/src/account/ProfileWindows';
+import * as oProfile from '../../.old-vs-new/base/src/account/windows/GrownUpWindow';
 import * as nFull from '../../src/account/BearFullScreen';
 import * as oFull from '../../.old-vs-new/base/src/account/BearFullScreen';
 import nCourseChoice from '../../src/CourseChoice';

@@ -1,5 +1,5 @@
 import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GrownUpWindow } from './account/windows/GrownUpWindow';
 import CourseChoice from './CourseChoice';
@@ -44,6 +44,24 @@ describe('useAppearedAt', () => {
   test('layout: taken in the layout effect, the same time on mount', () => {
     const { result } = renderHook(() => useAppearedAt({ layout: true }));
     expect(result.current.current).toBe(1000);
+  });
+
+  // W3c follow-up 8: what the option is for. A later layout effect of the same screen (before
+  // paint) already sees the time with `layout`, and still sees null without it.
+  test.each([
+    [true, 1000],
+    [false, null],
+  ])('layout %s: a later layout effect of the screen reads %s', (layout, seen) => {
+    const read: (number | null)[] = [];
+    function Screen() {
+      const at = useAppearedAt({ layout });
+      useLayoutEffect(() => {
+        read.push(at.current);
+      }, [at]);
+      return null;
+    }
+    render(<Screen />);
+    expect(read).toEqual([seen]);
   });
 });
 

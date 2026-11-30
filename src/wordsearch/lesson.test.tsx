@@ -4,7 +4,7 @@ import { seeded } from '../testing/seeded';
 import type { Cell } from '../cell';
 import { generateSearchLesson, type Puzzle } from './grid';
 import {
-  asSession,
+  asProgress,
   createSearchLesson,
   currentPuzzle,
   findWord,
@@ -163,23 +163,22 @@ describe('word search lesson', () => {
 
   test('as a Session: words as exercises, progress = words found, no review, leave question', () => {
     const lesson = make(20, 3);
-    const start = asSession(lesson);
+    const start = asProgress(lesson);
     expect(start.exercises).toHaveLength(20);
     expect(progressValue(start)).toBe(0);
-    expect(hasProgress(start, '')).toBe(false);
-    expect(hasProgress(asSession(tapPair(lesson, wrongPair(currentPuzzle(lesson)))), '')).toBe(
+    expect(hasProgress(start, false)).toBe(false);
+    expect(hasProgress(asProgress(tapPair(lesson, wrongPair(currentPuzzle(lesson)))), false)).toBe(
       true,
     );
     const one = tapPair(lesson, ends(currentPuzzle(lesson), 0));
-    expect(progressValue(asSession(one))).toBe(1);
-    expect(asSession(one).feedback).toBe('correct');
-    expect(asSession(wrongTry(one)).feedback).toBe('ready');
+    expect(progressValue(asProgress(one))).toBe(1);
+    expect(asProgress(one).feedback).toBe('correct');
+    expect(asProgress(wrongTry(one)).feedback).toBe('ready');
     let state = lesson;
     for (let i = 0; i < 4; i++) state = nextPuzzle(findAll(state));
-    const done = asSession(state);
+    const done = asProgress(state);
     expect(done.done).toBe(true);
     expect(done.firstTry).toBe(20);
     expect(done.reviewing).toBe(false);
-    expect(done.reviewQueue).toEqual([]);
   });
 });

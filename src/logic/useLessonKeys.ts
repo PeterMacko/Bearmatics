@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Arrow } from '../logic/bearPath';
+import type { Arrow } from './bearPath';
 
 const KEY_ARROWS: Record<string, Arrow> = {
   ArrowUp: 'up',

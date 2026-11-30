@@ -1,4 +1,4 @@
-import { isSessionSize, SESSION_SIZES } from '../shared/lessonSizes';
+import { isSessionSize } from '../shared/lessonSizes';
 import { checkAnswer, type AnswerResult, type Exercise } from './math/engine';
 
 export type Feedback = 'ready' | 'correct' | 'incorrect' | 'invalid';
@@ -30,7 +30,6 @@ export type LessonProgress = Pick<
 export const MAX_HINT_STAGE = 3;
 
 /** Exercise counts a child can choose for a lesson (shared with the server's check). */
-export { isSessionSize, SESSION_SIZES };
 
 /** Lesson generators reject any other size. */
 export function assertSessionSize(size: number) {
@@ -135,16 +134,11 @@ export function nextHintStage<E>(session: Session<E>): Session<E> {
 }
 
 /**
- * Leaving needs confirmation once any progress or unsent work would be lost: a typed answer
- * (blank does not count) or a game's own flag (a first card turned, arrows planned).
+ * Leaving needs confirmation once any progress or unsent work would be lost: the lesson's own
+ * flag (a typed answer that is not blank, a first card turned, arrows planned).
  */
-export function hasProgress(session: LessonProgress, work: string | boolean): boolean {
-  return Boolean(
-    session.index > 0 ||
-    session.attempts > 0 ||
-    (session.hintStage ?? 0) > 0 ||
-    (typeof work === 'string' ? work.trim() : work),
-  );
+export function hasProgress(session: LessonProgress, hasWork: boolean): boolean {
+  return session.index > 0 || session.attempts > 0 || (session.hintStage ?? 0) > 0 || hasWork;
 }
 
 /** Value for the top progress bar (all originals count as done while reviewing). */

@@ -1,5 +1,5 @@
 import type { Copy } from './i18n';
-import { SESSION_SIZES } from './session';
+import { SESSION_SIZES, type SessionSize } from '../shared/lessonSizes';
 
 /**
  * The exercise-count choice (5/10/20) of the level menus and of Bear picks. `off` (SCRUM-324:
@@ -21,7 +21,7 @@ export default function SizeChoice({
   off?: boolean;
   /** Added after `session-options`. */
   className?: string;
-  onChange: (size: number) => void;
+  onChange: (size: SessionSize) => void;
 }) {
   return (
     <fieldset

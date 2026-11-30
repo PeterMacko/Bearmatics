@@ -19,18 +19,21 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     );
     expect(shape).toEqual({
       small: {
+        course: 'small',
         heading: { eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro },
         startLabel: t.start,
         levels: 3,
         withoutSize: false,
       },
       math: {
+        course: 'math',
         heading: { eyebrow: t.trail, title: t.choose, intro: t.intro },
         startLabel: t.start,
         levels: 7,
         withoutSize: false,
       },
       logic: {
+        course: 'logic',
         className: 'selection logic-home',
         heading: { eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro },
         startLabel: t.logicStart,
@@ -41,6 +44,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         withoutSize: true,
       },
       english: {
+        course: 'english',
         className: 'selection english-home',
         heading: { eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro },
         startLabel: t.englishStart,
@@ -51,6 +55,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         withoutSize: false,
       },
       wordsearch: {
+        course: 'wordsearch',
         className: 'selection wordsearch-home',
         heading: { eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro },
         startLabel: t.searchStart,

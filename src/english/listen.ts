@@ -1,6 +1,6 @@
 import type { AnswerResult } from '../math/engine';
 import { shuffled } from '../../shared/random';
-import { isSessionSize } from '../session';
+import { isSessionSize } from '../../shared/lessonSizes';
 import { WORDS, type ListenLevel } from './words';
 
 /** One listen-and-choose question: the spoken target and four word buttons in display order. */

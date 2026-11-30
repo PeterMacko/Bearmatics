@@ -178,7 +178,7 @@ export function boardShape(pairs: PexesoPairs, landscape: boolean): { cols: numb
  * one "exercise" per pair; `firstTry` is the game's points before the daily and Bear picks
  * multipliers; feedback 'correct' right after a pair (the correct cue). No hints, no review.
  */
-export function asSession(game: PexesoGame): LessonProgress {
+export function asProgress(game: PexesoGame): LessonProgress {
   const done = isFinished(game);
   const pictures = [...new Set(game.cards)];
   return {

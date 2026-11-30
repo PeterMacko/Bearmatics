@@ -3,15 +3,17 @@ import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
-import type { Multiplier, PointsCourse } from './progress/multipliers';
+import type { CourseMenu } from './courseMenus';
+import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
 
-/** One level in a menu: its value, the number the child sees, its name and optional detail. */
-export type MenuLevel<L extends number> = {
-  value: L;
-  shown: number;
-  title: string;
-  detail?: string;
+/** What a level menu shows and does besides its course's registry entry. */
+export type MenuState<L extends number> = {
+  level: L;
+  size: number;
+  onLevelChange: (level: L) => void;
+  onSizeChange: (size: number) => void;
+  onStart: () => void;
 };
 
 /**
@@ -36,34 +38,16 @@ export default function LevelMenu<L extends number>({
   headingRef,
   nextMultiplier,
   withoutSize,
-}: {
-  t: Copy;
-  /** SCRUM-308: the course, for each level's suggested age (src/levelAges.ts). */
-  course: PointsCourse;
-  className?: string;
-  heading: { eyebrow: string; title: string; intro: string };
-  levels: readonly MenuLevel<L>[];
-  level: L;
-  size: number;
-  /** `name` of the level radios. */
-  levelName?: string;
-  /** `name` of the exercise-count radios. */
-  sizeName?: string;
-  startLabel: string;
-  /** The English start button has type="button"; the maths one has no type. */
-  startType?: 'button';
-  onLevelChange: (level: L) => void;
-  onSizeChange: (size: number) => void;
-  onStart: () => void;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-  /**
-   * SCRUM-202: the multiplier the next play of a level (as shown) gets, signed in only. A small
-   * sign shows it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
-   */
-  nextMultiplier?: (shown: number) => Multiplier | null;
-  /** SCRUM-324: levels without an exercise-count choice (Pexeso): the count fieldset hides. */
-  withoutSize?: (level: L) => boolean;
-}) {
+}: CourseMenu<L> &
+  MenuState<L> & {
+    t: Copy;
+    headingRef: RefObject<HTMLHeadingElement | null>;
+    /**
+     * SCRUM-202: the multiplier the next play of a level (as shown) gets, signed in only. A small
+     * sign shows it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
+     */
+    nextMultiplier?: (shown: number) => Multiplier | null;
+  }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
     null,

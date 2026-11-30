@@ -2,17 +2,13 @@
 // shell needs the game's progress early (sounds, summary focus) while starting and tapping need
 // the sound and run pieces that come later: usePexesoState sits where the state sat in App,
 // usePexesoLesson where the board focus effect sat, so App's effect order is unchanged.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import HintDialog from '../HintDialog';
-import type { Copy } from '../i18n';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import { fill } from '../i18n';
-import { SCREEN_SETTLE_MS } from '../tapGuard';
-import { PexesoBack, PexesoFace } from './PexesoArt';
+import { fill, type Copy } from '../i18n';
 import PexesoView from './PexesoView';
 import {
-  asSession,
+  asProgress,
   closeMiss,
   newGame,
   PEXESO_CLOSE_MS,
@@ -23,8 +19,8 @@ import {
 } from './pexeso';
 
 /**
- * The game (engine state) with a ref for tap handlers, the level shown, the 1.5 s close timer of
- * a miss and the help window; `run` is the game's progress for the shell (null: no game).
+ * The game (engine state; `latest()` for tap handlers), the level shown, the 1.5 s close timer
+ * of a miss and the help window; `running` is the game's progress for the shell (null: no game).
  */
 export function usePexesoState() {
   const [game, setGameState] = useState<PexesoGame | null>(null);
@@ -35,14 +31,16 @@ export function usePexesoState() {
   const helpRef = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // The summary heading takes focus without scrolling.
-  const run = useMemo<RunningLesson | null>(
-    () => game && { progress: asSession(game), summaryFocus: { preventScroll: true } },
+  const running = useMemo<RunningLesson | null>(
+    () => game && { progress: asProgress(game), summaryFocus: { preventScroll: true } },
     [game],
   );
   const setGame = (next: PexesoGame | null) => {
     gameRef.current = next;
     setGameState(next);
   };
+  /** The latest game: two taps in one batch (before a render) still see each other. */
+  const latest = useCallback(() => gameRef.current, []);
   const clearTimer = () => {
     window.clearTimeout(timer.current);
     timer.current = 0;
@@ -56,9 +54,17 @@ export function usePexesoState() {
       if (current) setGame(closeMiss(current));
     }, PEXESO_CLOSE_MS);
   };
+  /** Leaving the lesson: no game, no timer, no help window. */
+  const end = () => {
+    clearTimer();
+    setGame(null);
+    setHelpOpen(false);
+  };
   return {
+    running,
+    end,
     game,
-    gameRef,
+    latest,
     setGame,
     clearTimer,
     closeLater,
@@ -67,7 +73,6 @@ export function usePexesoState() {
     helpOpen,
     setHelpOpen,
     helpRef,
-    run,
   };
 }
 
@@ -79,26 +84,24 @@ export function usePexesoLesson(
     t,
     signedIn,
     signedOut,
-    settingsOpen,
-    leaveOpen,
+    windowOpen,
     lessonRun,
-    activateSound,
-    playFlip,
+    play,
   }: {
     t: Copy;
     signedIn: boolean;
     /** Known to be signed out (not while the account loads). */
     signedOut: boolean;
-    settingsOpen: boolean;
-    leaveOpen: boolean;
+    /** Settings or the leave question is open (no new window over it). */
+    windowOpen: boolean;
     lessonRun: LessonRun;
-    activateSound: () => Promise<unknown>;
-    playFlip: () => void;
+    /** A game cue (useFeedbackAudio's; follows Mute). */
+    play: (cue: 'flip') => void;
   },
 ) {
-  const { game, gameRef, setGame, clearTimer, closeLater, level, setLevel } = state;
+  const { game, latest, setGame, clearTimer, closeLater, level, setLevel } = state;
   const { helpOpen, setHelpOpen, helpRef } = state;
-  const { presentation, freshRun, beginRun, hideDemo } = lessonRun;
+  const { activateSound, presentation, freshRun, beginRun, hideDemo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** A new shuffled board; its lesson size is the pair count. */
   const start = (shown: PexesoLevel, bearPicks: boolean) => {
@@ -112,7 +115,7 @@ export function usePexesoLesson(
     setGame(newGame(pairs, Math.random));
   };
   const tap = (index: number) => {
-    const before = gameRef.current;
+    const before = latest();
     if (!before) return;
     void activateSound();
     const after = tapCard(before, index);
@@ -121,28 +124,22 @@ export function usePexesoLesson(
     // A card turned face up (not only the close of a miss): the soft flip.
     const faceUp = (g: PexesoGame, closed: boolean) =>
       (closed ? 0 : g.open.length) + 2 * g.foundPairs;
-    if (faceUp(after, false) > faceUp(before, before.closing)) playFlip();
+    if (faceUp(after, false) > faceUp(before, before.closing)) play('flip');
     setGame(after);
     if (after.closing) closeLater();
-  };
-  /** Leaving the lesson: no game, no timer, no help window. */
-  const end = () => {
-    clearTimer();
-    setGame(null);
-    setHelpOpen(false);
   };
   // A new board (from the menu, Play again or Bear picks) is a new screen: it starts at the top
   // with focus on its heading.
   useEffect(() => {
-    if (!gameRef.current) return;
+    if (!latest()) return;
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
-  }, [presentation, gameRef]);
+  }, [presentation, latest]);
 
   const kind: LessonKind | null =
-    game && state.run
+    game && state.running
       ? {
-          ...state.run,
+          ...state.running,
           // A first card turned over is unsent work (the leave question).
           hasWork: game.open.length === 1,
           trail: t.logicTrail,
@@ -173,38 +170,16 @@ export function usePexesoLesson(
               helpOpen={helpOpen}
               onTap={tap}
               onHelp={() => {
-                if (!settingsOpen && !leaveOpen) setHelpOpen(true);
+                if (!windowOpen) setHelpOpen(true);
               }}
             />
           ),
         }
       : null;
 
-  const helpDialog = helpOpen && game && (
-    <HintDialog
-      title={t.pexeso.helpTitle}
-      closeLabel={t.closeHint}
-      titleId="pexeso-help-title"
-      closeOnShade
-      settleMs={SCREEN_SETTLE_MS}
-      onClose={() => setHelpOpen(false)}
-      triggerRef={helpRef}
-    >
-      <div className="pexeso-help-picture" role="img" aria-label={t.pexeso.helpPicture}>
-        <span className="pexeso-help-card">
-          <PexesoFace picture="apple" />
-        </span>
-        <span className="pexeso-help-card">
-          <PexesoFace picture="apple" />
-        </span>
-        <span className="pexeso-help-card pexeso-help-back">
-          <PexesoBack />
-        </span>
-      </div>
-      <p>{signedIn ? t.pexeso.helpText : t.pexeso.helpTextSignedOut}</p>
-      {signedOut && <p className="pexeso-help-note">{t.points.signIn}</p>}
-    </HintDialog>
-  );
+  /** The help window's part (App's windows): null while it is closed. */
+  const help =
+    helpOpen && game ? { signedIn, signedOut, helpRef, onClose: () => setHelpOpen(false) } : null;
 
-  return { kind, start, end, helpDialog };
+  return { kind, start, help };
 }

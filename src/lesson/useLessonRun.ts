@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
 import { startLessonClock } from '../lessonTime';
-import type { LessonPlace } from '../progress/useLessonPoints';
+import type { LessonPlace } from '../progress/lessonRecord';
 
 export function useLessonRun({
   resetForNewSession,
@@ -29,10 +29,10 @@ export function useLessonRun({
   const nextPresentation = () => setPresentation((n) => n + 1);
   /**
    * The start of every lesson run: a new presentation, fresh feedback sounds, and the sound woken
-   * by this tap. English keeps its presentation (`keepPresentation`): its Start never bumped it.
+   * by this tap.
    */
-  const freshRun = ({ keepPresentation = false }: { keepPresentation?: boolean } = {}) => {
-    if (!keepPresentation) setPresentation((n) => n + 1);
+  const freshRun = () => {
+    setPresentation((n) => n + 1);
     resetForNewSession();
     void activateSound();
   };
@@ -55,6 +55,8 @@ export function useLessonRun({
   };
 
   return {
+    /** The sound woken by the calling tap (useFeedbackAudio's, handed on to the games). */
+    activateSound,
     presentation,
     nextPresentation,
     freshRun,

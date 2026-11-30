@@ -67,12 +67,12 @@ async function run(useHook: Hook, Audio: typeof NewAudio) {
     rerender(props);
   };
   const plays = () => {
-    const r = result.current;
-    r.playBadge();
-    r.playPop();
-    r.playStep();
-    r.playFlip();
-    r.playGrowl();
+    // Since SCRUM-335 W3b one play(cue) instead of playBadge/playPop/playStep/playFlip.
+    const r = result.current as unknown as Record<string, ((cue?: string) => void) | undefined>;
+    for (const cue of ['badge', 'pop', 'step', 'flip'])
+      if (r.play) r.play(cue);
+      else r[`play${cue[0].toUpperCase()}${cue.slice(1)}`]!();
+    r.playGrowl!();
   };
   await step('render', () => {});
   await step('plays before sound is allowed', plays);

@@ -9,8 +9,6 @@ import { useLessonSave } from './useLessonSave';
 import { useProgress } from './useProgress';
 import { useOfferOpening, useSummaryAnimation, useWarmUp } from './useSummaryAnimation';
 
-export type { LessonPlace } from './lessonRecord';
-
 /**
  * Points, streak and the lesson's server record for signed-in players (SCRUM-117/118): the
  * lesson ID at Start, saving (and retrying) the finished lesson, the bar's points animation,

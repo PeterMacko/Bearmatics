@@ -1,125 +1,60 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
-import { flushSync } from 'react-dom';
-import { generateSession, type Level } from './math/engine';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
-import { PICTURE_THEMES } from './PictureGroup';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
-import HintPanel from './HintPanel';
-import HintDialog from './HintDialog';
-import LeaveDialog from './LeaveDialog';
+import AppDialogs from './AppDialogs';
 import CourseChoice from './CourseChoice';
-import EnglishHome, { type EnglishLevel } from './EnglishHome';
-import LevelMenu from './LevelMenu';
-import PracticeView from './PracticeView';
-import SettingsDialog from './SettingsDialog';
+import type { EnglishLevel } from './english/levels';
+import LevelMenu, { type MenuState } from './LevelMenu';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
-import { lessonStatus } from './lesson/lessonText';
-import type { LessonKind, PickStart, RunningLesson } from './lesson/types';
+import type { LessonKind, PickStart } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU } from './courseMenus';
-import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from './courses';
-import EnglishPracticeView from './english/EnglishPracticeView';
-import { checkWord, generateWordSession, type WordQuestion } from './english/listen';
+import { COURSE_MENU, type CourseMenu } from './courseMenus';
+import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
-import EnglishWriteView from './english/EnglishWriteView';
-import { useKeyboardViewport } from './english/useKeyboardViewport';
-import {
-  checkWritten,
-  generateWriteSession,
-  writePrompt,
-  type WriteQuestion,
-} from './english/write';
+import { useListenLesson, useListenState } from './english/useListenLesson';
+import { useWriteLesson, useWriteState } from './english/useWriteLesson';
 import { useFeedbackAudio } from './useFeedbackAudio';
+import { useMathsLesson, useMathsState } from './math/useMathsLesson';
 import { usePatternLesson, usePatternState } from './logic/usePatternLesson';
 import { useBearPathLesson, useBearPathState } from './logic/useBearPathLesson';
 import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
 import { isPexesoLevel } from './logic/pexeso';
 import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
-import { demoSeen } from './demoSeen';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
-import { pickAnother, pickGame, type Game } from './bearPicks/picker';
-import { readBearPicks, writeBearPicks, type PickSize } from './bearPicks/storage';
+import { useBearPicks, usePicksState } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
 import StreakChip from './progress/StreakChip';
-import StreakOffer from './progress/StreakOffer';
-import LeaderboardDialog from './progress/LeaderboardDialog';
 import SummaryStreak from './progress/SummaryStreak';
 import BadgeButton from './progress/BadgeButton';
 import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
-import {
-  MAX_HINT_STAGE,
-  advance,
-  bearMood,
-  clearFeedback,
-  createSession,
-  currentExercise,
-  hasProgress,
-  nextHintStage,
-  openHintStage,
-  progressValue,
-  submitAnswer,
-  type LessonProgress,
-  type Session,
-} from './session';
+import { bearMood, hasProgress, progressValue } from './session';
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
   const [language, setLanguage] = useState<Language>(startLanguage);
-  const [level, setLevel] = useState<Level>(1);
-  const [size, setSize] = useState(10);
-  // Small maths (SCRUM-141) keeps its own choice while the app is open.
-  const [smallLevel, setSmallLevel] = useState<Level>(SMALL_MATH_LEVELS[0].value);
-  const [smallSize, setSmallSize] = useState(10);
-  const [session, setSession] = useState<Session | null>(null);
+  // Maths and Small maths (the lesson itself: useMathsLesson below).
+  const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
   const [course, setCourse] = useState<Course | null>(null);
-  // SCRUM-309 "Bear picks a game": the mode's screen (age or next game) with the game shown and
-  // when the screen appeared (double-tap guard); the child's age and exercise count (device
-  // storage); the game of the lesson running in the mode, and the last finished one.
-  const [pick, setPick] = useState<{
-    screen: 'age' | 'next';
-    game: Game | null;
-    shownAt: number;
-  } | null>(null);
-  const [pickAge, setPickAge] = useState<number | null>(null);
-  const [pickSize, setPickSize] = useState<PickSize>(5);
-  const [pickLesson, setPickLesson] = useState<Game | null>(null);
-  const pickLast = useRef<Game | null>(null);
-  // When Stop led to the course choice (QA321-01): the rest of its double tap must not open
-  // the course card that sits where Stop was.
-  const [courseSettleAt, setCourseSettleAt] = useState<number | null>(null);
-  // The maths lesson's level as shown in its course menu (Small maths or Maths).
-  const [mathShown, setMathShown] = useState(1);
+  // SCRUM-309 "Bear picks a game" (its actions: useBearPicks below).
+  const picksState = usePicksState();
+  const { pick, lesson: pickLesson } = picksState;
   const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
   const [englishSize, setEnglishSize] = useState(10);
-  const [englishSession, setEnglishSession] = useState<Session<WordQuestion> | null>(null);
-  const [choice, setChoice] = useState('');
-  // English level 3 (listen and write).
-  const [writeSession, setWriteSession] = useState<Session<WriteQuestion> | null>(null);
-  const [written, setWritten] = useState('');
-  const [writeNote, setWriteNote] = useState<'empty' | 'letters' | null>(null);
-  const [wrongAnswer, setWrongAnswer] = useState<string | null>(null);
-  const writeInputRef = useRef<HTMLInputElement>(null);
-  const keyboard = useKeyboardViewport(writeInputRef, !!writeSession && !writeSession.done);
+  // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
+  // keyboard effect stays App's first effect.
+  const listenState = useListenState();
+  const writeState = useWriteState();
   // What started the current sound: the speaker or one word button. Only that control animates,
   // so playing the target never highlights its button and a word tap never animates the speaker.
   const [playSource, setPlaySource] = useState<PlaySource | null>(null);
@@ -134,17 +69,24 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  const run = (progress: LessonProgress | null): RunningLesson | null => progress && { progress };
-  // The lesson on screen, whichever game: drives bear, progress, Back and feedback sounds.
-  const running =
-    run(session) ??
-    run(englishSession) ??
-    run(writeSession) ??
-    run(bearPathState.session) ??
-    run(patternState.session) ??
-    searchState.run ??
-    pexesoState.run;
+  // Every game's state (one lesson runs at a time), in the order the lessons are ended on the way
+  // out; the lesson hooks below are listed in the same order.
+  const games = [
+    mathsState,
+    listenState,
+    writeState,
+    bearPathState,
+    patternState,
+    searchState,
+    pexesoState,
+  ];
+  // The game whose lesson is on screen (-1: none). Its running lesson drives the bear, progress,
+  // Back and feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
+  const on = games.findIndex((game) => game.running);
+  const running = on < 0 ? null : games[on].running;
   const active = running?.progress ?? null;
+  // The lesson plays its own cues: no answer melodies, only the completion fanfare.
+  const fanfareOnly = running?.sounds === 'fanfare-only';
   // Set on every screen change: the new screen's heading takes focus (effect below).
   const focusMenuHeading = useRef(false);
   // Optional account (SCRUM-97). Everything works signed out; the server may be missing.
@@ -164,7 +106,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const menuRef = useMenuLayout(
     !active && !accountScreen && !pick,
     language,
-    level,
+    mathsState.level,
     course ?? 'choice',
   );
   const menuHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -185,43 +127,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     menuHeadingRef.current?.focus({ preventScroll: true });
   }, [course, accountScreen, practising, pick?.screen, pick?.shownAt]);
   useAccountLoad(accountState);
-  const [answer, setAnswer] = useState('');
   const compact = useCompactPractice();
   const touch = useTouchCapability();
-  const [inputMode, setInputMode] = useState<'pad' | 'native'>('native');
-  const padMode = touch || inputMode === 'pad';
-  const editAnswer = (value: string) => {
-    if (!session || session.solved || session.done) return;
-    setAnswer(value);
-    setSession((previous) => previous && clearFeedback(previous));
-  };
-  const padEdit = (key: string) => {
-    editAnswer(
-      key === 'clear' ? '' : key === 'backspace' ? answer.slice(0, -1) : (answer + key).slice(0, 3),
-    );
-  };
-  const handleAnswerKey = (event: KeyboardEvent<HTMLElement>) => {
-    if (
-      !padMode ||
-      session?.solved ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing
-    )
-      return;
-    if (/^[0-9]$/.test(event.key) || event.key === 'Backspace' || event.key === 'Delete') {
-      event.preventDefault();
-      padEdit(
-        event.key === 'Backspace' ? 'backspace' : event.key === 'Delete' ? 'clear' : event.key,
-      );
-    }
-  };
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [hintOpen, setHintOpen] = useState(false);
+  const { hintOpen } = mathsState;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLButtonElement>(null);
-  const hintRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
     soundReady,
@@ -230,14 +141,11 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     activateSound,
     toggleSound,
     resetForNewSession,
-    playBadge,
-    playPop,
-    playStep,
-    playFlip,
+    play,
     playGrowl,
   } = useFeedbackAudio(
-    running?.sounds === 'fanfare-only' ? undefined : active?.feedback,
-    running?.sounds === 'fanfare-only' ? undefined : active?.attempts,
+    fanfareOnly ? undefined : active?.feedback,
+    fanfareOnly ? undefined : active?.attempts,
     active?.done,
   );
   // SCRUM-148: the leaderboard window (from the points + bar button).
@@ -261,52 +169,29 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     newBadge,
     shownFrame,
     nextMultiplier,
-  } = useLessonPoints({ account, accountKnown, finishedFirstTry, playBadge });
-  const inputRef = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (padMode && input && document.activeElement === input) {
-      input.blur();
-      input.focus({ preventScroll: true });
-    }
-  }, [padMode]);
+  } = useLessonPoints({
+    account,
+    accountKnown,
+    finishedFirstTry,
+    playBadge: () => play('badge'),
+  });
+  // Presentation counter, picture demo and the start/Next prologue of every lesson run.
+  const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
+  const { hideDemo } = lessonRun;
   const nextRef = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLHeadingElement>(null);
   const t = copy[language];
-  const toggleInputMode = () => {
-    // Commit readonly before focusing; the editable fallback is a user gesture.
-    inputRef.current?.blur();
-    flushSync(() => setInputMode(padMode ? 'native' : 'pad'));
-    inputRef.current?.focus();
-  };
-  // Every lesson's typed or chosen answer; each start sets its own again anyway.
-  const resetAnswers = () => {
-    setAnswer('');
-    setChoice('');
-    setWritten('');
-    setWriteNote(null);
-    setWrongAnswer(null);
-    bearPathState.clearPlan();
-  };
   // Both ways out of a lesson (Back/summary and the leave dialog) end here.
   const endPractice = () => {
     endLesson();
     clearLessonStart(); // SCRUM-211: leaving a lesson removes its start time
     focusMenuHeading.current = true;
     words.stop();
-    setSession(null);
-    setEnglishSession(null);
-    setWriteSession(null);
-    bearPathState.end();
-    patternState.end();
-    search.end();
-    pexeso.end();
+    // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
+    for (const game of games) game.end();
     hideDemo();
-    resetAnswers();
-    // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game" (Next game opens it
-    // again right after this).
-    setPick(null);
-    setPickLesson(null);
+    // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
+    picksState.end();
   };
   // What to open after leaving a lesson (the profile button asks like Back, then opens it).
   const afterLeave = useRef<(() => void) | null>(null);
@@ -328,128 +213,79 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   useEffect(() => {
     if (!lessonDone) return;
     const options = running?.summaryFocus;
+    // Two calls, not focus(undefined): without options the call keeps having no argument.
     if (options) summaryRef.current?.focus(options);
     else summaryRef.current?.focus();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- focus only when a lesson ends
   }, [lessonDone]);
-  useEffect(() => {
-    if (!session || session.done) return; // the summary effect above
-    if (session.solved) nextRef.current?.focus();
-    else inputRef.current?.focus();
-    // Move focus only when the exercise, solved or done state changes; depending on the whole
-    // session would re-focus on every attempt or hint step.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- intentional partial dependencies (see above)
-  }, [session?.index, session?.solved, session?.done]);
-  const speakerRef = useRef<HTMLButtonElement>(null);
-  const englishQuestion = englishSession ? currentExercise(englishSession) : undefined;
-  useEffect(() => {
-    if (!englishSession || englishSession.done) return; // the summary effect above
-    if (englishSession.solved) nextRef.current?.focus();
-    else speakerRef.current?.focus();
-    // Same rule as maths: move focus only on a new question, solved or done.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- intentional partial dependencies (see above)
-  }, [englishQuestion, englishSession?.solved, englishSession?.done]);
-  useEffect(() => {
-    if (!englishSession || !englishQuestion) return;
-    // Warm the cache for this question's buttons and the next target.
-    const following = englishSession.exercises[englishSession.index + 1];
-    words.preload([...englishQuestion.options, ...(following ? following.options : [])]);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per question
-  }, [englishQuestion]);
-  const writeQuestion = writeSession ? currentExercise(writeSession) : undefined;
-  useEffect(() => {
-    // The input keeps focus through the question (Enter checks, then Enter goes on), so an open
-    // on-screen keyboard stays open between words. The summary effect above covers done.
-    if (writeSession && !writeSession.done) writeInputRef.current?.focus({ preventScroll: true });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- move focus per question only
-  }, [writeQuestion, writeSession?.done]);
-  const current = session ? currentExercise(session) : undefined;
-  // Presentation counter, picture demo and the start/Next prologue of every lesson run.
-  const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
-  const { presentation, freshRun, beginRun, showNext, showDemo, hideDemo } = lessonRun;
+  // Its focus effect runs here, where it ran in App.
+  const maths = useMathsLesson(mathsState, {
+    t,
+    course,
+    touch,
+    windowOpen: settingsOpen || leaveOpen,
+    nextRef,
+    lessonRun,
+    play,
+  });
+  // English: the Start tap is the gesture that lets the first word play straight away; level 3
+  // is listen and write. `pick`: started by Bear picks (SCRUM-309).
+  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
+    const lessonLevel = pick ? pick.level : englishLevel;
+    const lessonSize = pick ? pick.size : englishSize;
+    if (lessonLevel === 3) write.start(lessonSize, !!pick);
+    else listen.start(lessonLevel, lessonSize, !!pick);
+  };
+  // Their focus and word preload effects run here, where they ran in App.
+  const listen = useListenLesson(listenState, {
+    t,
+    words,
+    playSource,
+    setPlaySource,
+    nextRef,
+    lessonRun,
+    onAgain: startEnglish,
+  });
+  const write = useWriteLesson(writeState, {
+    t,
+    words,
+    playSource,
+    setPlaySource,
+    lessonRun,
+    onAgain: startEnglish,
+  });
   // Its board focus effect runs here, where it ran in App.
   const pexeso = usePexesoLesson(pexesoState, {
     t,
     signedIn: !!account,
     signedOut: accountKnown && !account,
-    settingsOpen,
-    leaveOpen,
+    windowOpen: settingsOpen || leaveOpen,
     lessonRun,
-    activateSound,
-    playFlip,
+    play,
   });
-  const pictureTheme =
-    session && current
-      ? PICTURE_THEMES[session.exercises.indexOf(current) % PICTURE_THEMES.length]
-      : PICTURE_THEMES[0];
-  // `pick`: started by "Bear picks a game" with its own level and size (SCRUM-309).
-  const start = (pick?: PickStart<Level> & { small: boolean }) => {
-    const small = pick ? pick.small : course === 'small';
-    const lessonLevel = pick ? pick.level : small ? smallLevel : level;
-    const lessonSize = pick ? pick.size : small ? smallSize : size;
-    const shown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
-    freshRun();
-    setAnswer('');
-    // SCRUM-211: the first example appears with this tap; a new lesson overwrites the start.
-    beginRun(lessonSize, { course: small ? 'small' : 'math', level: shown }, !!pick);
-    setMathShown(shown);
-    setSession(createSession(generateSession(lessonLevel, lessonSize)));
-  };
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void activateSound();
-    setSession((previous) => previous && submitAnswer(previous, answer));
-  }
-  const next = () => {
-    showNext();
-    setHintOpen(false);
-    setSession((previous) => previous && advance(previous));
-    setAnswer('');
-  };
-  const openHint = () => {
-    if (settingsOpen || hintOpen || leaveOpen) return;
-    setSession((previous) => previous && openHintStage(previous));
-    setHintOpen(true);
-  };
-  const showHint = () => setSession((previous) => previous && nextHintStage(previous));
   const modalOpen =
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
-  // SCRUM-262: a Logic lesson starts with the picture demo (SCRUM-289: only until it has been
-  // seen once on this device), then the first puzzle.
+  // SCRUM-262: the Logic menu's level picks the game (1-2 bear path, 3-5 patterns, 6-8 Pexeso);
+  // each game starts its own lesson (the two picture games with their demo).
   const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
     const lessonLevel = pick ? pick.level : logicLevel;
-    if (isPexesoLevel(lessonLevel)) {
-      pexeso.start(lessonLevel, !!pick);
-      return;
-    }
     const lessonSize = pick ? pick.size : logicSize;
-    freshRun();
-    beginRun(lessonSize, { course: 'logic', level: lessonLevel }, !!pick);
-    bearPathState.clearPlan();
-    // SCRUM-289 / SCRUM-299: each game's demo plays until it has been seen to the end once on
-    // this device (one shared helper, one flag per game).
-    if (demoSeen(isPatternLevel(lessonLevel) ? 'patterns' : 'bear-path')) hideDemo();
-    else showDemo();
-    if (isPatternLevel(lessonLevel)) {
-      patternState.begin(lessonLevel, lessonSize);
-      return;
-    }
-    bearPathState.begin(lessonLevel, lessonSize);
+    if (isPexesoLevel(lessonLevel)) pexeso.start(lessonLevel, !!pick);
+    else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);
+    else bearPath.start(lessonLevel, lessonSize, !!pick);
   };
   const bearPath = useBearPathLesson(bearPathState, {
     t,
     keysActive: !modalOpen,
     nextRef,
     lessonRun,
-    activateSound,
-    playStep,
+    play,
     onAgain: startLogic,
   });
   const patterns = usePatternLesson(patternState, {
     t,
     nextRef,
     lessonRun,
-    activateSound,
     onAgain: startLogic,
   });
   // Its word preload effect runs here, where it ran in App.
@@ -460,263 +296,31 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     setPlaySource,
     nextRef,
     lessonRun,
-    activateSound,
-    playPop,
+    play,
   });
-  // English: the Start/Next tap is the gesture that lets the new word play straight away.
-  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
-    const lessonLevel = pick ? pick.level : englishLevel;
-    const lessonSize = pick ? pick.size : englishSize;
-    beginRun(lessonSize, { course: 'english', level: lessonLevel }, !!pick);
-    freshRun({ keepPresentation: true });
-    let first: string;
-    if (lessonLevel === 3) {
-      setWritten('');
-      setWriteNote(null);
-      setWrongAnswer(null);
-      const created = createSession(generateWriteSession(lessonSize));
-      setWriteSession(created);
-      first = created.exercises[0].target;
-    } else {
-      setChoice('');
-      const created = createSession(generateWordSession(lessonLevel, lessonSize));
-      setEnglishSession(created);
-      first = created.exercises[0].target;
-    }
-    setPlaySource({ kind: 'speaker' });
-    void words.play(first);
-  };
-  const chooseWord = (word: string) => {
-    if (!englishSession || englishSession.solved) return;
-    setPlaySource({ kind: 'word', word });
-    void words.play(word);
-    setChoice(word);
-    setEnglishSession((previous) => previous && clearFeedback(previous));
-  };
-  const checkChoice = () => {
-    void activateSound();
-    setEnglishSession((previous) => previous && submitAnswer(previous, choice, checkWord));
-  };
-  const checkWrite = () => {
-    if (!writeSession || writeSession.solved) return;
-    void activateSound();
-    const note = writePrompt(written);
-    setWriteNote(note);
-    if (note) return; // empty or not letters: a gentle prompt, not a try
-    const checked = submitAnswer(writeSession, written, checkWritten);
-    setWriteSession(checked);
-    // Wrong: the word is shown; the input clears for writing it once.
-    if (checked.feedback === 'incorrect') {
-      setWrongAnswer(written.trim());
-      setWritten('');
-    }
-  };
-  // After Next in an English lesson: the new word plays from this tap; the summary is quiet.
-  const playFollowing = <E extends { target: string }>(following: Session<E>) => {
-    const question = currentExercise(following);
-    setPlaySource({ kind: 'speaker' });
-    if (!following.done && question) void words.play(question.target);
-    else words.stop();
-  };
-  const nextWrite = () => {
-    if (!writeSession) return;
-    void activateSound();
-    const following = advance(writeSession);
-    setWriteSession(following);
-    setWritten('');
-    setWriteNote(null);
-    setWrongAnswer(null);
-    playFollowing(following);
-  };
-  const nextWord = () => {
-    if (!englishSession) return;
-    void activateSound();
-    const following = advance(englishSession);
-    setEnglishSession(following);
-    setChoice('');
-    playFollowing(following);
-  };
-
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another.
-  const showPick = (screen: 'age' | 'next', game: Game | null) => {
-    focusMenuHeading.current = true;
-    setPick({ screen, game, shownAt: performance.now() });
-  };
-  const openBearPicks = () => {
-    // A fresh run: the age and count from the device (blocked storage: ask, start at 5).
-    const stored = readBearPicks();
-    setPickAge(stored.age);
-    setPickSize(stored.size);
-    pickLast.current = null;
-    if (stored.age === null) showPick('age', null);
-    else showPick('next', pickGame(stored.age, [], Math.random));
-  };
-  const choosePickAge = (age: number) => {
-    setPickAge(age);
-    writeBearPicks({ age, size: pickSize });
-    showPick('next', pickGame(age, [pickLast.current], Math.random));
-  };
-  const choosePickSize = (n: number) => {
-    setPickSize(n as PickSize);
-    writeBearPicks({ age: pickAge, size: n as PickSize });
-  };
-  const chooseAnother = () => {
-    if (!pick?.game || pickAge === null) return;
-    // Same screen (no new heading focus), but a new game under the finger: the guard time
-    // restarts, so a double tap picks once in every engine (QA321-04) and cannot start Play.
-    setPick({
-      ...pick,
-      game: pickAnother(pickAge, pick.game, pickLast.current, Math.random),
-      shownAt: performance.now(),
-    });
-  };
-  const stopPick = () => {
-    focusMenuHeading.current = true;
-    setPick(null);
-    setCourseSettleAt(performance.now());
-  };
-  /** Summary "Stop" in the mode: the course choice, guarded like Stop on the next-game screen. */
-  const stopPickSummary = () => {
-    endPractice();
-    setCourseSettleAt(performance.now());
-  };
-  const playPick = () => {
-    const game = pick?.game;
-    if (!game) return;
-    const size = pickSize;
-    setPick(null);
-    setPickLesson(game);
-    // Started from this tap (the English word plays from it, as from Start).
-    if (game.course === 'small')
-      start({
-        size,
-        small: true,
-        level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
-      });
-    else if (game.course === 'math') start({ level: game.shown, size, small: false });
-    else if (game.course === 'logic') startLogic({ level: game.shown, size });
-    else if (game.course === 'english') startEnglish({ level: game.shown, size });
-    else search.start({ level: game.shown, size });
-  };
-  /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
-  const nextPickGame = () => {
-    const last = pickLesson;
-    endPractice();
-    pickLast.current = last;
-    if (pickAge === null) showPick('age', null);
-    else showPick('next', pickGame(pickAge, [last], Math.random));
-  };
+  const picks = useBearPicks(picksState, {
+    onScreenChange: () => {
+      focusMenuHeading.current = true;
+    },
+    endPractice,
+    startGame: (game, size) => {
+      if (game.course === 'small')
+        maths.start({
+          size,
+          small: true,
+          level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
+        });
+      else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
+      else if (game.course === 'logic') startLogic({ level: game.shown, size });
+      else if (game.course === 'english') startEnglish({ level: game.shown, size });
+      else search.start({ level: game.shown, size });
+    },
+  });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessonKind: LessonKind | null =
-    pexeso.kind ??
-    search.kind ??
-    patterns.kind ??
-    bearPath.kind ??
-    (writeSession
-      ? {
-          progress: writeSession,
-          hasWork: !!written.trim(),
-          trail: t.englishTrail,
-          eyebrow: t.englishTrail,
-          finishedLabel: t.writeFinished,
-          onAgain: startEnglish,
-          practice: () =>
-            writeQuestion && (
-              <EnglishWriteView
-                t={t}
-                question={writeQuestion}
-                status={lessonStatus(t, writeSession, t.englishWord, true)}
-                attempts={writeSession.attempts}
-                wrongAnswer={wrongAnswer}
-                prompt={writeNote}
-                answer={written}
-                playing={!!words.playing && playSource?.kind === 'speaker'}
-                playFailed={words.failed}
-                keyboard={keyboard}
-                speakerRef={speakerRef}
-                inputRef={writeInputRef}
-                onAnswerChange={(value) => {
-                  if (writeSession.solved) return;
-                  setWritten(value);
-                  setWriteNote(null);
-                  if (writeSession.feedback !== 'ready')
-                    setWriteSession((previous) => previous && clearFeedback(previous));
-                }}
-                onReplay={() => {
-                  setPlaySource({ kind: 'speaker' });
-                  void words.play(writeQuestion.target);
-                }}
-                onRetryPlay={() => void words.retry()}
-                onCheck={checkWrite}
-                onNext={nextWrite}
-              />
-            ),
-        }
-      : englishSession
-        ? {
-            progress: englishSession,
-            hasWork: !!choice.trim(),
-            trail: t.englishTrail,
-            eyebrow: t.englishTrail,
-            finishedLabel: t.englishFinished,
-            onAgain: startEnglish,
-            practice: () =>
-              englishQuestion && (
-                <EnglishPracticeView
-                  t={t}
-                  question={englishQuestion}
-                  status={lessonStatus(t, englishSession, t.englishWord, true)}
-                  choice={choice}
-                  playing={words.playing ? playSource : null}
-                  playFailed={words.failed}
-                  speakerRef={speakerRef}
-                  nextRef={nextRef}
-                  onReplay={() => {
-                    setPlaySource({ kind: 'speaker' });
-                    void words.play(englishQuestion.target);
-                  }}
-                  onRetryPlay={() => void words.retry()}
-                  onChoose={chooseWord}
-                  onCheck={checkChoice}
-                  onNext={nextWord}
-                />
-              ),
-          }
-        : session
-          ? {
-              progress: session,
-              hasWork: !!answer.trim(),
-              trail: t.trail,
-              onAgain: start,
-              practice: () =>
-                current && (
-                  <PracticeView
-                    t={t}
-                    level={mathShown}
-                    current={current}
-                    pictureTheme={pictureTheme}
-                    presentation={presentation}
-                    onPop={playPop}
-                    status={lessonStatus(t, session, t.exercise)}
-                    answer={answer}
-                    padMode={padMode}
-                    touch={touch}
-                    hintOpen={hintOpen}
-                    inputRef={inputRef}
-                    nextRef={nextRef}
-                    hintRef={hintRef}
-                    onSubmit={submit}
-                    onAnswerChange={editAnswer}
-                    onAnswerKey={handleAnswerKey}
-                    onPadKey={padEdit}
-                    onNext={next}
-                    onOpenHint={openHint}
-                    onToggleInputMode={toggleInputMode}
-                  />
-                ),
-            }
-          : null);
+    on < 0 ? null : [maths, listen, write, bearPath, patterns, search, pexeso][on].kind;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
@@ -745,7 +349,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                 ),
         }
       : pick
-        ? { label: t.backToCourses, onClick: stopPick }
+        ? { label: t.backToCourses, onClick: picks.stop }
         : course
           ? { label: t.backToCourses, onClick: () => navigate(null) }
           : null;
@@ -777,6 +381,59 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     account && streak && lessonSave?.state === 'saved' ? (
       <SummaryStreak t={t.points} before={streakAtStart.current} streak={streak} />
     ) : null;
+
+  // Every course menu: the course's registry entry, its state and the next-play multipliers.
+  const levelMenu = <L extends number>(menu: CourseMenu<L>, state: MenuState<L>) => (
+    <LevelMenu
+      t={t}
+      {...menu}
+      headingRef={menuHeadingRef}
+      nextMultiplier={(shown) => nextMultiplier({ course: menu.course, level: shown })}
+      {...state}
+    />
+  );
+  const courseMenu: Record<Course, () => ReactNode> = {
+    small: () =>
+      levelMenu(COURSE_MENU.small(t), {
+        level: mathsState.smallLevel,
+        size: mathsState.smallSize,
+        onLevelChange: mathsState.setSmallLevel,
+        onSizeChange: mathsState.setSmallSize,
+        onStart: maths.start,
+      }),
+    logic: () =>
+      levelMenu(COURSE_MENU.logic(t), {
+        level: logicLevel,
+        size: logicSize,
+        onLevelChange: setLogicLevel,
+        onSizeChange: setLogicSize,
+        onStart: startLogic,
+      }),
+    wordsearch: () =>
+      levelMenu(COURSE_MENU.wordsearch(t), {
+        level: searchState.level,
+        size: searchState.size,
+        onLevelChange: searchState.setLevel,
+        onSizeChange: searchState.setSize,
+        onStart: search.start,
+      }),
+    math: () =>
+      levelMenu(COURSE_MENU.math(t), {
+        level: mathsState.level,
+        size: mathsState.size,
+        onLevelChange: mathsState.setLevel,
+        onSizeChange: mathsState.setSize,
+        onStart: maths.start,
+      }),
+    english: () =>
+      levelMenu(COURSE_MENU.english(t), {
+        level: englishLevel,
+        size: englishSize,
+        onLevelChange: setEnglishLevel,
+        onSizeChange: setEnglishSize,
+        onStart: startEnglish,
+      }),
+  };
 
   return (
     <div
@@ -818,7 +475,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             if (inLesson) requestLeave(open);
             else {
               if (active) endPractice(); // the summary: nothing left to lose
-              setPick(null); // the profile ends "Bear picks a game" like Stop
+              picksState.setPick(null); // the profile ends "Bear picks a game" like Stop
               open();
             }
           }}
@@ -872,8 +529,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               points={summaryPoints}
               footer={summaryFooter}
               streak={summaryStreak}
-              onAgain={pickLesson ? nextPickGame : lessonKind.onAgain}
-              onBack={pickLesson ? stopPickSummary : endPractice}
+              onAgain={pickLesson ? picks.nextGame : lessonKind.onAgain}
+              onBack={pickLesson ? picks.stopSummary : endPractice}
               againLabel={pickLesson ? t.bearPicks.nextGame : undefined}
               backLabel={pickLesson ? t.bearPicks.stop : undefined}
             />
@@ -893,188 +550,126 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             onSubView={onSubView}
           />
         ) : pick ? (
-          pick.screen === 'next' && pick.game && pickAge !== null ? (
+          pick.screen === 'next' && pick.game && picksState.age !== null ? (
             <PickNextScreen
               t={t}
               game={pick.game}
-              age={pickAge}
-              size={pickSize}
+              age={picksState.age}
+              size={picksState.size}
               showSizes={!(pick.game.course === 'logic' && isPexesoLevel(pick.game.shown))}
               multiplier={nextMultiplier({ course: pick.game.course, level: pick.game.shown })}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
-              onSize={choosePickSize}
-              onPlay={playPick}
-              onAnother={chooseAnother}
-              onStop={stopPick}
-              onChangeAge={() => showPick('age', null)}
+              onSize={picks.chooseSize}
+              onPlay={picks.play}
+              onAnother={picks.another}
+              onStop={picks.stop}
+              onChangeAge={() => picks.show('age', null)}
               signedIn={!!account}
               signedOut={accountKnown && !account}
             />
           ) : (
             <PickAgeScreen
               t={t}
-              age={pickAge}
+              age={picksState.age}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
-              onAge={choosePickAge}
+              onAge={picks.chooseAge}
             />
           )
-        ) : course === 'small' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.small(t)}
-            headingRef={menuHeadingRef}
-            level={smallLevel}
-            size={smallSize}
-            course="small"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'small', level: shown })}
-            onLevelChange={setSmallLevel}
-            onSizeChange={setSmallSize}
-            onStart={start}
-          />
-        ) : course === 'logic' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.logic(t)}
-            headingRef={menuHeadingRef}
-            level={logicLevel}
-            size={logicSize}
-            course="logic"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'logic', level: shown })}
-            onLevelChange={setLogicLevel}
-            onSizeChange={setLogicSize}
-            onStart={startLogic}
-          />
-        ) : course === 'wordsearch' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.wordsearch(t)}
-            headingRef={menuHeadingRef}
-            level={searchState.level}
-            size={searchState.size}
-            course="wordsearch"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'wordsearch', level: shown })}
-            onLevelChange={searchState.setLevel}
-            onSizeChange={searchState.setSize}
-            onStart={search.start}
-          />
-        ) : course === 'math' ? (
-          <LevelMenu
-            t={t}
-            {...COURSE_MENU.math(t)}
-            headingRef={menuHeadingRef}
-            level={level}
-            size={size}
-            course="math"
-            nextMultiplier={(shown) => nextMultiplier({ course: 'math', level: shown })}
-            onLevelChange={setLevel}
-            onSizeChange={setSize}
-            onStart={start}
-          />
-        ) : course === 'english' ? (
-          <EnglishHome
-            t={t}
-            level={englishLevel}
-            size={englishSize}
-            headingRef={menuHeadingRef}
-            nextMultiplier={(shown) => nextMultiplier({ course: 'english', level: shown })}
-            onLevelChange={setEnglishLevel}
-            onSizeChange={setEnglishSize}
-            onStart={startEnglish}
-          />
+        ) : course ? (
+          courseMenu[course]()
         ) : (
           <CourseChoice
             t={t}
             headingRef={menuHeadingRef}
             onChoose={navigate}
-            onBearPicks={openBearPicks}
-            settleSince={courseSettleAt}
+            onBearPicks={picks.open}
+            settleSince={picksState.settleAt}
             signedOut={accountKnown && !account}
             signedIn={!!account}
           />
         )}
       </main>
-      {boardOpen && account && (
-        <LeaderboardDialog
-          t={t.points}
-          hidden={!account.leaderboard}
-          triggerRef={boardTrigger}
-          onClose={() => setBoardOpen(false)}
-        />
-      )}
-      {offerOpen && offer && (
-        <StreakOffer
-          t={t.points}
-          offer={offer.offer}
-          points={offer.points}
-          onAnswered={showProgress}
-          onWarm={() => {
-            setWarming(true);
-            playBadge();
-          }}
-          onClose={closeOffer}
-        />
-      )}
-      {settingsOpen && (
-        <SettingsDialog
-          t={t}
-          language={language}
-          soundEnabled={soundEnabled}
-          soundReady={soundReady}
-          soundBusy={soundBusy}
-          audioUnavailable={audioUnavailable}
-          triggerRef={settingsRef}
-          onLanguageChange={setLanguage}
-          onToggleSound={toggleSound}
-          onAbout={(event) => {
-            // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
-            if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
-              clearLessonStart(); // leaving for the About page leaves the lesson too
-              return;
-            }
-            event.preventDefault();
-            const href = event.currentTarget.href;
-            setSettingsOpen(false);
-            afterLeave.current = () => window.location.assign(href);
-            setLeaveOpen(true);
-          }}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-      {hintOpen && session && current && (
-        <HintDialog
-          title={t.hint}
-          closeLabel={t.closeHint}
-          nextLabel={session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
-          nextDisabled={session.hintStage >= MAX_HINT_STAGE}
-          onClose={() => setHintOpen(false)}
-          onNext={showHint}
-          triggerRef={hintRef}
-        >
-          {session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
-          <HintPanel exercise={current} stage={session.hintStage} language={language} />
-        </HintDialog>
-      )}
-      {pexeso.helpDialog}
-      {leaveOpen && (
-        <LeaveDialog
-          t={t}
-          onStay={() => {
-            afterLeave.current = null;
-            setLeaveOpen(false);
-          }}
-          onLeave={() => {
-            setLeaveOpen(false);
-            // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
-            // tap on "Choose a new trail" must not open the card under it.
-            if (pickLesson) setCourseSettleAt(performance.now());
-            endPractice();
-            afterLeave.current?.();
-            afterLeave.current = null;
-          }}
-        />
-      )}
+      <AppDialogs
+        t={t}
+        language={language}
+        leaderboard={
+          boardOpen && account
+            ? {
+                hidden: !account.leaderboard,
+                triggerRef: boardTrigger,
+                onClose: () => setBoardOpen(false),
+              }
+            : null
+        }
+        offer={
+          offerOpen && offer
+            ? {
+                offer: offer.offer,
+                points: offer.points,
+                onAnswered: showProgress,
+                onWarm: () => {
+                  setWarming(true);
+                  play('badge');
+                },
+                onClose: closeOffer,
+              }
+            : null
+        }
+        settings={
+          settingsOpen
+            ? {
+                soundEnabled,
+                soundReady,
+                soundBusy,
+                audioUnavailable,
+                triggerRef: settingsRef,
+                onLanguageChange: setLanguage,
+                onToggleSound: toggleSound,
+                onAbout: (event) => {
+                  // SCRUM-218: the About page replaces the app; work in a lesson is asked about
+                  // first.
+                  if (
+                    !inLesson ||
+                    !lessonKind ||
+                    !hasProgress(lessonKind.progress, lessonKind.hasWork)
+                  ) {
+                    clearLessonStart(); // leaving for the About page leaves the lesson too
+                    return;
+                  }
+                  event.preventDefault();
+                  const href = event.currentTarget.href;
+                  setSettingsOpen(false);
+                  afterLeave.current = () => window.location.assign(href);
+                  setLeaveOpen(true);
+                },
+                onClose: () => setSettingsOpen(false),
+              }
+            : null
+        }
+        hint={maths.hint && { ...maths.hint, onClose: () => mathsState.setHintOpen(false) }}
+        pexesoHelp={pexeso.help}
+        leave={
+          leaveOpen
+            ? {
+                onStay: () => {
+                  afterLeave.current = null;
+                  setLeaveOpen(false);
+                },
+                onLeave: () => {
+                  setLeaveOpen(false);
+                  // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a
+                  // double tap on "Choose a new trail" must not open the card under it.
+                  if (pickLesson) picksState.settle();
+                  endPractice();
+                  afterLeave.current?.();
+                  afterLeave.current = null;
+                },
+              }
+            : null
+        }
+      />
     </div>
   );
 }
