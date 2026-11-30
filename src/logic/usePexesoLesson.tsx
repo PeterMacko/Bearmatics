@@ -85,7 +85,7 @@ export function usePexesoLesson(
     t,
     signedIn,
     signedOut,
-    windowOpen,
+    blocking,
     lessonRun,
     play,
   }: {
@@ -94,7 +94,7 @@ export function usePexesoLesson(
     /** Known to be signed out (not while the account loads). */
     signedOut: boolean;
     /** Settings or the leave question is open (no new window over it). */
-    windowOpen: boolean;
+    blocking: boolean;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
     play: (cue: 'flip') => void;
@@ -171,7 +171,7 @@ export function usePexesoLesson(
               helpOpen={helpOpen}
               onTap={tap}
               onHelp={() => {
-                if (!windowOpen) setHelpOpen(true);
+                if (!blocking) setHelpOpen(true);
               }}
             />
           ),

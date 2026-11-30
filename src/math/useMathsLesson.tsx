@@ -91,7 +91,7 @@ export function useMathsLesson(
     language,
     course,
     touch,
-    windowOpen,
+    blocking,
     nextRef,
     lessonRun,
     play,
@@ -102,7 +102,7 @@ export function useMathsLesson(
     course: Course | null;
     touch: boolean;
     /** Settings or the leave question is open (no new window over it). */
-    windowOpen: boolean;
+    blocking: boolean;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
@@ -194,7 +194,7 @@ export function useMathsLesson(
     setAnswer('');
   };
   const openHint = () => {
-    if (windowOpen || hintOpen) return;
+    if (blocking || hintOpen) return;
     setSession((previous) => previous && openHintStage(previous));
     setHintOpen(true);
   };

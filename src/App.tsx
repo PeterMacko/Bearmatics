@@ -150,9 +150,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // Which window may open over which, in one place: settings or the leave question block the
   // games' own windows (maths hint, Pexeso help); all four block the leave question; settings
   // opens unless the hint or the leave question is up. Every window, also the leaderboard and
-  // the streak offer, makes the screen under it inert (modalOpen).
+  // the streak offer, makes the screen under it inert (modalOpen, after the points hook).
   const blocking = settingsOpen || leaveOpen;
   const leaveBlocked = blocking || hintOpen || pexesoState.helpOpen;
+  const settingsBlocked = hintOpen || leaveOpen;
   const settingsRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
@@ -196,6 +197,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     finishedFirstTry,
     playBadge: () => play('badge'),
   });
+  const modalOpen = leaveBlocked || offerOpen || boardOpen;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
   const { hideDemo } = lessonRun;
@@ -245,7 +247,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     language,
     course,
     touch,
-    windowOpen: blocking,
+    blocking,
     nextRef,
     lessonRun,
     play,
@@ -258,7 +260,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
   });
   const { listen, write } = english;
-  const modalOpen = leaveBlocked || offerOpen || boardOpen;
   // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
   const logic = useLogicCourse(
     { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
@@ -266,7 +267,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       t,
       signedIn: !!account,
       signedOut: accountKnown && !account,
-      windowOpen: blocking,
+      blocking,
       keysActive: !modalOpen,
       nextRef,
       lessonRun,
@@ -409,7 +410,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onClick={() => {
-            if (!hintOpen && !leaveOpen) setSettingsOpen(true);
+            if (!settingsBlocked) setSettingsOpen(true);
           }}
         >
           <span aria-hidden="true">⚙</span>
