@@ -232,3 +232,19 @@ test('playing the target never highlights its button; tapping a word never anima
   expect(speaker).toHaveAttribute('data-playing', 'false');
   expect(wordButton(target.toLowerCase())).toHaveAttribute('data-playing', 'true');
 });
+
+test('Play again: a new listen lesson at its first word, and that word plays', async () => {
+  await startEnglish();
+  while (!document.querySelector('.summary')) {
+    await answer(currentTarget().toLowerCase());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+  }
+  const before = played.length;
+  await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
+  expect(screen.getByText('Word 1 of 5')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Listen and choose the word');
+  expect(played).toHaveLength(before + 1);
+  expect(wordButtons().map((b) => b.textContent!.toLowerCase())).toContain(
+    currentTarget().toLowerCase(),
+  );
+});

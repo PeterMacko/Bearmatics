@@ -3,7 +3,7 @@ import { copy, type Language } from './i18n';
 import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import CourseChoice from './CourseChoice';
-import LevelMenu, { type MenuState } from './LevelMenu';
+import LevelMenu from './LevelMenu';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
@@ -11,7 +11,7 @@ import type { LessonKind } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU } from './courseMenus';
+import { COURSE_MENU, type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import { useWordSound } from './english/wordPlayer';
 import { useEnglishCourse } from './english/useEnglishCourse';
@@ -28,7 +28,6 @@ import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
 import LeaveDialog from './LeaveDialog';
-import PexesoHelpDialog from './logic/PexesoHelpDialog';
 import LeaderboardDialog from './progress/LeaderboardDialog';
 import StreakOffer from './progress/StreakOffer';
 import SettingsDialog from './SettingsDialog';
@@ -73,7 +72,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       else search.start({ level: game.shown, size });
     },
   });
-  const { pick, game: pickLesson } = picks;
+  const { pick } = picks;
   // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
@@ -151,9 +150,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // Which window may open over which, in one place: settings or the leave question block the
   // games' own windows (maths hint, Pexeso help); all four block the leave question; settings
   // opens unless the hint or the leave question is up. Every window, also the leaderboard and
-  // the streak offer, makes the screen under it inert (modalOpen).
+  // the streak offer, makes the screen under it inert (modalOpen, after the points hook).
   const blocking = settingsOpen || leaveOpen;
   const leaveBlocked = blocking || hintOpen || pexesoState.helpOpen;
+  const settingsBlocked = hintOpen || leaveOpen;
   const settingsRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
@@ -197,6 +197,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     finishedFirstTry,
     playBadge: () => play('badge'),
   });
+  const modalOpen = leaveBlocked || offerOpen || boardOpen;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
   const { hideDemo } = lessonRun;
@@ -246,20 +247,17 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     language,
     course,
     touch,
-    windowOpen: blocking,
+    blocking,
     nextRef,
     lessonRun,
     play,
   });
   // English listen focus and preload, then write focus: they run here, where they ran in App.
-  const english = useEnglishCourse(listenState, writeState, {
-    t,
-    words,
-    nextRef,
-    lessonRun,
-  });
+  const english = useEnglishCourse(
+    { listen: listenState, write: writeState },
+    { t, words, nextRef, lessonRun },
+  );
   const { listen, write } = english;
-  const modalOpen = leaveBlocked || offerOpen || boardOpen;
   // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
   const logic = useLogicCourse(
     { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
@@ -267,7 +265,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       t,
       signedIn: !!account,
       signedOut: accountKnown && !account,
-      windowOpen: blocking,
+      blocking,
       keysActive: !modalOpen,
       nextRef,
       lessonRun,
@@ -296,7 +294,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const back: BarBack | null = active
     ? {
         // SCRUM-309: a "Bear picks a game" lesson goes back to the course choice.
-        label: pickLesson ? t.backToCourses : t.back,
+        label: picks.game ? t.backToCourses : t.back,
         onClick: active.done ? endPractice : () => requestLeave(),
       }
     : accountScreen
@@ -410,7 +408,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onClick={() => {
-            if (!hintOpen && !leaveOpen) setSettingsOpen(true);
+            if (!settingsBlocked) setSettingsOpen(true);
           }}
         >
           <span aria-hidden="true">⚙</span>
@@ -451,10 +449,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               points={summaryPoints}
               footer={summaryFooter}
               streak={summaryStreak}
-              onAgain={pickLesson ? picks.nextGame : lessonKind.onAgain}
-              onBack={pickLesson ? picks.stopSummary : endPractice}
-              againLabel={pickLesson ? t.bearPicks.nextGame : undefined}
-              backLabel={pickLesson ? t.bearPicks.stop : undefined}
+              onAgain={picks.game ? picks.nextGame : lessonKind.onAgain}
+              onBack={picks.game ? picks.stopSummary : endPractice}
+              againLabel={picks.game ? t.bearPicks.nextGame : undefined}
+              backLabel={picks.game ? t.bearPicks.stop : undefined}
             />
           ) : (
             lessonKind.practice()
@@ -486,7 +484,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               onPlay={picks.play}
               onAnother={picks.another}
               onStop={picks.stop}
-              onChangeAge={() => picks.show('age', null)}
+              onChangeAge={picks.changeAge}
               signedIn={!!account}
               signedOut={accountKnown && !account}
             />
@@ -567,7 +565,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         />
       )}
       {maths.hint}
-      {pexeso.help && <PexesoHelpDialog t={t} {...pexeso.help} />}
+      {pexeso.help}
       {leaveOpen && (
         <LeaveDialog
           t={t}
@@ -579,7 +577,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             setLeaveOpen(false);
             // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
             // tap on "Choose a new trail" must not open the card under it.
-            if (pickLesson) picks.settle();
+            if (picks.game) picks.settle();
             endPractice();
             afterLeave.current?.();
             afterLeave.current = null;

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import App from './App';
+import * as math from './math/engine';
 import { openMathematics, openSmallMaths } from './testing/openMathematics';
 import { button, heading } from './testing/ui';
 
@@ -73,4 +74,28 @@ test('Small maths in Slovak', () => {
   openSmallMaths();
   expect(heading()).toHaveTextContent('Čo budeme počítať?');
   expect(screen.getByRole('radio', { name: /^Úroveň 1 · Počítame obrázky/ })).toBeChecked();
+});
+
+test('Play again: a new Small maths lesson (pictures, Level 1) at its first exercise', () => {
+  const generate = vi
+    .spyOn(math, 'generateSession')
+    .mockImplementation((level, size) =>
+      Array(size).fill({ level, operation: '+', values: [1, 2, 3], blank: 2 }),
+    );
+  const { container } = render(<App />);
+  openSmallMaths();
+  fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+  fireEvent.click(button('Let’s count'));
+  while (!container.querySelector('.summary')) {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
+    fireEvent.click(button('Check answer'));
+    fireEvent.click(button(/Next exercise|See how you did/));
+  }
+  fireEvent.click(button('Play again'), { detail: 1 });
+  expect(generate).toHaveBeenCalledTimes(2);
+  expect(generate).toHaveBeenLastCalledWith(0, 5);
+  expect(screen.getByText('Exercise 1 of 5')).toBeInTheDocument();
+  expect(container.querySelector('.level-pill')).toHaveTextContent('Level 1');
+  expect(container.querySelector('.picture-equation')).not.toBeNull();
+  vi.restoreAllMocks();
 });

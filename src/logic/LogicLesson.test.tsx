@@ -645,3 +645,18 @@ test('Level 2 points: x1 (no multiplier row) and the play is counted as logic le
   expect(summary.querySelector('.points-multiplied')).toBeNull();
   expect(localStorage.getItem('bearmatics-plays')).toMatch(/"logic:2":1/);
 });
+
+test('Play again: a new bear path lesson at its first exercise', () => {
+  startLesson('5 exercises');
+  for (let i = 0; i < 5; i++) {
+    plan('Right', 'Right', 'Down');
+    go();
+    tap(i < 4 ? 'Next exercise' : 'See how you did');
+  }
+  tap('Play again');
+  advance(DEMO_MS + 10);
+  expect(bearPath.generateBearSession).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Exercise 1 of 5')).toBeInTheDocument();
+  expect(heading()).toHaveTextContent('Guide the bear to the honey');
+  expect(slots()).toHaveAccessibleName('Arrows: none yet');
+});

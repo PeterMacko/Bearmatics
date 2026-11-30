@@ -7,12 +7,6 @@ import { pickAnother, pickGame, type Game } from './picker';
 import type { SessionSize } from '../../shared/lessonSizes';
 import { readBearPicks, writeBearPicks } from './storage';
 
-/**
- * The mode's screen (age or next game) with the game shown and when the screen appeared
- * (double-tap guard); the child's age and exercise count (device storage); the game of the lesson
- * running in the mode; and when Stop led to the course choice (QA321-01: the rest of its double
- * tap must not open the course card that sits where Stop was).
- */
 export function useBearPicks({
   onScreenChange,
   endPractice,
@@ -25,14 +19,20 @@ export function useBearPicks({
   /** Starts the game's lesson from this tap (the English word plays from it, as from Start). */
   startGame: (game: Game, size: SessionSize) => void;
 }) {
+  // The mode's screen (age or next game) with the game shown and when the screen appeared
+  // (double-tap guard).
   const [pick, setPick] = useState<{
     screen: 'age' | 'next';
     game: Game | null;
     shownAt: number;
   } | null>(null);
+  // The child's age and exercise count (device storage).
   const [age, setAge] = useState<number | null>(null);
   const [size, setSize] = useState<SessionSize>(5);
+  /** The game of the lesson running in the mode. */
   const [game, setGame] = useState<Game | null>(null);
+  // When Stop led to the course choice (QA321-01: the rest of its double tap must not open the
+  // course card that sits where Stop was).
   const [settleAt, setSettleAt] = useState<number | null>(null);
   /** Leaving a lesson or its summary ends the mode (Next game opens it again right after). */
   const end = () => {
@@ -55,6 +55,7 @@ export function useBearPicks({
     if (stored.age === null) show('age', null);
     else show('next', pickGame(stored.age, [], Math.random));
   };
+  const changeAge = () => show('age', null);
   const chooseAge = (chosen: number) => {
     setAge(chosen);
     writeBearPicks({ age: chosen, size });
@@ -108,8 +109,8 @@ export function useBearPicks({
     settleAt,
     end,
     settle,
-    show,
     open,
+    changeAge,
     chooseAge,
     chooseSize,
     another,

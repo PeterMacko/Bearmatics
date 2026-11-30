@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { fill, type Copy } from '../i18n';
+import PexesoHelpDialog from './PexesoHelpDialog';
 import PexesoView from './PexesoView';
 import {
   asProgress,
@@ -84,7 +85,7 @@ export function usePexesoLesson(
     t,
     signedIn,
     signedOut,
-    windowOpen,
+    blocking,
     lessonRun,
     play,
   }: {
@@ -93,7 +94,7 @@ export function usePexesoLesson(
     /** Known to be signed out (not while the account loads). */
     signedOut: boolean;
     /** Settings or the leave question is open (no new window over it). */
-    windowOpen: boolean;
+    blocking: boolean;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
     play: (cue: 'flip') => void;
@@ -170,16 +171,23 @@ export function usePexesoLesson(
               helpOpen={helpOpen}
               onTap={tap}
               onHelp={() => {
-                if (!windowOpen) setHelpOpen(true);
+                if (!blocking) setHelpOpen(true);
               }}
             />
           ),
         }
       : null;
 
-  /** The help window's part (App's windows): null while it is closed. */
-  const help =
-    helpOpen && game ? { signedIn, signedOut, helpRef, onClose: () => setHelpOpen(false) } : null;
+  /** The help window (App places it among its windows). */
+  const help = helpOpen && game && (
+    <PexesoHelpDialog
+      t={t}
+      signedIn={signedIn}
+      signedOut={signedOut}
+      helpRef={helpRef}
+      onClose={() => setHelpOpen(false)}
+    />
+  );
 
   return { kind, start, help };
 }

@@ -3,8 +3,8 @@
 // picture patterns (SCRUM-299), 6-8 Pexeso. The three lesson hooks are called here in App's old
 // order (Pexeso board focus, then the bear path, then patterns).
 import { useState } from 'react';
+import { menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
-import { menuState } from '../LevelMenu';
 import { isPatternLevel, type LogicMenuLevel } from './levels';
 import { isPexesoLevel } from './pexeso';
 import { useBearPathLesson, type BearPathState } from './useBearPathLesson';
@@ -13,7 +13,7 @@ import { usePexesoLesson, type PexesoState } from './usePexesoLesson';
 
 export function useLogicCourse(
   states: { pexeso: PexesoState; bearPath: BearPathState; patterns: PatternState },
-  deps: Parameters<typeof usePexesoLesson>[1] &
+  shared: Parameters<typeof usePexesoLesson>[1] &
     Omit<Parameters<typeof useBearPathLesson>[1], 'onAgain'>,
 ) {
   const [level, setLevel] = useState<LogicMenuLevel>(1);
@@ -26,9 +26,9 @@ export function useLogicCourse(
     else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);
     else bearPath.start(lessonLevel, lessonSize, !!pick);
   };
-  const pexeso = usePexesoLesson(states.pexeso, deps);
-  const bearPath = useBearPathLesson(states.bearPath, { ...deps, onAgain: start });
-  const patterns = usePatternLesson(states.patterns, { ...deps, onAgain: start });
-  const menu = menuState(level, setLevel, size, setSize, start);
+  const pexeso = usePexesoLesson(states.pexeso, shared);
+  const bearPath = useBearPathLesson(states.bearPath, { ...shared, onAgain: start });
+  const patterns = usePatternLesson(states.patterns, { ...shared, onAgain: start });
+  const menu = menuState({ level, setLevel, size, setSize, start });
   return { pexeso, bearPath, patterns, menu, start };
 }

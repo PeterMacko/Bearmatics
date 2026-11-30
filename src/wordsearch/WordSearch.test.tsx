@@ -429,3 +429,15 @@ test('signed in: the lesson is saved like other lessons, course wordsearch x1, f
     'wordsearch:1': 1,
   });
 });
+
+test('Play again: a new word search of the same level at its first grid, nothing found', async () => {
+  await start({ level: 3 });
+  for (let i = 0; i < 5; i++) await act(async () => find(i));
+  await act(async () => fireEvent.click(button(/See how you did/)));
+  await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
+  expect(grid.generateSearchLesson).toHaveBeenCalledTimes(2);
+  expect(grid.generateSearchLesson).toHaveBeenLastCalledWith(3, 5);
+  expect(screen.getByText('Word search 1 of 1')).toBeInTheDocument();
+  expect(cellButton(0, 0)).toHaveAccessibleName(`Row 1, column 1, ${lesson[0].rows[0][0]}`);
+  expect(document.querySelector('.summary')).toBeNull();
+});

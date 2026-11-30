@@ -448,3 +448,20 @@ describe('points', () => {
     expect(summary.querySelector('.points-multiplied')).toBeNull();
   });
 });
+
+test('Play again: a new pattern lesson of the same level at its first exercise', () => {
+  rows = (level) => ({ ...ROW3, level }) as PatternRow;
+  seen();
+  openLogic();
+  start(4);
+  for (let i = 0; i < 5; i++) {
+    pick('Pirate');
+    tap(i < 4 ? 'Next exercise' : 'See how you did');
+  }
+  tap('Play again');
+  expect(patterns.generatePatternSession).toHaveBeenCalledTimes(2);
+  expect(patterns.generatePatternSession).toHaveBeenLastCalledWith(4, 5);
+  expect(document.querySelector('.level-pill')).toHaveTextContent('Level 4');
+  expect(screen.getByText('Exercise 1 of 5')).toBeInTheDocument();
+  expect(row()).not.toBeNull();
+});
