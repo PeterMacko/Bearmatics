@@ -20,7 +20,7 @@ export type Session<E = Exercise> = {
 /**
  * What the lesson shell reads of any lesson: progress bar, bear, feedback sounds, leave question,
  * summary and points. A `Session` is one; Pexeso and Word search build one from their own state
- * (`asSession`). `hintStage` exists only where hints do (maths): an opened hint is progress.
+ * (`asProgress`). `hintStage` exists only where hints do (maths): an opened hint is progress.
  */
 export type LessonProgress = Pick<
   Session<unknown>,
@@ -28,8 +28,6 @@ export type LessonProgress = Pick<
 > & { hintStage?: number };
 
 export const MAX_HINT_STAGE = 3;
-
-/** Exercise counts a child can choose for a lesson (shared with the server's check). */
 
 /** Lesson generators reject any other size. */
 export function assertSessionSize(size: number) {

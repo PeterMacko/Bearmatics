@@ -4,7 +4,7 @@
 // new (random placement with retries, random filler letters) and checked: each of its words
 // appears exactly once reading in any of the 8 directions, no other list word appears, and no
 // rude word (the shared SK/EN nickname filter) can be read in any direction.
-import { pickOne, shuffled } from '../../shared/random';
+import { pickOne, randomIndex, shuffled } from '../../shared/random';
 import { isRudeNickname } from '../../shared/rules';
 import { sameCell, type Cell } from '../cell';
 import { WORDS } from '../english/words';
@@ -255,4 +255,15 @@ export function checkSelection(puzzle: Puzzle, first: Cell, last: Cell): number 
     return (sameCell(a, first) && sameCell(b, last)) || (sameCell(a, last) && sameCell(b, first));
   });
   return index === -1 ? null : index;
+}
+
+/**
+ * The letter buttons of the "letters in order" mode: the word's letters and two others, in random
+ * order. Uses 2 `rng()` values for the two other letters, then one per position (`shuffled`).
+ */
+export function letterChoices(word: string, rng: () => number = Math.random): string[] {
+  const letters = [...new Set(gridLetters(word))];
+  const others = [...LETTERS].filter((letter) => !letters.includes(letter));
+  for (let i = 0; i < 2; i++) letters.push(others.splice(randomIndex(others.length, rng), 1)[0]);
+  return shuffled(letters, rng);
 }

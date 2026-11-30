@@ -1,6 +1,6 @@
 import type { SessionSize } from '../../shared/lessonSizes';
 import type { MouseEvent, RefObject } from 'react';
-import { COURSE_ICONS } from '../CourseChoice';
+import { COURSE_ICONS } from '../CourseIcons';
 import { levelNames } from '../courseMenus';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';

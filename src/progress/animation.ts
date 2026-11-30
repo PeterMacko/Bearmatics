@@ -26,7 +26,7 @@ const LEVEL_PAUSE_MS = 1400;
 /** The whole fill takes about this long, one point per step... */
 const FILL_MS = 1500;
 /** ...with each step between these (many points fill faster, few slower). */
-const STEP_MS = { min: 60, max: 250 } as const;
+const FILL_STEP_MS = { min: 60, max: 250 } as const;
 /** The full bar of a reached badge stays at least this long before the level change. */
 const FULL_BAR_MS = 450;
 
@@ -38,7 +38,10 @@ const FULL_BAR_MS = 450;
 export function pointsFrames(before: number, after: number): PointsFrame[] {
   const start = staticFrame(before);
   if (after <= before) return [{ ...staticFrame(after), hold: 0 }];
-  const step = Math.max(STEP_MS.min, Math.min(STEP_MS.max, Math.round(FILL_MS / (after - before))));
+  const step = Math.max(
+    FILL_STEP_MS.min,
+    Math.min(FILL_STEP_MS.max, Math.round(FILL_MS / (after - before))),
+  );
   const frames: PointsFrame[] = [{ ...start, hold: step }];
   let badge = start.badge;
   for (let points = before + 1; points <= after; points++) {

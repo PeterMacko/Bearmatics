@@ -166,12 +166,12 @@ export function useMathsLesson(
     const small = pick ? pick.small : course === 'small';
     const lessonLevel = pick ? pick.level : small ? smallLevel : level;
     const lessonSize = pick ? pick.size : small ? smallSize : size;
-    const shownNow = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
+    const levelShown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
     freshRun();
     setAnswer('');
     // SCRUM-211: the first example appears with this tap; a new lesson overwrites the start.
-    beginRun(lessonSize, { course: small ? 'small' : 'math', level: shownNow }, !!pick);
-    setShown(shownNow);
+    beginRun(lessonSize, { course: small ? 'small' : 'math', level: levelShown }, !!pick);
+    setShown(levelShown);
     setSession(createSession(generateSession(lessonLevel, lessonSize)));
   };
   function submit(event: FormEvent) {

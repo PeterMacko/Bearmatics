@@ -129,20 +129,13 @@ describe('session steps', () => {
     expect(nextHintStage(solved)).toBe(solved);
   });
 
-  test('hasProgress detects any progress or a typed answer', () => {
+  test("hasProgress detects any progress or the game's unsent-work flag", () => {
     // Blank text is no work: the callers' hasWork (App.leave.test pins it per lesson).
     expect(hasProgress(fresh(), false)).toBe(false);
     expect(hasProgress(fresh(), true)).toBe(true);
     expect(hasProgress(submitAnswer(fresh(), '9'), false)).toBe(true);
     expect(hasProgress(openHintStage(fresh()), false)).toBe(true);
     expect(hasProgress(advance(solveWith(fresh())), false)).toBe(true);
-  });
-
-  // W3a follow-up 8: the games pass their own unsent-work flag as a boolean.
-  test('hasProgress with a game flag: false is no work, true is', () => {
-    expect(hasProgress(fresh(), false)).toBe(false);
-    expect(hasProgress(fresh(), true)).toBe(true);
-    expect(hasProgress(submitAnswer(fresh(), '9'), false)).toBe(true);
   });
 
   test('progress counts the solved current exercise', () => {
