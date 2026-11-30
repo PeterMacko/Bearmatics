@@ -140,3 +140,18 @@ test('mute silences tones but not the word; leaving with typed text asks first',
   fireEvent.click(button('Choose level'));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
+
+test('Play again: a new write lesson at its first word, and that word plays', async () => {
+  await startWriting();
+  while (!document.querySelector('.summary')) {
+    await write(target());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+  }
+  const before = played.length;
+  await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
+  expect(screen.getByText('Word 1 of 5')).toBeInTheDocument();
+  expect(input()).toHaveValue('');
+  expect(played).toHaveLength(before + 1);
+  await write(target());
+  expect(screen.getByRole('status')).toHaveTextContent('That’s it! Nicely done.');
+}, 20_000); // long flow: many renders on the slow 2-CPU dev host
