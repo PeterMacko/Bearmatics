@@ -9,8 +9,8 @@ import { wordsearchCopy } from './i18n/wordsearch';
 
 export type Language = 'en' | 'sk';
 
-/** All copy, both languages. The parts live in src/i18n/ by feature; the spread order keeps the
- * key order of the old single object (src/i18n.fixture.test.tsx checks it). */
+/** All copy, both languages. The parts live in src/i18n/ by feature (src/i18n.test.tsx checks
+ * that both languages have the same keys). */
 export const copy = {
   en: {
     ...lessonCopy.en,

@@ -24,8 +24,7 @@ test('letterChoices: the word letters once each plus two others; 2 + one rng() p
   expect(letterChoices('cab', () => 0)).toEqual(['A', 'B', 'D', 'E', 'C']);
 });
 
-// W3c follow-up 8: one seeded golden list, so a changed draw order fails in CI (the old-vs-new
-// harness pinned it alone before).
+// One seeded golden list, so a changed draw order fails in CI.
 test('letterChoices: seeded golden lists', () => {
   expect(
     (
