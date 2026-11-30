@@ -14,10 +14,10 @@ const WIDE = '@container logic (min-width: 520px)';
 const SHORT_OUTER = '@media (min-width: 621px) and (max-height: 700px)';
 const SHORT_INNER = '@container logic (min-width: 440px)';
 
-type Block = { prelude: string; body: string; line: number; file?: string };
+type Block = { prelude: string; body: string; line: number; file: string };
 
 /** The top-level `{ }` blocks of a style sheet (comments removed, line numbers kept). */
-function blocks(css: string): Block[] {
+function blocks(css: string, file: string): Block[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
   const out: Block[] = [];
   let depth = 0;
@@ -35,12 +35,13 @@ function blocks(css: string): Block[] {
           prelude: text.slice(start, open).trim(),
           body: text.slice(open + 1, i),
           line: text.slice(0, open).split('\n').length,
+          file,
         });
         start = i + 1;
       }
     } else if (ch === ';' && depth === 0) start = i + 1;
   }
-  if (depth !== 0) throw new Error('logic.css: unbalanced braces');
+  if (depth !== 0) throw new Error(`${file}: unbalanced braces`);
   return out;
 }
 
@@ -53,13 +54,13 @@ const normalise = (body: string) =>
     .join('\n');
 
 /** The wide-column blocks and their wide-short twins, in file order. */
-function twins(css: string) {
-  const all = blocks(css);
+function twins(css: string, file: string) {
+  const all = blocks(css, file);
   const wide = all.filter((b) => b.prelude === WIDE);
   const short = all
     .filter((b) => b.prelude === SHORT_OUTER)
     .map((outer) => {
-      const inner = blocks(outer.body);
+      const inner = blocks(outer.body, file);
       return inner.length === 1 && inner[0].prelude === SHORT_INNER
         ? { ...inner[0], line: outer.line + inner[0].line - 1 }
         : null;
@@ -69,16 +70,26 @@ function twins(css: string) {
 }
 
 describe('logic.css twin blocks', () => {
-  // The two-column layout first, then the Level 2 slot grid (index.css order); read beside this
-  // test, whatever the working directory of the run.
-  const files = ['logic-two-column.css', 'logic-level2.css'];
-  const found = files.map((file) => {
-    const { wide, short } = twins(readFileSync(new URL(file, import.meta.url), 'utf8'));
-    const named = (b: Block) => ({ ...b, file });
-    return { wide: wide.map(named), short: short.map(named) };
-  });
+  // Every Logic style sheet (logic.css and its parts) in index.css order, so a third wide-column
+  // block in any of them is seen; read beside this test, whatever the working directory of the run.
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const files = Array.from(
+    read('index.css').matchAll(/^@import '\.\/(logic[\w-]*\.css)';$/gm),
+    (m) => m[1],
+  );
+  const found = files.map((file) => twins(read(file), file));
   const wide = found.flatMap((f) => f.wide);
   const short = found.flatMap((f) => f.short);
+
+  test('reads logic.css and its four parts', () => {
+    expect(files).toEqual([
+      'logic.css',
+      'logic-two-column.css',
+      'logic-demo.css',
+      'logic-phones.css',
+      'logic-level2.css',
+    ]);
+  });
 
   test('two wide-column blocks, each with its wide-short twin', () => {
     expect(wide).toHaveLength(2);
@@ -109,7 +120,7 @@ ${SHORT_OUTER} {
     .a {   color: red; }
   }
 }`;
-    const found = twins(sample);
+    const found = twins(sample, 'sample.css');
     expect(found.wide.map((b) => b.line)).toEqual([2]);
     expect(found.short.map((b) => b.line)).toEqual([7]);
     expect(normalise(found.short[0].body)).toBe('.a {   color: red; }');
