@@ -435,3 +435,70 @@ describe('streak (SCRUM-118) through the API', () => {
     expect((await answer(cookie, { unlock: false })).status).toBe(409);
   });
 });
+
+describe('2-player Pexeso games (SCRUM-373)', () => {
+  const duo = async (cookie: string, size = 6) => {
+    const response = await api('/api/progress/lessons', { body: { size, kind: 'duo' }, cookie });
+    expect(response.status).toBe(201);
+    return (await read(response)).lessonId as string;
+  };
+
+  it('a game is its own kind: win/draw 2, loss 1, counted once, a played day', async () => {
+    const cookie = await newPlayer();
+    const win = await duo(cookie);
+    const body = { lessonId: win, size: 6, kind: 'duo', points: 2 };
+    expect(await read(await finish(cookie, body))).toMatchObject({
+      points: 2,
+      added: 2,
+      streak: 1,
+      today: true,
+    });
+    expect(await read(await finish(cookie, body))).toMatchObject({ added: 0 });
+    const loss = await duo(cookie, 15);
+    expect(
+      await read(await finish(cookie, { lessonId: loss, size: 15, kind: 'duo', points: 1 })),
+    ).toMatchObject({ points: 3, added: 1 });
+  });
+
+  it('a game gives only 1 or 2 points and never mixes with a lesson', async () => {
+    const cookie = await newPlayer();
+    const id = await duo(cookie, 10);
+    for (const points of [0, 3, 5, 1.5]) {
+      const response = await finish(cookie, { lessonId: id, size: 10, kind: 'duo', points });
+      expect(response.status).toBe(400);
+    }
+    // A game's ID cannot be saved as a lesson, nor a Pexeso lesson's ID as a game.
+    expect((await finish(cookie, { lessonId: id, size: 10, points: 2 })).status).toBe(400);
+    const pexeso = await lesson(cookie, 10);
+    const asGame = { lessonId: pexeso, size: 10, kind: 'duo', points: 2 };
+    expect((await finish(cookie, asGame)).status).toBe(400);
+    expect(await total(cookie)).toBe(0);
+  });
+
+  it('migration 0008: rows of older apps (no kind) are lessons; only lesson/duo are stored', async () => {
+    const cookie = await newPlayer();
+    const id = await lesson(cookie, 5);
+    const row = await env.DB.prepare('SELECT kind FROM lessons WHERE id = ?')
+      .bind(id)
+      .first<{ kind: string }>();
+    expect(row?.kind).toBe('lesson');
+    await expect(
+      env.DB.prepare('UPDATE lessons SET kind = ? WHERE id = ?').bind('race', id).run(),
+    ).rejects.toThrow(/CHECK/);
+    const schema = await env.DB.prepare(
+      "SELECT value FROM app_meta WHERE key = 'schema_version'",
+    ).first<{ value: string }>();
+    expect(schema?.value).toBe('8');
+  });
+
+  it('a game needs a board size and a known kind', async () => {
+    const cookie = await newPlayer();
+    for (const body of [
+      { size: 5, kind: 'duo' },
+      { size: 20, kind: 'duo' },
+      { size: 6, kind: 'race' },
+    ]) {
+      expect((await api('/api/progress/lessons', { body, cookie })).status).toBe(400);
+    }
+  });
+});
