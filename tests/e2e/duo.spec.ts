@@ -1,8 +1,13 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { startPexeso } from './support/pexeso';
 import { mockSignedOut } from './support/mockApi';
+import { signedIn } from './support/pexeso';
 import {
   DEAD_ROOMS,
+  MOCK_ROOMS,
+  mockBoard,
+  mockRooms,
+  mockSnap,
   duoPage,
   joinGame,
   names,
@@ -220,9 +225,11 @@ test('connecting again: a calm note over the inert board, the status keeps one r
   await openHub(page, { rooms: 'ws://127.0.0.1:8799' });
   await page.locator('.duo-start').click();
   await expect(page.locator('.duo-practice[data-my-turn]')).toBeVisible();
-  const statusHeight = await page
-    .locator('.pexeso-status')
-    .evaluate((e) => (e as HTMLElement).offsetHeight);
+  const height = () =>
+    page.locator('.pexeso-status').evaluate((e) => (e as HTMLElement).offsetHeight);
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  await expect.poll(height).toBeGreaterThan(0);
+  const statusHeight = await height();
   down = true;
   current!.close({ code: 1011, reason: 'down' });
   const note = page.locator('.duo-wait-banner');
@@ -447,3 +454,119 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
   expect(sawMiss).toBe(true);
   await expect(a.locator('.duo-end-scores')).toHaveText(/^You found \d+, Friend found \d+$/);
 });
+
+// SCRUM-368 proof: fit fixes at the defined devices (failing before the duo.css fixes): the
+// keypad and the end screen with the Play again note never make the page scroll where
+// single-player Pexeso does not; at 200% text the landscape status stays inside the window and
+// the upright status is not under the bear.
+const FIT_CASES = [
+  { w: 320, h: 568 },
+  { w: 360, h: 640 },
+  { w: 568, h: 320 },
+  { w: 844, h: 390 },
+];
+for (const sk of [false, true])
+  test(`fit (${sk ? 'sk' : 'en'}, signed in): keypad, hub and the Play again note without page scroll; 200% status clear of the bear and the window edge`, async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const scroll = (p: Page) =>
+      p.evaluate(() => ({
+        y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+        x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }));
+    for (const { w, h } of FIT_CASES) {
+      const where = `${w}x${h}`;
+      const context = await browser.newContext({
+        viewport: { width: w, height: h },
+        hasTouch: true,
+      });
+      await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+      const page = await context.newPage();
+      await signedIn(page);
+      const rooms = await mockRooms(page);
+      const go = async () => {
+        await openHub(page, { rooms: MOCK_ROOMS, sk });
+      };
+      await go();
+      expect(await scroll(page), `${where} hub`).toEqual({ x: 0, y: 0 });
+      await page.locator('.duo-join').click();
+      await expect(page.locator('.duo-keypad')).toBeVisible();
+      await page.keyboard.press('3');
+      await page.keyboard.press('0');
+      expect(await scroll(page), `${where} keypad`).toEqual({ x: 0, y: 0 });
+      // The end screen with the Play again note (single-player's end has no scroll here
+      // except at 568x320, where the note may add no more than its own line).
+      await go();
+      await page.locator('.duo-start').click();
+      await expect(page.locator('.duo-tile').first()).toBeVisible();
+      const found = mockBoard(6).map((_, i) => ({ p: 'ball', found: true, by: i < 8 ? 1 : 2 }));
+      const ended = {
+        phase: 'ended',
+        board: found,
+        open: [],
+        scores: [3, 3],
+        result: { winner: null },
+      };
+      rooms.state(mockSnap(6, ended), { k: 'end' });
+      await expect(page.locator('.summary')).toBeVisible();
+      rooms.state(mockSnap(6, { ...ended, again: [true, false] }));
+      await expect(page.locator('.duo-again-wait')).not.toBeEmpty();
+      const end = await scroll(page);
+      expect(end.x, `${where} end`).toBe(0);
+      if (h > 320) expect(end.y, `${where} end`).toBe(0);
+      else expect(end.y, `${where} end`).toBeLessThanOrEqual(101 + 22);
+      await context.close();
+    }
+    // 200% text: the landscape status column inside the window, the upright status under the bear.
+    for (const { w, h } of [
+      { w: 844, h: 390 },
+      { w: 390, h: 844 },
+    ]) {
+      const context = await browser.newContext({
+        viewport: { width: w, height: h },
+        hasTouch: true,
+      });
+      await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+      const page = await context.newPage();
+      await signedIn(page);
+      const rooms = await mockRooms(page);
+      await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
+      await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+      await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false });
+      await page.locator('.duo-start').click();
+      await expect(page.locator('.duo-tile').first()).toBeVisible();
+      rooms.state(mockSnap(6, { turn: 2, open: [] }), { k: 'turn', seat: 2 });
+      await expect(page.locator('.duo-practice')).toBeVisible();
+      await page.waitForTimeout(SETTLE_WAIT_MS);
+      const fit = await page.evaluate(() => {
+        const bear = document.querySelector('.companion .bear-scene')!.getBoundingClientRect();
+        const texts = [
+          ...document.querySelectorAll('.duo-status .duo-score > span[aria-hidden], .duo-turn'),
+        ];
+        let underBear = 0;
+        let outside = 0;
+        for (const el of texts) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          for (const r of range.getClientRects()) {
+            if (r.right > document.documentElement.clientWidth + 1) outside++;
+            if (
+              r.left < bear.right - 2 &&
+              bear.left < r.right - 2 &&
+              r.top < bear.bottom - 2 &&
+              bear.top < r.bottom - 2
+            )
+              underBear++;
+          }
+        }
+        return {
+          underBear,
+          outside,
+          x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(fit, `${w}x${h} 200%`).toEqual({ underBear: 0, outside: 0, x: 0 });
+      await context.close();
+    }
+  });

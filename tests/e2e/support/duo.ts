@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import { mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
@@ -151,4 +151,69 @@ export async function playToEnd(pages: [Page, Page], { winner }: { winner?: Page
     if (known.get(second) !== known.get(first)) await p.waitForTimeout(1600);
   }
   throw new Error('game did not end');
+}
+
+/** A board for a mocked room: one pair found by each player and one card open. */
+export function mockBoard(size: number) {
+  const cards: (null | { p: string; found: boolean; by?: 1 | 2 })[] = Array.from(
+    { length: size * 2 },
+    () => null,
+  );
+  cards[0] = cards[size] = { p: 'apple', found: true, by: 1 };
+  cards[2] = cards[size + 2] = { p: 'fish', found: true, by: 2 };
+  cards[4] = { p: 'ball', found: false };
+  return cards;
+}
+
+/** A room snapshot (protocol 2) for the mocked rooms server. */
+export const mockSnap = (size: number, o: Record<string, unknown> = {}) => ({
+  code: '3061',
+  size,
+  phase: 'playing',
+  you: 1,
+  board: mockBoard(size),
+  open: [4],
+  closing: false,
+  turn: 1,
+  scores: [1, 1],
+  again: [false, false],
+  result: null,
+  friend: 'here',
+  ...o,
+});
+
+/**
+ * A mocked rooms server (no rooms:dev needed): `create` answers a waiting room, `state()` sends
+ * any snapshot to the open socket. Use with `openHub(page, { rooms: MOCK_ROOMS })`.
+ */
+export const MOCK_ROOMS = 'ws://127.0.0.1:8799';
+export async function mockRooms(page: Page) {
+  const m = { sock: null as WebSocketRoute | null };
+  await page.routeWebSocket(/\/ws\?/, (ws) => {
+    m.sock = ws;
+    ws.onMessage((msg) => {
+      if (msg === 'hb') ws.send('hb-ok');
+    });
+    const url = new URL(ws.url());
+    const size = Number(url.searchParams.get('size') || 6);
+    if (url.searchParams.get('op') === 'create')
+      ws.send(
+        JSON.stringify({
+          v: 2,
+          t: 'state',
+          s: mockSnap(size, {
+            phase: 'waiting',
+            board: [],
+            open: [],
+            scores: [0, 0],
+            friend: 'none',
+          }),
+          now: 0,
+        }),
+      );
+  });
+  return {
+    state: (s: object, ev?: object) =>
+      m.sock!.send(JSON.stringify({ v: 2, t: 'state', s, ...(ev ? { ev } : {}), now: 0 })),
+  };
 }
