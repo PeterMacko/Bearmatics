@@ -14,7 +14,9 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from '../courses';
-import type { Copy } from '../i18n';
+import HintDialog from '../HintDialog';
+import HintPanel from '../HintPanel';
+import type { Copy, Language } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
@@ -25,6 +27,7 @@ import {
   clearFeedback,
   createSession,
   currentExercise,
+  MAX_HINT_STAGE,
   nextHintStage,
   openHintStage,
   submitAnswer,
@@ -84,6 +87,7 @@ export function useMathsLesson(
   state: MathsState,
   {
     t,
+    language,
     course,
     touch,
     windowOpen,
@@ -92,6 +96,7 @@ export function useMathsLesson(
     play,
   }: {
     t: Copy;
+    language: Language;
     /** The course menu on screen (Small maths starts its own levels). */
     course: Course | null;
     touch: boolean;
@@ -227,8 +232,21 @@ export function useMathsLesson(
       }
     : null;
 
-  /** The hint window's part (App's dialogs): the exercise on screen and the next stage. */
-  const hint = hintOpen && session && current ? { session, current, hintRef, showHint } : null;
+  /** The hint window (App places it among its windows). */
+  const hint = hintOpen && session && current && (
+    <HintDialog
+      title={t.hint}
+      closeLabel={t.closeHint}
+      nextLabel={session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
+      nextDisabled={session.hintStage >= MAX_HINT_STAGE}
+      onClose={() => setHintOpen(false)}
+      onNext={showHint}
+      triggerRef={hintRef}
+    >
+      {session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
+      <HintPanel exercise={current} stage={session.hintStage} language={language} />
+    </HintDialog>
+  );
 
   return { kind, start, hint };
 }
