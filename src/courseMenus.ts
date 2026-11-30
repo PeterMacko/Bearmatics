@@ -1,5 +1,6 @@
 import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course, type MenuLevel } from './courses';
 import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
+import type { Players } from './duo/PlayersChoice';
 import type { Copy } from './i18n';
 import { LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
 import { isPexesoLevel } from './logic/pexeso';
@@ -43,6 +44,8 @@ export type MenuState<L extends number> = {
   onLevelChange(level: L): void;
   onSizeChange: (size: number) => void;
   onStart: () => void;
+  /** SCRUM-372: levels without a count (Pexeso) choose Alone / With a friend instead. */
+  players?: { value: Players; onChange: (players: Players) => void };
 };
 
 /** A course's menu state from its level and count states and its start. */

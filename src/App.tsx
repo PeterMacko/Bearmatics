@@ -23,6 +23,9 @@ import { useLogicCourse } from './logic/useLogicCourse';
 import { usePatternState } from './logic/usePatternLesson';
 import { useBearPathState } from './logic/useBearPathLesson';
 import { usePexesoState } from './logic/usePexesoLesson';
+import { levelOfSize, useDuoState } from './duo/useDuoState';
+import { useDuoLesson } from './duo/useDuoLesson';
+import DuoScreens from './duo/DuoScreens';
 import { isPexesoLevel } from './logic/pexeso';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
@@ -42,7 +45,16 @@ import { useLessonPoints } from './progress/useLessonPoints';
 import { bearMood, hasProgress, progressValue } from './session';
 
 // Every game, in the order the lessons are ended on the way out (and looked for on screen).
-const GAMES = ['maths', 'listen', 'write', 'bearPath', 'patterns', 'search', 'pexeso'] as const;
+const GAMES = [
+  'maths',
+  'listen',
+  'write',
+  'bearPath',
+  'patterns',
+  'search',
+  'pexeso',
+  'duo',
+] as const;
 type GameName = (typeof GAMES)[number];
 
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
@@ -83,6 +95,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
   const pexesoState = usePexesoState();
+  // SCRUM-372/373: Pexeso with a friend (its screens and the game; useDuoLesson below). A reload
+  // during a game comes back to it under the Logic course.
+  const duoState = useDuoState({ onRestore: () => setCourse('logic') });
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
   // Every game's state by name (one lesson runs at a time); the lesson hooks pair by the same names.
@@ -94,6 +109,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     patterns: patternState,
     search: searchState,
     pexeso: pexesoState,
+    duo: duoState,
   } satisfies Record<GameName, unknown>;
   // The game whose lesson is on screen. Its running lesson drives the bear, progress, Back and
   // feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
@@ -119,7 +135,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     openAccount,
   } = accountState;
   const menuRef = useMenuLayout(
-    !active && !accountScreen && !pick,
+    !active && !accountScreen && !pick && !duoState.menuScreen,
     language,
     mathsState.level,
     course ?? 'choice',
@@ -271,8 +287,20 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       lessonRun,
       play,
     },
+    duoState.open,
   );
   const { pexeso, bearPath, patterns } = logic;
+  // SCRUM-373: the 2-player board and end screen (board focus and the points run per board).
+  const duo = useDuoLesson(duoState, { t, lessonRun, play });
+  // The duo screens are screens too: each change starts at the top with focus on its heading
+  // (the board's own focus is useDuoLesson's; leaving them shows the Logic menu).
+  const duoShown = duoState.shownAt;
+  const duoScreenKind = duoState.screen?.kind;
+  useEffect(() => {
+    if (!duoShown || duoScreenKind === 'game') return;
+    window.scrollTo(0, 0);
+    menuHeadingRef.current?.focus({ preventScroll: true });
+  }, [duoShown, duoScreenKind]);
   // Its word preload effect runs here, where it ran in App.
   const search = useSearchLesson(searchState, {
     t,
@@ -283,7 +311,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
-  const lessons = { maths, listen, write, bearPath, patterns, search, pexeso };
+  const lessons = { maths, listen, write, bearPath, patterns, search, pexeso, duo };
   const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
@@ -312,11 +340,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
                       : null,
                 ),
         }
-      : pick
-        ? { label: t.backToCourses, onClick: picks.stop }
-        : course
-          ? { label: t.backToCourses, onClick: () => navigate(null) }
-          : null;
+      : duoState.menuScreen
+        ? { label: t.account.back, onClick: duoState.back }
+        : pick
+          ? { label: t.backToCourses, onClick: picks.stop }
+          : course
+            ? { label: t.backToCourses, onClick: () => navigate(null) }
+            : null;
 
   const summaryPoints =
     account && shownFrame ? (
@@ -396,6 +426,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             else {
               if (active) endPractice(); // the summary: nothing left to lose
               picks.end(); // the profile ends "Bear picks a game" like Stop (no lesson left)
+              duoState.end(); // and leaves a waiting 2-player room
               open();
             }
           }}
@@ -453,6 +484,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               onBack={picks.game ? picks.stopSummary : endPractice}
               againLabel={picks.game ? t.bearPicks.nextGame : undefined}
               backLabel={picks.game ? t.bearPicks.stop : undefined}
+              againPending={lessonKind.againPending}
             />
           ) : (
             lessonKind.practice()
@@ -468,6 +500,28 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             onAccount={setAccount}
             onOpen={openAccount}
             onSubView={onSubView}
+          />
+        ) : duoState.screen && duoState.screen.kind !== 'game' ? (
+          <DuoScreens
+            t={t}
+            screen={duoState.screen}
+            shownAt={duoState.shownAt}
+            size={duoState.size}
+            code={duoState.room?.code ?? null}
+            signedIn={!!account}
+            headingRef={menuHeadingRef}
+            onSize={duoState.setSize}
+            onCreate={duoState.create}
+            onJoin={duoState.openJoin}
+            onDigit={duoState.typeDigit}
+            onErase={duoState.erase}
+            onRetry={duoState.openJoin}
+            onPlayAlone={() => {
+              const level = levelOfSize(duoState.size);
+              duoState.end();
+              pexeso.start(level, false);
+            }}
+            onMenu={duoState.end}
           />
         ) : pick ? (
           pick.screen === 'next' && pick.game && picks.age !== null ? (
@@ -553,6 +607,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
             if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
               clearLessonStart(); // leaving for the About page leaves the lesson too
+              duoState.end(); // and a 2-player room (a reload must not come back to it)
               return;
             }
             event.preventDefault();

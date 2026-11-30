@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
 import { startLessonClock } from '../lessonTime';
+import type { LessonKindName } from '../../shared/lessonSizes';
 import type { LessonPlace } from '../progress/lessonRecord';
 
 export function useLessonRun({
@@ -16,7 +17,7 @@ export function useLessonRun({
   /** Wakes the sound from the tap that called (useFeedbackAudio). */
   activateSound: () => Promise<unknown>;
   /** The points lesson (useLessonPoints). */
-  beginLesson: (lessonSize: number, place: LessonPlace) => void;
+  beginLesson: (lessonSize: number, place: LessonPlace | null, kind?: LessonKindName) => void;
 }) {
   // Counts presentations (new example, review repeat, new lesson): lesson views are keyed by it
   // and the take-away basket starts full for each (SCRUM-156).
@@ -41,6 +42,14 @@ export function useLessonRun({
     startLessonClock(lessonSize);
     beginLesson(lessonSize, { ...place, ...(bearPicks && { bearPicks: true }) });
   };
+  /**
+   * SCRUM-373: a 2-player Pexeso board: the clock per pair, and its points record as a game
+   * (no level: no multipliers, not a play of Logic 6-8).
+   */
+  const beginDuo = (pairs: number) => {
+    startLessonClock(pairs);
+    beginLesson(pairs, null, 'duo');
+  };
   /** Next in a lesson: the tap wakes the sound and shows a new presentation. */
   const showNext = () => {
     void activateSound();
@@ -61,6 +70,7 @@ export function useLessonRun({
     nextPresentation,
     freshRun,
     beginRun,
+    beginDuo,
     showNext,
     demoRun,
     showDemo,

@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import type { LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
 import { finishLesson, startLesson, type Offer, type Progress } from './api';
 import { fixMultiplier, newLesson, savedView, type Lesson, type LessonPlace } from './lessonRecord';
 import { addPlay, playsAccountKey } from './playCounts';
 import type { LessonSave } from './SummaryPoints';
+
+/** The server record's ID (SCRUM-373: a 2-player game says its kind; lessons as before). */
+const startRecord = (lesson: Lesson) =>
+  lesson.kind === 'duo' ? startLesson(lesson.size, 'duo') : startLesson(lesson.size);
 
 /**
  * The lesson's server record (SCRUM-117/202): the lesson ID at Start (or as soon as the account
@@ -35,12 +40,16 @@ export function useLessonSave({
   const lesson = useRef<Lesson | null>(null);
   const waitingStart = useRef<((id: string | null) => void) | null>(null);
   const [lessonSave, setLessonSave] = useState<LessonSave | null>(null);
-  const beginLesson = (lessonSize: number, place: LessonPlace | null = null) => {
+  const beginLesson = (
+    lessonSize: number,
+    place: LessonPlace | null = null,
+    kind: LessonKindName = 'lesson',
+  ) => {
     setLessonSave(null);
     closeOffer();
     waitingStart.current = null;
-    const fresh = newLesson(lessonSize, place);
-    if (account) fresh.id = startLesson(lessonSize).catch(() => null);
+    const fresh = newLesson(lessonSize, place, kind);
+    if (account) fresh.id = startRecord(fresh).catch(() => null);
     else if (!accountKnown)
       fresh.id = new Promise((resolve) => {
         waitingStart.current = resolve;
@@ -53,7 +62,7 @@ export function useLessonSave({
     const current = lesson.current;
     if (!accountKnown || !resolve || !current) return;
     waitingStart.current = null;
-    if (account) startLesson(current.size).then(resolve, () => resolve(null));
+    if (account) startRecord(current).then(resolve, () => resolve(null));
     else {
       current.signedOut = true;
       resolve(null);
@@ -84,11 +93,14 @@ export function useLessonSave({
         return;
       }
       if (!id) {
-        id = await startLesson(current.size);
+        id = await startRecord(current);
         current.id = Promise.resolve(id);
       }
       sent = true;
-      const result = await finishLesson(id, current.size, current.earned);
+      const result =
+        current.kind === 'duo'
+          ? await finishLesson(id, current.size, current.earned, 'duo')
+          : await finishLesson(id, current.size, current.earned);
       // The bar always gets the saved total, also when the child has already left the summary.
       showProgress(result);
       countPlay(current, playsKey);

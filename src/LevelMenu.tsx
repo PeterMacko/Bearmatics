@@ -6,6 +6,7 @@ import { levelTags } from './levelTags';
 import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
+import PlayersChoice from './duo/PlayersChoice';
 
 /**
  * Level menu of a course: level choice, exercise count and the start button.
@@ -26,6 +27,7 @@ export default function LevelMenu<L extends number>({
   onLevelChange,
   onSizeChange,
   onStart,
+  players,
   headingRef,
   nextMultiplier,
   withoutSize,
@@ -107,13 +109,17 @@ export default function LevelMenu<L extends number>({
         {/* SCRUM-324: levels without a count (Pexeso) keep the fieldset's room, invisible and
             out of reach, so the menu does not reflow and Start does not move when a level is
             chosen. */}
-        <SizeChoice
-          t={t}
-          name={sizeName}
-          size={size}
-          off={withoutSize?.(level)}
-          onChange={onSizeChange}
-        />
+        {players && withoutSize?.(level) ? (
+          <PlayersChoice t={t} players={players.value} onChange={players.onChange} />
+        ) : (
+          <SizeChoice
+            t={t}
+            name={sizeName}
+            size={size}
+            off={withoutSize?.(level)}
+            onChange={onSizeChange}
+          />
+        )}
         <button
           type={startType}
           className="primary start-button"

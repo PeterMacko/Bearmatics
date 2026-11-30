@@ -68,9 +68,11 @@ function solve(pairs: number) {
 describe('menu (AC 1)', () => {
   test('Levels 6-8 have no exercise-count choice; other Logic levels keep it', () => {
     openLogic();
-    // The count keeps its room (invisible, aria-hidden, inert) so the menu does not move.
+    // SCRUM-372: the count's place shows Alone / With a friend (same fieldset look and room).
     const count = () =>
-      document.querySelector('.selection .session-options:not(.session-options-off)');
+      document.querySelector(
+        '.selection .session-options:not(.session-options-off):not(.players-options)',
+      );
     const radios = () => screen.queryAllByRole('radio', { name: /exercises$/ });
     expect(radios()).toHaveLength(3);
     expect(count()).not.toBeNull();
@@ -80,7 +82,8 @@ describe('menu (AC 1)', () => {
       );
       expect(count(), `level ${level}`).toBeNull();
       expect(radios(), `level ${level}`).toHaveLength(0);
-      expect(document.querySelector('.session-options-off')).toHaveAttribute('inert');
+      expect(screen.getByRole('radio', { name: 'Alone' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'With a friend' })).not.toBeChecked();
     }
     fireEvent.click(screen.getByRole('radio', { name: /^Level 5 ·/ }));
     expect(count()).not.toBeNull();

@@ -20,6 +20,7 @@ export default function SummaryView({
   againLabel,
   backLabel,
   lines,
+  againPending,
 }: {
   t: Copy;
   eyebrow?: string;
@@ -42,6 +43,8 @@ export default function SummaryView({
   backLabel?: string;
   /** SCRUM-324: the game's own score lines (Pexeso: pairs and turns) instead of first-try. */
   lines?: ReactNode;
+  /** SCRUM-373: Play again waits for the friend: aria-disabled (never `disabled`: focus stays). */
+  againPending?: boolean;
 }) {
   return (
     <section className="summary">
@@ -79,9 +82,10 @@ export default function SummaryView({
       {points}
       <button
         className="primary"
+        aria-disabled={againPending || undefined}
         onClick={(event) => {
           // Ignore the continuation click of the Finish gesture, not a deliberate replay.
-          if (!ignoreRepeatClick(event)) onAgain();
+          if (!ignoreRepeatClick(event) && !againPending) onAgain();
         }}
       >
         <Icon name={againLabel ? 'play' : 'replay'} />

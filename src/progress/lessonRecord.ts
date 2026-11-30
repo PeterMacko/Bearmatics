@@ -1,6 +1,7 @@
 // The running lesson's server record (no React): created at Start, its multiplier fixed when it
 // finishes (SCRUM-202), and what the summary shows once it is saved.
 import type { FinishReply } from '../../shared/api-types';
+import type { LessonKindName } from '../../shared/lessonSizes';
 import { lessonPoints, multiplierFor, type Multiplier, type PointsCourse } from './multipliers';
 import { playsToday } from './playCounts';
 import type { LessonSave } from './SummaryPoints';
@@ -15,6 +16,8 @@ export type LessonPlace = { course: PointsCourse; level: number; bearPicks?: boo
 // lesson started before the account has loaded asks for it as soon as the account is known.
 export type Lesson = {
   size: number;
+  /** SCRUM-373: 'duo' = a 2-player Pexeso game (no place: x1, never a play of a level). */
+  kind: LessonKindName;
   id: Promise<string | null>;
   saved: boolean;
   /** The account turned out to be signed out: nothing to save. */
@@ -37,9 +40,14 @@ export type Lesson = {
 };
 
 /** A lesson at Start: no ID yet (the caller asks the server for one), nothing earned. */
-export function newLesson(size: number, place: LessonPlace | null): Lesson {
+export function newLesson(
+  size: number,
+  place: LessonPlace | null,
+  kind: LessonKindName = 'lesson',
+): Lesson {
   return {
     size,
+    kind,
     id: Promise.resolve(null),
     saved: false,
     signedOut: false,

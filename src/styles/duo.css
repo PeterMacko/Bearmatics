@@ -1,0 +1,221 @@
+/* SCRUM-372/373: Pexeso with a friend. Part of index.css (after bear-picks.css: the duo screens
+   reuse its pick-screen layout). The board reuses pexeso.css; this adds the code tiles, the
+   keypad, the You/Friend marks and the turn line. You = coral circle, Friend = sky-blue
+   triangle: colour AND shape (fair to colour-blind children). */
+.duo-screen {
+  --duo-you: #e4572e;
+  --duo-friend: #2f86d6;
+}
+.duo-practice,
+.summary {
+  --duo-you: #e4572e;
+  --duo-friend: #2f86d6;
+}
+
+/* Hub: the picture count, then Start a game / Join a game. */
+.duo-hub .duo-sizes {
+  margin: 0;
+}
+.duo-actions {
+  display: grid;
+  gap: 10px;
+}
+.duo-actions > button {
+  min-height: var(--target);
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.duo-points-note {
+  margin: 0;
+}
+
+/* The 4 code tiles: a big number and its picture. */
+.duo-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+  width: 100%;
+}
+.duo-tile {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+  min-height: 5.25rem;
+  padding: 6px 4px;
+  box-sizing: border-box;
+  border: 2px solid #4f7fb8;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 2px 0 var(--blue-soft-shadow);
+}
+.duo-tile[data-empty] {
+  border-style: dashed;
+  border-color: var(--blue-soft-shadow);
+  background: transparent;
+  box-shadow: none;
+}
+.duo-tile-digit {
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--blue-ink);
+}
+.duo-tile-art {
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.duo-tile-art svg,
+.duo-key-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.duo-wait-line {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 700;
+  color: var(--blue-ink);
+}
+
+/* The keypad: number + picture on every key, 7 8 9 / 4 5 6 / 1 2 3 / 0 and Erase. */
+.duo-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+  width: 100%;
+}
+.duo-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 4px 6px;
+  border: 2px solid #4f7fb8;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--blue-ink);
+  box-shadow: 0 2px 0 var(--blue-soft-shadow);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.duo-key-0 {
+  grid-column: span 2;
+}
+.duo-key-digit {
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.duo-key-art {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+}
+.duo-key-erase {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.duo-key[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
+}
+.duo-key:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .duo-key:not([aria-disabled='true']):hover {
+    background: var(--sky);
+  }
+}
+
+/* The game: the two scores with their marks, whose turn, and the marks on found pairs. */
+.duo-mark {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  stroke: var(--paper);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.duo-mark-you {
+  fill: var(--duo-you);
+}
+.duo-mark-friend {
+  fill: var(--duo-friend);
+}
+.duo-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 2px 10px 2px 6px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: var(--paper);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.duo-score-you {
+  color: #8f2f12;
+}
+.duo-score-friend {
+  color: #1d5a94;
+}
+.duo-score-you[data-turn] {
+  border-color: var(--duo-you);
+}
+.duo-score-friend[data-turn] {
+  border-color: var(--duo-friend);
+}
+.duo-turn {
+  font-weight: 800;
+  color: var(--blue-ink);
+}
+.duo-turn[data-mine] {
+  color: #8f2f12;
+}
+.duo-practice .pexeso-board[data-waiting] .pexeso-card {
+  cursor: default;
+}
+.duo-practice .pexeso-card[data-by='you'] {
+  border-color: var(--duo-you);
+  background: #fdebe4;
+}
+.duo-practice .pexeso-card[data-by='friend'] {
+  border-color: var(--duo-friend);
+  background: #e6f1fb;
+}
+.duo-practice .pexeso-card > .duo-mark {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: max(14px, calc(var(--card) * 0.26));
+  height: max(14px, calc(var(--card) * 0.26));
+}
+
+/* End screen: the friend's Play again is awaited (aria-disabled, focus stays on it). */
+.summary .primary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.duo-again-wait {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 700;
+  color: var(--blue-ink);
+}
+.duo-again-wait:empty {
+  min-height: 0;
+}
