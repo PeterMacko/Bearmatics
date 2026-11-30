@@ -524,9 +524,13 @@ for (const sk of [false, true])
       await context.close();
     }
     // 200% text: the landscape status column inside the window, the upright status under the bear.
-    for (const { w, h } of [
-      { w: 844, h: 390 },
-      { w: 390, h: 844 },
+    // QA375-01/02: at 320x568 (the app bar wraps to two rows when signed in) the You/Friend text
+    // is clear of the lesson bear and of every app-bar element, and 15 pictures fit without page
+    // scroll at cards of 48 px or more.
+    for (const { w, h, size } of [
+      { w: 844, h: 390, size: 6 },
+      { w: 390, h: 844, size: 6 },
+      { w: 320, h: 568, size: 15 },
     ]) {
       const context = await browser.newContext({
         viewport: { width: w, height: h },
@@ -538,40 +542,56 @@ for (const sk of [false, true])
       const rooms = await mockRooms(page);
       await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
       await page.addStyleTag({ content: 'html{font-size:200% !important}' });
-      await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false });
+      await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false, level: size === 15 ? 8 : 6 });
       await page.locator('.duo-start').click();
       await expect(page.locator('.duo-tile').first()).toBeVisible();
-      rooms.state(mockSnap(6, { turn: 2, open: [] }), { k: 'turn', seat: 2 });
+      rooms.state(mockSnap(size, { turn: 2, open: [] }), { k: 'turn', seat: 2 });
       await expect(page.locator('.duo-practice')).toBeVisible();
       await page.waitForTimeout(SETTLE_WAIT_MS);
       const fit = await page.evaluate(() => {
         const bear = document.querySelector('.companion .bear-scene')!.getBoundingClientRect();
+        const bar = [...document.querySelectorAll('.app-bar, .app-bar *')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0);
         const texts = [
           ...document.querySelectorAll('.duo-status .duo-score > span[aria-hidden], .duo-turn'),
         ];
+        const over = (r: DOMRect, b: DOMRect) =>
+          r.left < b.right - 2 &&
+          b.left < r.right - 2 &&
+          r.top < b.bottom - 2 &&
+          b.top < r.bottom - 2;
         let underBear = 0;
+        let underBar = 0;
         let outside = 0;
         for (const el of texts) {
           const range = document.createRange();
           range.selectNodeContents(el);
           for (const r of range.getClientRects()) {
             if (r.right > document.documentElement.clientWidth + 1) outside++;
-            if (
-              r.left < bear.right - 2 &&
-              bear.left < r.right - 2 &&
-              r.top < bear.bottom - 2 &&
-              bear.top < r.bottom - 2
-            )
-              underBear++;
+            if (over(r, bear)) underBear++;
+            underBar += bar.filter((b) => over(r, b)).length;
           }
         }
+        const cards = [...document.querySelectorAll('.pexeso-card')].map(
+          (c) => c.getBoundingClientRect().width,
+        );
         return {
           underBear,
+          underBar,
           outside,
           x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+          card: Math.floor(Math.min(...cards)),
         };
       });
-      expect(fit, `${w}x${h} 200%`).toEqual({ underBear: 0, outside: 0, x: 0 });
+      const where = `${w}x${h} 200%`;
+      const { y, card, ...clear } = fit;
+      expect(clear, where).toEqual({ underBear: 0, underBar: 0, outside: 0, x: 0 });
+      if (size === 15) {
+        expect(y, `${where} page scroll`).toBe(0);
+        expect(card, `${where} smallest card`).toBeGreaterThanOrEqual(48);
+      }
       await context.close();
     }
   });

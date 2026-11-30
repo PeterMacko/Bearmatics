@@ -376,6 +376,36 @@
     }
   }
 }
+/* QA375-01: the narrowest upright board (320 px phone at 200% text, workspace under 10em, the
+   case the rule above leaves out): the status needs 3 rows, which reached up under the centred
+   bear and hid "You". There the bear moves to the top left corner and the status takes the room
+   right of it, so the scores stay clear of the bear and the board keeps its height. The
+   workspace is a size container only while the 2-player game shows (em = the text size). */
+.compact-practice .workspace:has(.duo-practice) {
+  container: duo-workspace / inline-size;
+}
+@media (orientation: portrait) {
+  @container duo-workspace (max-width: 9.99em) {
+    .compact-practice .workspace:has(.duo-practice) .companion {
+      left: 0;
+      transform: none;
+    }
+    .compact-practice .duo-practice .practice-header {
+      padding-left: calc(var(--practice-bear-size) + 6px);
+    }
+    /* QA375-02: the 3 rows a little tighter (chips stay 32 px+, the turn line keeps its height so
+       its letters stay clear of the chip in Firefox), so 15 pictures fit without page scroll. */
+    .compact-practice .duo-practice .duo-status {
+      row-gap: 2px;
+    }
+    .compact-practice .duo-practice .duo-score {
+      line-height: 1.05;
+    }
+    .compact-practice .duo-practice .duo-turn {
+      margin-top: 2px;
+    }
+  }
+}
 /* Short windows: the Play again note is one more line on the end screen; the time line and the
    note sit a little closer so it does not make the page scroll (320x568, 360x640, 844x390). */
 @media (max-height: 760px) {
