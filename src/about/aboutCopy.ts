@@ -105,6 +105,14 @@ export const aboutCopy = {
       'The profile is only a nickname and a bear your child dresses from parts (fur, background, something for the head, neck and eyes); the bear look is stored as five numbers, no photo or real name. The account can be deleted any time.',
       'Sign out and Delete account first ask a question for a grown-up, so a child cannot press them by mistake.',
     ],
+    // SCRUM-373: Matching pairs with a friend (2 devices).
+    friendTitle: 'Matching pairs with a friend',
+    friend: [
+      'In Matching pairs (Logic levels 6–8) two children can play together, each on their own device: one taps Start a game and gets a 4-digit code (every digit has its own animal picture), the other taps Join a game and types it. They take turns; a pair found means another go.',
+      'What is sent: only the game itself (which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare). No names, nicknames, accounts or bears; the other player is just “Friend”.',
+      'How long: a game is deleted 10 minutes after both players left, at the latest 2 hours after it started. Codes are not logged, and nothing goes to third parties. To stop code guessing, wrong codes are counted for one minute in memory only.',
+      'Signed in, a finished game gives 2 points for a win or a draw and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing.',
+    ],
     dataTitle: 'Your data',
     data: [
       'Without an account nothing about your child is stored on our server.',
@@ -234,6 +242,13 @@ export const aboutCopy = {
       'Rebríček ukazuje prezývku, medveďa, medvedí odznak, sériu a body hráčov; v profile sa môžeš skryť.',
       'Profil je len prezývka a medvedík, ktorého si dieťa oblečie z dielikov (srsť, pozadie, niečo na hlavu, krk a oči); vzhľad medvedíka sa ukladá ako päť čísel, žiadna fotka ani skutočné meno. Účet sa dá kedykoľvek zmazať.',
       'Pri odhlásení a zmazaní účtu sa najprv objaví otázka pre dospelého, aby to dieťa neurobilo omylom.',
+    ],
+    friendTitle: 'Pexeso s kamarátom',
+    friend: [
+      'V Pexese (Logika, úrovne 6–8) môžu hrať dve deti spolu, každé na svojom zariadení: jedno ťukne na Začať hru a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka), druhé ťukne na Pripojiť sa a kód napíše. Striedajú sa; kto nájde dvojicu, hrá znova.',
+      'Čo sa posiela: iba samotná hra (ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare). Žiadne mená, prezývky, účty ani medvede; druhý hráč je len „Kamarát“.',
+      'Ako dlho: hra sa zmaže 10 minút po tom, čo obaja hráči odišli, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu, iba v pamäti.',
+      'Po prihlásení dá dohraná hra 2 body za výhru alebo remízu a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
     ],
     dataTitle: 'Vaše údaje',
     data: [
