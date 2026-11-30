@@ -1,6 +1,5 @@
-/* Dress your bear (SCRUM-249, SCRUM-273). Part of index.css, right after account.css; keep the
-   import order. */
-/* ---------- Dress your bear (SCRUM-249) ---------- */
+/* ---------- Dress your bear (SCRUM-249, SCRUM-273) ---------- Part of index.css, right after
+   account.css; keep the import order. */
 .profile-look {
   display: flex;
   flex-wrap: wrap;

@@ -1,5 +1,6 @@
-/* The lesson time line on the signed-in summary (SCRUM-211). Part of index.css, right after
-   level-age.css; keep the import order. */
+/* The lesson time line on the signed-in summary (SCRUM-211): its short-screen and phone rules.
+   The line itself (`.lesson-time`, under the first-try score) is in practice.css. Part of
+   index.css, right after level-age.css; keep the import order. */
 /* SCRUM-211: the lesson time line must not make the signed-in summary scroll on phones (worst
    case: calculation line, new badge and streak). On short screens the score and the time sit
    closer together and a little spacing above and below gives the line its room. */

@@ -1,6 +1,7 @@
 /* Profile: greeting, the bear, rows and pencils (SCRUM-281). Part of index.css, right after
    dress-bear.css; keep the import order. */
-/* ---------- Profile: rows, edit windows, grown-up question (SCRUM-281) ---------- */
+/* ---------- Profile: greeting, bear and rows (SCRUM-281); the edit windows and the grown-up
+   question are in profile-windows.css ---------- */
 /* Greeting left; the bear with "Dress your bear" under it on the right. */
 .profile-top {
   display: flex;

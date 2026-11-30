@@ -1,5 +1,9 @@
-/* Lessons: exercise, summary, leave dialog, hints, lesson time. Part of index.css; keep the import
-   order (bear-moods.css and number-pad.css follow). */
+/* Lessons: exercise, summary, leave dialog, hints, lesson time (its short-screen rules are in
+   lesson-time.css). Part of index.css; keep the import order (bear-moods.css and number-pad.css
+   follow). Kept in one piece on purpose (SCRUM-335 W4): it is a few lines over the ~550 guide,
+   and the phone blocks after the leave dialog (max-width 850px and 620px) hold rules for the
+   level menu, the exercise and the summary together, so a cut at the summary would not separate
+   the topics. */
 .practice {
   min-width: 0;
   padding-block: 16px;
