@@ -147,7 +147,6 @@ async function ignored(players, tap, ms = 500) {
 }
 
 const lat = { other: [], echo: [], closeDelay: [] };
-const seatOf = (s) => (s.you === 1 ? 'A' : 'B');
 
 /** One flip by the player on turn; measures send -> other screen and send -> own screen. */
 async function flipAndMeasure(R, by, i) {
@@ -311,7 +310,7 @@ try {
     const awayBack =
       kind === 'rst'
         ? {
-            friendAway: R.A.count((e, k) => e.type === 'friend' && e.status === 'away') > 0,
+            friendAway: R.A.count((e) => e.type === 'friend' && e.status === 'away') > 0,
             friendBack: R.A.log.slice(nA2).some((e) => e.type === 'friend' && e.status === 'back'),
           }
         : {};
