@@ -6,6 +6,7 @@ import { setLanguage } from './support/language';
 for (const language of ['en', 'sk']) {
   test(`touch tablet orientation and locale preserve practice ${language}`, async ({
     browser,
+    browserName,
   }, testInfo) => {
     const context = await browser.newContext({
       baseURL: testInfo.project.use.baseURL,
@@ -24,6 +25,10 @@ for (const language of ['en', 'sk']) {
           () => navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches,
         ),
       ).toBe(true);
+      // The branch each engine tests (W3a follow-up 9): touch points in Chromium only.
+      expect(await page.evaluate(() => navigator.maxTouchPoints > 0)).toBe(
+        browserName === 'chromium',
+      );
       await page.getByRole('button', { name: 'Let’s count' }).click();
       const input = page.getByRole('textbox');
       await expect(input).toHaveAttribute('readonly', '');
