@@ -4,7 +4,7 @@ import { answerFor, fillAnswer } from './maths';
 import { mockAccount, mockLessonApi } from './mockApi';
 
 // SCRUM-172 e2e specs (buttons, bear-tap): the texts in English and Slovak, opening the app on a
-// device, a maths lesson to the summary, the signed-in mock with a frozen streak, page scroll, 200%
+// device, a maths or English lesson, the signed-in mock with a frozen streak, page scroll, 200%
 // text and the English failure message.
 
 export const COPY = {
@@ -66,6 +66,14 @@ export async function startMaths(page: Page, lang: Lang) {
   await pickFive(page);
   await page.locator('.start-button').click();
   await expect(page.locator('.equation')).toBeVisible();
+}
+
+/** Starts an English lesson: the Level 3 write lesson, or the word-choice lesson. */
+export async function startEnglish(page: Page, lang: Lang, write: boolean) {
+  await page.getByRole('button', { name: COPY[lang].english, exact: true }).click();
+  if (write) await page.getByRole('radio', { name: /^(Level|Úroveň) 3 / }).click();
+  await page.locator('.start-button').click();
+  await expect(page.locator(write ? '.write-input' : '.word-option').first()).toBeVisible();
 }
 
 export async function finishLesson(page: Page) {

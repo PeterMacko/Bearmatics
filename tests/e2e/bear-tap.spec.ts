@@ -1,25 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE } from './support/devices';
 import { nextFrames } from './support/layout';
-import {
-  COPY,
-  type Lang,
-  open,
-  startMaths,
-  pageScroll,
-  bigText,
-  messageShown,
-} from './support/buttonsBear';
+import { COPY, open, startMaths, startEnglish, bigText } from './support/buttonsBear';
 
 // SCRUM-172: tapping the bear shows its bubble without moving focus or changing the lesson, on
 // every defined device in English and Slovak, and the tapped bear hops (none with reduced motion).
-
-async function startEnglish(page: Page, lang: Lang, write: boolean) {
-  await page.getByRole('button', { name: COPY[lang].english, exact: true }).click();
-  if (write) await page.getByRole('radio', { name: /^(Level|Úroveň) 3 / }).click();
-  await page.locator('.start-button').click();
-  await expect(page.locator(write ? '.write-input' : '.word-option').first()).toBeVisible();
-}
 
 /**
  * QA178-01: every point of the bear's visible box (12x12 grid, clipped to the window) is the
@@ -113,33 +98,6 @@ for (const device of ALL_DEVICES) {
         await expect(page.locator('.bear-bubble')).toHaveText(COPY.en.bubble);
         await expect(input).toBeFocused();
         await expect(input).toHaveValue('ab');
-      }
-    });
-  }
-}
-
-// QA178-02: at 200% text on small phones the 'could not play' line shows only Try again (the
-// message stays in the alert for screen readers), Try again is on screen without the child
-// scrolling, and the write lesson does not scroll (it did not before SCRUM-172).
-for (const device of [DEVICE.smallPhone, DEVICE.phone360, DEVICE.phone369]) {
-  for (const lang of ['en', 'sk'] as const) {
-    test(`${device.name} ${device.width}x${device.height} 200% ${lang}: word failure shows Try again on screen`, async ({
-      page,
-    }) => {
-      const c = COPY[lang];
-      for (const write of [false, true]) {
-        await page.route('**/audio/words/*.mp3', (route) => route.abort());
-        await open(page, device, lang);
-        await bigText(page);
-        await startEnglish(page, lang, write);
-        const alert = page.getByRole('alert');
-        await expect(alert).toBeVisible();
-        await expect(alert).toContainText(c.wordFailed);
-        const retry = alert.getByRole('button', { name: c.tryAgain, exact: true });
-        await nextFrames(page);
-        await expect(retry).toBeInViewport({ ratio: 1 });
-        expect(await messageShown(page)).toBe(false);
-        if (write) expect((await pageScroll(page)).y).toBe(0);
       }
     });
   }

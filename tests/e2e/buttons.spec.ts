@@ -7,6 +7,7 @@ import {
   open,
   pickFive,
   startMaths,
+  startEnglish,
   finishLesson,
   pageScroll,
   signedIn,
@@ -206,6 +207,33 @@ for (const device of ALL_DEVICES) {
       expect(await messageShown(page)).toBe(true);
       await nextFrames(page);
       expect(await pageScroll(page)).toEqual({ x: 0, y: 0 });
+    });
+  }
+}
+
+// QA178-02: at 200% text on small phones the 'could not play' line shows only Try again (the
+// message stays in the alert for screen readers), Try again is on screen without the child
+// scrolling, and the write lesson does not scroll (it did not before SCRUM-172).
+for (const device of [DEVICE.smallPhone, DEVICE.phone360, DEVICE.phone369]) {
+  for (const lang of ['en', 'sk'] as const) {
+    test(`${device.name} ${device.width}x${device.height} 200% ${lang}: word failure shows Try again on screen`, async ({
+      page,
+    }) => {
+      const c = COPY[lang];
+      for (const write of [false, true]) {
+        await page.route('**/audio/words/*.mp3', (route) => route.abort());
+        await open(page, device, lang);
+        await bigText(page);
+        await startEnglish(page, lang, write);
+        const alert = page.getByRole('alert');
+        await expect(alert).toBeVisible();
+        await expect(alert).toContainText(c.wordFailed);
+        const retry = alert.getByRole('button', { name: c.tryAgain, exact: true });
+        await nextFrames(page);
+        await expect(retry).toBeInViewport({ ratio: 1 });
+        expect(await messageShown(page)).toBe(false);
+        if (write) expect((await pageScroll(page)).y).toBe(0);
+      }
     });
   }
 }

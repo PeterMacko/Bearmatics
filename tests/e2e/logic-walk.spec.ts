@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_MS, openLogic, startLesson, puzzle, rightPath } from './support/logic';
 
-// SCRUM-262: Logic level 1: walking the bear (right and wrong walks, keyboard, double taps, reduced
-// motion).
+// SCRUM-262: Logic level 1: walking the bear (right and wrong walks, keyboard, double taps).
 
 test('right walk: the bear ends on the honey, happy bear, Next; first try counted on the summary', async ({
   page,
@@ -135,25 +134,4 @@ test('QA271-01: right after a wrong walk an arrow tap counts at once and Go walk
     timeout: 300,
   });
   await expect(page.locator('#answer-feedback')).not.toHaveText('');
-});
-
-test('reduced motion: the demo is three still steps, then the puzzle', async ({ browser }) => {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    reducedMotion: 'reduce',
-  });
-  const page = await context.newPage();
-  await openLogic(page);
-  await page.locator('.logic-home .start-button').click();
-  await expect(page.locator('.logic-demo-still .demo-frame')).toHaveCount(3);
-  const animations = await page
-    .locator('.logic-demo')
-    .evaluate((el) => el.getAnimations({ subtree: true }).length);
-  expect(animations).toBe(0);
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: 8000 });
-  // The bear jumps from cell to cell: no transition.
-  expect(
-    await page.locator('.logic-bear').evaluate((el) => getComputedStyle(el).transitionDuration),
-  ).toMatch(/^0s/);
-  await context.close();
 });

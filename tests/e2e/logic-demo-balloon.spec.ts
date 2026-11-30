@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_MS, openLogic, puzzle } from './support/logic';
 
-// SCRUM-289 / SCRUM-294: the Logic demo once per device and the "?" balloon.
+// SCRUM-289 / SCRUM-294: the Logic demo once per device (three still steps with reduced motion,
+// SCRUM-262) and the "?" balloon.
 
 const DEMO_SEEN_KEY = 'bearmatics-logic-demo-seen';
 const demoFlag = (page: Page) => page.evaluate((key) => localStorage.getItem(key), DEMO_SEEN_KEY);
@@ -65,6 +66,27 @@ test('demo once per device: blocked storage plays the demo at every lesson (as b
     await page.locator('.back-button').click();
     await expect(page.locator('.logic-home')).toBeVisible();
   }
+});
+
+test('reduced motion: the demo is three still steps, then the puzzle', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  await openLogic(page);
+  await page.locator('.logic-home .start-button').click();
+  await expect(page.locator('.logic-demo-still .demo-frame')).toHaveCount(3);
+  const animations = await page
+    .locator('.logic-demo')
+    .evaluate((el) => el.getAnimations({ subtree: true }).length);
+  expect(animations).toBe(0);
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: 8000 });
+  // The bear jumps from cell to cell: no transition.
+  expect(
+    await page.locator('.logic-bear').evaluate((el) => getComputedStyle(el).transitionDuration),
+  ).toMatch(/^0s/);
+  await context.close();
 });
 
 /** The balloon's box, the board's box and what a tap at the balloon's centre would hit. */
