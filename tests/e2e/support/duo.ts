@@ -1,0 +1,154 @@
+import { expect, type Browser, type Page } from '@playwright/test';
+import { mockSignedOut } from './mockApi';
+import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
+
+// SCRUM-372/373: Pexeso with a friend against the local rooms server (`npm run rooms:dev`,
+// started by playwright.developer.config.ts on :8790).
+
+export const ROOMS = 'ws://127.0.0.1:8790';
+/** A port nothing listens on: "Playing with a friend does not work right now". */
+export const DEAD_ROOMS = 'ws://127.0.0.1:9';
+
+/** A page that sees the puzzle at once (no Logic demo) and is signed out (no API on :4186). */
+export async function duoPage(
+  browser: Browser,
+  { viewport = { width: 390, height: 844 }, mockApi = true } = {},
+): Promise<Page> {
+  const context = await browser.newContext({ viewport });
+  await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+  const page = await context.newPage();
+  if (mockApi) await mockSignedOut(page, '401');
+  return page;
+}
+
+/** Opens Logic, chooses a Pexeso level and With a friend, and presses Start: the hub. */
+export async function openHub(
+  page: Page,
+  { level = 6, sk = false, rooms = ROOMS, goto = true } = {},
+) {
+  if (goto) await page.goto(`/?rooms=${encodeURIComponent(rooms)}${sk ? '&lang=sk' : ''}`);
+  await page
+    .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
+    .first()
+    .click();
+  await page.locator(`.logic-home .level-${level}`).click();
+  await page.locator('.players-options label').nth(1).click();
+  await expect(page.locator('.players-options input').nth(1)).toBeChecked();
+  await page.locator('.start-button').click();
+  await expect(page.locator('.duo-hub h2')).toBeFocused();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+}
+
+/** Start a game: returns the code read from the tiles' accessible name. */
+export async function startGame(page: Page): Promise<string> {
+  await page.locator('.duo-start').click();
+  const tiles = page.locator('.duo-tiles');
+  await expect(tiles).toHaveAttribute('aria-label', /\d.*\d.*\d.*\d/);
+  const label = (await tiles.getAttribute('aria-label')) ?? '';
+  return (label.match(/\d/g) ?? []).join('');
+}
+
+/** Join with `code`: typed on the hardware keyboard or tapped by picture on the keypad. */
+export async function joinGame(page: Page, code: string, how: 'keys' | 'pictures' = 'keys') {
+  await page.locator('.duo-join').click();
+  await expect(page.locator('.duo-keypad')).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  for (const digit of code) {
+    if (how === 'keys') await page.keyboard.press(digit);
+    else await page.locator(`.duo-key-${digit}`).click();
+  }
+}
+
+/** Two players in one room (A started, B joined); both boards shown. */
+export async function pairUp(
+  browser: Browser,
+  { level = 6, how = 'keys' as 'keys' | 'pictures' } = {},
+) {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  await openHub(a, { level });
+  const code = await startGame(a);
+  await openHub(b, { level });
+  await joinGame(b, code, how);
+  await expect(a.locator('.duo-practice')).toBeVisible();
+  await expect(b.locator('.duo-practice')).toBeVisible();
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  return { a, b, code };
+}
+
+/** Every card's accessible name. */
+export const names = (page: Page) =>
+  page
+    .locator('.pexeso-card')
+    .evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label') ?? ''));
+export const states = (page: Page) =>
+  page
+    .locator('.pexeso-card')
+    .evaluateAll((cards) => cards.map((c) => c.getAttribute('data-state') ?? ''));
+
+const pictureOf = (name: string) =>
+  /^(?:Card|Karta) \d+, (.*)$/.exec(name)?.[1] ?? name.split(', ')[0];
+
+/** Waits until one page has its turn (cards take taps) and returns it. */
+export async function onTurn(pages: Page[]): Promise<Page | null> {
+  for (let i = 0; i < 60; i++) {
+    for (const p of pages) {
+      if (await p.locator('.summary').count()) return null;
+      if (await p.locator('.duo-practice[data-my-turn]').count()) return p;
+    }
+    await pages[0].waitForTimeout(100);
+  }
+  throw new Error('nobody got the turn');
+}
+
+/** Taps card i on page p and waits until it is face up there. */
+export async function tap(p: Page, i: number) {
+  await p.waitForTimeout(TURN_WAIT_MS);
+  await p.locator('.pexeso-card').nth(i).click();
+  await expect(p.locator('.pexeso-card').nth(i)).not.toHaveAttribute('data-state', 'down');
+}
+
+/**
+ * Plays the whole board with both pages from memory (both screens see every turned card).
+ * `winner`: that page takes every pair it can and the other always misses when it can.
+ */
+export async function playToEnd(pages: [Page, Page], { winner }: { winner?: Page } = {}) {
+  const known = new Map<number, string>();
+  for (let guard = 0; guard < 200; guard++) {
+    const p = await onTurn(pages);
+    if (!p) return;
+    const list = await names(p);
+    const st = await states(p);
+    list.forEach((n, i) => {
+      if (st[i] !== 'down') known.set(i, pictureOf(n));
+    });
+    const free = st.map((s, i) => i).filter((i) => st[i] === 'down');
+    const pairOf = (i: number) =>
+      free.find((j) => j !== i && known.has(j) && known.get(j) === known.get(i));
+    const wantsPair = !winner || p === winner;
+    const knownPair = free.find((i) => known.has(i) && pairOf(i) !== undefined);
+    let first: number;
+    if (wantsPair && knownPair !== undefined) first = knownPair;
+    else first = free.find((i) => !known.has(i)) ?? free[0];
+    await tap(p, first);
+    known.set(first, pictureOf((await names(p))[first]));
+    const st2 = await states(p);
+    const free2 = st2.map((s, i) => i).filter((i) => st2[i] === 'down');
+    const partner = free2.find((j) => known.get(j) === known.get(first));
+    let second: number;
+    if (wantsPair && partner !== undefined) second = partner;
+    else
+      second =
+        free2.find((j) => !known.has(j) && j !== partner) ??
+        free2.find((j) => j !== partner) ??
+        free2[0];
+    await p.waitForTimeout(TURN_WAIT_MS);
+    await p.locator('.pexeso-card').nth(second).click();
+    // A pair keeps the turn; a miss shows 1.5 s, then the turn passes.
+    await p.waitForTimeout(250);
+    const after = await names(p);
+    if (after.length && after[second]) known.set(second, pictureOf(after[second]));
+    if (known.get(second) !== known.get(first)) await p.waitForTimeout(1600);
+  }
+  throw new Error('game did not end');
+}

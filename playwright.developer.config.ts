@@ -29,5 +29,12 @@ export default defineConfig(base, {
       reuseExistingServer: false,
       timeout: 120_000,
     },
+    // SCRUM-372/373: the local 2-player rooms server (tests/e2e/duo.spec.ts, ?rooms=ws://127.0.0.1:8790).
+    {
+      command: 'npm run rooms:dev',
+      url: 'http://127.0.0.1:8790/health',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
   ],
 });
