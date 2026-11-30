@@ -28,7 +28,6 @@ import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
 import LeaveDialog from './LeaveDialog';
-import PexesoHelpDialog from './logic/PexesoHelpDialog';
 import LeaderboardDialog from './progress/LeaderboardDialog';
 import StreakOffer from './progress/StreakOffer';
 import SettingsDialog from './SettingsDialog';
@@ -567,7 +566,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         />
       )}
       {maths.hint}
-      {pexeso.help && <PexesoHelpDialog t={t} {...pexeso.help} />}
+      {pexeso.help}
       {leaveOpen && (
         <LeaveDialog
           t={t}

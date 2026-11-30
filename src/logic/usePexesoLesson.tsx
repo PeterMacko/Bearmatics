@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { fill, type Copy } from '../i18n';
+import PexesoHelpDialog from './PexesoHelpDialog';
 import PexesoView from './PexesoView';
 import {
   asProgress,
@@ -177,9 +178,16 @@ export function usePexesoLesson(
         }
       : null;
 
-  /** The help window's part (App's windows): null while it is closed. */
-  const help =
-    helpOpen && game ? { signedIn, signedOut, helpRef, onClose: () => setHelpOpen(false) } : null;
+  /** The help window (App places it among its windows). */
+  const help = helpOpen && game && (
+    <PexesoHelpDialog
+      t={t}
+      signedIn={signedIn}
+      signedOut={signedOut}
+      helpRef={helpRef}
+      onClose={() => setHelpOpen(false)}
+    />
+  );
 
   return { kind, start, help };
 }
