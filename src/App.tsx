@@ -42,6 +42,10 @@ import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
 import { bearMood, hasProgress, progressValue } from './session';
 
+// Every game, in the order the lessons are ended on the way out (and looked for on screen).
+const GAMES = ['maths', 'listen', 'write', 'bearPath', 'patterns', 'search', 'pexeso'] as const;
+type GameName = (typeof GAMES)[number];
+
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
   const [language, setLanguage] = useState<Language>(startLanguage);
@@ -82,21 +86,20 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  // Every game's state (one lesson runs at a time), in the order the lessons are ended on the way
-  // out; the lesson hooks below are listed in the same order.
-  const games = [
-    mathsState,
-    listenState,
-    writeState,
-    bearPathState,
-    patternState,
-    searchState,
-    pexesoState,
-  ];
-  // The game whose lesson is on screen (-1: none). Its running lesson drives the bear, progress,
-  // Back and feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
-  const on = games.findIndex((game) => game.running);
-  const running = on < 0 ? null : games[on].running;
+  // Every game's state by name (one lesson runs at a time); the lesson hooks pair by the same names.
+  const states = {
+    maths: mathsState,
+    listen: listenState,
+    write: writeState,
+    bearPath: bearPathState,
+    patterns: patternState,
+    search: searchState,
+    pexeso: pexesoState,
+  } satisfies Record<GameName, unknown>;
+  // The game whose lesson is on screen. Its running lesson drives the bear, progress, Back and
+  // feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
+  const onScreen = GAMES.find((game) => states[game].running);
+  const running = onScreen ? states[onScreen].running : null;
   const active = running?.progress ?? null;
   // The lesson plays its own cues: no answer melodies, only the completion fanfare.
   const fanfareOnly = running?.sounds === 'fanfare-only';
@@ -201,7 +204,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     focusMenuHeading.current = true;
     words.stop();
     // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
-    for (const game of games) game.end();
+    for (const game of GAMES) states[game].end();
     hideDemo();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
     picks.end();
@@ -277,8 +280,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
-  const lessonKind: LessonKind | null =
-    on < 0 ? null : [maths, listen, write, bearPath, patterns, search, pexeso][on].kind;
+  const lessons = { maths, listen, write, bearPath, patterns, search, pexeso };
+  const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
