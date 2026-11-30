@@ -102,9 +102,12 @@ test.describe('menu (AC 1)', () => {
         await row.locator('input').check({ force: true });
         // SCRUM-372: the count's place shows Alone / With a friend instead (same room: the menu
         // does not move).
-        await expect(page.locator('.selection .session-options:not(.players-options)')).toHaveCount(
-          0,
-        );
+        // The count stays only as invisible, inert room under the players choice.
+        await expect(
+          page.locator(
+            '.selection .session-options:not(.players-options):not(.session-options-off)',
+          ),
+        ).toHaveCount(0);
         await expect(page.locator('.selection .players-options')).toBeVisible();
         await expect(page.getByRole('radio', { name: /(exercises|príkladov)$/ })).toHaveCount(0);
       }

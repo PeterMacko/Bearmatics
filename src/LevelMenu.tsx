@@ -110,7 +110,13 @@ export default function LevelMenu<L extends number>({
             out of reach, so the menu does not reflow and Start does not move when a level is
             chosen. */}
         {players && withoutSize?.(level) ? (
-          <PlayersChoice t={t} players={players.value} onChange={players.onChange} />
+          // SCRUM-372: Alone / With a friend over the invisible count, in one grid cell: the
+          // room is the count's (as on the other Pexeso menus), so the menu does not reflow when
+          // a Pexeso level is chosen, at any text size.
+          <div className="players-slot">
+            <SizeChoice t={t} name={sizeName} size={size} off onChange={onSizeChange} />
+            <PlayersChoice t={t} players={players.value} onChange={players.onChange} />
+          </div>
         ) : (
           <SizeChoice
             t={t}

@@ -329,18 +329,23 @@ test('reduced motion: cards turn without animation on both screens (the check se
     await joinGame(b, code);
     await expect(a.locator('.duo-practice[data-my-turn]')).toBeVisible();
     await a.waitForTimeout(SETTLE_WAIT_MS);
-    // Animations of the board right after a card turned, on the tapping and the other screen.
-    const running = (p: Page) =>
-      p.locator('.pexeso-board').evaluate((board) => board.getAnimations({ subtree: true }).length);
+    // The turned card's face animation on the tapping and the other screen (computed style:
+    // independent of how long the 0.22 s animation already ran on a loaded machine).
+    const animation = (p: Page) =>
+      p
+        .locator('.pexeso-card')
+        .nth(0)
+        .locator('.pexeso-face')
+        .evaluate((face) => getComputedStyle(face).animationName);
     await a.locator('.pexeso-card').nth(0).click();
-    const mine = await running(a);
+    await expect(a.locator('.pexeso-card').nth(0)).not.toHaveAttribute('data-state', 'down');
+    const mine = await animation(a);
     await expect(b.locator('.pexeso-card').nth(0)).not.toHaveAttribute('data-state', 'down');
-    const theirs = await running(b);
+    const theirs = await animation(b);
     return { mine, theirs };
   };
-  expect(await motion(true)).toEqual({ mine: 0, theirs: 0 });
-  const normal = await motion(false);
-  expect(normal.mine + normal.theirs).toBeGreaterThan(0);
+  expect(await motion(true)).toEqual({ mine: 'none', theirs: 'none' });
+  expect(await motion(false)).toEqual({ mine: 'pexeso-flip', theirs: 'pexeso-flip' });
 });
 
 /** Moves keyboard focus to card i with Tab / Shift+Tab only and turns it with Enter or Space. */
