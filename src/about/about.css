@@ -257,7 +257,11 @@
   }
 }
 /* Only with very large text on a phone (200% at 320-390 px): the logo alone, its word stays the
-   link's accessible name. 13em = 208 px at normal text, so it never applies there. */
+   link's accessible name. 13em = 208 px at normal text, so it never applies there.
+   Redundant (SCRUM-335 W4 check): it repeats the 19em rule above for the same element and the
+   same container, and 13em < 19em, so it never changes a computed style (deleting it via CSSOM:
+   0 element diffs in Chromium and Firefox at 280-390 px, 100%/200%, en/sk, 20 of the 40 cases
+   with the bar under 13em; deleting the 19em rule instead: 356). Safe to delete in a CSS wave. */
 @container (max-width: 13em) {
   .about-home-name {
     position: absolute;

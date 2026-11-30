@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { mockAccount, mockLessonApi, mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
 /** Opens Logic and starts a Pexeso level (6 / 7 / 8); waits until the board takes taps. */
@@ -81,3 +82,24 @@ export async function playPerfect(page: Page): Promise<number> {
   }
   return turns;
 }
+
+/** Signed in (a 12-character nickname) with the lesson endpoints; records finish requests. */
+export const signedIn = (page: Page) =>
+  mockLessonApi(page, {
+    account: mockAccount('Medvedik1234', { leaderboard: false }),
+    progress: { points: 1234, streak: 3, frozen: false, today: true },
+    lessonId: 'c'.repeat(32),
+    lessonStatus: 201,
+    finish: (body) => ({
+      points: 1234 + body.points,
+      streak: 3,
+      frozen: false,
+      today: true,
+      added: body.points,
+      offer: null,
+    }),
+    record: true,
+  });
+
+/** Signed out: the server answers 401 for the account. */
+export const signedOut = (page: Page) => mockSignedOut(page, '401');

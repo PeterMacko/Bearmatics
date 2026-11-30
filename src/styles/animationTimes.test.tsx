@@ -36,10 +36,10 @@ const animation = (file: string, selector: string) => ms(declaration(file, selec
 
 describe('DEMO_MS (the moving demo timer) = the demo animations', () => {
   test.each([
-    ['logic.css', '.logic-demo-moving .demo-finger'],
-    ['logic.css', '.logic-demo-moving .demo-slot-arrow'],
-    ['logic.css', '.logic-demo-moving .demo-go'],
-    ['logic.css', '.logic-demo-moving .demo-bear'],
+    ['logic-demo.css', '.logic-demo-moving .demo-finger'],
+    ['logic-demo.css', '.logic-demo-moving .demo-slot-arrow'],
+    ['logic-demo.css', '.logic-demo-moving .demo-go'],
+    ['logic-demo.css', '.logic-demo-moving .demo-bear'],
     ['patterns.css', '.pattern-demo-moving .pattern-demo-finger'],
     ['patterns.css', '.pattern-demo-moving .pattern-demo-mover'],
     ['patterns.css', '.pattern-demo-moving .pattern-demo-question'],
@@ -59,17 +59,17 @@ test('BALLOON_FADE_MS (Logic "?" balloon) = its pop-in animation and its fade tr
 });
 
 test('BEAR_REACTION_MS = the cheer, and the wave and think end within it', () => {
-  expect(animation('practice.css', '.bear-happy .bear-character')).toBe(BEAR_REACTION_MS);
-  expect(animation('practice.css', '.bear-happy .bear-arm-right')).toBeLessThanOrEqual(
+  expect(animation('bear-moods.css', '.bear-happy .bear-character')).toBe(BEAR_REACTION_MS);
+  expect(animation('bear-moods.css', '.bear-happy .bear-arm-right')).toBeLessThanOrEqual(
     BEAR_REACTION_MS,
   );
-  expect(animation('practice.css', '.bear-sad .bear-character')).toBeLessThanOrEqual(
+  expect(animation('bear-moods.css', '.bear-sad .bear-character')).toBeLessThanOrEqual(
     BEAR_REACTION_MS,
   );
 });
 
 test('the bear tap hop (1 s) ends within BEAR_TAP_MS', () => {
-  expect(animation('practice.css', '.bear[data-tap-hop] .bear-hop')).toBe(1000);
+  expect(animation('bear-moods.css', '.bear[data-tap-hop] .bear-hop')).toBe(1000);
   expect(BEAR_TAP_MS).toBeGreaterThanOrEqual(1000);
 });
 

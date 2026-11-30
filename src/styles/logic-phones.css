@@ -1,0 +1,206 @@
+/* Logic on phones: portrait, short landscape and large text. Part of index.css, right after
+   logic-demo.css; keep the import order. */
+/* Phones (compact lessons), portrait: the shared centred bear and position on top (a smaller
+   bear on shorter phones; this size ladder serves the pattern lesson too), Show me at the top
+   right; then the board, the plan, the pad with Go beside it, and the feedback line. */
+@media (orientation: portrait) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
+    --practice-bear-size: 120px;
+  }
+  .compact-practice .logic-practice {
+    position: relative;
+    --cell-gap: 3px;
+    --board-pad: 4px;
+  }
+  .compact-practice .workspace:has(.logic-practice) .companion {
+    z-index: 1;
+  }
+  .compact-practice .logic-play {
+    grid-template-columns: minmax(0, 1fr) max-content max-content minmax(0, 1fr);
+    grid-template-areas:
+      'stage stage stage stage'
+      'plan plan plan plan'
+      '. pad actions .'
+      'feedback feedback feedback feedback';
+    gap: 8px;
+    margin-top: 6px;
+    align-items: center;
+  }
+  .compact-practice .logic-actions {
+    display: contents;
+  }
+  .compact-practice .logic-actions .answer-button {
+    grid-area: actions;
+    min-width: 0;
+    width: 100%;
+    padding-inline: 14px;
+  }
+  .compact-practice .logic-practice[data-solved] .arrow-pad {
+    display: none;
+  }
+  .compact-practice .logic-practice[data-solved] .logic-actions .answer-button {
+    grid-area: auto;
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .compact-practice .logic-show-me {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-height: var(--target);
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    max-width: calc(50% - var(--practice-bear-size) / 2 - 8px);
+  }
+  .compact-practice .arrow-pad {
+    gap: 6px;
+  }
+  .compact-practice .arrow-button {
+    width: 50px;
+    height: 50px;
+  }
+  .compact-practice .logic-practice .feedback {
+    min-height: 2.5em;
+    font-size: 0.85rem;
+  }
+}
+@media (orientation: portrait) and (max-height: 759px) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
+    --practice-bear-size: 80px;
+  }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
+    --practice-bear-size: 56px;
+  }
+}
+@media (orientation: portrait) and (max-width: 360px) {
+  .compact-practice .logic-play {
+    column-gap: 6px;
+  }
+  .compact-practice .arrow-pad {
+    gap: 4px;
+  }
+  .compact-practice .arrow-button {
+    width: var(--target);
+    height: var(--target);
+  }
+  .compact-practice .logic-actions .answer-button {
+    padding-inline: 10px;
+  }
+}
+
+/* Short landscape phones: header and bear in the left column (shared compact rules); the same
+   two-column grid as wide lessons, a little smaller. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .logic-play {
+    --key: var(--target);
+    margin-left: 110px;
+    margin-top: 0;
+    grid-template-columns: minmax(0, 1fr) var(--key) var(--key) var(--key);
+    grid-template-areas:
+      'stage slots slots slots'
+      'stage . up remove'
+      'stage left down right'
+      'stage go go go'
+      'stage show show show'
+      'feedback feedback feedback feedback';
+    column-gap: 6px;
+    row-gap: 6px;
+    align-items: center;
+    justify-items: stretch;
+  }
+  .compact-practice .logic-practice {
+    --cell-gap: 3px;
+    --board-pad: 3px;
+  }
+  .compact-practice .logic-practice .feedback {
+    min-height: 1.3em;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .logic-play .arrow-plan,
+  .compact-practice .logic-play .arrow-pad,
+  .compact-practice .logic-play .logic-actions {
+    display: contents;
+  }
+  .compact-practice .logic-play .arrow-slots {
+    grid-area: slots;
+    justify-content: space-between;
+  }
+  .compact-practice .logic-play .logic-remove {
+    grid-area: remove;
+  }
+  .compact-practice .logic-play .arrow-up {
+    grid-area: up;
+  }
+  .compact-practice .logic-play .arrow-left {
+    grid-area: left;
+  }
+  .compact-practice .logic-play .arrow-down {
+    grid-area: down;
+  }
+  .compact-practice .logic-play .arrow-right {
+    grid-area: right;
+  }
+  .compact-practice .logic-play .logic-actions .answer-button {
+    grid-area: go;
+    width: 100%;
+    min-width: 0;
+  }
+  .compact-practice .logic-play .logic-show-me {
+    grid-area: show;
+    width: 100%;
+    position: static;
+  }
+  .compact-practice .logic-play .arrow-button,
+  .compact-practice .logic-play .logic-remove {
+    width: var(--key);
+    height: var(--key);
+  }
+  .compact-practice .logic-play .arrow-slot {
+    width: calc((100% - 12px) / 4);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .compact-practice .logic-stage {
+    place-items: center;
+    padding-right: 6px;
+  }
+}
+
+/* Large text on a phone (the lesson narrower than 16em: never at 100% text on the defined
+   devices): Go and Show me get their own row under the arrows, so nothing runs off the side. */
+@container logic (max-width: 16em) {
+  .logic-play {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      'stage'
+      'plan'
+      'pad'
+      'actions'
+      'feedback' !important;
+  }
+  .logic-play .logic-actions {
+    display: flex !important;
+    grid-area: actions;
+    flex-wrap: wrap;
+  }
+  .logic-play .logic-actions .answer-button,
+  .logic-play .logic-show-me {
+    position: static !important;
+    grid-area: auto !important;
+    flex: 1 1 auto;
+    max-width: none !important;
+    min-height: var(--target);
+  }
+  .logic-play .arrow-pad {
+    justify-self: center;
+  }
+}

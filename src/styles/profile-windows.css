@@ -1,0 +1,79 @@
+/* Profile edit windows and the grown-up question (SCRUM-281). Part of index.css, right after
+   profile.css; keep the import order. */
+/* The windows: content scrolls inside the window (200% text, on-screen keyboard); the buttons
+   use the page's look (the dialog's default button rule is more specific, so restate it). */
+.hint-dialog:has(.profile-window) {
+  width: min(100%, 460px);
+  max-height: calc(var(--window-height, 100dvh) - 24px);
+}
+.profile-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  /* Room for the focus ring (3 px + 5 px offset) of the fields inside the scrolling window. */
+  padding: 9px;
+}
+.profile-window .account-error {
+  overflow-wrap: anywhere;
+}
+.profile-window-actions {
+  margin-top: 4px;
+}
+.profile-window-actions > * {
+  flex: 1 1 140px;
+}
+.hint-dialog .profile-window button.primary {
+  min-height: var(--target);
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: 0 3px 0 var(--blue-shadow);
+}
+.hint-dialog .profile-window button.primary:hover {
+  background: #295d94;
+}
+.hint-dialog .profile-window button.secondary {
+  border-radius: 12px;
+}
+.hint-dialog .profile-window button.danger-button {
+  min-height: var(--target);
+  padding: 4px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--accent);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.hint-dialog .profile-window button.danger-button:hover {
+  background: #fde8e6;
+}
+.hint-dialog .profile-window .profile-remove-email {
+  flex-basis: 100%;
+}
+.profile-warning,
+.grown-up-ask {
+  margin: 0;
+}
+.profile-warning {
+  padding: 10px 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+  background: #fff4f2;
+}
+.grown-up-ask {
+  font-weight: 700;
+}
+.grown-up-question {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.grown-up-field input {
+  max-width: 10rem;
+  font-size: 1.25rem;
+}

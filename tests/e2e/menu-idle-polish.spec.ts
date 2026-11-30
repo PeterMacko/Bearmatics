@@ -165,9 +165,11 @@ for (const [width, height] of [
       return animation?.currentTime;
     });
     await page.waitForTimeout(400);
-    const held = await page
-      .locator('.bear-character')
-      .evaluate((el) => el.getAnimations()[0]?.currentTime);
+    // Animation time and the page's clock together: on a loaded machine the waits and round
+    // trips below take longer than they say, so "resumed" is compared with the time that really
+    // passed, not with a fixed 600 ms.
+    const sway = (el: Element) => [Number(el.getAnimations()[0]?.currentTime), performance.now()];
+    const [held, heldAt] = await page.locator('.bear-character').evaluate(sway);
     expect(Math.abs(Number(held) - Number(pause))).toBeLessThan(40);
     await page.evaluate(() => {
       delete (document as any).hidden;
@@ -175,11 +177,11 @@ for (const [width, height] of [
     });
     await expect(page.locator('.bear')).toHaveAttribute('data-idle-motion', 'running');
     await page.waitForTimeout(300);
-    const resumed = await page
-      .locator('.bear-character')
-      .evaluate((el) => el.getAnimations()[0]?.currentTime);
+    const [resumed, resumedAt] = await page.locator('.bear-character').evaluate(sway);
     expect(Number(resumed)).toBeGreaterThan(Number(held));
-    expect(Number(resumed) - Number(held)).toBeLessThan(600);
+    // It goes on from where it was held: never further than the real time since then (+ one or
+    // two frames), so it did not jump ahead by the hidden time.
+    expect(Number(resumed) - Number(held)).toBeLessThan(resumedAt - heldAt + 50);
     await page.locator('.start-button').click();
     expect(await page.locator('.bear-character').evaluate((el) => el.getAnimations().length)).toBe(
       0,

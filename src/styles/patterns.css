@@ -21,13 +21,7 @@
   justify-items: center;
   margin-top: 8px;
 }
-.pattern-stage {
-  grid-area: stage;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-width: 0;
-}
+/* .pattern-stage shares the .logic-stage rule (logic.css). */
 .pattern-row {
   display: grid;
   grid-template-columns: repeat(var(--cols), var(--place));
@@ -54,7 +48,7 @@
   background: var(--paper);
 }
 .pattern-gap {
-  border: 3px dashed #6489b3;
+  border: 3px dashed var(--blue-soft);
   background: var(--sky);
 }
 .pattern-gap[data-filled] {
@@ -138,10 +132,10 @@
   margin: 0;
   padding: 4px;
   box-sizing: border-box;
-  border: 2px solid #6489b3;
+  border: 2px solid var(--blue-soft);
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 3px 0 #b9cde4;
+  box-shadow: 0 3px 0 var(--blue-soft-shadow);
   cursor: pointer;
 }
 .pattern-choice .pattern-picture {
@@ -267,7 +261,7 @@
   background: var(--paper);
 }
 .pattern-demo-gap {
-  border: 2px dashed #6489b3;
+  border: 2px dashed var(--blue-soft);
   background: var(--sky);
 }
 .pattern-demo-question {
@@ -288,7 +282,7 @@
 .pattern-demo-choice {
   width: calc(var(--d) * 1.2);
   height: calc(var(--d) * 1.2);
-  border: 2px solid #6489b3;
+  border: 2px solid var(--blue-soft);
   background: #fff;
 }
 .pattern-demo-mover {
@@ -403,12 +397,10 @@
 }
 
 /* Phones (compact lessons), portrait: the shared centred bear and position on top (a smaller
-   bear on shorter phones), Show me at the top right (the shared .logic-show-me rule); then the
-   row, the choices, the feedback line and Next. */
+   bear on shorter phones: the size ladder is shared with Logic in logic-phones.css), Show me at
+   the top right (the shared .logic-show-me rule); then the row, the choices, the feedback line
+   and Next. */
 @media (orientation: portrait) {
-  .compact-practice:has(.pattern-practice) {
-    --practice-bear-size: 120px;
-  }
   .compact-practice .pattern-practice {
     position: relative;
   }
@@ -425,16 +417,6 @@
   .compact-practice .pattern-practice .feedback {
     min-height: 2.5em;
     font-size: 0.85rem;
-  }
-}
-@media (orientation: portrait) and (max-height: 759px) {
-  .compact-practice:has(.pattern-practice) {
-    --practice-bear-size: 80px;
-  }
-}
-@media (orientation: portrait) and (max-height: 600px) {
-  .compact-practice:has(.pattern-practice) {
-    --practice-bear-size: 56px;
   }
 }
 

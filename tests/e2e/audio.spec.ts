@@ -27,6 +27,12 @@ test('native Web Audio is lazy, captures stronger bounded schedules and one gate
       const node = createOscillator.call(this);
       const note: Note = { frequency: 0, start: 0, stops: [] };
       state.notes.push(note);
+      // The app forgets a note when its `ended` event fires and cancels only the notes it still
+      // holds. Here it never hears `ended`, so every note counts as still sounding until the app
+      // stops it: "the next sound cancels the older ones" does not depend on how fast the test
+      // reaches the next sound (on a loaded machine Firefox's 1 s chime had already ended, so
+      // nothing was left to cancel and its stops had no null).
+      Object.defineProperty(node, 'onended', { configurable: true, get: () => null, set() {} });
       const start = node.start.bind(node),
         stop = node.stop.bind(node);
       const setFrequency = node.frequency.setValueAtTime.bind(node.frequency);

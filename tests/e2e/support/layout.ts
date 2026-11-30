@@ -13,6 +13,13 @@ export async function expectNoHorizontalScroll(page: Page) {
 export const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+/** Page scroll room in px both ways: `scrollHeight - clientHeight` and `scrollWidth - clientWidth`. */
+export const pageScroll = (page: Page) =>
+  page.evaluate(() => ({
+    y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  }));
+
 /** The document's `scrollWidth`. */
 export const pageScrollWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
@@ -36,3 +43,7 @@ export async function visibleInViewport(locator: Locator, page: Page) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
 }
+
+/** 200% text, set after the document exists (an init script is a no-op in Chromium). */
+export const bigText = (page: Page) =>
+  page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
