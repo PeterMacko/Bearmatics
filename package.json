@@ -21,7 +21,13 @@
     "types:worker": "wrangler types worker/worker-configuration.d.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "oxlint"
+    "lint": "oxlint",
+    "test:rooms": "tsc --noEmit -p rooms && vitest run --config vitest.server.config.ts rooms/",
+    "rooms:dev": "wrangler dev -c rooms/wrangler.jsonc --env preview --ip 127.0.0.1 --port 8790",
+    "rooms:check": "tsc --noEmit -p rooms && wrangler deploy -c rooms/wrangler.jsonc --dry-run && wrangler deploy -c rooms/wrangler.jsonc --env preview --dry-run",
+    "rooms:deploy:preview": "wrangler deploy -c rooms/wrangler.jsonc --env preview",
+    "rooms:deploy": "wrangler deploy -c rooms/wrangler.jsonc --env=''",
+    "types:rooms": "wrangler types -c rooms/wrangler.jsonc rooms/worker-configuration.d.ts"
   },
   "dependencies": {
     "react": "19.3.1",
