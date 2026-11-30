@@ -2,8 +2,8 @@
 // its two games, listen and choose (levels 1-2) and listen and write (level 3). The two lesson
 // hooks are called here in App's old order (listen focus and preload, then write focus).
 import { useState } from 'react';
+import { menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
-import { menuState } from '../LevelMenu';
 import type { EnglishLevel } from './levels';
 import { useListenLesson, type ListenState } from './useListenLesson';
 import { useWriteLesson, type WriteState } from './useWriteLesson';
@@ -24,6 +24,6 @@ export function useEnglishCourse(
   };
   const listen = useListenLesson(listenState, { ...deps, onAgain: start });
   const write = useWriteLesson(writeState, { ...deps, onAgain: start });
-  const menu = menuState(level, setLevel, size, setSize, start);
+  const menu = menuState({ level, setLevel, size, setSize, start });
   return { listen, write, menu, start };
 }

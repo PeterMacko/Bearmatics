@@ -3,8 +3,8 @@
 // picture patterns (SCRUM-299), 6-8 Pexeso. The three lesson hooks are called here in App's old
 // order (Pexeso board focus, then the bear path, then patterns).
 import { useState } from 'react';
+import { menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
-import { menuState } from '../LevelMenu';
 import { isPatternLevel, type LogicMenuLevel } from './levels';
 import { isPexesoLevel } from './pexeso';
 import { useBearPathLesson, type BearPathState } from './useBearPathLesson';
@@ -29,6 +29,6 @@ export function useLogicCourse(
   const pexeso = usePexesoLesson(states.pexeso, deps);
   const bearPath = useBearPathLesson(states.bearPath, { ...deps, onAgain: start });
   const patterns = usePatternLesson(states.patterns, { ...deps, onAgain: start });
-  const menu = menuState(level, setLevel, size, setSize, start);
+  const menu = menuState({ level, setLevel, size, setSize, start });
   return { pexeso, bearPath, patterns, menu, start };
 }

@@ -3,31 +3,9 @@ import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
-import type { CourseMenu } from './courseMenus';
+import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
-
-/**
- * What a level menu shows and does besides its course's registry entry (each course's hook gives
- * one). `onLevelChange` is a method for the reason `withoutSize` is one (courseMenus.ts): App
- * holds every course's state as a `MenuState<number>`.
- */
-export type MenuState<L extends number> = {
-  level: L;
-  size: number;
-  onLevelChange(level: L): void;
-  onSizeChange: (size: number) => void;
-  onStart: () => void;
-};
-
-/** A course's menu state from its level and count states and its start. */
-export const menuState = <L extends number>(
-  level: L,
-  onLevelChange: (level: L) => void,
-  size: number,
-  onSizeChange: (size: number) => void,
-  onStart: () => void,
-): MenuState<L> => ({ level, size, onLevelChange, onSizeChange, onStart });
 
 /**
  * Level menu of a course: level choice, exercise count and the start button.

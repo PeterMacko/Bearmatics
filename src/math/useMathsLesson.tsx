@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { menuState } from '../courseMenus';
 import { MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from '../courses';
 import HintDialog from '../HintDialog';
 import HintPanel from '../HintPanel';
@@ -20,7 +21,6 @@ import type { Copy, Language } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import { menuState } from '../LevelMenu';
 import { PICTURE_THEMES } from '../PictureGroup';
 import PracticeView from '../PracticeView';
 import {
@@ -252,7 +252,13 @@ export function useMathsLesson(
   );
 
   // The two course menus.
-  const smallMenu = menuState(smallLevel, setSmallLevel, smallSize, setSmallSize, start);
-  const menu = menuState(level, setLevel, size, setSize, start);
+  const smallMenu = menuState({
+    level: smallLevel,
+    setLevel: setSmallLevel,
+    size: smallSize,
+    setSize: setSmallSize,
+    start,
+  });
+  const menu = menuState({ level, setLevel, size, setSize, start });
   return { kind, start, hint, smallMenu, menu };
 }

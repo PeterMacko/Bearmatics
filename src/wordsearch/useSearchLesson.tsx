@@ -8,7 +8,7 @@ import type { WordSound } from '../english/wordPlayer';
 import type { Copy } from '../i18n';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import { menuState } from '../LevelMenu';
+import { menuState } from '../courseMenus';
 import { generateSearchLesson, type SearchLevel } from './grid';
 import {
   asProgress,
@@ -149,5 +149,6 @@ export function useSearchLesson(
         }
       : null;
 
-  return { kind, start, menu: menuState(level, setLevel, size, setSize, start) };
+  const menu = menuState({ level, setLevel, size, setSize, start });
+  return { kind, start, menu };
 }

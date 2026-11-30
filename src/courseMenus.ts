@@ -32,6 +32,34 @@ export type CourseMenu<L extends number> = {
   withoutSize?(level: L): boolean;
 };
 
+/**
+ * What a level menu shows and does besides its course's registry entry (each course's hook gives
+ * one). `onLevelChange` is a method for the reason `withoutSize` is one: App holds every course's
+ * state as a `MenuState<number>`.
+ */
+export type MenuState<L extends number> = {
+  level: L;
+  size: number;
+  onLevelChange(level: L): void;
+  onSizeChange: (size: number) => void;
+  onStart: () => void;
+};
+
+/** A course's menu state from its level and count states and its start. */
+export const menuState = <L extends number>(s: {
+  level: L;
+  setLevel: (level: L) => void;
+  size: number;
+  setSize: (size: number) => void;
+  start: () => void;
+}): MenuState<L> => ({
+  level: s.level,
+  size: s.size,
+  onLevelChange: s.setLevel,
+  onSizeChange: s.setSize,
+  onStart: s.start,
+});
+
 export const COURSE_MENU = {
   small: (t: Copy): CourseMenu<Level> => ({
     course: 'small',
