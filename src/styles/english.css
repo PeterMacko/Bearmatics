@@ -15,7 +15,7 @@
   background: #e9f2ff;
   color: var(--blue-ink);
   cursor: pointer;
-  box-shadow: 0 4px 0 var(--blue-line);
+  box-shadow: 0 4px 0 var(--blue-soft-shadow);
 }
 .speaker-button svg {
   width: 64%;

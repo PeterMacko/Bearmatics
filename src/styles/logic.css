@@ -259,7 +259,7 @@
   border-radius: 14px;
   background: #fff;
   color: var(--blue-ink);
-  box-shadow: 0 3px 0 var(--blue-line);
+  box-shadow: 0 3px 0 var(--blue-soft-shadow);
   cursor: pointer;
 }
 .logic-remove .button-icon {

@@ -141,7 +141,7 @@
   border: 2px solid var(--blue-soft);
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 3px 0 var(--blue-line);
+  box-shadow: 0 3px 0 var(--blue-soft-shadow);
   cursor: pointer;
 }
 .pattern-choice .pattern-picture {

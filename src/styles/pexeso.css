@@ -140,7 +140,7 @@
   border: 2px solid #4f7fb8;
   border-radius: 10px;
   background: #5b8bc4;
-  box-shadow: 0 2px 0 var(--blue-line);
+  box-shadow: 0 2px 0 var(--blue-soft-shadow);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
