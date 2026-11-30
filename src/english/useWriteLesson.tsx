@@ -15,9 +15,8 @@ import {
   type Session,
 } from '../session';
 import EnglishWriteView from './EnglishWriteView';
-import { playFollowing, type PlaySource } from './playSource';
 import { useKeyboardViewport } from './useKeyboardViewport';
-import type { useWordPlayer } from './wordPlayer';
+import type { WordSound } from './wordPlayer';
 import { checkWritten, generateWriteSession, writePrompt, type WriteQuestion } from './write';
 
 /** The lesson, the text written (unsent work), its prompt, the wrong word shown, the keyboard. */
@@ -59,16 +58,12 @@ export function useWriteLesson(
   {
     t,
     words,
-    playSource,
-    setPlaySource,
     lessonRun,
     onAgain,
   }: {
     t: Copy;
-    words: ReturnType<typeof useWordPlayer>;
-    /** What started the current sound (App's, shared with listen and Word search). */
-    playSource: PlaySource | null;
-    setPlaySource: (source: PlaySource) => void;
+    /** App's, shared with listen and Word search. */
+    words: WordSound;
     lessonRun: LessonRun;
     /** Play again: the English course's start. */
     onAgain: () => void;
@@ -94,8 +89,7 @@ export function useWriteLesson(
     setWrongAnswer(null);
     const created = createSession(generateWriteSession(size));
     setSession(created);
-    setPlaySource({ kind: 'speaker' });
-    void words.play(created.exercises[0].target);
+    words.play({ kind: 'speaker' }, created.exercises[0].target);
   };
   const check = () => {
     if (!session || session.solved) return;
@@ -119,7 +113,7 @@ export function useWriteLesson(
     setWritten('');
     setNote(null);
     setWrongAnswer(null);
-    playFollowing(following, words, setPlaySource);
+    words.playFollowing(following);
   };
 
   const kind: LessonKind | null = session
@@ -140,7 +134,7 @@ export function useWriteLesson(
               wrongAnswer={wrongAnswer}
               prompt={note}
               answer={written}
-              playing={!!words.playing && playSource?.kind === 'speaker'}
+              playing={words.playing?.kind === 'speaker'}
               playFailed={words.failed}
               keyboard={keyboard}
               speakerRef={speakerRef}
@@ -152,10 +146,7 @@ export function useWriteLesson(
                 if (session.feedback !== 'ready')
                   setSession((previous) => previous && clearFeedback(previous));
               }}
-              onReplay={() => {
-                setPlaySource({ kind: 'speaker' });
-                void words.play(question.target);
-              }}
+              onReplay={() => words.play({ kind: 'speaker' }, question.target)}
               onRetryPlay={() => void words.retry()}
               onCheck={check}
               onNext={next}

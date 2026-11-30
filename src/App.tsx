@@ -13,8 +13,7 @@ import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import type { PlaySource } from './english/playSource';
-import { useWordPlayer } from './english/wordPlayer';
+import { useWordSound } from './english/wordPlayer';
 import { useEnglishCourse } from './english/useEnglishCourse';
 import { useListenState } from './english/useListenLesson';
 import { useWriteState } from './english/useWriteLesson';
@@ -75,10 +74,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
   const writeState = useWriteState();
-  // What started the current sound: the speaker or one word button. Only that control animates,
-  // so playing the target never highlights its button and a word tap never animates the speaker.
-  const [playSource, setPlaySource] = useState<PlaySource | null>(null);
-  const words = useWordPlayer();
+  // The word sound of the three word games (its player effect stays App's second).
+  const words = useWordSound();
   // SCRUM-262: the Logic games' state (the course and its lessons: useLogicCourse below).
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
@@ -249,8 +246,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const english = useEnglishCourse(listenState, writeState, {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
   });
@@ -276,8 +271,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const search = useSearchLesson(searchState, {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
     play,

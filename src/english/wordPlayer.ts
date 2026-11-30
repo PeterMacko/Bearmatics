@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { currentExercise, type Session } from '../session';
+import type { PlaySource } from './playSource';
 import { audioFile } from './words';
 
 /** Minimal part of HTMLAudioElement the player needs (injectable for tests). */
@@ -140,3 +142,33 @@ export function useWordPlayer(factory?: () => AudioLike) {
     preload: (words: readonly string[]) => player.preload(words),
   };
 }
+
+/**
+ * The word sound of the three word games (English listen and write, Word search): the shared
+ * player and what started the current sound, the speaker or one word button. Only that control
+ * animates, so playing the target never highlights its button and a word tap never animates the
+ * speaker.
+ */
+export function useWordSound() {
+  const [source, setSource] = useState<PlaySource | null>(null);
+  const words = useWordPlayer();
+  const play = (from: PlaySource, word: string) => {
+    setSource(from);
+    void words.play(word);
+  };
+  return {
+    ...words,
+    /** The control whose word is playing (null while none plays). */
+    playing: words.playing ? source : null,
+    play,
+    /** After Next in an English lesson: the new word plays from this tap; the summary is quiet. */
+    playFollowing<E extends { target: string }>(following: Session<E>) {
+      const question = currentExercise(following);
+      setSource({ kind: 'speaker' });
+      if (!following.done && question) void words.play(question.target);
+      else words.stop();
+    },
+  };
+}
+
+export type WordSound = ReturnType<typeof useWordSound>;
