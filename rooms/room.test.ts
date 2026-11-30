@@ -7,6 +7,7 @@ import {
   ROOM_EMPTY_MS,
   ROOM_MAX_AGE_MS,
   ROOM_WAIT_MS,
+  ROOMS_PROTOCOL_VERSION,
   type Seat,
 } from '../shared/roomsProtocol';
 import {
@@ -146,7 +147,21 @@ describe('room: turns (AC3)', () => {
     s = must(second);
     expect(s.scores).toEqual([1, 0]);
     expect(s.turn).toBe(1);
-    expect(snapshot(s, 2).board[b]).toEqual({ p: s.game!.cards[b], found: true });
+    expect(snapshot(s, 2).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 1 });
+    expect(snapshot(s, 1).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 1 });
+  });
+
+  it('SCRUM-373: found pairs carry the seat that found them (marks on both screens)', () => {
+    let s = miss(started(), 1, T0 + 2000);
+    expect(s.turn).toBe(2);
+    const [a, b] = pairsOf(s)[0];
+    s = must(flip(s, 2, a, T0 + 5000));
+    s = must(flip(s, 2, b, T0 + 5100));
+    for (const you of [1, 2] as const) {
+      expect(snapshot(s, you).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 2 });
+      expect(snapshot(s, you).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 2 });
+    }
+    expect(ROOMS_PROTOCOL_VERSION).toBe(2);
   });
 
   it('a miss: both cards stay open 1.5 s, then close and the turn passes', () => {
@@ -382,6 +397,7 @@ describe('room: expiry and privacy (AC8)', () => {
         'code',
         'created',
         'emptySince',
+        'foundBy',
         'game',
         'left',
         'phase',

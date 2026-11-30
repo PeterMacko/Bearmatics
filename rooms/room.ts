@@ -27,6 +27,8 @@ export type RoomState = Readonly<{
   /** Random per-tab ids of seat 1 and seat 2 (null until seat 2 joins). */
   tabs: readonly [string, string | null];
   game: PexesoGame | null;
+  /** SCRUM-373: per card, the seat that found its pair (null: not found). Missing in rooms stored before. */
+  foundBy?: readonly (Seat | null)[];
   turn: Seat;
   scores: readonly [number, number];
   /** When the shown miss closes (and the turn passes). */
@@ -68,6 +70,7 @@ export function createRoom(code: string, size: RoomSize, tab: string, now: numbe
     phase: 'waiting',
     tabs: [tab, null],
     game: null,
+    foundBy: [],
     turn: 1,
     scores: [0, 0],
     closeAt: null,
@@ -104,6 +107,7 @@ function deal(state: RoomState, starter: Seat, rng: () => number): RoomState {
     ...state,
     phase: 'playing',
     game: newGame(state.size, rng),
+    foundBy: Array.from({ length: state.size * 2 }, () => null),
     turn: starter,
     scores: [0, 0],
     closeAt: null,
@@ -187,13 +191,15 @@ export function flip(state: RoomState, seat: Seat, i: number, now: number): Step
   const next = tapCard(g, i);
   if (next.foundPairs > g.foundPairs) {
     const scores = put(state.scores, seat, at(state.scores, seat) + 1);
+    const before = state.foundBy ?? g.cards.map(() => null);
+    const foundBy = before.map((by, k) => (next.found[k] && !g.found[k] ? seat : by));
     if (isFinished(next)) {
-      const s: RoomState = { ...state, game: next, scores, phase: 'ended' };
+      const s: RoomState = { ...state, game: next, foundBy, scores, phase: 'ended' };
       return { state: s, changed: true, ev: { k: 'end' }, notes: [] };
     }
     // Pair: the player keeps it and plays again.
     return {
-      state: { ...state, game: next, scores },
+      state: { ...state, game: next, foundBy, scores },
       changed: true,
       ev: { k: 'pair', seat },
       notes: [],
@@ -281,7 +287,13 @@ function friendStatus(state: RoomState, you: Seat): FriendStatus {
 export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
   const g = state.game;
   const board: CardView[] = g
-    ? g.cards.map((p, i) => (g.found[i] || g.open.includes(i) ? { p, found: g.found[i] } : null))
+    ? g.cards.map((p, i) =>
+        g.found[i]
+          ? { p, found: true, by: state.foundBy?.[i] ?? null }
+          : g.open.includes(i)
+            ? { p, found: false }
+            : null,
+      )
     : [];
   return {
     code: state.code,

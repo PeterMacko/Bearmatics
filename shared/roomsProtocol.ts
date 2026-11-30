@@ -5,7 +5,7 @@
 // "hb" -> "hb-ok" (answered by Cloudflare without waking the room), not a JSON message.
 
 /** Bump on every incompatible change of the messages or the game rules. */
-export const ROOMS_PROTOCOL_VERSION = 1;
+export const ROOMS_PROTOCOL_VERSION = 2;
 
 /** Room codes: exactly 4 digits 0000-9999. */
 export const ROOM_CODE_RE = /^[0-9]{4}$/;
@@ -109,8 +109,15 @@ export function parseClientMessage(raw: unknown): ClientMessage | 'version' | nu
 
 // ---------------------------------------------------------------- server -> client
 
-/** A card as clients see it: null = face down (its picture is never sent), else picture + found. */
-export type CardView = null | Readonly<{ p: string; found: boolean }>;
+/**
+ * A card as clients see it: null = face down (its picture is never sent), else picture + found;
+ * a found card also says which seat found its pair (`by`, protocol 2 / SCRUM-373: the colour and
+ * shape marks on both screens; null only in rooms stored before protocol 2).
+ */
+export type CardView =
+  | null
+  | Readonly<{ p: string; found: false }>
+  | Readonly<{ p: string; found: true; by: Seat | null }>;
 
 export type RoomPhase =
   /** Seat 2 has not joined yet (the code is shown). */
