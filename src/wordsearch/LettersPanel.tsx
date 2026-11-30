@@ -3,12 +3,12 @@ import SpeakerIcon from '../english/SpeakerIcon';
 import { gridLetters } from './grid';
 
 /**
- * Letters mode on screen: which word (its letters except on level 2, where it is only heard),
+ * Letters mode on screen: which word (its letters unless `showWord` is off: level 2 only plays it),
  * its speaker, the letters chosen so far and the letter buttons.
  */
 export default function LettersPanel({
   t,
-  level,
+  showWord,
   target,
   total,
   targetWord,
@@ -19,7 +19,7 @@ export default function LettersPanel({
   onLetter,
 }: {
   t: Copy;
-  level: number;
+  showWord: boolean;
   /** Index of the word to spell. */
   target: number;
   /** Words in the grid. */
@@ -36,7 +36,7 @@ export default function LettersPanel({
     <div className="ws-letters">
       <p className="ws-letters-word">
         {fill(t.searchLettersWord, { n: target + 1, total })}
-        {level !== 2 && <>: {gridLetters(targetWord)}</>}
+        {showWord && <>: {gridLetters(targetWord)}</>}
       </p>
       <button
         type="button"

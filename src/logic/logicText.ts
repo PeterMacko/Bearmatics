@@ -2,9 +2,7 @@ import { fill, type Copy } from '../i18n';
 import type { Cell } from '../cell';
 import type { Feedback } from '../session';
 import type { Arrow, BearPuzzle } from './bearPath';
-
-/** How a wrong walk ended (null while there is no result on screen). */
-export type WalkOutcome = 'bumped' | 'stone' | 'missed' | null;
+import type { WalkOutcome } from './useBearWalk';
 
 const fromOne = (cell: Cell) => ({ row: cell.row + 1, col: cell.col + 1 });
 

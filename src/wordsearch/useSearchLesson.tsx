@@ -4,11 +4,11 @@
 // useSearchLesson where the word preload effect sat, so App's effect order is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Cell } from '../cell';
-import type { PlaySource } from '../english/playSource';
-import type { useWordPlayer } from '../english/wordPlayer';
+import type { WordSound } from '../english/wordPlayer';
 import type { Copy } from '../i18n';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import { menuState } from '../LevelMenu';
 import { generateSearchLesson, type SearchLevel } from './grid';
 import {
   asProgress,
@@ -56,24 +56,20 @@ export function useSearchLesson(
   {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
     play,
   }: {
     t: Copy;
-    words: ReturnType<typeof useWordPlayer>;
-    /** What started the current sound (App's, shared with English). */
-    playSource: PlaySource | null;
-    setPlaySource: (source: PlaySource) => void;
+    /** App's, shared with English. */
+    words: WordSound;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
     play: (cue: 'pop') => void;
   },
 ) {
-  const { level, size, lesson, setLesson, latest } = state;
+  const { level, setLevel, size, setSize, lesson, setLesson, latest } = state;
   const { activateSound, presentation, nextPresentation, freshRun, beginRun } = lessonRun;
   /** A lesson of 5/10/20 words = 1/2/4 new grids; `pick`: started by Bear picks (SCRUM-309). */
   const start = (pick?: PickStart<SearchLevel>) => {
@@ -90,8 +86,7 @@ export function useSearchLesson(
     setLesson(next);
     if (next.event === before.event || next.event?.kind !== 'found') return;
     play('pop');
-    setPlaySource({ kind: 'found' });
-    void words.play(currentPuzzle(next).words[next.event.word].word);
+    words.play({ kind: 'found' }, currentPuzzle(next).words[next.event.word].word);
   };
   const tap = (cell: Cell) => {
     const current = latest();
@@ -131,15 +126,12 @@ export function useSearchLesson(
                 lesson={lesson}
                 // "1 of 2" stays on one line where the position wraps beside the bear.
                 position={`${t.searchPuzzle} ${lesson.index + 1}\u00a0${t.of}\u00a0${lesson.puzzles.length}`}
-                playing={words.playing ? playSource : null}
+                playing={words.playing}
                 playFailed={words.failed}
                 nextLabel={lesson.index === lesson.puzzles.length - 1 ? t.finish : t.searchNext}
                 nextRef={nextRef}
                 onTap={tap}
-                onPlay={(index, source) => {
-                  setPlaySource(source);
-                  void words.play(puzzle.words[index].word);
-                }}
+                onPlay={(index, source) => words.play(source, puzzle.words[index].word)}
                 onFoundByLetters={(index) => {
                   const current = latest();
                   if (!current) return;
@@ -157,5 +149,5 @@ export function useSearchLesson(
         }
       : null;
 
-  return { kind, start };
+  return { kind, start, menu: menuState(level, setLevel, size, setSize, start) };
 }

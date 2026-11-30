@@ -25,7 +25,6 @@ import { seeded } from '../../src/testing/seeded';
 import * as nGrid from '../../src/wordsearch/grid';
 import * as oGrid from '../../.old-vs-new/base/src/wordsearch/grid';
 import * as oRandom from '../../.old-vs-new/base/shared/random';
-import * as nLetters from '../../src/wordsearch/useLettersMode';
 import { appendStats } from './kit';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
@@ -140,11 +139,11 @@ describe('random draws', () => {
     for (const word of nGrid.SEARCH_WORDS.slice(0, 40)) {
       same(
         viaMath(() => baseLetterChoices(word)),
-        viaMath(() => nLetters.letterChoices(word)),
+        viaMath(() => nGrid.letterChoices(word)),
       );
       same(
         viaMath(() => baseLetterChoices(word)),
-        (r) => nLetters.letterChoices(word, r),
+        (r) => nGrid.letterChoices(word, r),
       );
     }
     done();

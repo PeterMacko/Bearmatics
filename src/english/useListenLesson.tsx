@@ -16,8 +16,7 @@ import {
 } from '../session';
 import EnglishPracticeView from './EnglishPracticeView';
 import { checkWord, generateWordSession, type WordQuestion } from './listen';
-import { playFollowing, type PlaySource } from './playSource';
-import type { useWordPlayer } from './wordPlayer';
+import type { WordSound } from './wordPlayer';
 import type { ListenLevel } from './words';
 
 /** The lesson and the word chosen (unsent work). */
@@ -40,17 +39,13 @@ export function useListenLesson(
   {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
     onAgain,
   }: {
     t: Copy;
-    words: ReturnType<typeof useWordPlayer>;
-    /** What started the current sound (App's, shared with write and Word search). */
-    playSource: PlaySource | null;
-    setPlaySource: (source: PlaySource) => void;
+    /** App's, shared with write and Word search. */
+    words: WordSound;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
     /** Play again: the English course's start. */
@@ -81,13 +76,11 @@ export function useListenLesson(
     setChoice('');
     const created = createSession(generateWordSession(level, size));
     setSession(created);
-    setPlaySource({ kind: 'speaker' });
-    void words.play(created.exercises[0].target);
+    words.play({ kind: 'speaker' }, created.exercises[0].target);
   };
   const choose = (word: string) => {
     if (!session || session.solved) return;
-    setPlaySource({ kind: 'word', word });
-    void words.play(word);
+    words.play({ kind: 'word', word }, word);
     setChoice(word);
     setSession((previous) => previous && clearFeedback(previous));
   };
@@ -101,7 +94,7 @@ export function useListenLesson(
     const following = advance(session);
     setSession(following);
     setChoice('');
-    playFollowing(following, words, setPlaySource);
+    words.playFollowing(following);
   };
 
   const kind: LessonKind | null = session
@@ -119,14 +112,11 @@ export function useListenLesson(
               question={question}
               status={lessonStatus(t, session, 'word')}
               choice={choice}
-              playing={words.playing ? playSource : null}
+              playing={words.playing}
               playFailed={words.failed}
               speakerRef={speakerRef}
               nextRef={nextRef}
-              onReplay={() => {
-                setPlaySource({ kind: 'speaker' });
-                void words.play(question.target);
-              }}
+              onReplay={() => words.play({ kind: 'speaker' }, question.target)}
               onRetryPlay={() => void words.retry()}
               onChoose={choose}
               onCheck={check}

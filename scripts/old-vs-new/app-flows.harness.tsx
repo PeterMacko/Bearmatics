@@ -676,6 +676,76 @@ const picksAll: Flow = async () => {
   });
 };
 
+// W3d (Fable W3b f-up 8): the paths no flow walked: the hint's next stages, the pad / keyboard
+// switch with keys and pad buttons, and a Bear picks lesson to its summary, then Next game and
+// Stop.
+const mathsTools: Flow = async () => {
+  await step('open', () => tap(/^Maths$/));
+  await step('size', () => radio('5 exercises'));
+  await step('start', () => tap('Let’s count'));
+  await step('hint', () => fireEvent.click(q('.hint-button'), { detail: 1 }));
+  for (let i = 0; i < 4; i++)
+    await step(`next hint ${i}`, () => fireEvent.click(q('.hint-dialog-actions button')));
+  await step('close hint', () => fireEvent.click(q('.hint-dialog .dialog-close')));
+  await step('pad on', () => fireEvent.click(q('.input-mode-button'), { detail: 1 }));
+  const input = () => screen.getByRole('textbox');
+  await step('key 9', () => fireEvent.keyDown(input(), { key: '9' }));
+  await step('key ctrl', () => fireEvent.keyDown(input(), { key: '7', ctrlKey: true }));
+  await step('key backspace', () => fireEvent.keyDown(input(), { key: 'Backspace' }));
+  await step('key 1', () => fireEvent.keyDown(input(), { key: '1' }));
+  await step('key delete', () => fireEvent.keyDown(input(), { key: 'Delete' }));
+  await step('pad 3', () => {
+    const pad = [...document.querySelectorAll('.number-pad button')];
+    fireEvent.click(
+      must(
+        pad.find((b) => b.textContent === '3'),
+        'pad 3',
+      ),
+    );
+  });
+  await step('pad off', () => fireEvent.click(q('.input-mode-button'), { detail: 1 }));
+  await step('pad on again', () => fireEvent.click(q('.input-mode-button'), { detail: 1 }));
+  await step('check', () => fireEvent.click(btn('Check answer')));
+  await step('back', () => back());
+  await step('leave', () => leaveYes());
+};
+const picksSummary: Flow = async () => {
+  await step('open', () => tap('Bear picks a game'));
+  await step('wait', () => wait(700));
+  await step('age 9', () => {
+    const age = screen.queryAllByRole('button').find((b) => (b.textContent ?? '').startsWith('9'));
+    fireEvent.click(must(age, 'age 9'), { detail: 1 });
+  });
+  const toMaths = async (label: string) => {
+    for (let i = 0; i < 40 && !document.querySelector('.pick-game.course-math'); i++) {
+      await step(`${label} w${i}`, () => wait(700));
+      await step(`${label} another ${i}`, () => fireEvent.click(q('.pick-another'), { detail: 1 }));
+    }
+    must(document.querySelector('.pick-game.course-math'), 'a maths pick');
+    await step(`${label} w`, () => wait(700));
+    await step(`${label} size 5`, () =>
+      fireEvent.click(must(document.querySelector('input[name="pick-size"]'), 'pick-size')),
+    );
+    await step(`${label} play`, () => fireEvent.click(q('.pick-play'), { detail: 1 }));
+    for (let i = 0; i < 12 && !document.querySelector('.summary'); i++) {
+      await step(`${label} right ${i}`, () => {
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
+        fireEvent.click(btn('Check answer'));
+      });
+      await step(`${label} next ${i}`, () => fireEvent.click(nextBtn(), { detail: 1 }));
+    }
+    await step(`${label} summary wait`, () => wait(5000));
+  };
+  await toMaths('first');
+  await step('next game', () => tap('Next game'));
+  await step('next game wait', () => wait(700));
+  await toMaths('second');
+  await step('stop', () => tap('Stop'));
+  await step('course soon', () => fireEvent.click(q('.course-math'), { detail: 1 }));
+  await step('stop wait', () => wait(700));
+  await step('course', () => fireEvent.click(q('.course-math'), { detail: 1 }));
+};
+
 const reduced =
   (flow: Flow): Flow =>
   async () => {
@@ -709,6 +779,8 @@ const flows: [string, Flow, readonly string[]][] = [
   ['bear picks', picks, NO_DIALOG],
   ['small take-away', smallTake, NO_DIALOG],
   ['menus', menus, []],
+  ['maths hint stages and pad keys', mathsTools, []],
+  ['bear picks to summary, Next game, Stop', picksSummary, []],
   ['bear picks all', picksAll, [3, 7, 11, 15, 19, 23].map((i) => `leave ${i} :: no leave button`)],
   ['bear path demo reduced', reduced(logic(1, true)), []],
   ['patterns demo reduced', reduced(logic(3, true)), NO_DIALOG],

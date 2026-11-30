@@ -161,7 +161,7 @@ describe('word search lesson', () => {
     expect(missed.firstTry).toBe(0);
   });
 
-  test('as a Session: words as exercises, progress = words found, no review, leave question', () => {
+  test('as progress: words as exercises, progress = words found, no review, leave question', () => {
     const lesson = make(20, 3);
     const start = asProgress(lesson);
     expect(start.exercises).toHaveLength(20);

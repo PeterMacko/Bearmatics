@@ -8,7 +8,7 @@ import type { PlaySource } from '../english/playSource';
 import { currentPuzzle, puzzleSolved, searchMessage, type SearchLesson } from './lesson';
 import LettersPanel from './LettersPanel';
 import SearchGrid from './SearchGrid';
-import { useLettersMode } from './useLettersMode';
+import { useLetterSpelling } from './useLetterSpelling';
 import useSearchFit from './useSearchFit';
 import WordList from './WordList';
 
@@ -101,7 +101,13 @@ export default function WordSearchView({
   // Letters mode: the next word to spell is the first one not found yet.
   const target = puzzle.words.findIndex((_, i) => !found.includes(i));
   const targetWord = target === -1 ? '' : puzzle.words[target].word;
-  const letters = useLettersMode({ target, targetWord, solved, onWrongLetter, onFoundByLetters });
+  const letters = useLetterSpelling({
+    target,
+    targetWord,
+    solved,
+    onWrongLetter,
+    onFoundByLetters,
+  });
 
   const feedbackKind = solved || event?.kind === 'found' ? 'correct' : 'ready';
 
@@ -146,7 +152,7 @@ export default function WordSearchView({
           {lettersMode && target !== -1 && (
             <LettersPanel
               t={t}
-              level={level}
+              showWord={level !== 2}
               target={target}
               total={puzzle.words.length}
               targetWord={targetWord}

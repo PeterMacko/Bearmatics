@@ -14,10 +14,13 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from '../courses';
-import type { Copy } from '../i18n';
+import HintDialog from '../HintDialog';
+import HintPanel from '../HintPanel';
+import type { Copy, Language } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import { menuState } from '../LevelMenu';
 import { PICTURE_THEMES } from '../PictureGroup';
 import PracticeView from '../PracticeView';
 import {
@@ -25,6 +28,7 @@ import {
   clearFeedback,
   createSession,
   currentExercise,
+  MAX_HINT_STAGE,
   nextHintStage,
   openHintStage,
   submitAnswer,
@@ -84,6 +88,7 @@ export function useMathsLesson(
   state: MathsState,
   {
     t,
+    language,
     course,
     touch,
     windowOpen,
@@ -92,6 +97,7 @@ export function useMathsLesson(
     play,
   }: {
     t: Copy;
+    language: Language;
     /** The course menu on screen (Small maths starts its own levels). */
     course: Course | null;
     touch: boolean;
@@ -103,7 +109,9 @@ export function useMathsLesson(
     play: (cue: 'pop') => void;
   },
 ) {
-  const { level, size, smallLevel, smallSize, session, setSession, shown, setShown } = state;
+  const { level, setLevel, size, setSize, smallLevel, setSmallLevel, smallSize, setSmallSize } =
+    state;
+  const { session, setSession, shown, setShown } = state;
   const { answer, setAnswer, inputMode, setInputMode, hintOpen, setHintOpen } = state;
   const { activateSound, presentation, freshRun, beginRun, showNext } = lessonRun;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -166,12 +174,12 @@ export function useMathsLesson(
     const small = pick ? pick.small : course === 'small';
     const lessonLevel = pick ? pick.level : small ? smallLevel : level;
     const lessonSize = pick ? pick.size : small ? smallSize : size;
-    const shownNow = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
+    const levelShown = shownLevel(small ? SMALL_MATH_LEVELS : MATH_LEVELS, lessonLevel);
     freshRun();
     setAnswer('');
     // SCRUM-211: the first example appears with this tap; a new lesson overwrites the start.
-    beginRun(lessonSize, { course: small ? 'small' : 'math', level: shownNow }, !!pick);
-    setShown(shownNow);
+    beginRun(lessonSize, { course: small ? 'small' : 'math', level: levelShown }, !!pick);
+    setShown(levelShown);
     setSession(createSession(generateSession(lessonLevel, lessonSize)));
   };
   function submit(event: FormEvent) {
@@ -227,8 +235,24 @@ export function useMathsLesson(
       }
     : null;
 
-  /** The hint window's part (App's dialogs): the exercise on screen and the next stage. */
-  const hint = hintOpen && session && current ? { session, current, hintRef, showHint } : null;
+  /** The hint window (App places it among its windows). */
+  const hint = hintOpen && session && current && (
+    <HintDialog
+      title={t.hint}
+      closeLabel={t.closeHint}
+      nextLabel={session.hintStage >= MAX_HINT_STAGE ? t.allHints : t.nextHint}
+      nextDisabled={session.hintStage >= MAX_HINT_STAGE}
+      onClose={() => setHintOpen(false)}
+      onNext={showHint}
+      triggerRef={hintRef}
+    >
+      {session.reviewing && <p className="review-note">{t.reviewHelp}</p>}
+      <HintPanel exercise={current} stage={session.hintStage} language={language} />
+    </HintDialog>
+  );
 
-  return { kind, start, hint };
+  // The two course menus.
+  const smallMenu = menuState(smallLevel, setSmallLevel, smallSize, setSmallSize, start);
+  const menu = menuState(level, setLevel, size, setSize, start);
+  return { kind, start, hint, smallMenu, menu };
 }

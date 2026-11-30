@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { sameCell, type Cell } from '../cell';
 import { encodeArrows, walkArrows, type Arrow, type BearPuzzle } from './bearPath';
-import type { WalkOutcome } from './logicText';
 
+/** How a wrong walk ended (null while there is no result on screen). */
+export type WalkOutcome = 'bumped' | 'stone' | 'missed' | null;
 /** One step of the walk on screen (scope 4: about 0.4 s per arrow). */
 export const STEP_MS = 400;
 /**

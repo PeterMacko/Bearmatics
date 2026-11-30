@@ -1,7 +1,7 @@
 // SCRUM-309 "Bear picks a game" as App runs it (SCRUM-335 RF-01 part 2): random games that suit
-// the child's age, one after another. Two hooks, as for the games: the shell needs the mode's
-// screen early (menu layout, the screen-change focus effect), its actions need the games' starts
-// that come later. Neither has an effect, so their places in App are free.
+// the child's age, one after another. One hook without an effect, called early (the shell needs
+// the mode's screen for the menu layout and the screen-change focus effect); its three inputs run
+// on taps only, so they may use App's later games.
 import { useRef, useState } from 'react';
 import { pickAnother, pickGame, type Game } from './picker';
 import type { SessionSize } from '../../shared/lessonSizes';
@@ -13,7 +13,18 @@ import { readBearPicks, writeBearPicks } from './storage';
  * running in the mode; and when Stop led to the course choice (QA321-01: the rest of its double
  * tap must not open the course card that sits where Stop was).
  */
-export function usePicksState() {
+export function useBearPicks({
+  onScreenChange,
+  endPractice,
+  startGame,
+}: {
+  /** A new screen: its heading takes focus (App's screen-change effect). */
+  onScreenChange: () => void;
+  /** Both ways out of a lesson (App). */
+  endPractice: () => void;
+  /** Starts the game's lesson from this tap (the English word plays from it, as from Start). */
+  startGame: (game: Game, size: SessionSize) => void;
+}) {
   const [pick, setPick] = useState<{
     screen: 'age' | 'next';
     game: Game | null;
@@ -21,36 +32,15 @@ export function usePicksState() {
   } | null>(null);
   const [age, setAge] = useState<number | null>(null);
   const [size, setSize] = useState<SessionSize>(5);
-  const [lesson, setLesson] = useState<Game | null>(null);
+  const [game, setGame] = useState<Game | null>(null);
   const [settleAt, setSettleAt] = useState<number | null>(null);
   /** Leaving a lesson or its summary ends the mode (Next game opens it again right after). */
   const end = () => {
     setPick(null);
-    setLesson(null);
+    setGame(null);
   };
   /** The course choice shows now: the rest of a double tap must not open the card under it. */
   const settle = () => setSettleAt(performance.now());
-  return { pick, setPick, age, setAge, size, setSize, lesson, setLesson, settleAt, settle, end };
-}
-
-export type PicksState = ReturnType<typeof usePicksState>;
-
-export function useBearPicks(
-  state: PicksState,
-  {
-    onScreenChange,
-    endPractice,
-    startGame,
-  }: {
-    /** A new screen: its heading takes focus (App's screen-change effect). */
-    onScreenChange: () => void;
-    /** Both ways out of a lesson (App). */
-    endPractice: () => void;
-    /** Starts the game's lesson from this tap (the English word plays from it, as from Start). */
-    startGame: (game: Game, size: SessionSize) => void;
-  },
-) {
-  const { pick, setPick, age, setAge, size, setSize, lesson, setLesson, settle } = state;
   const last = useRef<Game | null>(null);
   const show = (screen: 'age' | 'next', game: Game | null) => {
     onScreenChange();
@@ -95,19 +85,37 @@ export function useBearPicks(
     settle();
   };
   const play = () => {
-    const game = pick?.game;
-    if (!game) return;
+    const chosen = pick?.game;
+    if (!chosen) return;
     setPick(null);
-    setLesson(game);
-    startGame(game, size);
+    setGame(chosen);
+    startGame(chosen, size);
   };
   /** Summary "Next game": the finished game is the last one and stays out of the next pick. */
   const nextGame = () => {
-    const finished = lesson;
+    const finished = game;
     endPractice();
     last.current = finished;
     if (age === null) show('age', null);
     else show('next', pickGame(age, [finished], Math.random));
   };
-  return { show, open, chooseAge, chooseSize, another, stop, stopSummary, play, nextGame };
+  // What the screens read, then the actions.
+  return {
+    pick,
+    age,
+    size,
+    game,
+    settleAt,
+    end,
+    settle,
+    show,
+    open,
+    chooseAge,
+    chooseSize,
+    another,
+    stop,
+    stopSummary,
+    play,
+    nextGame,
+  };
 }

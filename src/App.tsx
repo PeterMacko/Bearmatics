@@ -1,34 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
-import AppDialogs from './AppDialogs';
 import CourseChoice from './CourseChoice';
-import type { EnglishLevel } from './english/levels';
 import LevelMenu, { type MenuState } from './LevelMenu';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
-import type { LessonKind, PickStart } from './lesson/types';
+import type { LessonKind } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU, type CourseMenu } from './courseMenus';
+import { COURSE_MENU } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import type { PlaySource } from './english/playSource';
-import { useWordPlayer } from './english/wordPlayer';
-import { useListenLesson, useListenState } from './english/useListenLesson';
-import { useWriteLesson, useWriteState } from './english/useWriteLesson';
+import { useWordSound } from './english/wordPlayer';
+import { useEnglishCourse } from './english/useEnglishCourse';
+import { useListenState } from './english/useListenLesson';
+import { useWriteState } from './english/useWriteLesson';
 import { useFeedbackAudio } from './useFeedbackAudio';
 import { useMathsLesson, useMathsState } from './math/useMathsLesson';
-import { usePatternLesson, usePatternState } from './logic/usePatternLesson';
-import { useBearPathLesson, useBearPathState } from './logic/useBearPathLesson';
-import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
+import { useLogicCourse } from './logic/useLogicCourse';
+import { usePatternState } from './logic/usePatternLesson';
+import { useBearPathState } from './logic/useBearPathLesson';
+import { usePexesoState } from './logic/usePexesoLesson';
 import { isPexesoLevel } from './logic/pexeso';
-import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
-import { useBearPicks, usePicksState } from './bearPicks/useBearPicks';
+import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
+import LeaveDialog from './LeaveDialog';
+import PexesoHelpDialog from './logic/PexesoHelpDialog';
+import LeaderboardDialog from './progress/LeaderboardDialog';
+import StreakOffer from './progress/StreakOffer';
+import SettingsDialog from './SettingsDialog';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
 import StreakChip from './progress/StreakChip';
@@ -39,6 +42,10 @@ import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
 import { bearMood, hasProgress, progressValue } from './session';
 
+// Every game, in the order the lessons are ended on the way out (and looked for on screen).
+const GAMES = ['maths', 'listen', 'write', 'bearPath', 'patterns', 'search', 'pexeso'] as const;
+type GameName = (typeof GAMES)[number];
+
 /** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
 export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
   const [language, setLanguage] = useState<Language>(startLanguage);
@@ -46,44 +53,53 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
   const [course, setCourse] = useState<Course | null>(null);
-  // SCRUM-309 "Bear picks a game" (its actions: useBearPicks below).
-  const picksState = usePicksState();
-  const { pick, lesson: pickLesson } = picksState;
-  const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
-  const [englishSize, setEnglishSize] = useState(10);
+  // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another
+  // (its inputs run on taps only).
+  const picks = useBearPicks({
+    onScreenChange: () => {
+      focusMenuHeading.current = true;
+    },
+    endPractice: () => endPractice(),
+    startGame: (game, size) => {
+      if (game.course === 'small')
+        maths.start({
+          size,
+          small: true,
+          level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
+        });
+      else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
+      else if (game.course === 'logic') logic.start({ level: game.shown, size });
+      else if (game.course === 'english') english.start({ level: game.shown, size });
+      else search.start({ level: game.shown, size });
+    },
+  });
+  const { pick, game: pickLesson } = picks;
   // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
   const writeState = useWriteState();
-  // What started the current sound: the speaker or one word button. Only that control animates,
-  // so playing the target never highlights its button and a word tap never animates the speaker.
-  const [playSource, setPlaySource] = useState<PlaySource | null>(null);
-  const words = useWordPlayer();
-  // SCRUM-262: the Logic course menu's level and exercise count. Its games each keep their own
-  // state: Levels 1-2 the bear's path (SCRUM-289: 2 around the stones), 3-5 picture patterns
-  // (SCRUM-299), 6-8 Pexeso; the games themselves are the use*Lesson hooks below.
-  const [logicSize, setLogicSize] = useState(10);
-  const [logicLevel, setLogicLevel] = useState<LogicMenuLevel>(1);
+  // The word sound of the three word games (its player effect stays App's second).
+  const words = useWordSound();
+  // SCRUM-262: the Logic games' state (the course and its lessons: useLogicCourse below).
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
   const pexesoState = usePexesoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
-  // Every game's state (one lesson runs at a time), in the order the lessons are ended on the way
-  // out; the lesson hooks below are listed in the same order.
-  const games = [
-    mathsState,
-    listenState,
-    writeState,
-    bearPathState,
-    patternState,
-    searchState,
-    pexesoState,
-  ];
-  // The game whose lesson is on screen (-1: none). Its running lesson drives the bear, progress,
-  // Back and feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
-  const on = games.findIndex((game) => game.running);
-  const running = on < 0 ? null : games[on].running;
+  // Every game's state by name (one lesson runs at a time); the lesson hooks pair by the same names.
+  const states = {
+    maths: mathsState,
+    listen: listenState,
+    write: writeState,
+    bearPath: bearPathState,
+    patterns: patternState,
+    search: searchState,
+    pexeso: pexesoState,
+  } satisfies Record<GameName, unknown>;
+  // The game whose lesson is on screen. Its running lesson drives the bear, progress, Back and
+  // feedback sounds; its lesson hook's `kind` the screen (lessonKind below).
+  const onScreen = GAMES.find((game) => states[game].running);
+  const running = onScreen ? states[onScreen].running : null;
   const active = running?.progress ?? null;
   // The lesson plays its own cues: no answer melodies, only the completion fanfare.
   const fanfareOnly = running?.sounds === 'fanfare-only';
@@ -132,6 +148,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [leaveOpen, setLeaveOpen] = useState(false);
   const { hintOpen } = mathsState;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Which window may open over which, in one place: settings or the leave question block the
+  // games' own windows (maths hint, Pexeso help); all four block the leave question; settings
+  // opens unless the hint or the leave question is up. Every window, also the leaderboard and
+  // the streak offer, makes the screen under it inert (modalOpen).
+  const blocking = settingsOpen || leaveOpen;
+  const leaveBlocked = blocking || hintOpen || pexesoState.helpOpen;
   const settingsRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
@@ -188,15 +210,15 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     focusMenuHeading.current = true;
     words.stop();
     // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
-    for (const game of games) game.end();
+    for (const game of GAMES) states[game].end();
     hideDemo();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
-    picksState.end();
+    picks.end();
   };
   // What to open after leaving a lesson (the profile button asks like Back, then opens it).
   const afterLeave = useRef<(() => void) | null>(null);
   const requestLeave = (then: (() => void) | null = null) => {
-    if (settingsOpen || hintOpen || leaveOpen || pexesoState.helpOpen) return;
+    if (leaveBlocked) return;
     afterLeave.current = then;
     if (lessonKind && hasProgress(lessonKind.progress, lessonKind.hasWork)) setLeaveOpen(true);
     else {
@@ -221,106 +243,50 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // Its focus effect runs here, where it ran in App.
   const maths = useMathsLesson(mathsState, {
     t,
+    language,
     course,
     touch,
-    windowOpen: settingsOpen || leaveOpen,
+    windowOpen: blocking,
     nextRef,
     lessonRun,
     play,
   });
-  // English: the Start tap is the gesture that lets the first word play straight away; level 3
-  // is listen and write. `pick`: started by Bear picks (SCRUM-309).
-  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
-    const lessonLevel = pick ? pick.level : englishLevel;
-    const lessonSize = pick ? pick.size : englishSize;
-    if (lessonLevel === 3) write.start(lessonSize, !!pick);
-    else listen.start(lessonLevel, lessonSize, !!pick);
-  };
-  // Their focus and word preload effects run here, where they ran in App.
-  const listen = useListenLesson(listenState, {
+  // English listen focus and preload, then write focus: they run here, where they ran in App.
+  const english = useEnglishCourse(listenState, writeState, {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
-    onAgain: startEnglish,
   });
-  const write = useWriteLesson(writeState, {
-    t,
-    words,
-    playSource,
-    setPlaySource,
-    lessonRun,
-    onAgain: startEnglish,
-  });
-  // Its board focus effect runs here, where it ran in App.
-  const pexeso = usePexesoLesson(pexesoState, {
-    t,
-    signedIn: !!account,
-    signedOut: accountKnown && !account,
-    windowOpen: settingsOpen || leaveOpen,
-    lessonRun,
-    play,
-  });
-  const modalOpen =
-    leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
-  // SCRUM-262: the Logic menu's level picks the game (1-2 bear path, 3-5 patterns, 6-8 Pexeso);
-  // each game starts its own lesson (the two picture games with their demo).
-  const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
-    const lessonLevel = pick ? pick.level : logicLevel;
-    const lessonSize = pick ? pick.size : logicSize;
-    if (isPexesoLevel(lessonLevel)) pexeso.start(lessonLevel, !!pick);
-    else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);
-    else bearPath.start(lessonLevel, lessonSize, !!pick);
-  };
-  const bearPath = useBearPathLesson(bearPathState, {
-    t,
-    keysActive: !modalOpen,
-    nextRef,
-    lessonRun,
-    play,
-    onAgain: startLogic,
-  });
-  const patterns = usePatternLesson(patternState, {
-    t,
-    nextRef,
-    lessonRun,
-    onAgain: startLogic,
-  });
+  const { listen, write } = english;
+  const modalOpen = leaveBlocked || offerOpen || boardOpen;
+  // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
+  const logic = useLogicCourse(
+    { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
+    {
+      t,
+      signedIn: !!account,
+      signedOut: accountKnown && !account,
+      windowOpen: blocking,
+      keysActive: !modalOpen,
+      nextRef,
+      lessonRun,
+      play,
+    },
+  );
+  const { pexeso, bearPath, patterns } = logic;
   // Its word preload effect runs here, where it ran in App.
   const search = useSearchLesson(searchState, {
     t,
     words,
-    playSource,
-    setPlaySource,
     nextRef,
     lessonRun,
     play,
   });
-  // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another.
-  const picks = useBearPicks(picksState, {
-    onScreenChange: () => {
-      focusMenuHeading.current = true;
-    },
-    endPractice,
-    startGame: (game, size) => {
-      if (game.course === 'small')
-        maths.start({
-          size,
-          small: true,
-          level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
-        });
-      else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
-      else if (game.course === 'logic') startLogic({ level: game.shown, size });
-      else if (game.course === 'english') startEnglish({ level: game.shown, size });
-      else search.start({ level: game.shown, size });
-    },
-  });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
-  const lessonKind: LessonKind | null =
-    on < 0 ? null : [maths, listen, write, bearPath, patterns, search, pexeso][on].kind;
+  const lessons = { maths, listen, write, bearPath, patterns, search, pexeso };
+  const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
@@ -383,56 +349,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     ) : null;
 
   // Every course menu: the course's registry entry, its state and the next-play multipliers.
-  const levelMenu = <L extends number>(menu: CourseMenu<L>, state: MenuState<L>) => (
-    <LevelMenu
-      t={t}
-      {...menu}
-      headingRef={menuHeadingRef}
-      nextMultiplier={(shown) => nextMultiplier({ course: menu.course, level: shown })}
-      {...state}
-    />
-  );
-  const courseMenu: Record<Course, () => ReactNode> = {
-    small: () =>
-      levelMenu(COURSE_MENU.small(t), {
-        level: mathsState.smallLevel,
-        size: mathsState.smallSize,
-        onLevelChange: mathsState.setSmallLevel,
-        onSizeChange: mathsState.setSmallSize,
-        onStart: maths.start,
-      }),
-    logic: () =>
-      levelMenu(COURSE_MENU.logic(t), {
-        level: logicLevel,
-        size: logicSize,
-        onLevelChange: setLogicLevel,
-        onSizeChange: setLogicSize,
-        onStart: startLogic,
-      }),
-    wordsearch: () =>
-      levelMenu(COURSE_MENU.wordsearch(t), {
-        level: searchState.level,
-        size: searchState.size,
-        onLevelChange: searchState.setLevel,
-        onSizeChange: searchState.setSize,
-        onStart: search.start,
-      }),
-    math: () =>
-      levelMenu(COURSE_MENU.math(t), {
-        level: mathsState.level,
-        size: mathsState.size,
-        onLevelChange: mathsState.setLevel,
-        onSizeChange: mathsState.setSize,
-        onStart: maths.start,
-      }),
-    english: () =>
-      levelMenu(COURSE_MENU.english(t), {
-        level: englishLevel,
-        size: englishSize,
-        onLevelChange: setEnglishLevel,
-        onSizeChange: setEnglishSize,
-        onStart: startEnglish,
-      }),
+  const menus: Record<Course, MenuState<number>> = {
+    small: maths.smallMenu,
+    logic: logic.menu,
+    wordsearch: search.menu,
+    math: maths.menu,
+    english: english.menu,
   };
 
   return (
@@ -475,7 +397,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             if (inLesson) requestLeave(open);
             else {
               if (active) endPractice(); // the summary: nothing left to lose
-              picksState.setPick(null); // the profile ends "Bear picks a game" like Stop
+              picks.end(); // the profile ends "Bear picks a game" like Stop (no lesson left)
               open();
             }
           }}
@@ -550,12 +472,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             onSubView={onSubView}
           />
         ) : pick ? (
-          pick.screen === 'next' && pick.game && picksState.age !== null ? (
+          pick.screen === 'next' && pick.game && picks.age !== null ? (
             <PickNextScreen
               t={t}
               game={pick.game}
-              age={picksState.age}
-              size={picksState.size}
+              age={picks.age}
+              size={picks.size}
               showSizes={!(pick.game.course === 'logic' && isPexesoLevel(pick.game.shown))}
               multiplier={nextMultiplier({ course: pick.game.course, level: pick.game.shown })}
               shownAt={pick.shownAt}
@@ -571,105 +493,99 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           ) : (
             <PickAgeScreen
               t={t}
-              age={picksState.age}
+              age={picks.age}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
               onAge={picks.chooseAge}
             />
           )
         ) : course ? (
-          courseMenu[course]()
+          <LevelMenu
+            t={t}
+            {...COURSE_MENU[course](t)}
+            headingRef={menuHeadingRef}
+            nextMultiplier={(shown) => nextMultiplier({ course, level: shown })}
+            {...menus[course]}
+          />
         ) : (
           <CourseChoice
             t={t}
             headingRef={menuHeadingRef}
             onChoose={navigate}
             onBearPicks={picks.open}
-            settleSince={picksState.settleAt}
+            settleSince={picks.settleAt}
             signedOut={accountKnown && !account}
             signedIn={!!account}
           />
         )}
       </main>
-      <AppDialogs
-        t={t}
-        language={language}
-        leaderboard={
-          boardOpen && account
-            ? {
-                hidden: !account.leaderboard,
-                triggerRef: boardTrigger,
-                onClose: () => setBoardOpen(false),
-              }
-            : null
-        }
-        offer={
-          offerOpen && offer
-            ? {
-                offer: offer.offer,
-                points: offer.points,
-                onAnswered: showProgress,
-                onWarm: () => {
-                  setWarming(true);
-                  play('badge');
-                },
-                onClose: closeOffer,
-              }
-            : null
-        }
-        settings={
-          settingsOpen
-            ? {
-                soundEnabled,
-                soundReady,
-                soundBusy,
-                audioUnavailable,
-                triggerRef: settingsRef,
-                onLanguageChange: setLanguage,
-                onToggleSound: toggleSound,
-                onAbout: (event) => {
-                  // SCRUM-218: the About page replaces the app; work in a lesson is asked about
-                  // first.
-                  if (
-                    !inLesson ||
-                    !lessonKind ||
-                    !hasProgress(lessonKind.progress, lessonKind.hasWork)
-                  ) {
-                    clearLessonStart(); // leaving for the About page leaves the lesson too
-                    return;
-                  }
-                  event.preventDefault();
-                  const href = event.currentTarget.href;
-                  setSettingsOpen(false);
-                  afterLeave.current = () => window.location.assign(href);
-                  setLeaveOpen(true);
-                },
-                onClose: () => setSettingsOpen(false),
-              }
-            : null
-        }
-        hint={maths.hint && { ...maths.hint, onClose: () => mathsState.setHintOpen(false) }}
-        pexesoHelp={pexeso.help}
-        leave={
-          leaveOpen
-            ? {
-                onStay: () => {
-                  afterLeave.current = null;
-                  setLeaveOpen(false);
-                },
-                onLeave: () => {
-                  setLeaveOpen(false);
-                  // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a
-                  // double tap on "Choose a new trail" must not open the card under it.
-                  if (pickLesson) picksState.settle();
-                  endPractice();
-                  afterLeave.current?.();
-                  afterLeave.current = null;
-                },
-              }
-            : null
-        }
-      />
+      {boardOpen && account && (
+        <LeaderboardDialog
+          t={t.points}
+          hidden={!account.leaderboard}
+          triggerRef={boardTrigger}
+          onClose={() => setBoardOpen(false)}
+        />
+      )}
+      {offerOpen && offer && (
+        <StreakOffer
+          t={t.points}
+          offer={offer.offer}
+          points={offer.points}
+          onAnswered={showProgress}
+          onWarm={() => {
+            setWarming(true);
+            play('badge');
+          }}
+          onClose={closeOffer}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          t={t}
+          language={language}
+          soundEnabled={soundEnabled}
+          soundReady={soundReady}
+          soundBusy={soundBusy}
+          audioUnavailable={audioUnavailable}
+          triggerRef={settingsRef}
+          onLanguageChange={setLanguage}
+          onToggleSound={toggleSound}
+          onAbout={(event) => {
+            // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
+            if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
+              clearLessonStart(); // leaving for the About page leaves the lesson too
+              return;
+            }
+            event.preventDefault();
+            const href = event.currentTarget.href;
+            setSettingsOpen(false);
+            afterLeave.current = () => window.location.assign(href);
+            setLeaveOpen(true);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {maths.hint}
+      {pexeso.help && <PexesoHelpDialog t={t} {...pexeso.help} />}
+      {leaveOpen && (
+        <LeaveDialog
+          t={t}
+          onStay={() => {
+            afterLeave.current = null;
+            setLeaveOpen(false);
+          }}
+          onLeave={() => {
+            setLeaveOpen(false);
+            // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
+            // tap on "Choose a new trail" must not open the card under it.
+            if (pickLesson) picks.settle();
+            endPractice();
+            afterLeave.current?.();
+            afterLeave.current = null;
+          }}
+        />
+      )}
     </div>
   );
 }

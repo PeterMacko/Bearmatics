@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
 import { copy } from '../i18n';
 import { seeded } from '../testing/seeded';
-import { generateSearchLesson } from './grid';
+import { generateSearchLesson, letterChoices } from './grid';
 import { createSearchLesson, findWord, searchMessage, tapCell, wrongTry } from './lesson';
-import { letterChoices } from './useLettersMode';
 
 // SCRUM-335 W3c (review RF-12): the parts taken out of WordSearchView.
 const t = copy.en;
