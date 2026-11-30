@@ -148,6 +148,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [leaveOpen, setLeaveOpen] = useState(false);
   const { hintOpen } = mathsState;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Which window may open over which, in one place: settings or the leave question block the
+  // games' own windows (maths hint, Pexeso help); all four block the leave question; settings
+  // opens unless the hint or the leave question is up. Every window, also the leaderboard and
+  // the streak offer, makes the screen under it inert (modalOpen).
+  const blocking = settingsOpen || leaveOpen;
+  const leaveBlocked = blocking || hintOpen || pexesoState.helpOpen;
   const settingsRef = useRef<HTMLButtonElement>(null);
   const {
     soundEnabled,
@@ -212,7 +218,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // What to open after leaving a lesson (the profile button asks like Back, then opens it).
   const afterLeave = useRef<(() => void) | null>(null);
   const requestLeave = (then: (() => void) | null = null) => {
-    if (settingsOpen || hintOpen || leaveOpen || pexesoState.helpOpen) return;
+    if (leaveBlocked) return;
     afterLeave.current = then;
     if (lessonKind && hasProgress(lessonKind.progress, lessonKind.hasWork)) setLeaveOpen(true);
     else {
@@ -240,7 +246,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     language,
     course,
     touch,
-    windowOpen: settingsOpen || leaveOpen,
+    windowOpen: blocking,
     nextRef,
     lessonRun,
     play,
@@ -253,8 +259,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
   });
   const { listen, write } = english;
-  const modalOpen =
-    leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
+  const modalOpen = leaveBlocked || offerOpen || boardOpen;
   // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
   const logic = useLogicCourse(
     { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
@@ -262,7 +267,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       t,
       signedIn: !!account,
       signedOut: accountKnown && !account,
-      windowOpen: settingsOpen || leaveOpen,
+      windowOpen: blocking,
       keysActive: !modalOpen,
       nextRef,
       lessonRun,
