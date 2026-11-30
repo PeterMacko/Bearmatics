@@ -1,10 +1,11 @@
 /* Logic on phones: portrait, short landscape and large text. Part of index.css, right after
    logic-demo.css; keep the import order. */
 /* Phones (compact lessons), portrait: the shared centred bear and position on top (a smaller
-   bear on shorter phones), Show me at the top right; then the board, the plan, the pad with Go
-   beside it, and the feedback line. */
+   bear on shorter phones; this size ladder serves the pattern lesson too), Show me at the top
+   right; then the board, the plan, the pad with Go beside it, and the feedback line. */
 @media (orientation: portrait) {
-  .compact-practice:has(.logic-practice) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
     --practice-bear-size: 120px;
   }
   .compact-practice .logic-practice {
@@ -65,12 +66,14 @@
   }
 }
 @media (orientation: portrait) and (max-height: 759px) {
-  .compact-practice:has(.logic-practice) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
     --practice-bear-size: 80px;
   }
 }
 @media (orientation: portrait) and (max-height: 600px) {
-  .compact-practice:has(.logic-practice) {
+  .compact-practice:has(.logic-practice),
+  .compact-practice:has(.pattern-practice) {
     --practice-bear-size: 56px;
   }
 }

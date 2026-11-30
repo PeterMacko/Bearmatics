@@ -22,7 +22,9 @@
   justify-items: center;
   margin-top: 8px;
 }
-.logic-stage {
+/* The stage of both Logic games (the pattern lesson's too, SCRUM-335 W4). */
+.logic-stage,
+.pattern-stage {
   grid-area: stage;
   display: grid;
   place-items: center;
