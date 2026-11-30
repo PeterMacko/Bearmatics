@@ -1,30 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy, type Language } from './i18n';
 import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import CourseChoice from './CourseChoice';
-import type { EnglishLevel } from './english/levels';
 import LevelMenu, { type MenuState } from './LevelMenu';
 import AppBar, { type BarBack } from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
-import type { LessonKind, PickStart } from './lesson/types';
+import type { LessonKind } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU, type CourseMenu } from './courseMenus';
+import { COURSE_MENU } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import type { PlaySource } from './english/playSource';
 import { useWordPlayer } from './english/wordPlayer';
-import { useListenLesson, useListenState } from './english/useListenLesson';
-import { useWriteLesson, useWriteState } from './english/useWriteLesson';
+import { useEnglishCourse } from './english/useEnglishCourse';
+import { useListenState } from './english/useListenLesson';
+import { useWriteState } from './english/useWriteLesson';
 import { useFeedbackAudio } from './useFeedbackAudio';
 import { useMathsLesson, useMathsState } from './math/useMathsLesson';
-import { usePatternLesson, usePatternState } from './logic/usePatternLesson';
-import { useBearPathLesson, useBearPathState } from './logic/useBearPathLesson';
-import { usePexesoLesson, usePexesoState } from './logic/usePexesoLesson';
+import { useLogicCourse } from './logic/useLogicCourse';
+import { usePatternState } from './logic/usePatternLesson';
+import { useBearPathState } from './logic/useBearPathLesson';
+import { usePexesoState } from './logic/usePexesoLesson';
 import { isPexesoLevel } from './logic/pexeso';
-import { isPatternLevel, type LogicMenuLevel } from './logic/levels';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
@@ -65,14 +65,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
         });
       else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
-      else if (game.course === 'logic') startLogic({ level: game.shown, size });
-      else if (game.course === 'english') startEnglish({ level: game.shown, size });
+      else if (game.course === 'logic') logic.start({ level: game.shown, size });
+      else if (game.course === 'english') english.start({ level: game.shown, size });
       else search.start({ level: game.shown, size });
     },
   });
   const { pick, game: pickLesson } = picks;
-  const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(1);
-  const [englishSize, setEnglishSize] = useState(10);
   // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
@@ -81,11 +79,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // so playing the target never highlights its button and a word tap never animates the speaker.
   const [playSource, setPlaySource] = useState<PlaySource | null>(null);
   const words = useWordPlayer();
-  // SCRUM-262: the Logic course menu's level and exercise count. Its games each keep their own
-  // state: Levels 1-2 the bear's path (SCRUM-289: 2 around the stones), 3-5 picture patterns
-  // (SCRUM-299), 6-8 Pexeso; the games themselves are the use*Lesson hooks below.
-  const [logicSize, setLogicSize] = useState(10);
-  const [logicLevel, setLogicLevel] = useState<LogicMenuLevel>(1);
+  // SCRUM-262: the Logic games' state (the course and its lessons: useLogicCourse below).
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
   const pexesoState = usePexesoState();
@@ -251,66 +245,33 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     lessonRun,
     play,
   });
-  // English: the Start tap is the gesture that lets the first word play straight away; level 3
-  // is listen and write. `pick`: started by Bear picks (SCRUM-309).
-  const startEnglish = (pick?: PickStart<EnglishLevel>) => {
-    const lessonLevel = pick ? pick.level : englishLevel;
-    const lessonSize = pick ? pick.size : englishSize;
-    if (lessonLevel === 3) write.start(lessonSize, !!pick);
-    else listen.start(lessonLevel, lessonSize, !!pick);
-  };
-  // Their focus and word preload effects run here, where they ran in App.
-  const listen = useListenLesson(listenState, {
+  // English listen focus and preload, then write focus: they run here, where they ran in App.
+  const english = useEnglishCourse(listenState, writeState, {
     t,
     words,
     playSource,
     setPlaySource,
     nextRef,
     lessonRun,
-    onAgain: startEnglish,
   });
-  const write = useWriteLesson(writeState, {
-    t,
-    words,
-    playSource,
-    setPlaySource,
-    lessonRun,
-    onAgain: startEnglish,
-  });
-  // Its board focus effect runs here, where it ran in App.
-  const pexeso = usePexesoLesson(pexesoState, {
-    t,
-    signedIn: !!account,
-    signedOut: accountKnown && !account,
-    windowOpen: settingsOpen || leaveOpen,
-    lessonRun,
-    play,
-  });
+  const { listen, write } = english;
   const modalOpen =
     leaveOpen || hintOpen || settingsOpen || offerOpen || boardOpen || pexesoState.helpOpen;
-  // SCRUM-262: the Logic menu's level picks the game (1-2 bear path, 3-5 patterns, 6-8 Pexeso);
-  // each game starts its own lesson (the two picture games with their demo).
-  const startLogic = (pick?: PickStart<LogicMenuLevel>) => {
-    const lessonLevel = pick ? pick.level : logicLevel;
-    const lessonSize = pick ? pick.size : logicSize;
-    if (isPexesoLevel(lessonLevel)) pexeso.start(lessonLevel, !!pick);
-    else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);
-    else bearPath.start(lessonLevel, lessonSize, !!pick);
-  };
-  const bearPath = useBearPathLesson(bearPathState, {
-    t,
-    keysActive: !modalOpen,
-    nextRef,
-    lessonRun,
-    play,
-    onAgain: startLogic,
-  });
-  const patterns = usePatternLesson(patternState, {
-    t,
-    nextRef,
-    lessonRun,
-    onAgain: startLogic,
-  });
+  // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
+  const logic = useLogicCourse(
+    { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
+    {
+      t,
+      signedIn: !!account,
+      signedOut: accountKnown && !account,
+      windowOpen: settingsOpen || leaveOpen,
+      keysActive: !modalOpen,
+      nextRef,
+      lessonRun,
+      play,
+    },
+  );
+  const { pexeso, bearPath, patterns } = logic;
   // Its word preload effect runs here, where it ran in App.
   const search = useSearchLesson(searchState, {
     t,
@@ -387,56 +348,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     ) : null;
 
   // Every course menu: the course's registry entry, its state and the next-play multipliers.
-  const levelMenu = <L extends number>(menu: CourseMenu<L>, state: MenuState<L>) => (
-    <LevelMenu
-      t={t}
-      {...menu}
-      headingRef={menuHeadingRef}
-      nextMultiplier={(shown) => nextMultiplier({ course: menu.course, level: shown })}
-      {...state}
-    />
-  );
-  const courseMenu: Record<Course, () => ReactNode> = {
-    small: () =>
-      levelMenu(COURSE_MENU.small(t), {
-        level: mathsState.smallLevel,
-        size: mathsState.smallSize,
-        onLevelChange: mathsState.setSmallLevel,
-        onSizeChange: mathsState.setSmallSize,
-        onStart: maths.start,
-      }),
-    logic: () =>
-      levelMenu(COURSE_MENU.logic(t), {
-        level: logicLevel,
-        size: logicSize,
-        onLevelChange: setLogicLevel,
-        onSizeChange: setLogicSize,
-        onStart: startLogic,
-      }),
-    wordsearch: () =>
-      levelMenu(COURSE_MENU.wordsearch(t), {
-        level: searchState.level,
-        size: searchState.size,
-        onLevelChange: searchState.setLevel,
-        onSizeChange: searchState.setSize,
-        onStart: search.start,
-      }),
-    math: () =>
-      levelMenu(COURSE_MENU.math(t), {
-        level: mathsState.level,
-        size: mathsState.size,
-        onLevelChange: mathsState.setLevel,
-        onSizeChange: mathsState.setSize,
-        onStart: maths.start,
-      }),
-    english: () =>
-      levelMenu(COURSE_MENU.english(t), {
-        level: englishLevel,
-        size: englishSize,
-        onLevelChange: setEnglishLevel,
-        onSizeChange: setEnglishSize,
-        onStart: startEnglish,
-      }),
+  const menus: Record<Course, MenuState<number>> = {
+    small: maths.smallMenu,
+    logic: logic.menu,
+    wordsearch: search.menu,
+    math: maths.menu,
+    english: english.menu,
   };
 
   return (
@@ -582,7 +499,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             />
           )
         ) : course ? (
-          courseMenu[course]()
+          <LevelMenu
+            t={t}
+            {...COURSE_MENU[course](t)}
+            headingRef={menuHeadingRef}
+            nextMultiplier={(shown) => nextMultiplier({ course, level: shown })}
+            {...menus[course]}
+          />
         ) : (
           <CourseChoice
             t={t}

@@ -9,6 +9,7 @@ import type { useWordPlayer } from '../english/wordPlayer';
 import type { Copy } from '../i18n';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import { menuState } from '../LevelMenu';
 import { generateSearchLesson, type SearchLevel } from './grid';
 import {
   asProgress,
@@ -73,7 +74,7 @@ export function useSearchLesson(
     play: (cue: 'pop') => void;
   },
 ) {
-  const { level, size, lesson, setLesson, latest } = state;
+  const { level, setLevel, size, setSize, lesson, setLesson, latest } = state;
   const { activateSound, presentation, nextPresentation, freshRun, beginRun } = lessonRun;
   /** A lesson of 5/10/20 words = 1/2/4 new grids; `pick`: started by Bear picks (SCRUM-309). */
   const start = (pick?: PickStart<SearchLevel>) => {
@@ -157,5 +158,5 @@ export function useSearchLesson(
         }
       : null;
 
-  return { kind, start };
+  return { kind, start, menu: menuState(level, setLevel, size, setSize, start) };
 }

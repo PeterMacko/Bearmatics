@@ -20,6 +20,7 @@ import type { Copy, Language } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import { menuState } from '../LevelMenu';
 import { PICTURE_THEMES } from '../PictureGroup';
 import PracticeView from '../PracticeView';
 import {
@@ -108,7 +109,9 @@ export function useMathsLesson(
     play: (cue: 'pop') => void;
   },
 ) {
-  const { level, size, smallLevel, smallSize, session, setSession, shown, setShown } = state;
+  const { level, setLevel, size, setSize, smallLevel, setSmallLevel, smallSize, setSmallSize } =
+    state;
+  const { session, setSession, shown, setShown } = state;
   const { answer, setAnswer, inputMode, setInputMode, hintOpen, setHintOpen } = state;
   const { activateSound, presentation, freshRun, beginRun, showNext } = lessonRun;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -248,5 +251,8 @@ export function useMathsLesson(
     </HintDialog>
   );
 
-  return { kind, start, hint };
+  // The two course menus.
+  const smallMenu = menuState(smallLevel, setSmallLevel, smallSize, setSmallSize, start);
+  const menu = menuState(level, setLevel, size, setSize, start);
+  return { kind, start, hint, smallMenu, menu };
 }
