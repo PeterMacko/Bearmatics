@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { startPexeso } from './support/pexeso';
 import { mockSignedOut } from './support/mockApi';
 import {
@@ -187,4 +187,263 @@ test('end: both counts; Play again needs both and gives a new board; leaving tel
   await a.getByRole('dialog').getByRole('button', { name: 'Choose a new trail' }).click();
   await expect(b.getByRole('heading', { level: 2 })).toHaveText('Your friend left');
   await expect(b.getByRole('button', { name: 'Play alone' })).toBeVisible();
+});
+
+// SCRUM-368 proof: connecting again, sounds and Mute, reduced motion, keyboard only, screen-reader
+// names and the polite turn messages.
+
+test('connecting again: a calm note over the inert board, the status keeps one row; gone after the reconnect', async ({
+  browser,
+}) => {
+  const page = await duoPage(browser);
+  // A mocked rooms server: the friend is here, then the connection drops and comes back.
+  const board = Array.from({ length: 12 }, () => null);
+  const snap = { code: '3061', size: 6, phase: 'playing', you: 1, board, open: [], closing: false };
+  const playing = { ...snap, turn: 1, scores: [0, 0], again: [false, false], result: null };
+  let down = false;
+  let sockets = 0;
+  let current: WebSocketRoute | null = null;
+  const send = (ws: WebSocketRoute, s: object) =>
+    ws.send(JSON.stringify({ v: 2, t: 'state', s, now: 0 }));
+  await page.routeWebSocket(/\/ws\?/, (ws) => {
+    if (down) return void ws.close({ code: 1011, reason: 'down' });
+    sockets++;
+    current = ws;
+    ws.onMessage((m) => {
+      if (m === 'hb') ws.send('hb-ok');
+    });
+    if (new URL(ws.url()).searchParams.get('op') === 'create') {
+      send(ws, { ...playing, phase: 'waiting', board: [], friend: 'none' });
+      setTimeout(() => send(ws, { ...playing, friend: 'here' }), 300);
+    } else send(ws, { ...playing, friend: 'here' });
+  });
+  await openHub(page, { rooms: 'ws://127.0.0.1:8799' });
+  await page.locator('.duo-start').click();
+  await expect(page.locator('.duo-practice[data-my-turn]')).toBeVisible();
+  const statusHeight = await page
+    .locator('.pexeso-status')
+    .evaluate((e) => (e as HTMLElement).offsetHeight);
+  down = true;
+  current!.close({ code: 1011, reason: 'down' });
+  const note = page.locator('.duo-wait-banner');
+  await expect(note).toHaveText('Connecting again…');
+  await expect(page.locator('.pexeso-message')).toHaveText('Connecting again…');
+  await expect(page.locator('.duo-practice')).not.toHaveAttribute('data-my-turn');
+  await expect(page.locator('.pexeso-card').first()).toHaveAttribute('aria-disabled', 'true');
+  // Over the board: inside the stage, the status line does not grow.
+  const fit = await page.evaluate(() => {
+    const n = document.querySelector('.duo-wait-banner')!.getBoundingClientRect();
+    const st = document.querySelector('.pexeso-stage')!.getBoundingClientRect();
+    return {
+      inside: n.top >= st.top && n.bottom <= st.bottom && n.left >= st.left && n.right <= st.right,
+      status: (document.querySelector('.pexeso-status') as HTMLElement).offsetHeight,
+    };
+  });
+  expect(fit.inside).toBe(true);
+  expect(fit.status).toBe(statusHeight);
+  down = false;
+  await expect(note).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator('.duo-practice[data-my-turn]')).toBeVisible();
+  expect(sockets).toBeGreaterThanOrEqual(2);
+});
+
+/** Counts every Web Audio note the page schedules (oscillators started). */
+const countNotes = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { notes: number[] };
+    w.notes = [];
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const node = create.call(this);
+      const set = node.frequency.setValueAtTime.bind(node.frequency);
+      node.frequency.setValueAtTime = (value, time) => {
+        w.notes.push(value);
+        return set(value, time);
+      };
+      return node;
+    };
+  });
+const notes = (page: Page) =>
+  page.evaluate(() => (window as unknown as { notes: number[] }).notes.slice());
+
+test('sounds follow Mute: the muted device schedules no sound in a whole game, the other plays flips and the end fanfare', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  await countNotes(a);
+  await countNotes(b);
+  await openHub(a);
+  // B mutes in Settings (the gear) before joining.
+  await openHub(b);
+  await b.getByRole('button', { name: 'Settings', exact: true }).click();
+  await b.getByRole('button', { name: 'Sound requested' }).click();
+  await expect(b.getByRole('button', { name: 'Sound off' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await b.getByRole('button', { name: 'Close settings' }).click();
+  const code = await startGame(a);
+  await joinGame(b, code);
+  await expect(a.locator('.duo-practice')).toBeVisible();
+  await expect(b.locator('.duo-practice')).toBeVisible();
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await playToEnd([a, b]);
+  await expect(a.locator('.summary')).toBeVisible();
+  await expect(b.locator('.summary')).toBeVisible();
+  await a.waitForTimeout(500);
+  const heard = await notes(a);
+  // Every card turned (the friend's turns too) ticks: at least 12 flips; the end has the 2 s
+  // fanfare (C E G C) as single-player.
+  expect(heard.filter((f) => f === 1100).length).toBeGreaterThanOrEqual(12);
+  expect(heard.join(' ')).toContain('523.25 659.25 783.99 1046.5');
+  expect(await notes(b)).toEqual([]);
+});
+
+test('reduced motion: cards turn without animation on both screens (the check sees the turn animation otherwise)', async ({
+  browser,
+}) => {
+  const motion = async (reduce: boolean) => {
+    const make = async () => {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        reducedMotion: reduce ? 'reduce' : 'no-preference',
+      });
+      await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+      const page = await context.newPage();
+      await mockSignedOut(page, '401');
+      return page;
+    };
+    const a = await make();
+    const b = await make();
+    await openHub(a);
+    const code = await startGame(a);
+    await openHub(b);
+    await joinGame(b, code);
+    await expect(a.locator('.duo-practice[data-my-turn]')).toBeVisible();
+    await a.waitForTimeout(SETTLE_WAIT_MS);
+    // Animations of the board right after a card turned, on the tapping and the other screen.
+    const running = (p: Page) =>
+      p.locator('.pexeso-board').evaluate((board) => board.getAnimations({ subtree: true }).length);
+    await a.locator('.pexeso-card').nth(0).click();
+    const mine = await running(a);
+    await expect(b.locator('.pexeso-card').nth(0)).not.toHaveAttribute('data-state', 'down');
+    const theirs = await running(b);
+    return { mine, theirs };
+  };
+  expect(await motion(true)).toEqual({ mine: 0, theirs: 0 });
+  const normal = await motion(false);
+  expect(normal.mine + normal.theirs).toBeGreaterThan(0);
+});
+
+/** Moves keyboard focus to card i with Tab / Shift+Tab only and turns it with Enter or Space. */
+async function keyTap(p: Page, i: number, key: 'Enter' | ' ') {
+  await p.waitForTimeout(TURN_WAIT_MS);
+  const where = () =>
+    p.evaluate(() =>
+      [...document.querySelectorAll('.pexeso-card')].indexOf(document.activeElement!),
+    );
+  for (let k = 0; k < 40; k++) {
+    const at = await where();
+    if (at === i) break;
+    await p.keyboard.press(at === -1 || at < i ? 'Tab' : 'Shift+Tab');
+  }
+  expect(await where()).toBe(i);
+  await p.keyboard.press(key === ' ' ? 'Space' : 'Enter');
+}
+
+test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a whole 6-picture game by Tab and Enter/Space; names and polite turn messages', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  const press = async (p: Page, selector: string) => {
+    for (let k = 0; k < 30; k++) {
+      if (await p.locator(selector).evaluate((e) => e === document.activeElement)) break;
+      await p.keyboard.press('Tab');
+    }
+    await expect(p.locator(selector)).toBeFocused();
+    await p.keyboard.press('Enter');
+  };
+  await openHub(a);
+  await press(a, '.duo-start');
+  const tiles = a.locator('.duo-tiles');
+  await expect(tiles).toHaveAttribute('aria-label', /\d.*\d.*\d.*\d/);
+  const code = ((await tiles.getAttribute('aria-label')) ?? '').match(/\d/g)!.join('');
+  await openHub(b);
+  await press(b, '.duo-join');
+  await expect(b.locator('.duo-keypad')).toBeVisible();
+  // Screen-reader names: every key is "<number>, <picture>".
+  await expect(b.getByRole('button', { name: '3, frog', exact: true })).toBeVisible();
+  await expect(b.getByRole('button', { name: '0, cat', exact: true })).toBeVisible();
+  await expect(b.locator('.duo-keypad .duo-key:not(.duo-key-erase)')).toHaveCount(10);
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  for (const d of code) await b.keyboard.press(d);
+  await expect(a.locator('.duo-practice')).toBeVisible();
+  await expect(b.locator('.duo-practice')).toBeVisible();
+  // Polite messages: whose turn after the friend joined.
+  for (const [p, text] of [
+    [a, 'Your turn'],
+    [b, 'Friend’s turn'],
+  ] as const) {
+    const live = p.locator('.duo-practice [role="status"]');
+    await expect(live).toHaveAttribute('aria-live', 'polite');
+    await expect(live).toHaveText(text);
+  }
+  await expect(a.locator('.pexeso-card').first()).toHaveAccessibleName('Card 1, face down');
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  // The whole game by keyboard: both players remember every turned card.
+  const known = new Map<number, string>();
+  const pic = (n: string) => /^Card \d+, (.*)$/.exec(n)?.[1] ?? n.split(', ')[0];
+  let useSpace = false;
+  let sawMiss = false;
+  for (let guard = 0; guard < 60; guard++) {
+    if (await a.locator('.summary').count()) break;
+    const p = (await a.locator('.duo-practice[data-my-turn]').count())
+      ? a
+      : (await b.locator('.duo-practice[data-my-turn]').count())
+        ? b
+        : null;
+    if (!p) {
+      await a.waitForTimeout(100);
+      continue;
+    }
+    const other = p === a ? b : a;
+    const st = await states(p);
+    const free = st.map((_, i) => i).filter((i) => st[i] === 'down');
+    const pairFirst = free.find((i) =>
+      free.some((j) => j !== i && known.has(i) && known.get(j) === known.get(i)),
+    );
+    const first = pairFirst ?? free.find((i) => !known.has(i)) ?? free[0];
+    useSpace = !useSpace;
+    await keyTap(p, first, useSpace ? ' ' : 'Enter');
+    await expect(p.locator('.pexeso-card').nth(first)).not.toHaveAttribute('data-state', 'down');
+    known.set(first, pic((await names(p))[first]));
+    // The card's name says its picture once it is up.
+    await expect(other.locator('.pexeso-card').nth(first)).toHaveAccessibleName(
+      new RegExp(`${known.get(first)}`),
+    );
+    const partner = free.find((j) => j !== first && known.get(j) === known.get(first));
+    const second =
+      partner ?? free.find((j) => j !== first && !known.has(j)) ?? free.find((j) => j !== first)!;
+    useSpace = !useSpace;
+    await keyTap(p, second, useSpace ? ' ' : 'Enter');
+    await p.waitForTimeout(250);
+    if (await p.locator('.summary').count()) break;
+    const n2 = (await names(p))[second];
+    if (n2) known.set(second, pic(n2));
+    if (known.get(second) !== known.get(first)) {
+      // A miss: the other player hears it is their turn now (polite, not an alert).
+      await expect(other.locator('.duo-practice [role="status"]')).toHaveText(
+        /Not a pair\. Your turn next\.|Your turn/,
+        { timeout: 2500 },
+      );
+      sawMiss = true;
+      await p.waitForTimeout(1600);
+    }
+  }
+  await expect(a.locator('.summary')).toBeVisible();
+  await expect(b.locator('.summary')).toBeVisible();
+  expect(sawMiss).toBe(true);
+  await expect(a.locator('.duo-end-scores')).toHaveText(/^You found \d+, Friend found \d+$/);
 });
