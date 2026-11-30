@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openMathematics } from './support/course';
-import { COPY, LANGS, expectAboutPage } from './support/about';
+import { ABOUT_COPY, LANGS, expectAboutPage } from './support/about';
 
 // SCRUM-218: the About page at /about, /about/sk and /about/en: which language it opens in, the
 // links between the page and the app, and loading (screenshots: SCRUM-222). Layout and keyboard
@@ -63,7 +63,7 @@ for (const lang of LANGS)
     await page.locator('.course-option').first().waitFor();
     await page.locator('.settings-button').click();
     if (lang === 'sk') await page.getByRole('button', { name: 'Slovenčina' }).click();
-    await page.getByRole('link', { name: COPY[lang].settingsItem }).click();
+    await page.getByRole('link', { name: ABOUT_COPY[lang].settingsItem }).click();
     await expectAboutPage(page, lang, `/about/${lang}`);
     const home = page.getByRole('banner').getByRole('link', { name: 'Bearmatics', exact: true });
     await expect(home).toHaveAttribute('href', `/?lang=${lang}`);
@@ -72,11 +72,11 @@ for (const lang of LANGS)
     await expect(page.locator('.course-option')).toHaveCount(5);
     await expect(page).toHaveURL('/');
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
-    await expect(page.getByRole('button', { name: COPY[lang].appSettings })).toBeVisible();
+    await expect(page.getByRole('button', { name: ABOUT_COPY[lang].appSettings })).toBeVisible();
     await expect(page.locator('.app-bar')).toBeVisible();
     // ... and the app's own Settings About link still follows the app language.
     await page.locator('.settings-button').click();
-    await expect(page.getByRole('link', { name: COPY[lang].settingsItem })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: ABOUT_COPY[lang].settingsItem })).toHaveAttribute(
       'href',
       `/about/${lang}`,
     );

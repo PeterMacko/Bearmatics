@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createAccount, openApp, uniqueName } from '../e2e/support/account';
 import { ALL_DEVICES, DEVICE } from '../e2e/support/devices';
-import { horizontalOverflow } from '../e2e/support/layout';
+import { horizontalOverflow, bigText } from '../e2e/support/layout';
 
 // SCRUM-249: dress your bear from parts (real server + local database).
 
@@ -239,7 +239,7 @@ test('SCRUM-249 200% text: dress screen and sign-up stay inside 390x844 and 320x
     await page.setViewportSize({ width: device.width, height: device.height });
     await openApp(page);
     // After the page exists (an init script would be ignored by Chromium).
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await bigText(page);
     await openDress(page, 'Big Cub');
     expect(await horizontalOverflow(page), `${device.name} dress`).toBe(0);
     expect(await smallestTarget(page, '.look-option'), device.name).toBeGreaterThanOrEqual(48);
@@ -255,7 +255,7 @@ test('SCRUM-249 200% text: dress screen and sign-up stay inside 390x844 and 320x
   for (const device of [DEVICE.phone, DEVICE.smallPhone]) {
     await page.setViewportSize({ width: device.width, height: device.height });
     await openApp(page);
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await bigText(page);
     await openSignUp(page);
     expect(await horizontalOverflow(page), `${device.name} sign-up`).toBe(0);
     expect(await smallestTarget(page, '.bear-option'), device.name).toBeGreaterThanOrEqual(48);

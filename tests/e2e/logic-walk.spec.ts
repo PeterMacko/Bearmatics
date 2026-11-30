@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_MS, openLogic, startLesson, puzzle, rightPath } from './support/logic';
+import { LOGIC_DEMO_MS, openLogic, startLesson, puzzle, rightPath } from './support/logic';
 
 // SCRUM-262: Logic level 1: walking the bear (right and wrong walks, keyboard, double taps).
 
@@ -10,7 +10,7 @@ test('right walk: the bear ends on the honey, happy bear, Next; first try counte
   await openLogic(page);
   await page.getByRole('radio', { name: '5 exercises' }).check({ force: true });
   await page.locator('.logic-home .start-button').click();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   for (let i = 0; i < 5; i++) {
     for (const arrow of await rightPath(page)) await page.locator(arrow).click();
     await page.locator('.logic-go').click();
@@ -76,7 +76,7 @@ test('keyboard: arrow keys plan, Backspace removes, Enter goes; Tab + Enter on S
   await page.locator('.logic-show-me').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.logic-demo')).toBeVisible();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   await expect(page.locator('.arrow-slot[data-filled]')).toHaveCount(keys.length);
   await page.locator('.logic-board').focus();
   await page.keyboard.press('Enter');

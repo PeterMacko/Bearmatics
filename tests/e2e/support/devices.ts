@@ -56,6 +56,11 @@ export const ACCOUNT_DEVICES = without(
   DEVICE.foldableNarrow,
 );
 
+/** Profile screens (profile-page, profile-bear specs): every device except 369x700 and the narrow foldable. */
+export const PROFILE_DEVICES = ALL_DEVICES.filter(
+  (d) => d !== DEVICE.phone369 && d !== DEVICE.foldableNarrow,
+);
+
 /** Badge in the app bar (points.spec). */
 export const BADGE_DEVICES = without(
   DEVICE.phone369,

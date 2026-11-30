@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SETTLE_WAIT_MS } from './support/timing';
-import { mock, openProfile, stubRandom } from './support/profile';
+import { mockProfileApi, openProfile, stubRandom } from './support/profile';
 
 // SCRUM-281: the grown-up question before Sign out and Delete account (AC 5), with Math.random
 // fixed so the answer is always 38.
@@ -41,7 +41,7 @@ for (const [language, names] of [
     page,
   }) => {
     await stubRandom(page);
-    const calls = await mock(page);
+    const calls = await mockProfileApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openProfile(page, language);
     const window = page.getByRole('dialog');
@@ -80,7 +80,7 @@ test('AC5: a double tap on Delete account, or a quick tap after it opens, never 
   page,
 }) => {
   await stubRandom(page);
-  const calls = await mock(page);
+  const calls = await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   // Double tap on Delete account: the window opens; nothing is deleted.

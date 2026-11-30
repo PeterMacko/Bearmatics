@@ -1,19 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
 import { fillAnswer } from './support/maths';
-import { nextFrames } from './support/layout';
+import { nextFrames, pageScroll, bigText } from './support/layout';
 import {
-  COPY,
+  BUTTON_COPY,
   open,
   pickFive,
   startMaths,
   startEnglish,
   finishLesson,
-  pageScroll,
-  signedIn,
-  bigText,
+  signedInFrozenStreak,
   messageShown,
-} from './support/buttonsBear';
+} from './support/lessonButtons';
 
 // SCRUM-172 on every defined device, in English and Slovak: the former text buttons are bordered
 // secondary buttons with a decorative icon before an unchanged name, the screens that fitted before
@@ -93,7 +91,7 @@ const summaryButton = (page: Page, name: string) =>
 for (const device of ALL_DEVICES) {
   const size = `${device.width}x${device.height}`;
   for (const lang of ['en', 'sk'] as const) {
-    const c = COPY[lang];
+    const c = BUTTON_COPY[lang];
 
     test(`${device.name} ${size} ${lang}: bear tap, leave dialog and summary`, async ({ page }) => {
       test.setTimeout(90_000);
@@ -144,7 +142,7 @@ for (const device of ALL_DEVICES) {
       page,
     }) => {
       test.setTimeout(90_000);
-      await signedIn(page);
+      await signedInFrozenStreak(page);
       await open(page, device, lang);
       await expect(page.locator('.badge-button')).toBeVisible();
       await startMaths(page, lang);
@@ -219,7 +217,7 @@ for (const device of [DEVICE.smallPhone, DEVICE.phone360, DEVICE.phone369]) {
     test(`${device.name} ${device.width}x${device.height} 200% ${lang}: word failure shows Try again on screen`, async ({
       page,
     }) => {
-      const c = COPY[lang];
+      const c = BUTTON_COPY[lang];
       for (const write of [false, true]) {
         await page.route('**/audio/words/*.mp3', (route) => route.abort());
         await open(page, device, lang);
@@ -272,8 +270,8 @@ for (const device of [DEVICE.smallPhone, DEVICE.phone]) {
       page,
     }) => {
       test.setTimeout(90_000);
-      const c = COPY[lang];
-      await signedIn(page);
+      const c = BUTTON_COPY[lang];
+      await signedInFrozenStreak(page);
       await open(page, device, lang);
       await bigText(page);
       await expect(page.locator('.badge-button')).toBeVisible();

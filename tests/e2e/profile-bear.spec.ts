@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEVICE } from './support/devices';
+import { DEVICE, PROFILE_DEVICES } from './support/devices';
 import { nextFrames } from './support/layout';
 import { SETTLE_WAIT_MS } from './support/timing';
-import { DEVICES, mock, openProfile } from './support/profile';
+import { mockProfileApi, openProfile } from './support/profile';
 
 // SCRUM-281 review: a tap on the profile bear shows it full screen (layout, opening and closing,
 // double taps, no page scroll behind it, Slovak, reduced motion).
@@ -51,7 +51,7 @@ const bigBearLayout = (page: Page) =>
   });
 
 for (const [device, big] of [
-  ...DEVICES.map((d) => [d, false] as const),
+  ...PROFILE_DEVICES.map((d) => [d, false] as const),
   [DEVICE.phone, true] as const,
   [DEVICE.smallPhone, true] as const,
 ]) {
@@ -59,7 +59,7 @@ for (const [device, big] of [
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // measure without the zoom-in
-    await mock(page);
+    await mockProfileApi(page);
     await page.setViewportSize({ width: device.width, height: device.height });
     await openProfile(page);
     if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
@@ -98,7 +98,7 @@ for (const [device, big] of [
 test('review: the bear button: 72 px, focus ring; tap, X, Escape and Enter open/close; focus back; Tab stays', async ({
   page,
 }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   const bear = page.getByRole('button', { name: BEAR_BIG.en });
@@ -158,7 +158,7 @@ test('review: the bear button: 72 px, focus ring; tap, X, Escape and Enter open/
 test('review: a double tap on the bear keeps it open; a double tap on the X presses nothing below', async ({
   page,
 }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   const bear = page.getByRole('button', { name: BEAR_BIG.en });
@@ -218,7 +218,7 @@ test('review: a double tap on the bear keeps it open; a double tap on the X pres
 test('QA287-02: wheel and keys do not scroll the page behind the full-screen bear', async ({
   page,
 }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await openProfile(page);
   await nextFrames(page);
@@ -244,7 +244,7 @@ test('QA287-02: wheel and keys do not scroll the page behind the full-screen bea
 test('review: full-screen bear in Slovak; short zoom-in, none with reduced motion', async ({
   page,
 }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page, 'sk');
   const bear = page.getByRole('button', { name: BEAR_BIG.sk, exact: true });

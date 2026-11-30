@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setLanguage } from './support/language';
-import { nextFrames } from './support/layout';
+import { nextFrames, bigText } from './support/layout';
 import { mockApi } from './support/mockApi';
 
 // QA131-05: the frozen streak's warm-up text never pushes the bar into the page content or a
@@ -14,7 +14,7 @@ test('200% text on a tablet: the profile screen starts below the frozen streak',
   await page.setViewportSize({ width: 820, height: 1180 });
   await signedIn(page, 'Brave Cub', 40, 12);
   await page.goto('/');
-  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await bigText(page);
   await page.getByRole('button', { name: /^Your profile/ }).click();
   await expect(page.getByRole('heading', { name: 'Brave Cub' }).first()).toBeVisible();
   await nextFrames(page);

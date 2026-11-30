@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEVICE } from './support/devices';
+import { DEVICE, PROFILE_DEVICES } from './support/devices';
 import { nextFrames } from './support/layout';
-import { DEVICES, mock, openProfile } from './support/profile';
+import { mockProfileApi, openProfile } from './support/profile';
 
 // SCRUM-281: the tidier profile page (bear beside the greeting, rows with pencils) on the defined
 // devices, with mocked server answers (AC 1, 2, 7, 10). The windows, the full-screen bear and the
@@ -59,10 +59,10 @@ for (const language of ['en', 'sk'] as const) {
     page,
   }) => {
     test.setTimeout(120_000);
-    await mock(page);
+    await mockProfileApi(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openProfile(page, language);
-    for (const device of DEVICES) {
+    for (const device of PROFILE_DEVICES) {
       await page.setViewportSize({ width: device.width, height: device.height });
       await nextFrames(page);
       const m = await profileLayout(page);
@@ -92,7 +92,7 @@ for (const language of ['en', 'sk'] as const) {
     test(`AC1 200% text ${device.width}x${device.height} ${language}: no sideways scroll, no overlap`, async ({
       page,
     }) => {
-      await mock(page);
+      await mockProfileApi(page);
       await page.setViewportSize({ width: device.width, height: device.height });
       await openProfile(page, language);
       await page.addStyleTag({ content: 'html{font-size:200% !important}' });
@@ -114,7 +114,7 @@ for (const language of ['en', 'sk'] as const) {
 }
 
 test('AC2: Google account: no Email row, no Change password', async ({ page }) => {
-  await mock(page, 'google');
+  await mockProfileApi(page, 'google');
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   await expect(page.locator('.profile-row dt')).toHaveText(['Nickname', 'Leaderboard']);

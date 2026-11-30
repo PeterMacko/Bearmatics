@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES } from './support/devices';
-import { expectNoHorizontalScroll } from './support/layout';
-import { COPY, type Lang, LANGS, expectAboutPage } from './support/about';
+import { expectNoHorizontalScroll, bigText } from './support/layout';
+import { ABOUT_COPY, type AboutLang, LANGS, expectAboutPage } from './support/about';
 
 // SCRUM-218: the About page layout on every defined device and at 200% text, its bar, its
 // screenshots, and keyboard focus (screenshots: SCRUM-222).
@@ -126,7 +126,7 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
 }
 
 /** Scrolls every screenshot into view (they load lazily) and waits until each has loaded. */
-async function expectImagesLoaded(page: Page, lang: Lang) {
+async function expectImagesLoaded(page: Page, lang: AboutLang) {
   const images = page.locator('main img');
   await expect(images).toHaveCount(13);
   for (const image of await images.all()) {
@@ -147,7 +147,7 @@ for (const device of ALL_DEVICES)
       await page.setViewportSize({ width: device.width, height: device.height });
       await page.goto(`/about/${lang}`);
       await expectAboutPage(page, lang, `/about/${lang}`);
-      expect(await headings(page)).toEqual(COPY[lang].headings);
+      expect(await headings(page)).toEqual(ABOUT_COPY[lang].headings);
       await expectNoHorizontalScroll(page);
       // EN / SK on phones (bars narrower than 24em), full names from the landscape phone up.
       await expectBar(page, device.width < 420);
@@ -181,7 +181,7 @@ for (const lang of LANGS)
       await page.goto(`/about/${lang}`);
       await page.getByRole('heading', { level: 1 }).waitFor();
       // After the document exists (an init script cannot style <html> in Chromium).
-      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      await bigText(page);
       await expectNoHorizontalScroll(page);
       // Phones and the small landscape phone show EN / SK; the bar stays one row in the window.
       await expectBar(page, true);

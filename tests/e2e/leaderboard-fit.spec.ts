@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setLanguage } from './support/language';
-import { nextFrames } from './support/layout';
+import { nextFrames, bigText } from './support/layout';
 import { mockApi } from './support/mockApi';
 import { OLD_BEARS } from '../../shared/bearLook';
 
@@ -108,7 +108,7 @@ for (const [width, height, language] of [
     if (language !== 'English') {
       await setLanguage(page, language, { gear: 'name' });
     }
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await bigText(page);
     await page.getByRole('button', { name: /^(Leaderboard|Rebríček),/ }).click();
     const dialog = page.getByRole('dialog', {
       name: language === 'English' ? 'Leaderboard' : 'Rebríček',
@@ -225,7 +225,7 @@ for (const [width, height, language, big] of [
     });
     await page.goto('/');
     if (language !== 'English') await setLanguage(page, language, { gear: 'name' });
-    if (big) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    if (big) await bigText(page);
     await page.getByRole('button', { name: /^(Leaderboard|Rebríček),/ }).click();
     const dialog = page.getByRole('dialog', {
       name: language === 'English' ? 'Leaderboard' : 'Rebríček',

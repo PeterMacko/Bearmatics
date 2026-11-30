@@ -1,26 +1,22 @@
 import { expect, type Page } from '@playwright/test';
-import { ALL_DEVICES, DEVICE } from './devices';
 import { setLanguage } from './language';
 import { nextFrames } from './layout';
 
 // SCRUM-281 profile e2e specs (profile-page, profile-windows, profile-bear, profile-grown-up): the
 // mocked signed-in account (a 20-character nickname and a long email), opening the profile, and the
-// fixed grown-up question.
+// fixed grown-up question. Their devices are PROFILE_DEVICES in devices.ts.
 
 export const NICK = 'Medvedíkzuzankamaxi1'; // 20 characters, one word: the hardest to wrap
-export const EMAIL = 'verylongparentname.surname@example-family-domain.com';
-export const DEVICES = ALL_DEVICES.filter(
-  (d) => d !== DEVICE.phone369 && d !== DEVICE.foldableNarrow,
-);
-export const SK = {
+const EMAIL = 'verylongparentname.surname@example-family-domain.com';
+export const SK_CHANGE_BUTTONS = {
   nickname: 'Zmeniť prezývku',
   email: 'Zmeniť e-mail',
   leaderboard: 'Zmeniť rebríček',
 };
 
-export type Calls = { method: string; path: string }[];
+type Calls = { method: string; path: string }[];
 
-export async function mock(page: Page, kind: 'password' | 'google' = 'password') {
+export async function mockProfileApi(page: Page, kind: 'password' | 'google' = 'password') {
   const calls: Calls = [];
   let account = {
     kind,

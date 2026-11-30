@@ -1,7 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { horizontalOverflow, nextFrames } from './support/layout';
 import { SETTLE_WAIT_MS } from './support/timing';
-import { NICK, SK, mock, openProfile, stubRandom } from './support/profile';
+import {
+  NICK,
+  SK_CHANGE_BUTTONS,
+  mockProfileApi,
+  openProfile,
+  stubRandom,
+} from './support/profile';
 
 // SCRUM-281: the profile's small windows: layout on the defined devices, background taps,
 // double-tap guards, keyboard use, the on-screen keyboard and the Slovak names (AC 3, 4, 7).
@@ -64,7 +70,7 @@ for (const [width, height, big] of [
   test(`AC3/10 windows ${width}x${height}${big ? ' 200%' : ''}: inside the screen, scroll inside, page-look buttons`, async ({
     page,
   }) => {
-    await mock(page);
+    await mockProfileApi(page);
     await page.setViewportSize({ width, height });
     await openProfile(page);
     if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
@@ -114,7 +120,7 @@ test('AC3 review: a tap on the dark background closes each window like Cancel; n
   page,
 }) => {
   await stubRandom(page);
-  const calls = await mock(page);
+  const calls = await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   for (const [opener, title] of WINDOWS) {
@@ -154,7 +160,7 @@ test('AC3 review: a tap on the dark background closes each window like Cancel; n
 test('AC3 review: a press inside the window released outside (or the other way) does not close', async ({
   page,
 }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page);
   await page.getByRole('button', { name: 'Change nickname' }).click();
@@ -188,7 +194,7 @@ for (const [width, height, big] of [
     page,
   }) => {
     await stubRandom(page);
-    const calls = await mock(page);
+    const calls = await mockProfileApi(page);
     await page.setViewportSize({ width, height });
     await openProfile(page);
     if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
@@ -242,7 +248,7 @@ for (const [width, height, big] of [
 test('AC3/4/7 keyboard only: pencil, type, Enter saves, focus back on the pencil, "Saved."', async ({
   page,
 }) => {
-  const calls = await mock(page);
+  const calls = await mockProfileApi(page);
   await page.setViewportSize({ width: 1366, height: 900 });
   await openProfile(page);
   await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
@@ -301,7 +307,7 @@ test('on-screen keyboard: the window stays in the visible part and its buttons c
       fake.dispatchEvent(new Event('resize'));
     };
   });
-  await mock(page);
+  await mockProfileApi(page);
   for (const [width, height, share] of [
     [390, 844, 0.5],
     [844, 390, 0.42],
@@ -347,10 +353,10 @@ test('on-screen keyboard: the window stays in the visible part and its buttons c
 });
 
 test('AC7 Slovak pencil names and Áno/Nie', async ({ page }) => {
-  await mock(page);
+  await mockProfileApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openProfile(page, 'sk');
-  for (const name of Object.values(SK))
+  for (const name of Object.values(SK_CHANGE_BUTTONS))
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(page.locator('.profile-row', { hasText: 'Rebríček' })).toContainText('Áno');
   for (const icon of await page.locator('.profile-screen svg.button-icon').all())

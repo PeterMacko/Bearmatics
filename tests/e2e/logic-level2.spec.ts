@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE } from './support/devices';
 import { mockApi } from './support/mockApi';
-import { DEMO_MS, openLogic, lessonLayout } from './support/logic';
+import { LOGIC_DEMO_MS, openLogic, lessonLayout } from './support/logic';
 
 // SCRUM-289: Logic Level 2 "Around the stones" (1-2 stones, up to 6 arrows).
 
@@ -47,7 +47,7 @@ async function startLevel2(page: Page, lang: 'en' | 'sk' = 'en', stones = 2) {
   await page.locator('.logic-home .level-2').click();
   for (let tries = 0; tries < 30; tries++) {
     await page.locator('.logic-home .start-button').click();
-    await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+    await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
     if ((await page.locator('.logic-stone').count()) === stones) return;
     await page.locator('.back-button').click();
     await expect(page.locator('.logic-home')).toBeVisible();
@@ -127,7 +127,7 @@ for (const { name, width, height } of [DEVICE.phone, DEVICE.smallPhone])
       await page.addStyleTag({ content: 'html{font-size:200% !important}' });
       await page.locator('.logic-home .level-2').click();
       await page.locator('.logic-home .start-button').click();
-      await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+      await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
       for (const arrow of [
         '.arrow-right',
         '.arrow-down',
@@ -184,7 +184,7 @@ test('Level 2: a whole lesson of 5 (tiers easier first), first try counted on th
   await page.locator('.logic-home .level-2').click();
   await page.getByRole('radio', { name: '5 exercises' }).check({ force: true });
   await page.locator('.logic-home .start-button').click();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   const lengths: number[] = [];
   for (let i = 0; i < 5; i++) {
     await expect(page.getByText(`Exercise ${i + 1} of 5`)).toBeVisible();

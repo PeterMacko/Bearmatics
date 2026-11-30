@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE } from './support/devices';
-import { nextFrames } from './support/layout';
-import { COPY, open, startMaths, startEnglish, bigText } from './support/buttonsBear';
+import { nextFrames, bigText } from './support/layout';
+import { BUTTON_COPY, open, startMaths, startEnglish } from './support/lessonButtons';
 
 // SCRUM-172: tapping the bear shows its bubble without moving focus or changing the lesson, on
 // every defined device in English and Slovak, and the tapped bear hops (none with reduced motion).
@@ -85,7 +85,7 @@ for (const device of ALL_DEVICES) {
         // mouth or the English speaker button.
         const at0 = await bearCentre(page);
         await page.mouse.click(at0.x, at0.y);
-        await expect(page.locator('.bear-bubble')).toHaveText(COPY.en.bubble);
+        await expect(page.locator('.bear-bubble')).toHaveText(BUTTON_COPY.en.bubble);
         expect(await bubbleCovers(page), `${lesson}: bubble covers`).toEqual([]);
         await expect(page.locator('.bear-bubble')).toHaveCount(0, { timeout: 3000 });
         if (lesson !== 'write') continue;
@@ -95,7 +95,7 @@ for (const device of ALL_DEVICES) {
         await input.focus();
         const at = await bearCentre(page);
         await page.mouse.click(at.x, at.y);
-        await expect(page.locator('.bear-bubble')).toHaveText(COPY.en.bubble);
+        await expect(page.locator('.bear-bubble')).toHaveText(BUTTON_COPY.en.bubble);
         await expect(input).toBeFocused();
         await expect(input).toHaveValue('ab');
       }
@@ -127,7 +127,7 @@ test.describe('bear bubble on a mobile viewport', () => {
       expect(before).toBeGreaterThan(0);
       const at = await bearCentre(page);
       await page.touchscreen.tap(at.x, at.y);
-      await expect(page.locator('.bear-bubble')).toHaveText(COPY[lang].bubble);
+      await expect(page.locator('.bear-bubble')).toHaveText(BUTTON_COPY[lang].bubble);
       const seen = await page.evaluate(
         () =>
           new Promise<number[]>((done) => {

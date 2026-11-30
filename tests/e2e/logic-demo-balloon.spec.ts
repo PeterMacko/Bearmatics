@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO_MS, openLogic, puzzle } from './support/logic';
+import { LOGIC_DEMO_MS, openLogic, puzzle } from './support/logic';
 
 // SCRUM-289 / SCRUM-294: the Logic demo once per device (three still steps with reduced motion,
 // SCRUM-262) and the "?" balloon.
@@ -15,7 +15,7 @@ test('demo once per device: fresh device sees it; after it finished the next les
   expect(await demoFlag(page)).toBeNull();
   await page.locator('.logic-home .start-button').click();
   await expect(page.locator('.logic-demo')).toBeVisible();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   expect(await demoFlag(page)).toBe('1');
   await page.locator('.back-button').click();
   await page.locator('.logic-home .level-2').click();
@@ -32,7 +32,7 @@ test('demo once per device: fresh device sees it; after it finished the next les
   await expect(page.locator('.logic-demo')).toHaveCount(0);
   await page.locator('.logic-show-me').click();
   await expect(page.locator('.logic-demo')).toBeVisible();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
 });
 
 test('demo once per device: leaving during the demo is not "seen"', async ({ page }) => {
@@ -42,7 +42,7 @@ test('demo once per device: leaving during the demo is not "seen"', async ({ pag
   await expect(page.locator('.logic-demo')).toBeVisible();
   await page.locator('.back-button').click();
   await expect(page.locator('.logic-home')).toBeVisible();
-  await page.waitForTimeout(DEMO_MS + 300);
+  await page.waitForTimeout(LOGIC_DEMO_MS + 300);
   expect(await demoFlag(page)).toBeNull();
   await page.locator('.logic-home .start-button').click();
   await expect(page.locator('.logic-demo')).toBeVisible();
@@ -62,7 +62,7 @@ test('demo once per device: blocked storage plays the demo at every lesson (as b
   for (let lesson = 0; lesson < 2; lesson++) {
     await page.locator('.logic-home .start-button').click();
     await expect(page.locator('.logic-demo')).toBeVisible();
-    await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+    await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
     await page.locator('.back-button').click();
     await expect(page.locator('.logic-home')).toBeVisible();
   }
@@ -117,7 +117,7 @@ test('balloon: pops in on the first puzzle when the bear appears, inside the boa
   await page.locator('.logic-home .start-button').click();
   await expect(page.locator('.logic-demo')).toBeVisible();
   await expect(page.locator('.logic-balloon')).toHaveCount(0);
-  await expect(page.locator('.logic-balloon')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-balloon')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   await page.waitForTimeout(400); // the pop in (0.3 s)
   const state = await balloonState(page);
   expect(state).toMatchObject({ inside: true, hitsBalloon: false, hidden: 'true' });

@@ -10,7 +10,7 @@ import {
 import { SETTLE_WAIT_MS } from '../e2e/support/timing';
 import { ACCOUNT_DEVICES as DEVICES } from '../e2e/support/devices';
 import { setLanguage } from '../e2e/support/language';
-import { horizontalOverflow } from '../e2e/support/layout';
+import { horizontalOverflow, bigText } from '../e2e/support/layout';
 
 // SCRUM-97: optional sign-in with username and password (real server + local database).
 
@@ -334,7 +334,7 @@ test('200% text on phones: account screens stay inside the screen (QA114-02)', a
     });
     const page = await context.newPage();
     await openApp(page);
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await bigText(page);
     await page.getByRole('button', { name: 'Sign in' }).click();
     const overflow = () => horizontalOverflow(page);
     expect(await overflow(), `${device.name} sign in`).toBe(0);
@@ -355,7 +355,7 @@ test('profile at 200% text on a phone stays inside the screen', async ({ browser
   const page = await context.newPage();
   await openApp(page);
   await createAccount(page, uniqueName('Big'), { email: 'parent@example.com' });
-  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await bigText(page);
   await page.getByRole('button', { name: 'Your profile: Brave Cub' }).click();
   expect(await horizontalOverflow(page)).toBe(0);
   // SCRUM-281: the Delete window (warning + grown-up question) fits too.

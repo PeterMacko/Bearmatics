@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE } from './support/devices';
-import { DEMO_MS, openLogic, startLesson, lessonLayout } from './support/logic';
+import { LOGIC_DEMO_MS, openLogic, startLesson, lessonLayout } from './support/logic';
 
 // SCRUM-262: Logic course, level 1 "Bear goes to the honey": the lesson and the Logic menu fit the
 // defined devices.
@@ -88,7 +88,7 @@ for (const { name, width, height } of [DEVICE.phone, DEVICE.smallPhone])
       }
       expect(menu.smallestTarget).toBeGreaterThanOrEqual(48);
       await page.locator('.logic-home .start-button').click();
-      await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+      await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
       for (const arrow of ['.arrow-right', '.arrow-down']) await page.locator(arrow).click();
       const layout = await lessonLayout(page);
       expect(layout.sideScroll).toBeLessThanOrEqual(0);

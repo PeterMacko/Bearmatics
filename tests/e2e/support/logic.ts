@@ -4,7 +4,7 @@ import { setLanguage } from './language';
 // SCRUM-262 Logic e2e specs (logic-fit, logic-walk, logic-level2, logic-demo-balloon): open Logic,
 // start a lesson after the demo, read the puzzle, and the lesson screen's layout numbers.
 
-export const DEMO_MS = 3200;
+export const LOGIC_DEMO_MS = 3200;
 
 export async function openLogic(page: Page, lang: 'en' | 'sk' = 'en') {
   await page.goto('/');
@@ -18,7 +18,7 @@ export async function startLesson(page: Page, lang: 'en' | 'sk' = 'en') {
   await openLogic(page, lang);
   await page.locator('.logic-home .start-button').click();
   await expect(page.locator('.logic-demo')).toBeVisible();
-  await expect(page.locator('.logic-board')).toBeVisible({ timeout: DEMO_MS + 3000 });
+  await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
 }
 
 /** Bear and honey (0-based) from the board's accessible name ("Bear: row 2, column 1. ..."). */
