@@ -182,6 +182,33 @@
 .duo-turn {
   font-weight: 800;
   color: var(--blue-ink);
+  white-space: nowrap;
+}
+/* Friend away / connecting again: a calm note over the board (the board is inert meanwhile). */
+.duo-practice .pexeso-stage {
+  position: relative;
+}
+.duo-wait-banner {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--blue-soft);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 2px 8px rgb(52 51 79 / 0.18);
+  color: var(--blue-ink);
+  font-weight: 800;
+  text-align: center;
+}
+.duo-practice:has(.duo-wait-banner) .pexeso-board {
+  opacity: 0.55;
 }
 .duo-turn[data-mine] {
   color: #8f2f12;

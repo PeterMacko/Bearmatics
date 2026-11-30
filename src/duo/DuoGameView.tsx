@@ -119,7 +119,7 @@ export default function DuoGameView({
           {score(room.you)}
           {score(friend)}
           <span className="duo-turn" data-mine={room.turn === room.you || undefined}>
-            {waiting ?? (room.turn === room.you ? d.yourTurn : d.friendTurn)}
+            {room.turn === room.you ? d.yourTurn : d.friendTurn}
           </span>
         </div>
       </PracticeHeader>
@@ -127,6 +127,12 @@ export default function DuoGameView({
         {t.pexeso.title}
       </h2>
       <div className="pexeso-stage">
+        {/* Over the board, so the status line never grows (the polite message says it too). */}
+        {waiting && (
+          <p className="duo-wait-banner" aria-hidden="true">
+            {waiting}
+          </p>
+        )}
         <div
           className="pexeso-board"
           role="group"

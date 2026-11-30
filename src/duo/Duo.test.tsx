@@ -289,7 +289,10 @@ describe('the game (AC 3, 4, 7, 11)', () => {
   test('friend away: "Waiting for your friend…", cards inert', () => {
     play();
     send(snap({ friend: 'away' }));
-    expect(document.querySelector('.duo-turn')).toHaveTextContent('Waiting for your friend…');
+    expect(document.querySelector('.duo-wait-banner')).toHaveTextContent(
+      'Waiting for your friend…',
+    );
+    expect(document.querySelector('.pexeso-message')).toHaveTextContent('Waiting for your friend…');
     expect(cards()[3]).toHaveAttribute('aria-disabled', 'true');
     click(cards()[3]);
     expect(client().calls).toEqual(['create 6']);
