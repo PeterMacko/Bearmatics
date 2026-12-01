@@ -194,6 +194,14 @@ const firstMsg = (r: FakeResponse) => r.webSocket!.got[0]?.t;
 
 // ------------------------------------------------------------------ tests
 
+it('the Worker module exports only handlers and classes (workerd refuses to start otherwise)', async () => {
+  const mod = await import('./index');
+  for (const [name, value] of Object.entries(mod)) {
+    const ok = typeof value === 'function' || (name === 'default' && typeof value === 'object');
+    expect(ok, name).toBe(true);
+  }
+});
+
 describe('S1: wrong-join limiter holds against parallel joins', () => {
   it('50 wrong joins sent at once: at most 20 reach a room, the rest get slow-down', async () => {
     const w = await load();

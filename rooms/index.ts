@@ -79,7 +79,7 @@ const internalUrl = (q: Record<string, string>) =>
   `https://room/connect?${new URLSearchParams(q).toString()}`;
 
 /** Codes tried per create before giving up (each try is one room call). */
-export const CREATE_TRIES = 8;
+const CREATE_TRIES = 8;
 
 /** The room's answer without its internal `x-room-result` header (never sent to browsers). */
 const toBrowser = (res: Response): Response =>
