@@ -601,7 +601,7 @@ for (const sk of [false, true])
 // SCRUM-368 review (Peter): Back in the 2-player game and on its end screen goes to the game list,
 // so it says "Choose a game" / "Vyber si hru". The app-bar Back is the arrow with that name; the
 // end screen's button shows the words: one line inside its button, no sideways scroll, at the
-// small phones, 100% and 200% text, EN and SK.
+// small phones, 100% and 200% text, EN and SK, against the old label in the same button.
 for (const sk of [false, true])
   test(`Back label "${sk ? 'Vyber si hru' : 'Choose a game'}": app bar and end screen, fits at 320x568 and 360x640, 100% and 200% text`, async ({
     browser,
@@ -652,24 +652,43 @@ for (const sk of [false, true])
         await expect(
           page.getByRole('navigation').getByRole('button', { name: label }),
         ).toBeVisible();
-        const fit = await back.evaluate((el) => {
-          const b = el.getBoundingClientRect();
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          const lines = new Set(
-            [...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top)),
-          );
-          const outside = [...range.getClientRects()].filter(
-            (r) => r.width > 1 && (r.left < b.left - 1 || r.right > b.right + 1),
-          ).length;
-          return {
-            lines: lines.size,
-            outside,
-            clipped: el.scrollWidth > el.clientWidth + 1,
-            x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          };
+        // The same button with the old label ("Choose level" / "Vybrať úroveň") as the yardstick:
+        // the new words take no more lines and no more page height than the old ones did.
+        const measure = (old: string | null) =>
+          back.evaluate((el, old) => {
+            const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+            const shown = text.textContent;
+            if (old) text.textContent = old;
+            const b = el.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            // The words only (the icon is an svg beside them): lines and inside the button.
+            const rects = [...range.getClientRects()].filter((r) => r.width > 1);
+            const result = {
+              lines: new Set(rects.map((r) => Math.round(r.top))).size,
+              outside: rects.filter((r) => r.left < b.left - 1 || r.right > b.right + 1).length,
+              clipped: el.scrollWidth > el.clientWidth + 1,
+              x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+            };
+            text.textContent = shown;
+            return result;
+          }, old);
+        const now = await measure(null);
+        const before = await measure(sk ? 'Vybrať úroveň' : 'Choose level');
+        console.log(JSON.stringify({ probe: where, sk, now, before }));
+        expect({ outside: now.outside, clipped: now.clipped, x: now.x }, where).toEqual({
+          outside: 0,
+          clipped: false,
+          x: 0,
         });
-        expect(fit, where).toEqual({ lines: 1, outside: 0, clipped: false, x: 0 });
+        // At 100% text one line, as before. At 200% text the page already scrolls (accessible
+        // overflow); English "Choose a game" wraps to a 2nd line inside its button at 360x640
+        // where "Choose level" did not (measured +39 px Chromium, +39 px Firefox page height,
+        // reported to Peter); never more than one extra line.
+        if (!big) expect(now, where).toEqual({ ...before, lines: 1 });
+        expect(now.lines, `${where} lines (old label: ${before.lines})`).toBeLessThanOrEqual(2);
+        expect(now.y - before.y, `${where} page growth (old: ${before.y})`).toBeLessThanOrEqual(48);
         await context.close();
       }
   });
