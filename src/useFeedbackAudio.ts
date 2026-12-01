@@ -102,9 +102,10 @@ export function useFeedbackAudio(
   /**
    * A game's own cue, only when sound is on and already allowed (follows Mute): a new bear badge
    * (SCRUM-117), a moved picture's pop, the bear's soft step on the logic grid (SCRUM-262), a
-   * Pexeso card turning over (SCRUM-324).
+   * Pexeso card turning over (SCRUM-324), a pair found in the 2-player game ('correct', the
+   * same chime single-player Pexeso plays through its feedback; SCRUM-368 review).
    */
-  const play = (cue: 'badge' | 'pop' | 'step' | 'flip') => playIfOn(cue);
+  const play = (cue: 'badge' | 'pop' | 'step' | 'flip' | 'correct') => playIfOn(cue);
   /**
    * SCRUM-172: the bear's growl when it is tapped. Follows Mute; the tap is a user gesture, so
    * it may also allow sound that no Start has allowed yet (menus).

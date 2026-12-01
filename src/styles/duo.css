@@ -1,0 +1,425 @@
+/* SCRUM-372/373: Pexeso with a friend. Part of index.css (after bear-picks.css: the duo screens
+   reuse its pick-screen layout). The board reuses pexeso.css; this adds the code tiles, the
+   keypad, the You/Friend marks and the turn line. You = coral circle, Friend = sky-blue
+   triangle: colour AND shape (fair to colour-blind children). */
+.duo-screen {
+  --duo-you: #e4572e;
+  --duo-friend: #2f86d6;
+}
+.duo-practice,
+.summary {
+  --duo-you: #e4572e;
+  --duo-friend: #2f86d6;
+}
+
+/* SCRUM-368 "Games for two": the game list is the panel's one column of course-like cards (not
+   the workspace's level list: no own scroller, no second column on wide windows). */
+.menu-shell .pick-panel > .duo-game-list {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+
+/* Hub: the picture count, then Start a game / Join a game. */
+.duo-hub .duo-sizes {
+  margin: 0;
+}
+.duo-actions {
+  display: grid;
+  gap: 10px;
+}
+.duo-actions > button {
+  min-height: var(--target);
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.duo-points-note {
+  margin: 0;
+}
+
+/* The 4 code tiles: a big number and its picture. */
+.duo-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+  width: 100%;
+}
+.duo-tile {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+  min-height: 5.25rem;
+  padding: 6px 4px;
+  box-sizing: border-box;
+  border: 2px solid #4f7fb8;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 2px 0 var(--blue-soft-shadow);
+}
+.duo-tile[data-empty] {
+  border-style: dashed;
+  border-color: var(--blue-soft-shadow);
+  background: transparent;
+  box-shadow: none;
+}
+.duo-tile-digit {
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--blue-ink);
+}
+.duo-tile-art {
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.duo-tile-art svg,
+.duo-key-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.duo-wait-line {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 700;
+  color: var(--blue-ink);
+}
+
+/* The keypad: number + picture on every key, 7 8 9 / 4 5 6 / 1 2 3 / 0 and Erase. */
+.duo-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+  width: 100%;
+}
+.duo-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 4px 6px;
+  border: 2px solid #4f7fb8;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--blue-ink);
+  box-shadow: 0 2px 0 var(--blue-soft-shadow);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.duo-key-0 {
+  grid-column: span 2;
+}
+.duo-key-digit {
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.duo-key-art {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+}
+.duo-key-erase {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.duo-key[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
+}
+.duo-key:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .duo-key:not([aria-disabled='true']):hover {
+    background: var(--sky);
+  }
+}
+
+/* The game: the two scores with their marks, whose turn, and the marks on found pairs. */
+.duo-mark {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  stroke: var(--paper);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.duo-mark-you {
+  fill: var(--duo-you);
+}
+.duo-mark-friend {
+  fill: var(--duo-friend);
+}
+.duo-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 2px 10px 2px 6px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: var(--paper);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.duo-score-you {
+  color: #8f2f12;
+}
+.duo-score-friend {
+  color: #1d5a94;
+}
+.duo-score-you[data-turn] {
+  border-color: var(--duo-you);
+}
+.duo-score-friend[data-turn] {
+  border-color: var(--duo-friend);
+}
+.duo-turn {
+  font-weight: 800;
+  color: var(--blue-ink);
+  white-space: nowrap;
+}
+/* Friend away / connecting again: a calm note over the board (the board is inert meanwhile). */
+.duo-practice .pexeso-stage {
+  position: relative;
+}
+.duo-wait-banner {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--blue-soft);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 2px 8px rgb(52 51 79 / 0.18);
+  color: var(--blue-ink);
+  font-weight: 800;
+  text-align: center;
+}
+.duo-practice:has(.duo-wait-banner) .pexeso-board {
+  opacity: 0.55;
+}
+.duo-turn[data-mine] {
+  color: #8f2f12;
+}
+.duo-practice .pexeso-board[data-waiting] .pexeso-card {
+  cursor: default;
+}
+.duo-practice .pexeso-card[data-by='you'] {
+  border-color: var(--duo-you);
+  background: #fdebe4;
+}
+.duo-practice .pexeso-card[data-by='friend'] {
+  border-color: var(--duo-friend);
+  background: #e6f1fb;
+}
+.duo-practice .pexeso-card > .duo-mark {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: max(14px, calc(var(--card) * 0.26));
+  height: max(14px, calc(var(--card) * 0.26));
+}
+
+/* End screen: the friend's Play again is awaited (aria-disabled, focus stays on it). */
+.summary .primary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.duo-again-wait {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 700;
+  color: var(--blue-ink);
+}
+.duo-again-wait:empty {
+  min-height: 0;
+}
+
+/* SCRUM-368 proof: the end lines keep the single-player summary's spacing. The praise sits right
+   above the time line like single-player's score line (the Play again note between them is empty
+   or one short line), instead of keeping the score line's big gap to the buttons. */
+.summary .first-try:has(+ .duo-again-wait + .lesson-time) {
+  margin-bottom: 2px;
+}
+@media (max-height: 760px) {
+  .summary .first-try:has(+ .duo-again-wait + .lesson-time) {
+    margin-bottom: 2px;
+    line-height: 1.3;
+  }
+}
+
+/* Short phones: the keypad and the tiles at 48 px rows (320x568). */
+@media (max-height: 600px) {
+  .duo-keypad {
+    gap: 6px;
+  }
+  .duo-key {
+    min-height: var(--target);
+    padding-block: 2px;
+  }
+  /* Empty and filled tiles the same height (no jump while typing). */
+  .duo-tile {
+    min-height: 4.9rem;
+  }
+  .duo-tile-digit {
+    font-size: 1.5rem;
+  }
+  .duo-tile-art {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
+/* Short landscape phones (844x390, 568x320): the keypad and the code tiles at 48 px rows, so the
+   whole keypad fits beside or under the tiles without page scroll. */
+@media (max-height: 500px) and (min-width: 480px) {
+  .duo-keypad {
+    gap: 6px;
+  }
+  .duo-key {
+    min-height: var(--target);
+    padding-block: 2px;
+  }
+  .duo-key-art {
+    width: 2rem;
+    height: 2rem;
+  }
+  .duo-tile {
+    min-height: 4.4rem;
+    padding-block: 4px;
+  }
+  .duo-tile-digit {
+    font-size: 1.4rem;
+  }
+  .duo-tile-art {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+}
+/* 568x320 (one column, the app bar is a side column): the typed tiles left, the keypad right;
+   Start and Join (and the two message buttons) side by side when the panel is wide enough. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 620px) {
+  .menu-shell .duo-join-screen .pick-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    align-items: start;
+    column-gap: 12px;
+  }
+  .menu-shell .duo-join-screen .duo-tiles {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .menu-shell .duo-join-screen .duo-wait-line {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .menu-shell .duo-join-screen .duo-keypad {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    gap: 4px;
+  }
+  @container (min-width: 22em) {
+    .duo-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+/* Short landscape phones: the You/Friend chips and the turn words need a little more room than
+   single-player's numbers; the status column grows with the text size (112 px at 100%, so SK
+   "Kamarát 1" fits; 224 px at 200% text). The board is fitted to what is left. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .duo-practice {
+    --status-width: max(112px, 7em);
+  }
+  .compact-practice .duo-practice .duo-turn {
+    white-space: normal;
+  }
+}
+/* Upright phones: the status starts under the bear (as single-player's one-row status does), so
+   when it needs a second row (SK in Firefox at 320 px, 200% text) the row goes below, not up
+   under the bear. The bear is 1.077 times as high as wide. */
+@media (orientation: portrait) {
+  /* Not on the narrowest board (320 px phone at 200% text, under 10em): there the board needs
+     the room, and single-player's status overlaps the bear the same way. */
+  @container pexeso (min-width: 10em) {
+    .compact-practice .duo-practice .practice-header {
+      padding-top: calc(var(--practice-bear-size) * 1.077);
+      min-height: 0;
+    }
+  }
+}
+/* QA375-01: the narrowest upright board (320 px phone at 200% text, workspace under 10em, the
+   case the rule above leaves out): the status needs 3 rows, which reached up under the centred
+   bear and hid "You". There the bear moves to the top left corner and the status takes the room
+   right of it, so the scores stay clear of the bear and the board keeps its height. The
+   workspace is a size container only while the 2-player game shows (em = the text size). */
+.compact-practice .workspace:has(.duo-practice) {
+  container: duo-workspace / inline-size;
+}
+@media (orientation: portrait) {
+  @container duo-workspace (max-width: 9.99em) {
+    .compact-practice .workspace:has(.duo-practice) .companion {
+      left: 0;
+      transform: none;
+    }
+    .compact-practice .duo-practice .practice-header {
+      padding-left: calc(var(--practice-bear-size) + 6px);
+    }
+    /* QA375-02: the 3 rows a little tighter (chips stay 32 px+, the turn line keeps its height so
+       its letters stay clear of the chip in Firefox), so 15 pictures fit without page scroll. */
+    .compact-practice .duo-practice .duo-status {
+      row-gap: 2px;
+    }
+    .compact-practice .duo-practice .duo-score {
+      line-height: 1.05;
+    }
+    .compact-practice .duo-practice .duo-turn {
+      margin-top: 2px;
+    }
+  }
+}
+/* Short windows: the Play again note is one more line on the end screen; the time line and the
+   note sit a little closer so it does not make the page scroll (320x568, 360x640, 844x390). */
+@media (max-height: 760px) {
+  .summary .duo-again-wait {
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+  .summary:has(.duo-again-wait:not(:empty)) .lesson-time {
+    margin-bottom: 2px;
+  }
+  .summary:has(.duo-again-wait:not(:empty)) .completed-total {
+    margin-top: 0;
+  }
+}
+/* Small phones (320x568): while the Play again note shows, the decorative check mark gives its
+   room to the note (as on short landscape phones, where it is always hidden). */
+@media (max-width: 620px) and (max-height: 600px) {
+  .summary:has(.duo-again-wait:not(:empty)) .completion-mark {
+    display: none;
+  }
+}

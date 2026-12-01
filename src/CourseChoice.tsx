@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { COURSE_ICONS } from './CourseIcons';
+import { COURSE_ICONS, GamesForTwoIcon } from './CourseIcons';
 import { courseCards } from './courseMenus';
 import type { Course } from './courses';
 import type { Copy } from './i18n';
@@ -7,12 +7,17 @@ import { ignoreRepeatClick, tooSoonAfter } from './tapGuard';
 import MenuHeading from './MenuHeading';
 import { watchResize } from './watchResize';
 
-/** First screen: choose Small maths, Logic, Maths, English or Word search (last, SCRUM-241). */
+/**
+ * First screen: choose Small maths, Logic, Maths, English or Word search (last, SCRUM-241), then
+ * "Games for two" (SCRUM-368: a card like a course's, but not a course: no levels, no points
+ * course, never in Bear picks).
+ */
 export default function CourseChoice({
   t,
   headingRef,
   onChoose,
   onBearPicks,
+  onGamesForTwo,
   settleSince = null,
   signedOut = false,
   signedIn = false,
@@ -22,6 +27,8 @@ export default function CourseChoice({
   onChoose: (course: Course) => void;
   /** SCRUM-309: the "Bear picks a game" mode. */
   onBearPicks: () => void;
+  /** SCRUM-368: the "Games for two" card (the list of 2-player games). */
+  onGamesForTwo: () => void;
   /** When "Bear picks a game" Stop led here: taps within the settle time are its rest. */
   settleSince?: number | null;
   /** Known to be signed out: the intro invites to sign in and the mode shows no × 1.5. */
@@ -131,6 +138,32 @@ export default function CourseChoice({
             </li>
           );
         })}
+        <li>
+          <button
+            type="button"
+            className="level-option course-option course-duo"
+            aria-labelledby="course-duo-title"
+            aria-describedby="course-duo-detail"
+            onClick={(event) => {
+              if (!ignoreRepeatClick(event, tooSoon(event))) onGamesForTwo();
+            }}
+          >
+            <span className="course-icon">
+              <GamesForTwoIcon />
+            </span>
+            <span>
+              <span id="course-duo-title" className="level-title course-title">
+                {t.duo.gamesTitle}
+              </span>
+              <span id="course-duo-detail" className="level-detail">
+                {t.duo.gamesDetail}
+              </span>
+            </span>
+            <span className="course-arrow" aria-hidden="true">
+              →
+            </span>
+          </button>
+        </li>
       </ul>
     </section>
   );

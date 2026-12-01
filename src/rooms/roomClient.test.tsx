@@ -1,0 +1,397 @@
+// SCRUM-368: the room connection module with a fake WebSocket and fake time.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CLOSE, ROOMS_PROTOCOL_VERSION, type RoomSnapshot } from '../../shared/roomsProtocol';
+import {
+  BACKOFF_MAX_MS,
+  CONNECT_TIMEOUT_MS,
+  createRoomClient,
+  HEARTBEAT_MS,
+  MAX_FAILED_OPENS,
+  SILENCE_MS,
+  WAKE_ANSWER_MS,
+  type RoomClientEvent,
+  type SocketLike,
+} from './roomClient';
+import {
+  LIVE_ROOMS_URL,
+  newTabId,
+  PREVIEW_ROOMS_URL,
+  roomsUrl,
+  TAB_ID_KEY,
+  tabId,
+} from './roomsUrl';
+
+const v = ROOMS_PROTOCOL_VERSION;
+const TAB = 'abcdefghijklmnop';
+
+class FakeSocket implements SocketLike {
+  readyState = 0;
+  sent: string[] = [];
+  closed: number | undefined;
+  onopen: SocketLike['onopen'] = null;
+  onmessage: SocketLike['onmessage'] = null;
+  onclose: SocketLike['onclose'] = null;
+  onerror: SocketLike['onerror'] = null;
+  constructor(readonly url: string) {}
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close(code = 1000) {
+    this.closed = code;
+    this.readyState = 3;
+  }
+  // server side
+  accept() {
+    this.readyState = 1;
+    this.onopen?.({});
+  }
+  receive(m: unknown) {
+    this.onmessage?.({ data: typeof m === 'string' ? m : JSON.stringify(m) });
+  }
+  drop(code = 1006) {
+    this.readyState = 3;
+    this.onclose?.({ code });
+  }
+}
+
+const snap = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
+  code: '0042',
+  size: 6,
+  phase: 'waiting',
+  you: 1,
+  board: [],
+  open: [],
+  closing: false,
+  turn: 1,
+  scores: [0, 0],
+  again: [false, false],
+  result: null,
+  friend: 'none',
+  ...over,
+});
+
+function setup() {
+  const sockets: FakeSocket[] = [];
+  let wake: (() => void) | undefined;
+  const events: RoomClientEvent[] = [];
+  const client = createRoomClient({
+    url: 'wss://rooms.test/',
+    tab: TAB,
+    socket: (url) => {
+      const s = new FakeSocket(url);
+      sockets.push(s);
+      return s;
+    },
+    page: {
+      onWake(fn) {
+        wake = fn;
+        return () => (wake = undefined);
+      },
+    },
+  });
+  client.subscribe((e) => events.push(e));
+  return { client, sockets, events, last: () => sockets[sockets.length - 1], wake: () => wake?.() };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('room client: create, join, messages', () => {
+  it('creates a room, then reconnects with the code it got (same tab id)', () => {
+    const { client, sockets, events, last } = setup();
+    client.create(10);
+    expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=10`);
+    last().accept();
+    last().receive({ v, t: 'state', s: snap(), now: 1 });
+    expect(client.state?.code).toBe('0042');
+    expect(events).toContainEqual({ type: 'state', state: snap() });
+    last().drop();
+    vi.advanceTimersByTime(250);
+    expect(sockets).toHaveLength(2);
+    expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
+  });
+
+  it('sends flips, play again and leave with the protocol version', () => {
+    const { client, last, events } = setup();
+    client.join('1234');
+    expect(last().url).toContain('op=join');
+    expect(last().url).toContain('code=1234');
+    client.flip(3); // not open yet: dropped
+    last().accept();
+    client.flip(3);
+    client.playAgain();
+    client.leave();
+    expect(last().sent.map((s) => JSON.parse(s))).toEqual([
+      { v, t: 'flip', i: 3 },
+      { v, t: 'again' },
+      { v, t: 'leave' },
+    ]);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'left' });
+    expect(client.status).toBe('ended');
+  });
+
+  it('passes events and friend messages on', () => {
+    const { client, last, events } = setup();
+    client.join('1234');
+    last().accept();
+    const s = snap({ phase: 'playing', you: 2, friend: 'here' });
+    last().receive({ v, t: 'state', s, ev: { k: 'flip', i: 2, seat: 1 }, now: 5 });
+    last().receive({ v, t: 'friend-away' });
+    last().receive({ v, t: 'friend-back' });
+    last().receive({ v, t: 'friend-left' });
+    expect(events.filter((e) => e.type !== 'status')).toEqual([
+      { type: 'state', state: s, ev: { k: 'flip', i: 2, seat: 1 } },
+      { type: 'friend', status: 'away' },
+      { type: 'friend', status: 'back' },
+      { type: 'friend', status: 'left' },
+    ]);
+  });
+
+  it.each(['full', 'no-game', 'expired', 'slow-down', 'bad'] as const)(
+    '%s ends the connection without reconnecting',
+    (t) => {
+      const { client, sockets, last, events } = setup();
+      client.join('1234');
+      last().accept();
+      last().receive({ v, t });
+      last().drop(4002);
+      vi.advanceTimersByTime(10_000);
+      expect(sockets).toHaveLength(1);
+      expect(events.filter((e) => e.type === 'ended')).toEqual([{ type: 'ended', reason: t }]);
+    },
+  );
+
+  it('a version mismatch ends as "version" (server message, other version or close code)', () => {
+    for (const msg of [
+      { v, t: 'version' },
+      { v: v + 1, t: 'state', s: snap() },
+    ]) {
+      const { client, last, events } = setup();
+      client.join('1234');
+      last().accept();
+      last().receive(msg);
+      expect(events.at(-1)).toEqual({ type: 'ended', reason: 'version' });
+    }
+    const { client, last, events } = setup();
+    client.join('1234');
+    last().drop(CLOSE.version);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'version' });
+  });
+
+  it('a seat taken by another tab with the same id ends as "replaced"', () => {
+    const { client, last, events, sockets } = setup();
+    client.join('1234');
+    last().accept();
+    last().drop(CLOSE.replaced);
+    vi.advanceTimersByTime(5000);
+    expect(sockets).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'replaced' });
+  });
+});
+
+describe('room client: reconnect rules from the spike', () => {
+  it('sends a heartbeat every 4 s and reconnects after 9 s of silence', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    const first = last();
+    first.accept();
+    vi.advanceTimersByTime(HEARTBEAT_MS);
+    expect(first.sent).toEqual(['hb']);
+    first.receive('hb-ok');
+    vi.advanceTimersByTime(HEARTBEAT_MS);
+    expect(first.sent).toEqual(['hb', 'hb']);
+    // no answers any more (silently dead socket): reconnect once 9 s passed since the last message
+    vi.advanceTimersByTime(HEARTBEAT_MS);
+    expect(sockets).toHaveLength(1);
+    vi.advanceTimersByTime(HEARTBEAT_MS);
+    expect(sockets).toHaveLength(2);
+    expect(first.closed).toBe(1000);
+    expect(client.status).toBe('reconnecting');
+  });
+
+  it('backs off 250, 500, 1000, 2000, 2000 ms between failed attempts', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    const gaps: number[] = [];
+    for (let k = 0; k < 5; k++) {
+      last().drop(1006);
+      const n = sockets.length;
+      let waited = 0;
+      while (sockets.length === n) {
+        vi.advanceTimersByTime(50);
+        waited += 50;
+      }
+      gaps.push(waited);
+    }
+    expect(gaps).toEqual([250, 500, 1000, 2000, BACKOFF_MAX_MS]);
+    last().accept(); // success resets the backoff
+    last().drop(1006);
+    vi.advanceTimersByTime(250);
+    expect(sockets).toHaveLength(7);
+  });
+
+  it('gives up a connect attempt after 5 s and tries again', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    const first = last();
+    vi.advanceTimersByTime(CONNECT_TIMEOUT_MS - 1);
+    expect(sockets).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(first.readyState).toBe(3);
+    vi.advanceTimersByTime(250);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('on visible/online pings and reconnects when there is no answer in 2.5 s', () => {
+    const { client, sockets, last, wake } = setup();
+    client.join('1234');
+    last().accept();
+    wake();
+    expect(last().sent).toEqual(['hb']);
+    last().receive('hb-ok'); // alive: stays
+    vi.advanceTimersByTime(WAKE_ANSWER_MS);
+    expect(sockets).toHaveLength(1);
+    wake();
+    vi.advanceTimersByTime(WAKE_ANSWER_MS - 1);
+    expect(sockets).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('SCRUM-371: never sends create again when no state arrived (no orphan rooms)', () => {
+    // (1) opened, then dropped before the first state
+    let t = setup();
+    t.client.create(6);
+    t.last().accept();
+    t.last().drop(1006);
+    vi.advanceTimersByTime(30_000);
+    expect(t.sockets.filter((s) => s.url.includes('op=create'))).toHaveLength(1);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (2) refused before it opened
+    t = setup();
+    t.client.create(6);
+    t.last().drop(1006);
+    vi.advanceTimersByTime(30_000);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (3) connect timeout
+    t = setup();
+    t.client.create(6);
+    vi.advanceTimersByTime(CONNECT_TIMEOUT_MS + 30_000);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (4) open but silent (heartbeat gives up): no second create either
+    t = setup();
+    t.client.create(6);
+    t.last().accept();
+    vi.advanceTimersByTime(SILENCE_MS + HEARTBEAT_MS * 2);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.client.status).toBe('ended');
+  });
+
+  it('SCRUM-371: a server that never accepts (403/404/426 arrive as 1006) ends after 8 tries', () => {
+    const { client, sockets, last, events } = setup();
+    client.join('1234');
+    for (let k = 0; k < 20; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(sockets).toHaveLength(MAX_FAILED_OPENS);
+    expect(client.status).toBe('ended');
+    expect(events.filter((e) => e.type === 'ended')).toEqual([
+      { type: 'ended', reason: 'unreachable' },
+    ]);
+  });
+
+  it('SCRUM-371: during a game it keeps trying while the server still keeps the seat (10 min)', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    last().accept();
+    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2 }), now: 1 });
+    last().drop(1006);
+    for (let k = 0; k < 200; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(client.status).toBe('reconnecting'); // ~400 s: still trying
+    const tried = sockets.length;
+    expect(tried).toBeGreaterThan(MAX_FAILED_OPENS);
+    for (let k = 0; k < 150 && client.status !== 'ended'; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(client.status).toBe('ended');
+    // a successful reconnect in between resets everything
+    const t = setup();
+    t.client.join('1234');
+    t.last().accept();
+    for (let k = 0; k < 7; k++) {
+      t.last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    t.last().accept();
+    for (let k = 0; k < 7; k++) {
+      t.last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(t.client.status).not.toBe('ended');
+  });
+
+  it('close() stops everything (no reconnect, no heartbeat)', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    last().accept();
+    client.close();
+    vi.advanceTimersByTime(SILENCE_MS * 3);
+    expect(sockets).toHaveLength(1);
+    expect(last().sent).toEqual([]);
+  });
+
+  it('ping reports the round trip', () => {
+    const { client, last, events } = setup();
+    client.join('1234');
+    last().accept();
+    client.ping();
+    vi.advanceTimersByTime(40);
+    last().receive({ v, t: 'pong', c: 1, now: 123 });
+    expect(events.at(-1)).toEqual({ type: 'pong', rttMs: 40, serverNow: 123 });
+  });
+});
+
+describe('rooms address and tab id', () => {
+  it('live app -> live rooms; anything else -> preview rooms', () => {
+    expect(roomsUrl({ hostname: 'bearmatics.pro22.workers.dev', search: '' }, undefined)).toBe(
+      LIVE_ROOMS_URL,
+    );
+    expect(
+      roomsUrl({ hostname: 'feat-x-bearmatics.pro22.workers.dev', search: '' }, undefined),
+    ).toBe(PREVIEW_ROOMS_URL);
+    expect(roomsUrl({ hostname: 'localhost', search: '' }, undefined)).toBe(PREVIEW_ROOMS_URL);
+  });
+
+  it('local/e2e override by ?rooms= or VITE_ROOMS_URL, never on the live host', () => {
+    const local = { hostname: '127.0.0.1', search: '?rooms=ws://127.0.0.1:8790' };
+    expect(roomsUrl(local, undefined)).toBe('ws://127.0.0.1:8790');
+    expect(roomsUrl({ hostname: 'localhost', search: '' }, 'ws://localhost:8790')).toBe(
+      'ws://localhost:8790',
+    );
+    expect(
+      roomsUrl({ hostname: 'bearmatics.pro22.workers.dev', search: '?rooms=wss://evil.example' }),
+    ).toBe(LIVE_ROOMS_URL);
+    expect(
+      roomsUrl({ hostname: 'localhost', search: '?rooms=javascript:alert(1)' }, undefined),
+    ).toBe(PREVIEW_ROOMS_URL);
+  });
+
+  it('keeps one random tab id per tab in sessionStorage', () => {
+    sessionStorage.removeItem(TAB_ID_KEY);
+    const id = tabId();
+    expect(id).toMatch(/^[a-z0-9]{16}$/);
+    expect(sessionStorage.getItem(TAB_ID_KEY)).toBe(id);
+    expect(tabId()).toBe(id);
+    expect(newTabId()).not.toBe(newTabId());
+    sessionStorage.setItem(TAB_ID_KEY, 'bad id');
+    expect(tabId()).not.toBe('bad id');
+  });
+});

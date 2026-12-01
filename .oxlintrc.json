@@ -15,6 +15,7 @@
     ".wrangler/**",
     "test-results/**",
     "playwright-report/**",
-    "worker/worker-configuration.d.ts"
+    "worker/worker-configuration.d.ts",
+    "rooms/worker-configuration.d.ts"
   ]
 }

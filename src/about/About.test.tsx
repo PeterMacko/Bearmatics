@@ -63,6 +63,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       `H2 ${a.coursesTitle}`,
       `H2 ${a.lessonTitle}`,
       `H2 ${a.signInTitle}`,
+      `H2 ${a.friendTitle}`,
       `H2 ${a.dataTitle}`,
       `H3 ${t.account.privacyTitle}`,
     ]);

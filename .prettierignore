@@ -11,3 +11,6 @@ wrangler.jsonc
 wrangler.toml
 wrangler.preview-migrations.jsonc
 worker/worker-configuration.d.ts
+rooms/wrangler.jsonc
+rooms/worker-configuration.d.ts
+probes/

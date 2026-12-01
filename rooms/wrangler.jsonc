@@ -1,0 +1,36 @@
+{
+  // SCRUM-368: `bearmatics-rooms`, the 2-player Pexeso rooms (Durable Objects only; no assets,
+  // no database). A separate Worker from the `bearmatics` app. Top level = live (accepts only the
+  // live app's origin); `env.preview` = `bearmatics-rooms-preview` for branch previews and local dev.
+  // Deploy: `npm run rooms:deploy:preview` / `npm run rooms:deploy` (see README).
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "bearmatics-rooms",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-09",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ROOMS_ENV": "live" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "GUARD", "class_name": "Guard" }
+    ]
+  },
+  // Free plan: SQLite-backed Durable Objects only.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Guard"] }],
+  // No logs or traces: request URLs (which carry the room code) are never saved.
+  "observability": { "enabled": false },
+  "env": {
+    "preview": {
+      "name": "bearmatics-rooms-preview",
+      "vars": { "ROOMS_ENV": "preview" },
+      "durable_objects": {
+        "bindings": [
+          { "name": "ROOM", "class_name": "Room" },
+          { "name": "GUARD", "class_name": "Guard" }
+        ]
+      },
+      "observability": { "enabled": false }
+    }
+  }
+}

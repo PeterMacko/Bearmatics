@@ -36,6 +36,15 @@ export type LessonKind = RunningLesson & {
   /** The summary's time line wording (default: per exercise; Pexeso: per pair). */
   timeCopy?: TimeCopy;
   onAgain: () => void;
+  /** SCRUM-373: Play again was pressed and waits for the friend (the button is aria-disabled). */
+  againPending?: boolean;
+  /** The id of a line saying why Play again is unavailable (its accessible description). */
+  againNote?: string;
+  /**
+   * The Back label (app bar and summary) when it is not "Choose level": the 2-player game goes
+   * back to the game list, "Choose a game" (Peter's SCRUM-368 review).
+   */
+  backLabel?: string;
   practice: () => ReactNode;
 };
 

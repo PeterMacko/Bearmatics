@@ -10,7 +10,15 @@ import { button, heading } from './testing/ui';
 test('course choice offers Small maths, Logic, Maths, English and Word search in this order', () => {
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
-  expect(titles).toEqual(['Small maths', 'Logic', 'Maths', 'English', 'Word search']);
+  // SCRUM-368: "Games for two" (not a course) follows the five courses.
+  expect(titles).toEqual([
+    'Small maths',
+    'Logic',
+    'Maths',
+    'English',
+    'Word search',
+    'Games for two',
+  ]);
 });
 
 test('Small maths menu: Levels 1-3 (SCRUM-156, SCRUM-164), Level 1 first, default size 10, own heading', () => {

@@ -4,7 +4,13 @@
 // ceil(9/4 x its size) (SCRUM-202: the app's daily multipliers go up to x1.5; SCRUM-309: a
 // "Bear picks a game" lesson gives x1.5 on top; the server cannot check either).
 import type { FinishReply, Offer, Progress } from '../shared/api-types';
-import { PEXESO_PAIR_COUNTS, SESSION_SIZES } from '../shared/lessonSizes';
+import {
+  DUO_POINTS,
+  LESSON_KINDS,
+  PEXESO_PAIR_COUNTS,
+  SESSION_SIZES,
+  type LessonKindName,
+} from '../shared/lessonSizes';
 import { slovakDay } from '../shared/slovakDay';
 import { notSignedIn, Renewed, type AccountEnv, type SessionHandler } from './accounts';
 import { randomHex } from './crypto';
@@ -45,7 +51,10 @@ function progressBody(row: Row, today: string): Progress {
 }
 
 /** Most points one lesson can give: x1.5 x1.5 = 9/4 rounded up (5: 12, 6: 14, 10: 23, 15: 34, 20: 45). */
-const mostPoints = (size: number) => Math.ceil((size * 9) / 4);
+const mostPoints = (size: number, kind: LessonKindName) =>
+  kind === 'duo' ? DUO_POINTS.win : Math.ceil((size * 9) / 4);
+/** Fewest points: a 2-player game (SCRUM-373) gives at least the loser's point; a lesson may give 0. */
+const fewestPoints = (kind: LessonKindName) => (kind === 'duo' ? DUO_POINTS.loss : 0);
 
 /**
  * Writes a new streak state (and points) only if the row is still as read: two lessons
@@ -113,10 +122,23 @@ function lessonSize(value: unknown): number {
   return value as number;
 }
 
+/**
+ * SCRUM-373: the lesson's kind (missing: 'lesson', as older apps send). A 2-player Pexeso game
+ * ('duo') has a board size (6 / 10 / 15 pairs).
+ */
+function lessonKind(value: unknown, size: number): LessonKindName {
+  const kind = value === undefined ? 'lesson' : value;
+  if (!LESSON_KINDS.includes(kind as LessonKindName)) throw new BadRequest('invalid', 'kind');
+  if (kind === 'duo' && !PEXESO_PAIR_COUNTS.includes(size as 6))
+    throw new BadRequest('invalid', 'size');
+  return kind as LessonKindName;
+}
+
 /** A lesson starts: remember its ID and size for this account (only while signed in). */
 export const startLesson: SessionHandler = async (request, env, session) => {
   const body = await readJson(request);
   const size = lessonSize(body.size);
+  const kind = lessonKind(body.kind, size);
   const id = randomHex(16);
   const time = now();
   // Only while the account still exists: it can be deleted (another device) after the session
@@ -124,31 +146,37 @@ export const startLesson: SessionHandler = async (request, env, session) => {
   const [, inserted] = await env.DB.batch([
     env.DB.prepare('DELETE FROM lessons WHERE started_at < ?').bind(time - KEEP_LESSONS_MS),
     env.DB.prepare(
-      `INSERT INTO lessons (id, account_id, size, started_at)
-       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
-    ).bind(id, session.account.id, size, time, session.account.id),
+      `INSERT INTO lessons (id, account_id, size, kind, started_at)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+    ).bind(id, session.account.id, size, kind, time, session.account.id),
   ]);
   if (!inserted.meta.changes) return notSignedIn();
   return new Renewed({ lessonId: id }, 201);
 };
 
-/** The finish request: the lesson ID, its size and the points the app counted (checked in that order). */
-function readFinish(body: Record<string, unknown>): { id: string; size: number; earned: number } {
+/** The finish request: the lesson ID, its size, kind and the points the app counted (checked in that order). */
+function readFinish(body: Record<string, unknown>): {
+  id: string;
+  size: number;
+  kind: LessonKindName;
+  earned: number;
+} {
   const id = body.lessonId;
   if (typeof id !== 'string' || !LESSON_ID.test(id)) {
     throw new BadRequest('invalid', 'lessonId');
   }
   const size = lessonSize(body.size);
+  const kind = lessonKind(body.kind, size);
   const earned = body.points;
   if (
     typeof earned !== 'number' ||
     !Number.isInteger(earned) ||
-    earned < 0 ||
-    earned > mostPoints(size)
+    earned < fewestPoints(kind) ||
+    earned > mostPoints(size, kind)
   ) {
     throw new BadRequest('invalid', 'points');
   }
-  return { id, size, earned };
+  return { id, size, kind, earned };
 }
 
 async function accountExists(env: AccountEnv, accountId: string): Promise<boolean> {
@@ -233,17 +261,19 @@ async function playedDay(
 
 /** A lesson is finished (including its review round): add its points once. */
 export const finishLesson: SessionHandler = async (request, env, session) => {
-  const { id, size, earned } = readFinish(await readJson(request));
+  const { id, size, kind, earned } = readFinish(await readJson(request));
   const accountId = session.account.id;
   const lesson = await env.DB.prepare(
-    'SELECT size, started_at, finished_at FROM lessons WHERE id = ? AND account_id = ?',
+    'SELECT size, kind, started_at, finished_at FROM lessons WHERE id = ? AND account_id = ?',
   )
     .bind(id, accountId)
-    .first<{ size: number; started_at: number; finished_at: number | null }>();
+    .first<{ size: number; kind: string; started_at: number; finished_at: number | null }>();
   if (!lesson || lesson.started_at < now() - KEEP_LESSONS_MS) {
     return json({ error: 'unknown_lesson' }, 404);
   }
   if (lesson.size !== size) throw new BadRequest('invalid', 'size');
+  // SCRUM-373: a 2-player game is saved only as one, a lesson only as a lesson.
+  if (lesson.kind !== kind) throw new BadRequest('invalid', 'kind');
   const claim = await claimLesson(env, accountId, id, earned);
   if (claim === 'gone') return notSignedIn();
   const counted = claim === 'counted';

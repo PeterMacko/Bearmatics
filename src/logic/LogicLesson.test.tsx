@@ -58,7 +58,15 @@ function go() {
 test('course choice: Small maths, Logic, Maths, English, Word search with the Logic card text (EN and SK)', () => {
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
-  expect(titles).toEqual(['Small maths', 'Logic', 'Maths', 'English', 'Word search']);
+  // SCRUM-368: "Games for two" (not a course) is the last card.
+  expect(titles).toEqual([
+    'Small maths',
+    'Logic',
+    'Maths',
+    'English',
+    'Word search',
+    'Games for two',
+  ]);
   // SCRUM-324: the card text also mentions the pairs (Pexeso, Levels 6-8).
   expect(button('Logic')).toHaveAccessibleDescription(
     'Think ahead: guide the bear to the honey, find the pairs',

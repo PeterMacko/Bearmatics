@@ -1,0 +1,353 @@
+// SCRUM-368: wrong-join rate limit (AC9), origin allowlist, codes and the versioned protocol.
+import { describe, expect, it, vi } from 'vitest';
+import {
+  connectQuery,
+  CREATES_PER_MINUTE,
+  parseClientMessage,
+  parseConnectQuery,
+  parseServerMessage,
+  ROOM_CODE_RE,
+  ROOM_WAIT_MS,
+  ROOMS_PROTOCOL_VERSION,
+  WAITING_ROOMS_PER_CLIENT,
+  WRONG_JOINS_PER_MINUTE,
+} from '../shared/roomsProtocol';
+import {
+  cryptoRandom,
+  limiterAddress,
+  MessageRate,
+  originAllowed,
+  randomCode,
+  SlidingLimiter,
+  limitsOff,
+  WaitingRooms,
+  WrongJoinLimiter,
+} from './guard';
+
+const TAB = 'abcdefghijkl1234';
+const q = (s: string) => new URLSearchParams(s);
+
+describe('wrong-join rate limit (AC9)', () => {
+  it('refuses a client after 20 wrong codes within a minute, then lets it in again', () => {
+    const l = new WrongJoinLimiter(WRONG_JOINS_PER_MINUTE);
+    const t0 = 1_000_000;
+    for (let k = 0; k < 20; k++) expect(l.attempt('client-a', t0 + k)).toBe(true);
+    expect(l.attempt('client-a', t0 + 30)).toBe(false); // the 21st attempt is refused
+    expect(l.attempt('client-b', t0 + 30)).toBe(true); // other clients are not affected
+    expect(l.blocked('client-a', t0 + 59_999)).toBe(true);
+    expect(l.attempt('client-a', t0 + 60_000)).toBe(true); // the first one left the window
+  });
+
+  it('SCRUM-371: check and count are one step (attempts in flight count), right codes are refunded', () => {
+    const l = new SlidingLimiter(20);
+    // 50 at the same moment, none settled yet: only 20 pass
+    const passed = Array.from({ length: 50 }, () => l.attempt('k', 5)).filter(Boolean);
+    expect(passed).toHaveLength(20);
+    // refunds (right codes) give the budget back
+    for (let k = 0; k < 5; k++) l.refund('k');
+    expect(Array.from({ length: 10 }, () => l.attempt('k', 6)).filter(Boolean)).toHaveLength(5);
+    l.refund('nobody'); // harmless
+  });
+
+  it('counts per client and keeps only the last minute in memory', () => {
+    const l = new WrongJoinLimiter(20, 60_000, 3);
+    l.attempt('a', 0);
+    l.attempt('b', 0);
+    l.attempt('c', 0);
+    expect(l.size).toBe(3);
+    l.attempt('d', 60_000); // over the cap -> prune drops a, b, c
+    expect(l.size).toBe(1);
+    l.prune(120_000);
+    expect(l.size).toBe(0);
+  });
+
+  it('SCRUM-371: hard size cap, least recently used clients go first; prune at most once a second', () => {
+    const l = new SlidingLimiter(2, 60_000, 100);
+    for (let k = 0; k < 100; k++) l.attempt(`k${k}`, 0);
+    l.attempt('k0', 1); // k0 used again: now the most recent (and at its limit)
+    for (let k = 100; k < 199; k++) {
+      l.attempt(`k${k}`, 2);
+      expect(l.size).toBeLessThanOrEqual(100);
+    }
+    expect(l.blocked('k0', 3)).toBe(true); // kept: recently used
+    expect(l.blocked('k198', 3)).toBe(false); // newest, 1 attempt
+    l.attempt('k1', 3); // k1 was forgotten: starts again from 1
+    expect(l.blocked('k1', 3)).toBe(false);
+    for (let k = 199; k < 1000; k++) l.attempt(`k${k}`, 4);
+    expect(l.size).toBe(100);
+    const prune = vi.spyOn(l, 'prune');
+    for (let k = 1000; k < 3000; k++) l.attempt(`k${k}`, 10 + Math.floor(k / 1000));
+    expect(prune.mock.calls.length).toBeLessThanOrEqual(3); // not on every call
+  });
+
+  it('SCRUM-371 re-review #3: create limit is 30 a minute (a class starting games together)', () => {
+    expect(CREATES_PER_MINUTE).toBe(30);
+  });
+
+  it('allows 20 wrong codes (limit is "more than 20")', () => {
+    expect(WRONG_JOINS_PER_MINUTE).toBe(20);
+  });
+});
+
+describe('SCRUM-371: limiter key and message limit', () => {
+  it('IPv4 counts in full, IPv6 by its /64 prefix', () => {
+    expect(limiterAddress('203.0.113.7')).toBe('203.0.113.7');
+    expect(limiterAddress('203.0.113.8')).not.toBe(limiterAddress('203.0.113.7'));
+    const a = limiterAddress('2001:db8:85a3:1234:aaaa:bbbb:cccc:dddd');
+    expect(a).toBe('2001:db8:85a3:1234::/64');
+    expect(limiterAddress('2001:0db8:85a3:1234:1::2')).toBe(a);
+    expect(limiterAddress('2001:DB8:85A3:1234::1')).toBe(a);
+    expect(limiterAddress('2001:db8:85a3:1235::1')).not.toBe(a);
+    expect(limiterAddress('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(limiterAddress('::1')).toBe('0:0:0:0::/64');
+    expect(limiterAddress('::ffff:198.51.100.4')).toBe('198.51.100.4');
+    expect(limiterAddress('unknown')).toBe('unknown');
+  });
+
+  it('a socket gets 20 messages a second; 3 flooded seconds in a row close it', () => {
+    const r = new MessageRate();
+    const t = 1_000_000;
+    for (let k = 0; k < 20; k++) expect(r.take(t)).toBe('ok');
+    expect(r.take(t + 10)).toBe('drop');
+    for (let k = 0; k < 20; k++) expect(r.take(t + 1000)).toBe('ok');
+    expect(r.take(t + 1000)).toBe('drop');
+    for (let k = 0; k < 20; k++) r.take(t + 2000);
+    expect(r.take(t + 2000)).toBe('close');
+  });
+
+  it('a quiet second resets the strikes', () => {
+    const r = new MessageRate();
+    for (const sec of [0, 1, 3, 4]) {
+      for (let k = 0; k < 20; k++) r.take(sec * 1000);
+      expect(r.take(sec * 1000)).toBe('drop');
+    }
+  });
+
+  it('codes and boards use the crypto random source', () => {
+    const spy = vi.spyOn(crypto, 'getRandomValues');
+    for (let k = 0; k < 100; k++) {
+      const x = cryptoRandom();
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
+    expect(spy).toHaveBeenCalled();
+    expect(randomCode(cryptoRandom)).toMatch(ROOM_CODE_RE);
+  });
+});
+
+describe('origin allowlist', () => {
+  it('live accepts only the live app', () => {
+    expect(originAllowed('https://bearmatics.pro22.workers.dev', 'live')).toBe(true);
+    for (const o of [
+      'https://feat-x-bearmatics.pro22.workers.dev',
+      'http://localhost:5173',
+      'http://bearmatics.pro22.workers.dev',
+      'https://evil.example',
+      null,
+      '',
+    ])
+      expect(originAllowed(o, 'live')).toBe(false);
+  });
+
+  it('preview accepts branch previews and localhost', () => {
+    for (const o of [
+      'https://feat-scrum-368-pexeso-2p-bearmatics.pro22.workers.dev',
+      'https://abc123-bearmatics.pro22.workers.dev',
+      'http://localhost:4173',
+      'http://127.0.0.1:8790',
+      'http://localhost',
+    ])
+      expect(originAllowed(o, 'preview')).toBe(true);
+    for (const o of [
+      'https://bearmatics.pro22.workers.dev.evil.example',
+      'https://x-bearmatics.pro22.workers.dev:8443',
+      'https://evil.example/-bearmatics.pro22.workers.dev',
+      'http://feat-bearmatics.pro22.workers.dev',
+      'http://localhost.evil.example',
+      'https://localhost:5173',
+      null,
+    ])
+      expect(originAllowed(o, 'preview')).toBe(false);
+  });
+});
+
+describe('codes', () => {
+  it('accepts exactly 4 digits', () => {
+    for (const c of ['0000', '1234', '9999']) expect(ROOM_CODE_RE.test(c)).toBe(true);
+    for (const c of ['123', '12345', 'abcd', '12a4', ' 1234', '1234\n', '١٢٣٤', ''])
+      expect(ROOM_CODE_RE.test(c)).toBe(false);
+  });
+
+  it('random codes cover 0000-9999', () => {
+    expect(randomCode(() => 0)).toBe('0000');
+    expect(randomCode(() => 0.0042)).toBe('0042');
+    expect(randomCode(() => 0.99999999)).toBe('9999');
+    expect(randomCode(() => 1)).toBe('9999');
+  });
+});
+
+describe('connect query (checked before any room is touched)', () => {
+  it('round-trips create and join', () => {
+    expect(parseConnectQuery(q(connectQuery({ op: 'create', size: 10, tab: TAB })))).toEqual({
+      op: 'create',
+      size: 10,
+      tab: TAB,
+    });
+    expect(parseConnectQuery(q(connectQuery({ op: 'join', code: '0007', tab: TAB })))).toEqual({
+      op: 'join',
+      code: '0007',
+      tab: TAB,
+    });
+  });
+
+  it('refuses another protocol version and malformed requests', () => {
+    expect(parseConnectQuery(q(`v=999&op=join&code=1234&tab=${TAB}`))).toBe('version');
+    expect(parseConnectQuery(q(`op=join&code=1234&tab=${TAB}`))).toBe('version');
+    const v = ROOMS_PROTOCOL_VERSION;
+    for (const bad of [
+      `v=${v}&op=join&code=123&tab=${TAB}`,
+      `v=${v}&op=join&code=12345&tab=${TAB}`,
+      `v=${v}&op=join&code=1234&tab=short`,
+      `v=${v}&op=join&code=1234&tab=UPPERCASEUPPERCASE`,
+      `v=${v}&op=create&size=8&tab=${TAB}`,
+      `v=${v}&op=create&size=06&tab=${TAB}`,
+      `v=${v}&op=delete&code=1234&tab=${TAB}`,
+    ])
+      expect(parseConnectQuery(q(bad))).toBe('bad');
+  });
+});
+
+describe('messages carry the protocol version', () => {
+  const v = ROOMS_PROTOCOL_VERSION;
+  it('parses client messages and flags other versions', () => {
+    expect(parseClientMessage(JSON.stringify({ v, t: 'flip', i: 3 }))).toEqual({
+      v,
+      t: 'flip',
+      i: 3,
+    });
+    expect(parseClientMessage(JSON.stringify({ v, t: 'again' }))).toEqual({ v, t: 'again' });
+    expect(parseClientMessage(JSON.stringify({ v, t: 'leave' }))).toEqual({ v, t: 'leave' });
+    expect(parseClientMessage(JSON.stringify({ v, t: 'ping', c: 5 }))).toEqual({
+      v,
+      t: 'ping',
+      c: 5,
+    });
+    expect(parseClientMessage(JSON.stringify({ v: v + 1, t: 'flip', i: 3 }))).toBe('version');
+    expect(parseClientMessage(JSON.stringify({ t: 'flip', i: 3 }))).toBe('version');
+    for (const junk of [
+      'hb',
+      '{',
+      'null',
+      '[]',
+      JSON.stringify({ v, t: 'flip', i: '3' }),
+      JSON.stringify({ v, t: 'x' }),
+      'x'.repeat(500),
+    ])
+      expect(parseClientMessage(junk)).toBeNull();
+    expect(parseClientMessage(new ArrayBuffer(4))).toBeNull();
+  });
+
+  it('client side: a server of another version is a version mismatch', () => {
+    expect(parseServerMessage(JSON.stringify({ v, t: 'full' }))).toEqual({ v, t: 'full' });
+    expect(parseServerMessage(JSON.stringify({ v: v + 1, t: 'state' }))).toBe('version');
+    expect(parseServerMessage(JSON.stringify({ v: 999, t: 'version' }))).toBe('version');
+    expect(parseServerMessage('hb-ok')).toBeNull();
+  });
+});
+
+describe('SCRUM-371 re-review #1: waiting rooms per client', () => {
+  it('SCRUM-368 crfix3: the cap is 10 (a class behind one IPv4; 10,000 codes / 10 = 1,000 addresses to fill them)', () => {
+    expect(WAITING_ROOMS_PER_CLIENT).toBe(10);
+    const w = new WaitingRooms(WAITING_ROOMS_PER_CLIENT);
+    for (let k = 0; k < 10; k++) expect(w.reserve('a', 0)).toBe(true);
+    expect(w.reserve('a', 0)).toBe(false);
+  });
+
+  it('at most 3 at a time (a WaitingRooms of 3); a joined, left or failed one frees its place', () => {
+    const w = new WaitingRooms(3);
+    const t = 1_000_000;
+    for (const code of ['0001', '0002', '0003']) {
+      expect(w.reserve('a', t)).toBe(true);
+      w.bind('a', code, t);
+    }
+    expect(w.reserve('a', t)).toBe(false); // the 4th
+    expect(w.reserve('b', t)).toBe(true); // other clients are not affected
+    w.cancel('b');
+    w.release('0002'); // joined or deleted
+    expect(w.reserve('a', t)).toBe(true);
+    expect(w.reserve('a', t)).toBe(false);
+    w.cancel('a'); // the create failed (no room)
+    expect(w.reserve('a', t)).toBe(true);
+    w.release('9999'); // unknown code: harmless
+  });
+
+  it('in-flight creates count (parallel creates cannot get past it)', () => {
+    const w = new WaitingRooms(3);
+    expect(Array.from({ length: 10 }, () => w.reserve('k', 5)).filter(Boolean)).toHaveLength(3);
+  });
+
+  it('a place frees itself when the room would have expired (10 min), even without release', () => {
+    const w = new WaitingRooms(3);
+    for (const code of ['0001', '0002', '0003']) {
+      w.reserve('a', 0);
+      w.bind('a', code, 0);
+    }
+    expect(w.reserve('a', ROOM_WAIT_MS - 1)).toBe(false);
+    expect(w.reserve('a', ROOM_WAIT_MS)).toBe(true);
+    expect(w.size).toBe(1);
+  });
+
+  it('a code taken over by a new room belongs to its new creator only', () => {
+    const w = new WaitingRooms(3);
+    w.reserve('a', 0);
+    w.bind('a', '0042', 0);
+    w.reserve('b', 1);
+    w.bind('b', '0042', 1); // the old room was deleted, the code is used again
+    w.release('0042');
+    for (let k = 0; k < 2; k++) expect(w.reserve('a', 2)).toBe(true);
+    expect(w.reserve('a', 2)).toBe(true); // a's old entry was dropped when b took the code
+    expect(w.reserve('a', 2)).toBe(false);
+    expect(w.reserve('b', 2)).toBe(true);
+  });
+
+  it('hard size cap: the oldest clients are forgotten first', () => {
+    const w = new WaitingRooms(3, ROOM_WAIT_MS, 100);
+    for (let k = 0; k < 300; k++) w.reserve(`k${k}`, k);
+    expect(w.size).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('SCRUM-368 crfix3: local no-limits switch (Playwright rooms server only)', () => {
+  const on = { ROOMS_ENV: 'preview' as const, ROOMS_LOCAL_NO_LIMITS: '1' };
+  it('is on only with preview + ROOMS_LOCAL_NO_LIMITS=1 + a loopback client', () => {
+    for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', ' 127.0.0.1 '])
+      expect(limitsOff(on, ip)).toBe(true);
+  });
+
+  it('never for a non-loopback or missing address (local wrangler dev always sets 127.0.0.1)', () => {
+    for (const ip of [
+      '203.0.113.7',
+      '127.0.0.2',
+      '10.0.0.1',
+      '::2',
+      '2001:db8::1',
+      '',
+      'unknown',
+      null,
+    ])
+      expect(limitsOff(on, ip)).toBe(false);
+  });
+
+  it('never without the var or with another value', () => {
+    for (const val of [undefined, '', '0', 'true', '1 ', 'yes'])
+      expect(limitsOff({ ROOMS_ENV: 'preview', ROOMS_LOCAL_NO_LIMITS: val }, '127.0.0.1')).toBe(
+        false,
+      );
+    expect(limitsOff({ ROOMS_ENV: 'preview' }, '127.0.0.1')).toBe(false);
+  });
+
+  it('never on live, even with the var and a loopback client', () => {
+    expect(limitsOff({ ROOMS_ENV: 'live', ROOMS_LOCAL_NO_LIMITS: '1' }, '127.0.0.1')).toBe(false);
+    expect(limitsOff({ ROOMS_ENV: 'live', ROOMS_LOCAL_NO_LIMITS: '1' }, '::1')).toBe(false);
+  });
+});

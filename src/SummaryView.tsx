@@ -19,7 +19,10 @@ export default function SummaryView({
   onBack,
   againLabel,
   backLabel,
+  backIcon = 'list',
   lines,
+  againPending,
+  againNote,
 }: {
   t: Copy;
   eyebrow?: string;
@@ -40,8 +43,14 @@ export default function SummaryView({
   /** SCRUM-309, "Bear picks a game": "Next game" and "Stop" instead of Play again / Choose level. */
   againLabel?: string;
   backLabel?: string;
+  /** The Back button's icon: the list (a level or game list) or the door (Bear picks' Stop). */
+  backIcon?: 'list' | 'door';
   /** SCRUM-324: the game's own score lines (Pexeso: pairs and turns) instead of first-try. */
   lines?: ReactNode;
+  /** SCRUM-373: Play again waits for the friend: aria-disabled (never `disabled`: focus stays). */
+  againPending?: boolean;
+  /** The id of the line saying why Play again is unavailable (SCRUM-368: the friend left). */
+  againNote?: string;
 }) {
   return (
     <section className="summary">
@@ -79,9 +88,11 @@ export default function SummaryView({
       {points}
       <button
         className="primary"
+        aria-disabled={againPending || undefined}
+        aria-describedby={againNote}
         onClick={(event) => {
           // Ignore the continuation click of the Finish gesture, not a deliberate replay.
-          if (!ignoreRepeatClick(event)) onAgain();
+          if (!ignoreRepeatClick(event) && !againPending) onAgain();
         }}
       >
         <Icon name={againLabel ? 'play' : 'replay'} />
@@ -94,7 +105,7 @@ export default function SummaryView({
           if (!ignoreRepeatClick(event)) onBack();
         }}
       >
-        <Icon name={backLabel ? 'door' : 'list'} />
+        <Icon name={backIcon} />
         {backLabel ?? t.back}
       </button>
       {footer}

@@ -54,6 +54,7 @@ const ORDER = [
   'wordsearch.css',
   'wordsearch-layouts.css',
   'bear-picks.css',
+  'duo.css',
 ];
 
 describe('index.css import order', () => {

@@ -13,7 +13,8 @@ import { mockAccount } from './support/mockApi';
 async function cardsReachable(page: Page) {
   await expect(page.locator('.course-choice .menu-heading .intro')).toBeInViewport({ ratio: 1 });
   const cards = page.locator('.course-option');
-  await expect(cards).toHaveCount(5);
+  // SCRUM-368: the five courses and "Games for two".
+  await expect(cards).toHaveCount(6);
   const hidden = await page
     .locator('.course-options')
     .evaluate((list) => list.scrollHeight - list.clientHeight);
@@ -113,7 +114,7 @@ for (const [width, height] of [
   [733, 500],
 ] as const)
   for (const lang of ['en', 'sk'])
-    test(`intro visible and all five course cards reachable at ${width}x${height} ${lang}`, async ({
+    test(`intro visible and all six cards reachable at ${width}x${height} ${lang}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -162,6 +163,11 @@ for (const lang of ['en', 'sk'])
       .locator('.course-option')
       .nth(4)
       .evaluate((card) => (card as HTMLElement).offsetHeight + 8);
+    // SCRUM-368: the sixth card ("Games for two") may hide its height and gap more.
+    const sixth = await page
+      .locator('.course-option')
+      .nth(5)
+      .evaluate((card) => (card as HTMLElement).offsetHeight + 8);
     const pick = await page
       .locator('.bear-picks-button')
       .evaluate((button) => (button as HTMLElement).offsetHeight + 8);
@@ -171,7 +177,7 @@ for (const lang of ['en', 'sk'])
       .evaluate((p) => (p as HTMLElement).offsetHeight + 16);
     await expect
       .poll(async () => (await layout()).hidden)
-      .toBeLessThanOrEqual(200 + fifth + pick + intro);
+      .toBeLessThanOrEqual(200 + fifth + sixth + pick + intro);
     const large = await layout();
     expect(large.cards.every((c) => c.detailUnderIcon && c.detailBelowTitle)).toBe(true);
     expect(large.pageScroll).toBeLessThanOrEqual(1);
@@ -187,9 +193,13 @@ for (const lang of ['en', 'sk'])
 // height and gap (no page scroll); every other device still shows all five cards. SCRUM-333:
 // windows up to 568 px high keep the intro and their cards may scroll inside the list (every
 // card reachable in full, no page scroll); taller devices still show all five cards.
+// SCRUM-368: a sixth card, "Games for two". Every device that showed all five cards shows all
+// six (shorter card minimum on 390x844, 1366x900, 1180x820 and 884x838), except 360x640: its
+// slim cards already filled the list, so there the last card scrolls inside the list too
+// (reachable in full, no page scroll).
 for (const device of ALL_DEVICES)
   for (const lang of ['en', 'sk'] as const)
-    test(`signed in: five course cards visible and the layout settles at ${device.width}x${device.height} ${lang}`, async ({
+    test(`signed in: six cards visible and the layout settles at ${device.width}x${device.height} ${lang}`, async ({
       page,
     }) => {
       await page.route('**/api/**', async (route) => {
@@ -222,7 +232,7 @@ for (const device of ALL_DEVICES)
       });
       expect(changes).toBe(0);
       const cards = page.locator('.course-option');
-      await expect(cards).toHaveCount(5);
+      await expect(cards).toHaveCount(6);
       const hidden = await page
         .locator('.course-options')
         .evaluate((list) => list.scrollHeight - list.clientHeight);
@@ -230,7 +240,7 @@ for (const device of ALL_DEVICES)
       expect(
         await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
       ).toBeLessThanOrEqual(0);
-      if (device.height <= 568) {
+      if (device.height <= 568 || (device.width === 360 && device.height === 640)) {
         await cardsReachable(page);
         return;
       }

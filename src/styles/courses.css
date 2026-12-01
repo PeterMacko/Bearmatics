@@ -279,3 +279,34 @@
     align-self: end;
   }
 }
+
+/* SCRUM-368: a sixth card, "Games for two" (not a course), after Word search. The cards' content
+   is 76-86 px high; where the five cards filled the window's list room with taller cards, the
+   course choice's cards get a lower minimum (phones: 2 px less padding and gap) so all six stay fully visible (no list or page
+   scroll where there was none): phones 701-900 px high (390x844) and wide windows 601-920 px
+   high (1366x900, 1180x820, 884x838). Taller windows keep the 104 px cards. */
+@media (max-width: 620px) and (min-height: 701px) and (max-height: 900px) {
+  .menu-shell .course-choice .course-options {
+    gap: 6px;
+  }
+  .menu-shell .course-choice .course-option {
+    min-height: 0;
+    padding-block: 9px;
+  }
+}
+@media (min-width: 621px) and (min-height: 601px) and (max-height: 920px) {
+  .menu-shell .course-choice .course-option {
+    min-height: 86px;
+  }
+}
+/* Wide windows 501-600 px high (884x600, 1280x520): the cards' list is centred beside the
+   heading and must stay clear of the floating app bar, so six cards take no more height than
+   five did (4 px gaps, 3 px card padding; the 44 px icon and the text sizes stay). */
+@media (min-width: 621px) and (min-height: 501px) and (max-height: 600px) {
+  .menu-shell .course-choice .course-options {
+    gap: 4px;
+  }
+  .menu-shell .course-choice .course-option {
+    padding-block: 3px;
+  }
+}

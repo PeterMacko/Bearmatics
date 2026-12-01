@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
 import type { Offer } from './api';
 import { staticFrame } from './animation';
@@ -51,9 +52,13 @@ export function useLessonPoints({
     },
   });
   const { lessonSave, saveLesson, endLesson } = save;
-  const beginLesson = (lessonSize: number, place: LessonPlace | null = null) => {
+  const beginLesson = (
+    lessonSize: number,
+    place: LessonPlace | null = null,
+    kind: LessonKindName = 'lesson',
+  ) => {
     streakAtStart.current = streak ? streak.streak : null;
-    save.beginLesson(lessonSize, place);
+    save.beginLesson(lessonSize, place, kind);
   };
   const { newBadge, animationRun, animated } = useSummaryAnimation(
     lessonSave,

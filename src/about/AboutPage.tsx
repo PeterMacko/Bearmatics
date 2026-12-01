@@ -256,6 +256,15 @@ export default function AboutPage({ language }: { language: Language }) {
           <Shots language={language} shots={['app-bar', 'leaderboard']} />
         </section>
 
+        <section aria-labelledby="about-friend">
+          <h2 id="about-friend">{a.friendTitle}</h2>
+          <ul>
+            {a.friend.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+
         <section aria-labelledby="about-data">
           <h2 id="about-data">{a.dataTitle}</h2>
           <ul>

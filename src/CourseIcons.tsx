@@ -95,6 +95,31 @@ function WordSearchIcon() {
   );
 }
 
+/**
+ * SCRUM-368: "Games for two" on the home screen (not a course): two bear heads in the 2-player
+ * colours (You coral, Friend sky-blue).
+ */
+export function GamesForTwoIcon() {
+  const head = (cx: number, fill: string) => (
+    <g fill={fill}>
+      <circle cx={cx - 8} cy="23" r="5" />
+      <circle cx={cx + 8} cy="23" r="5" />
+      <circle cx={cx} cy="34" r="12" />
+      <circle cx={cx - 4.5} cy="32" r="1.8" fill="#382a22" />
+      <circle cx={cx + 4.5} cy="32" r="1.8" fill="#382a22" />
+      <ellipse cx={cx} cy="39" rx="4" ry="3" fill="#fffdf8" />
+      <circle cx={cx} cy="38.2" r="1.4" fill="#382a22" />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect x="4" y="4" width="56" height="56" rx="14" fill="#d6ebfb" />
+      {head(19, '#e4572e')}
+      {head(45, '#2f86d6')}
+    </svg>
+  );
+}
+
 /** The course pictures (also on the "Bear picks a game" screen, SCRUM-309). */
 export const COURSE_ICONS = {
   small: SmallMathIcon,
