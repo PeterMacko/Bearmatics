@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomEvent, RoomSize, RoomSnapshot, Seat } from '../../shared/roomsProtocol';
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
-import { PEXESO_PAIRS, type PexesoLevel } from '../logic/pexeso';
+import type { PexesoLevel } from '../logic/pexeso';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -27,6 +27,8 @@ export const DUO_GIVE_UP_MS = 8000;
 export type DuoMessage = 'no-game' | 'full' | 'slow-down' | 'left' | 'offline';
 
 export type DuoScreen =
+  /** "Games for two" from the home screen: the list of 2-player games (today Pexeso). */
+  | Readonly<{ kind: 'games' }>
   /** Start a game (with the picture count) or Join a game. */
   | Readonly<{ kind: 'hub' }>
   /** Start: the code (when it arrived) while waiting for the friend. */
@@ -47,7 +49,7 @@ export type DuoNews = Readonly<{
   picture?: string;
 }>;
 
-/** Pexeso level (as the Logic menu shows it) for a board size. */
+/** Pexeso level (as the Logic menu shows it) for a board size (Play alone). */
 export const levelOfSize = (size: RoomSize): PexesoLevel => (size === 6 ? 6 : size === 10 ? 7 : 8);
 
 export type ClientFactory = () => RoomClient;
@@ -105,11 +107,8 @@ export function duoProgress(room: RoomSnapshot): LessonProgress {
 
 export function useDuoState({
   makeClient = browserClient,
-  onRestore,
 }: {
   makeClient?: ClientFactory;
-  /** A reload found a game of this tab: the shell shows the Logic course under it. */
-  onRestore?: () => void;
 } = {}) {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
@@ -148,12 +147,12 @@ export function useDuoState({
     setNews(null);
   }, []);
 
-  /** The room is over for this tab: show a message (or nothing: back to the Logic menu). */
+  /** The room is over for this tab: show a message (or none: back to the game list). */
   const finish = useCallback(
     (message: DuoMessage | null) => {
       drop('close');
       storeCode(null);
-      setScreen(message ? { kind: 'message', message } : null);
+      setScreen(message ? { kind: 'message', message } : { kind: 'games' });
     },
     [drop, setScreen],
   );
@@ -173,7 +172,7 @@ export function useDuoState({
             return;
           case 'no-game':
           case 'expired':
-            // A deleted room: after a reload just the Logic menu; during a game it is over.
+            // A deleted room: after a reload just the game list; during a game it is over.
             return finish(rejoining ? null : inGame ? 'left' : 'no-game');
           case 'full':
             return finish(rejoining ? 'offline' : 'full');
@@ -236,7 +235,6 @@ export function useDuoState({
     restored.current = true;
     const code = storedRoomCode();
     if (!code) return;
-    onRestore?.();
     setScreen({ kind: 'rejoin' });
     connect((c) => c.join(code));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, on the first render
@@ -249,9 +247,11 @@ export function useDuoState({
     [],
   );
 
-  /** With a friend, from the Logic menu: the hub, the level's board size chosen. */
-  const open = (level: PexesoLevel) => {
-    setSize(PEXESO_PAIRS[level]);
+  /** "Games for two" on the home screen: the list of 2-player games. */
+  const openGames = () => setScreen({ kind: 'games' });
+  /** Pexeso in the game list: the hub, 6 pictures chosen. */
+  const openHub = () => {
+    setSize(6);
     setScreen({ kind: 'hub' });
   };
   const create = () => {
@@ -277,11 +277,22 @@ export function useDuoState({
   };
   const flip = (index: number) => client.current?.flip(index);
   const playAgain = () => client.current?.playAgain();
-  /** Leaves the room for good (the friend sees "Your friend left") and closes the screens. */
+  /**
+   * Leaves the room for good (the friend sees "Your friend left"). Leaving the game or its end
+   * screen shows the game list (like a lesson's Back shows its level menu); any other screen
+   * closes (the profile, the About page, Play alone).
+   */
   const end = () => {
     drop('leave');
     storeCode(null);
-    if (screenRef.current) setScreen(null);
+    const s = screenRef.current;
+    if (s) setScreen(s.kind === 'game' ? { kind: 'games' } : null);
+  };
+  /** "Back to menu" on the friend-left and can't-connect screens: the game list. */
+  const toGames = () => {
+    drop('leave');
+    storeCode(null);
+    setScreen({ kind: 'games' });
   };
   /** App bar Back on the duo screens (not the game: that asks first, like every lesson). */
   const back = () => {
@@ -290,10 +301,11 @@ export function useDuoState({
     if (s.kind === 'code' || s.kind === 'join' || s.kind === 'rejoin') {
       drop('leave');
       storeCode(null);
-      setScreen(s.kind === 'rejoin' ? null : { kind: 'hub' });
+      setScreen(s.kind === 'rejoin' ? { kind: 'games' } : { kind: 'hub' });
     } else if (s.kind === 'message' && s.message !== 'left' && s.message !== 'offline')
       setScreen({ kind: 'hub' });
-    else setScreen(null);
+    else if (s.kind === 'games') setScreen(null);
+    else setScreen({ kind: 'games' });
   };
 
   const running = useMemo<RunningLesson | null>(
@@ -318,7 +330,9 @@ export function useDuoState({
     news,
     boardRun,
     running,
-    open,
+    openGames,
+    openHub,
+    toGames,
     create,
     openJoin,
     typeDigit,

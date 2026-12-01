@@ -12,22 +12,6 @@
   --duo-friend: #2f86d6;
 }
 
-/* Logic 6-8 menu: Players over the invisible exercise count (LevelMenu), one grid cell; the
-   slot takes the count's place in the controls row (short windows: a flex row). */
-.players-slot {
-  display: grid;
-  min-width: 0;
-}
-.players-slot > .session-options {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-@media (min-width: 480px) and (max-height: 500px) {
-  .menu-shell .menu-controls > .players-slot {
-    flex: 1 1 auto;
-  }
-}
-
 /* Hub: the picture count, then Start a game / Join a game. */
 .duo-hub .duo-sizes {
   margin: 0;

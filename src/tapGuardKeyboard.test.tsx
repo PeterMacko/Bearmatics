@@ -90,6 +90,7 @@ describe("'pass': the keyboard goes through at once, a pointer tap waits", () =>
         headingRef={createRef()}
         onChoose={onChoose}
         onBearPicks={vi.fn()}
+        onGamesForTwo={vi.fn()}
         settleSince={now}
         signedOut={false}
         signedIn={false}

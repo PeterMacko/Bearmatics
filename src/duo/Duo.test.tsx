@@ -7,7 +7,8 @@ import { PEXESO_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
 import type { RoomClientEvent } from '../rooms/roomClient';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
-import { openLogic } from '../testing/openCourse';
+import { openGamesForTwo, openLogic } from '../testing/openCourse';
+import { COURSE_MENU, courseCards } from '../courseMenus';
 import { button } from '../testing/ui';
 import { CODE_PICTURES, digitName } from './codePictures';
 import { DUO_GIVE_UP_MS, DUO_ROOM_KEY } from './useDuoState';
@@ -89,13 +90,13 @@ afterEach(() => {
 });
 
 const click = (el: Element) => fireEvent.click(el, { detail: 1 });
-function toHub(level: 6 | 7 | 8 = 6, lang: 'en' | 'sk' = 'en') {
-  openLogic(lang);
-  const word = lang === 'sk' ? 'Úroveň' : 'Level';
-  click(screen.getByRole('radio', { name: new RegExp(`^${word} ${level} ·`) }));
-  click(screen.getByRole('radio', { name: lang === 'sk' ? 'S kamarátom' : 'With a friend' }));
-  click(document.querySelector('.start-button')!);
+/** Home → Games for two → Pexeso: the hub (with this picture count chosen). */
+function toHub(size: 6 | 10 | 15 = 6, lang: 'en' | 'sk' = 'en') {
+  openGamesForTwo(lang);
   wait(700);
+  click(button(lang === 'sk' ? 'Pexeso' : 'Matching pairs'));
+  wait(700);
+  if (size !== 6) click(screen.getByRole('radio', { name: new RegExp(`^${size} `) }));
 }
 const heading = () => screen.getByRole('heading', { level: 2 });
 const cards = () =>
@@ -112,24 +113,97 @@ describe('code pictures (SCRUM-372)', () => {
   });
 });
 
-describe('menu and Start (AC 1, 2)', () => {
-  test('Pexeso levels choose Alone (default) / With a friend; Alone starts today’s board', () => {
+describe('Games for two on the home screen (SCRUM-368)', () => {
+  test('Logic 6-8 are main’s again: no players choice, Start plays the single-player board', () => {
     openLogic();
     click(screen.getByRole('radio', { name: /^Level 7 ·/ }));
-    expect(screen.getByRole('radio', { name: 'Alone' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: /^(Alone|With a friend)$/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Players' })).toBeNull();
+    // The count keeps its room, invisible and inert (main's SCRUM-324 menu).
+    expect(document.querySelector('.session-options-off')).toHaveAttribute('inert');
     click(document.querySelector('.start-button')!);
     expect(document.querySelectorAll('.pexeso-card')).toHaveLength(20);
     expect(h.clients).toHaveLength(0);
-    // Other levels keep the exercise count, without the players choice.
-    click(button('Choose level'));
-    click(screen.getByRole('radio', { name: /^Level 5 ·/ }));
-    expect(screen.queryByRole('radio', { name: 'Alone' })).toBeNull();
   });
-  test('With a friend: the hub, its heading focused, the level’s picture count chosen', () => {
-    toHub(8);
+  test('the last home card, after the five courses; not a course (no levels, no Bear picks)', () => {
+    render(<App />);
+    const titles = [...document.querySelectorAll('.course-options .course-title')].map(
+      (e) => e.textContent,
+    );
+    expect(titles).toEqual([
+      'Small maths',
+      'Logic',
+      'Maths',
+      'English',
+      'Word search',
+      'Games for two',
+    ]);
+    expect(button('Games for two')).toHaveAccessibleDescription(
+      'Play with a friend on two devices',
+    );
+    // The course registry (menus, points, play counts, ages, Bear picks) has the five courses only.
+    for (const lang of ['en', 'sk'] as const)
+      expect(courseCards(copy[lang]).map((c) => c.id)).toEqual([
+        'small',
+        'logic',
+        'math',
+        'english',
+        'wordsearch',
+      ]);
+    expect(Object.keys(COURSE_MENU).sort()).toEqual([
+      'english',
+      'logic',
+      'math',
+      'small',
+      'wordsearch',
+    ]);
+  });
+  test('home → game list → hub and Back: hub → game list → home, each heading focused', () => {
+    openGamesForTwo();
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(heading()).toHaveFocus();
+    expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent('Games for two');
+    const list = screen.getByRole('list', { name: 'Games for two' });
+    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    expect(button('Matching pairs')).toHaveAccessibleDescription(
+      '6, 10 or 15 pictures: take turns finding the pairs',
+    );
+    wait(700);
+    click(button('Matching pairs'));
     expect(heading()).toHaveTextContent('Play with a friend');
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole('radio', { name: /^15 pictures/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(heading()).toHaveFocus();
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('What shall we learn today?');
+    expect(heading()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(h.clients).toHaveLength(0);
+  });
+  test('Slovak: Hry pre dvoch → Pexeso', () => {
+    openGamesForTwo('sk');
+    expect(heading()).toHaveTextContent('Vyber si hru');
+    expect(button('Pexeso')).toHaveAccessibleDescription(
+      '6, 10 alebo 15 obrázkov: striedajte sa v hľadaní dvojíc',
+    );
+  });
+  test('a double tap on the card does not also open the game under the finger', () => {
+    render(<App />);
+    click(button('Games for two'));
+    fireEvent.click(button('Matching pairs'), { detail: 2 });
+    click(button('Matching pairs')); // within 600 ms of the screen change
+    expect(heading()).toHaveTextContent('Choose a game');
+  });
+});
+
+describe('menu and Start (AC 1, 2)', () => {
+  test('Pexeso: the hub, its heading focused, 6 pictures chosen; Start with another count', () => {
+    toHub();
+    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveFocus();
+    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('radio', { name: /^10 pictures/ }));
     click(button('Start a game'));
     expect(client().calls).toEqual(['create 10']);
@@ -152,11 +226,10 @@ describe('menu and Start (AC 1, 2)', () => {
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
     expect(heading()).toHaveTextContent('Play with a friend');
   });
-  test('a double tap on Start does not also press the button under it on the next screen', () => {
-    openLogic();
-    click(screen.getByRole('radio', { name: /^Level 6 ·/ }));
-    click(screen.getByRole('radio', { name: 'With a friend' }));
-    click(document.querySelector('.start-button')!);
+  test('a double tap on Pexeso does not also press the button under it on the hub', () => {
+    openGamesForTwo();
+    wait(700);
+    click(button('Matching pairs'));
     fireEvent.click(button('Start a game'), { detail: 2 });
     click(button('Start a game')); // within 600 ms of the screen change
     expect(h.clients).toHaveLength(0);
@@ -228,7 +301,7 @@ describe('messages (AC 6, 9)', () => {
     expect(heading()).toHaveTextContent('Type your friend’s code');
   });
   test('cannot connect (no answer in 8 s or a version mismatch): Play alone / Back to menu', () => {
-    toHub(7);
+    toHub(10);
     click(button('Start a game'));
     wait(DUO_GIVE_UP_MS);
     expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
@@ -237,8 +310,12 @@ describe('messages (AC 6, 9)', () => {
     click(button('Play alone'));
     expect(document.querySelectorAll('.pexeso-card')).toHaveLength(20);
     expect(document.querySelector('.duo-practice')).toBeNull();
+    // A single-player Logic lesson (10 pictures = Logic 7): its Back shows the Logic menu.
+    click(screen.getByRole('button', { name: 'Choose level' }));
+    expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+    expect(screen.getByRole('radio', { name: /^Level 7 ·/ })).toBeChecked();
   });
-  test('the friend leaves: "Your friend left", Back to menu shows the Logic menu', () => {
+  test('the friend leaves: "Your friend left", Back to menu shows the game list', () => {
     toHub();
     click(button('Start a game'));
     send(snap());
@@ -247,7 +324,7 @@ describe('messages (AC 6, 9)', () => {
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
     wait(700);
     click(button('Back to menu'));
-    expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+    expect(heading()).toHaveTextContent('Choose a game');
     expect(heading()).toHaveFocus();
   });
 });
@@ -351,7 +428,7 @@ describe('the game (AC 3, 4, 7, 11)', () => {
 });
 
 describe('reload (AC 5)', () => {
-  test('a stored room code joins again on load (same tab id = same seat) under Logic', () => {
+  test('a stored room code joins again on load (same tab id = same seat)', () => {
     sessionStorage.setItem(DUO_ROOM_KEY, '0042');
     render(<App />);
     expect(client().calls).toEqual(['join 0042']);
@@ -363,12 +440,14 @@ describe('reload (AC 5)', () => {
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
     expect(heading()).toHaveTextContent('Your friend left');
   });
-  test('a reload after the room is gone: back to the Logic menu, nothing stored', () => {
+  test('a reload after the room is gone: the game list, nothing stored; Back goes home', () => {
     sessionStorage.setItem(DUO_ROOM_KEY, '0042');
     render(<App />);
     act(() => client().emit({ type: 'ended', reason: 'no-game' }));
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
-    expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+    expect(heading()).toHaveTextContent('Choose a game');
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('What shall we learn today?');
   });
 });
 
@@ -401,11 +480,10 @@ describe('points (AC 13)', () => {
     const calls = signedIn();
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
-    fireEvent.click(button('Logic'));
-    click(screen.getByRole('radio', { name: /^Level 7 ·/ }));
-    click(screen.getByRole('radio', { name: 'With a friend' }));
-    click(document.querySelector('.start-button')!);
-    // Keyboard activation (detail 0): the hub's settle guard does not apply.
+    // Keyboard activation (detail 0): the screens' settle guards do not apply.
+    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Start a game'), { detail: 0 });
     send(snap({ you, size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'joined' });
     await waitFor(() =>

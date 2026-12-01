@@ -5,6 +5,7 @@ import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
 import { ignoreSettlingTap, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
+import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
 import { digitName } from './codePictures';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 
@@ -15,6 +16,45 @@ import type { DuoMessage, DuoScreen } from './useDuoState';
  */
 const guard = (event: MouseEvent, shownAt: number | null) =>
   ignoreSettlingTap(event, shownAt, 'pass');
+
+/** Pexeso in the game list: a card back and a card face (a bear), decorative. */
+function PexesoGameIcon() {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect x="4" y="4" width="56" height="56" rx="14" fill="#c9e3b8" />
+      <g transform="rotate(-8 20 32)">
+        <rect
+          x="7"
+          y="15"
+          width="26"
+          height="34"
+          rx="5"
+          fill="#fffdf8"
+          stroke="#34334f"
+          strokeWidth="1.5"
+        />
+        <svg x="8" y="19" width="24" height="26">
+          <PexesoBack />
+        </svg>
+      </g>
+      <g transform="rotate(8 44 32)">
+        <rect
+          x="31"
+          y="15"
+          width="26"
+          height="34"
+          rx="5"
+          fill="#fffdf8"
+          stroke="#34334f"
+          strokeWidth="1.5"
+        />
+        <svg x="32" y="20" width="24" height="24">
+          <PexesoFace picture="bear" />
+        </svg>
+      </g>
+    </svg>
+  );
+}
 
 /** One code digit: its number and its picture; spoken "3, frog". */
 function CodeTile({ t, digit }: { t: Copy; digit: number | null }) {
@@ -60,6 +100,8 @@ type Props = {
   code: string | null;
   signedIn: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** The game list's Pexeso: the hub. */
+  onPexeso: () => void;
   onSize: (size: RoomSize) => void;
   onCreate: () => void;
   onJoin: () => void;
@@ -75,6 +117,48 @@ export default function DuoScreens(props: Props) {
   const { t, screen, shownAt: key, headingRef } = props;
   const d = t.duo;
   const shownAt = useAppearedAt({ resetKey: key });
+  if (screen.kind === 'games')
+    return (
+      <section className="selection pick-screen duo-screen duo-games">
+        <MenuHeading
+          eyebrow={d.gamesTitle}
+          title={d.gamesChoose}
+          intro={d.gamesIntro}
+          headingRef={headingRef}
+        />
+        <div className="pick-panel">
+          {/* SCRUM-368: the 2-player games as level-menu cards (one today, room for more). */}
+          <ul className="level-options course-options duo-game-list" aria-label={d.gamesTitle}>
+            <li>
+              <button
+                type="button"
+                className="level-option course-option duo-game-pexeso"
+                aria-labelledby="duo-game-pexeso-title"
+                aria-describedby="duo-game-pexeso-detail"
+                onClick={(event) => {
+                  if (!guard(event, shownAt.current)) props.onPexeso();
+                }}
+              >
+                <span className="course-icon">
+                  <PexesoGameIcon />
+                </span>
+                <span>
+                  <span id="duo-game-pexeso-title" className="level-title course-title">
+                    {d.pexesoTitle}
+                  </span>
+                  <span id="duo-game-pexeso-detail" className="level-detail">
+                    {d.pexesoDetail}
+                  </span>
+                </span>
+                <span className="course-arrow" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </section>
+    );
   if (screen.kind === 'hub')
     return (
       <section className="selection pick-screen duo-screen duo-hub">

@@ -164,6 +164,7 @@ describe('599 ms after appearing a tap is ignored, at 601 ms it counts', () => {
       headingRef: createRef<HTMLHeadingElement>(),
       onChoose,
       onBearPicks: vi.fn(),
+      onGamesForTwo: vi.fn(),
       signedOut: false,
       signedIn: false,
     };

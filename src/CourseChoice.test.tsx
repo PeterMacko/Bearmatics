@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import App from './App';
 import { button, heading } from './testing/ui';
 
-test('the app opens on the course choice with the five courses and nothing else to start', () => {
+test('the app opens on the course choice with the five courses, Games for two and nothing else to start', () => {
   render(<App />);
   expect(heading()).toHaveTextContent('What shall we learn today?');
   expect(button('Maths')).toHaveAccessibleDescription('Count, add, subtract, multiply and share');
@@ -15,7 +15,9 @@ test('the app opens on the course choice with the five courses and nothing else 
   expect(button('Word search')).toHaveAccessibleDescription(
     'Find English words hidden among the letters',
   );
-  expect(screen.getAllByRole('listitem').at(-1)).toContainElement(button('Word search'));
+  // SCRUM-368: "Games for two" (not a course) follows Word search as the last card.
+  expect(screen.getAllByRole('listitem').at(-2)).toContainElement(button('Word search'));
+  expect(screen.getAllByRole('listitem').at(-1)).toContainElement(button('Games for two'));
   // SCRUM-309: "Bear picks a game" above the course cards (the only other start button);
   // "points × 1.5" only once signed in (the account is not known here).
   expect(button('Bear picks a game')).toHaveAccessibleDescription('Games for your age');

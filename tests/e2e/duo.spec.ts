@@ -26,7 +26,7 @@ import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './support/timing';
 
 test.describe.configure({ timeout: 90_000 });
 
-test('Alone keeps today’s game: the Pexeso board starts as before, no rooms connection', async ({
+test('Logic Pexeso is single-player as on main: the board starts as before, no rooms connection', async ({
   page,
 }) => {
   await mockSignedOut(page, '401');
@@ -45,8 +45,8 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
 }) => {
   const a = await duoPage(browser);
   const b = await duoPage(browser);
-  await openHub(a, { level: 7 });
-  // The starter picks the picture count (the level's is preselected).
+  await openHub(a, { size: 10 });
+  // The starter picks the picture count (6 is preselected).
   await expect(a.getByRole('radio', { name: /^10 pictures/ })).toBeChecked();
   await a.locator('.duo-sizes label').first().click();
   const code = await startGame(a);
@@ -138,7 +138,7 @@ test('cannot connect (rooms server down): the message, then Play alone starts a 
   browser,
 }) => {
   const page = await duoPage(browser);
-  await openHub(page, { rooms: DEAD_ROOMS, level: 8 });
+  await openHub(page, { rooms: DEAD_ROOMS, size: 15 });
   await page.locator('.duo-start').click();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(
     'Playing with a friend doesn’t work right now',
@@ -542,7 +542,7 @@ for (const sk of [false, true])
       const rooms = await mockRooms(page);
       await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
       await page.addStyleTag({ content: 'html{font-size:200% !important}' });
-      await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false, level: size === 15 ? 8 : 6 });
+      await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false, size: size === 15 ? 15 : 6 });
       await page.locator('.duo-start').click();
       await expect(page.locator('.duo-tile').first()).toBeVisible();
       rooms.state(mockSnap(size, { turn: 2, open: [] }), { k: 'turn', seat: 2 });

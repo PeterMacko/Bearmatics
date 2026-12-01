@@ -100,20 +100,12 @@ test.describe('menu (AC 1)', () => {
         );
         await expect(row.locator('.level-age')).toHaveText('5–9');
         await row.locator('input').check({ force: true });
-        // SCRUM-372: the count's place shows Alone / With a friend instead (same room: the menu
-        // does not move).
-        // The count stays only as invisible, inert room under the players choice.
-        await expect(
-          page.locator(
-            '.selection .session-options:not(.players-options):not(.session-options-off)',
-          ),
-        ).toHaveCount(0);
-        await expect(page.locator('.selection .players-options')).toBeVisible();
+        // The count keeps its room, invisible and out of reach (the menu does not move).
+        await expect(page.locator('.selection .session-options')).toBeHidden();
         await expect(page.getByRole('radio', { name: /(exercises|príkladov)$/ })).toHaveCount(0);
       }
       await page.locator('.level-option.level-2 input').check({ force: true });
       await expect(page.locator('.selection .session-options')).toBeVisible();
-      await expect(page.locator('.selection .players-options')).toHaveCount(0);
     });
 });
 

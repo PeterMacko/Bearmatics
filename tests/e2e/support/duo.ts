@@ -21,21 +21,32 @@ export async function duoPage(
   return page;
 }
 
-/** Opens Logic, chooses a Pexeso level and With a friend, and presses Start: the hub. */
+/**
+ * SCRUM-368: home → Games for two (the game list) → Pexeso: the hub, then the picture count
+ * (6 is the default).
+ */
 export async function openHub(
   page: Page,
-  { level = 6, sk = false, rooms = ROOMS, goto = true } = {},
+  { size = 6, sk = false, rooms = ROOMS, goto = true }: OpenHub = {},
 ) {
   if (goto) await page.goto(`/?rooms=${encodeURIComponent(rooms)}${sk ? '&lang=sk' : ''}`);
-  await page
-    .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
-    .first()
-    .click();
-  await page.locator(`.logic-home .level-${level}`).click();
-  await page.locator('.players-options label').nth(1).click();
-  await expect(page.locator('.players-options input').nth(1)).toBeChecked();
-  await page.locator('.start-button').click();
+  await openGames(page, { sk });
+  await page.locator('.duo-game-pexeso').click();
   await expect(page.locator('.duo-hub h2')).toBeFocused();
+  await expect(page.locator('.duo-sizes input').first()).toBeChecked();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  if (size !== 6) {
+    const i = size === 10 ? 1 : 2;
+    await page.locator('.duo-sizes label').nth(i).click();
+    await expect(page.locator('.duo-sizes input').nth(i)).toBeChecked();
+  }
+}
+type OpenHub = { size?: 6 | 10 | 15; sk?: boolean; rooms?: string; goto?: boolean };
+
+/** Home → the "Games for two" card: the game list, its heading focused. */
+export async function openGames(page: Page, { sk = false } = {}) {
+  await page.getByRole('button', { name: sk ? /^Hry pre dvoch/ : /^Games for two/ }).click();
+  await expect(page.locator('.duo-games h2')).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS);
 }
 
@@ -62,13 +73,13 @@ export async function joinGame(page: Page, code: string, how: 'keys' | 'pictures
 /** Two players in one room (A started, B joined); both boards shown. */
 export async function pairUp(
   browser: Browser,
-  { level = 6, how = 'keys' as 'keys' | 'pictures' } = {},
+  { size = 6 as 6 | 10 | 15, how = 'keys' as 'keys' | 'pictures' } = {},
 ) {
   const a = await duoPage(browser);
   const b = await duoPage(browser);
-  await openHub(a, { level });
+  await openHub(a, { size });
   const code = await startGame(a);
-  await openHub(b, { level });
+  await openHub(b, { size });
   await joinGame(b, code, how);
   await expect(a.locator('.duo-practice')).toBeVisible();
   await expect(b.locator('.duo-practice')).toBeVisible();

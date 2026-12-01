@@ -1,12 +1,16 @@
-// SCRUM-372/373: Pexeso with a friend (2 players on 2 devices): the menu choice, the code
-// screens and keypad, the game and its messages.
+// SCRUM-372/373: Pexeso with a friend (2 players on 2 devices): "Games for two" on the home
+// screen and its game list, the code screens and keypad, the game and its messages.
 
 export const duoCopy = {
   en: {
     duo: {
-      players: 'Players',
-      alone: 'Alone',
-      withFriend: 'With a friend',
+      /** The home screen's card and the game list (not a course: no levels, no Bear picks). */
+      gamesTitle: 'Games for two',
+      gamesDetail: 'Play with a friend on two devices',
+      gamesChoose: 'Choose a game',
+      gamesIntro: 'Play together with a friend.',
+      pexesoTitle: 'Matching pairs',
+      pexesoDetail: '6, 10 or 15 pictures: take turns finding the pairs',
       eyebrow: 'Matching pairs with a friend',
       hubTitle: 'Play with a friend',
       hubIntro: 'You both need a device. One starts a game, the other joins it with the code.',
@@ -75,9 +79,12 @@ export const duoCopy = {
   },
   sk: {
     duo: {
-      players: 'Hráči',
-      alone: 'Sám',
-      withFriend: 'S kamarátom',
+      gamesTitle: 'Hry pre dvoch',
+      gamesDetail: 'Hraj s kamarátom na dvoch zariadeniach',
+      gamesChoose: 'Vyber si hru',
+      gamesIntro: 'Hrajte spolu s kamarátom.',
+      pexesoTitle: 'Pexeso',
+      pexesoDetail: '6, 10 alebo 15 obrázkov: striedajte sa v hľadaní dvojíc',
       eyebrow: 'Pexeso s kamarátom',
       hubTitle: 'Hraj s kamarátom',
       hubIntro: 'Každý potrebuje svoje zariadenie. Jeden hru začne, druhý sa pripojí kódom.',

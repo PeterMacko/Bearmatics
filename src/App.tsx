@@ -95,9 +95,10 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
   const pexesoState = usePexesoState();
-  // SCRUM-372/373: Pexeso with a friend (its screens and the game; useDuoLesson below). A reload
-  // during a game comes back to it under the Logic course.
-  const duoState = useDuoState({ onRestore: () => setCourse('logic') });
+  // SCRUM-372/373: Pexeso with a friend (its screens and the game; useDuoLesson below), under
+  // "Games for two" on the home screen (SCRUM-368: not a course). A reload during a game comes
+  // back to it.
+  const duoState = useDuoState();
   // SCRUM-241: Word search (the lesson itself: useSearchLesson below).
   const searchState = useSearchState();
   // Every game's state by name (one lesson runs at a time); the lesson hooks pair by the same names.
@@ -287,13 +288,12 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
       lessonRun,
       play,
     },
-    duoState.open,
   );
   const { pexeso, bearPath, patterns } = logic;
   // SCRUM-373: the 2-player board and end screen (board focus and the points run per board).
   const duo = useDuoLesson(duoState, { t, lessonRun, play });
   // The duo screens are screens too: each change starts at the top with focus on its heading
-  // (the board's own focus is useDuoLesson's; leaving them shows the Logic menu).
+  // (the board's own focus is useDuoLesson's; leaving the game list shows the home screen).
   const duoShown = duoState.shownAt;
   const duoScreenKind = duoState.screen?.kind;
   useEffect(() => {
@@ -402,7 +402,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         label={t.appBar}
         back={back}
         inert={modalOpen}
-        layoutKey={`${language}:${course}:${pick?.screen}:${accountScreen}:${!!active}:${account?.nickname}`}
+        layoutKey={`${language}:${course}:${pick?.screen}:${accountScreen}:${!!active}:${account?.nickname}:${duoState.screen?.kind}`}
       >
         {account && points !== null && shownFrame && (
           <BadgeButton
@@ -510,6 +510,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             code={duoState.room?.code ?? null}
             signedIn={!!account}
             headingRef={menuHeadingRef}
+            onPexeso={duoState.openHub}
             onSize={duoState.setSize}
             onCreate={duoState.create}
             onJoin={duoState.openJoin}
@@ -517,11 +518,15 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             onErase={duoState.erase}
             onRetry={duoState.openJoin}
             onPlayAlone={() => {
+              // Single-player Pexeso at the Logic level of the same board size: a Logic lesson
+              // (its Back shows the Logic menu).
               const level = levelOfSize(duoState.size);
               duoState.end();
+              setCourse('logic');
+              logic.menu.onLevelChange(level);
               pexeso.start(level, false);
             }}
-            onMenu={duoState.end}
+            onMenu={duoState.toGames}
           />
         ) : pick ? (
           pick.screen === 'next' && pick.game && picks.age !== null ? (
@@ -565,6 +570,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             headingRef={menuHeadingRef}
             onChoose={navigate}
             onBearPicks={picks.open}
+            onGamesForTwo={duoState.openGames}
             settleSince={picks.settleAt}
             signedOut={accountKnown && !account}
             signedIn={!!account}
