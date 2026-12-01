@@ -240,23 +240,36 @@ describe('S8: the internal result header never reaches the browser', () => {
   });
 });
 
+/** The code of a create answer. */
+const codeOf = (r: FakeResponse) =>
+  (r.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
+
+/** Start a game and leave its waiting room right away (Start, Back): frees the waiting place. */
+async function createAndLeave(w: Awaited<ReturnType<typeof load>>, ip?: string) {
+  const r = await w.call(`op=create&size=6&tab=${tab()}`, ip);
+  if (firstMsg(r) !== 'state') return firstMsg(r);
+  const { room, ctx } = w.rooms.get(codeOf(r))!;
+  await room.webSocketMessage(ctx.sockets.at(-1) as never, JSON.stringify({ v, t: 'leave' }));
+  return 'state';
+}
+
 describe('S3: room creation is limited', () => {
-  it('more than 10 creates a minute from one client get slow-down; others are not affected', async () => {
+  it('re-review #3: more than 30 creates a minute from one client get slow-down; others are not affected', async () => {
     const w = await load();
     const res = [];
-    for (let k = 0; k < 12; k++) res.push(await w.call(`op=create&size=6&tab=${tab()}`));
-    expect(res.slice(0, 10).map(firstMsg)).toEqual(Array(10).fill('state'));
-    expect(res.slice(10).map(firstMsg)).toEqual(['slow-down', 'slow-down']);
+    for (let k = 0; k < 32; k++) res.push(await createAndLeave(w));
+    expect(res.slice(0, 30)).toEqual(Array(30).fill('state'));
+    expect(res.slice(30)).toEqual(['slow-down', 'slow-down']);
     const other = await w.call(`op=create&size=6&tab=${tab()}`, '198.51.100.9');
     expect(firstMsg(other)).toBe('state');
   });
 
-  it('parallel creates cannot get past the limit either', async () => {
+  it('parallel creates cannot get past the limits either (3 waiting rooms at a time)', async () => {
     const w = await load();
     const res = await Promise.all(
       Array.from({ length: 30 }, () => w.call(`op=create&size=6&tab=${tab()}`)),
     );
-    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(10);
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(3);
   });
 
   it('tries at most 8 codes when codes are taken', async () => {
@@ -351,21 +364,147 @@ describe('S2: messages that change nothing write nothing; message flood is limit
   });
 });
 
-describe('S3: an abandoned waiting room is deleted soon', () => {
-  it('60 s after the creator went away without a joiner, the code is gone', async () => {
+describe("re-review #2: the creator's phone sleeps while the code is shown", () => {
+  it('the code stays: the friend joins after 5 min, the game starts, the creator comes back to seat 1', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const w = await load();
+    const creator = tab();
+    const a = await w.call(`op=create&size=6&tab=${creator}`);
+    const code = codeOf(a);
+    const { room, ctx } = w.rooms.get(code)!;
+    const [s1] = ctx.sockets;
+    vi.setSystemTime(Date.now() + 30_000); // the phone locks: its socket closes
+    s1.readyState = 3;
+    await room.webSocketClose(s1 as never, 1006);
+    expect(ctx.storage.alarm).toBe(1_800_000_000_000 + ROOM_WAIT_MS);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await room.alarm(); // nothing is due yet
+    const friend = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    expect(firstMsg(friend)).toBe('state');
+    expect(friend.webSocket!.got[0]).toMatchObject({ s: { phase: 'playing', you: 2 } });
+    vi.setSystemTime(Date.now() + 60_000);
+    const back = await w.call(`op=join&code=${code}&tab=${creator}`);
+    expect(back.webSocket!.got[0]).toMatchObject({
+      t: 'state',
+      s: { phase: 'playing', you: 1, friend: 'here' },
+    });
+  });
+
+  it('nobody joined: the code is gone after 10 min (as before)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_800_000_000_000);
     const w = await load();
     const a = await w.call(`op=create&size=6&tab=${tab()}`);
-    const code = (a.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
+    const code = codeOf(a);
     const { room, ctx } = w.rooms.get(code)!;
-    const [s1] = ctx.sockets;
-    s1.readyState = 3;
-    await room.webSocketClose(s1 as never, 1006);
-    expect(ctx.storage.alarm).toBe(Date.now() + 60_000);
-    vi.setSystemTime(Date.now() + 60_000);
+    ctx.sockets[0].readyState = 3;
+    await room.webSocketClose(ctx.sockets[0] as never, 1006);
+    vi.setSystemTime(1_800_000_000_000 + ROOM_WAIT_MS);
     const late = await w.call(`op=join&code=${code}&tab=${tab()}`);
     expect(firstMsg(late)).toBe('expired');
-    expect(ROOM_WAIT_MS).toBe(10 * 60_000);
+  });
+});
+
+describe('re-review #1: at most 3 waiting rooms per client at a time', () => {
+  it('the 4th create gets slow-down until one is joined, left or expired; others not affected', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const w = await load();
+    const codes = [];
+    for (let k = 0; k < 3; k++) {
+      const r = await w.call(`op=create&size=6&tab=${tab()}`);
+      expect(firstMsg(r)).toBe('state');
+      codes.push(codeOf(r));
+    }
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`, '198.51.100.9'))).toBe('state');
+    // a friend joins the first one: its place is free
+    expect(firstMsg(await w.call(`op=join&code=${codes[0]}&tab=${tab()}`, '192.0.2.5'))).toBe(
+      'state',
+    );
+    const fourth = await w.call(`op=create&size=6&tab=${tab()}`);
+    expect(firstMsg(fourth)).toBe('state');
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    // the creator of the second one goes Back (leave): free again
+    const { room, ctx } = w.rooms.get(codes[1])!;
+    await room.webSocketMessage(ctx.sockets[0] as never, JSON.stringify({ v, t: 'leave' }));
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    // 10 min later the unjoined rooms have expired: all places free
+    vi.setSystemTime(1_800_000_000_000 + ROOM_WAIT_MS + 1000);
+    for (let k = 0; k < 3; k++) {
+      expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+    }
+  });
+
+  it('the creator coming back to its own waiting room does not free its place', async () => {
+    const w = await load();
+    const creators = [tab(), tab(), tab()];
+    const codes = [];
+    for (const t of creators) codes.push(codeOf(await w.call(`op=create&size=6&tab=${t}`)));
+    const back = await w.call(`op=join&code=${codes[0]}&tab=${creators[0]}`);
+    expect(back.webSocket!.got[0]).toMatchObject({ s: { phase: 'waiting', you: 1 } });
+    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+  });
+
+  it('a create that failed (codes taken, room error) does not hold a place or a create', async () => {
+    const w = await load();
+    const get = w.env.ROOM.get;
+    w.env.ROOM.get = () => ({
+      fetch: async () => {
+        throw new Error('Durable Object reset');
+      },
+    });
+    for (let k = 0; k < 5; k++) {
+      await expect(w.call(`op=create&size=6&tab=${tab()}`)).rejects.toThrow();
+    }
+    w.env.ROOM.get = get;
+    for (let k = 0; k < 3; k++) {
+      expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+    }
+  });
+});
+
+describe('re-review #5: only real wrong codes count', () => {
+  it('room calls that throw or answer with an error are refunded', async () => {
+    const w = await load();
+    const get = w.env.ROOM.get;
+    let mode: 'throw' | 'error' = 'throw';
+    w.env.ROOM.get = () => ({
+      fetch: async () => {
+        await tick();
+        if (mode === 'throw') throw new Error('Durable Object overloaded');
+        return new Response('internal error', { status: 500 });
+      },
+    });
+    for (let k = 0; k < 25; k++) {
+      await expect(w.call(`op=join&code=1234&tab=${tab()}`)).rejects.toThrow();
+    }
+    mode = 'error';
+    for (let k = 0; k < 25; k++) await w.call(`op=join&code=1234&tab=${tab()}`);
+    w.env.ROOM.get = get;
+    // the whole budget of 20 wrong codes is still there
+    for (let k = 0; k < 20; k++) {
+      expect(firstMsg(await w.call(`op=join&code=${String(7000 + k)}&tab=${tab()}`))).toBe(
+        'no-game',
+      );
+    }
+    expect(firstMsg(await w.call(`op=join&code=7999&tab=${tab()}`))).toBe('slow-down');
+  });
+
+  it('coming back to an own seat (known tab, live room) never counts', async () => {
+    const { w, a } = await startedRoom();
+    const code = codeOf(a);
+    const seat1 = w.rooms.get(code)!.room as unknown as { state: { tabs: string[] } };
+    for (let k = 0; k < 30; k++) {
+      const r = await w.call(`op=join&code=${code}&tab=${seat1.state.tabs[0]}`);
+      expect(r.webSocket!.got[0]).toMatchObject({ t: 'state', s: { you: 1 } });
+    }
+    for (let k = 0; k < 20; k++) {
+      expect(firstMsg(await w.call(`op=join&code=${String(8000 + k)}&tab=${tab()}`))).toBe(
+        'no-game',
+      );
+    }
   });
 });

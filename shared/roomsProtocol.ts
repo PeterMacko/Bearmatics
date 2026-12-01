@@ -28,9 +28,20 @@ export const ROOM_EMPTY_MS = 10 * 60_000;
 export const ROOM_MAX_AGE_MS = 2 * 60 * 60_000;
 /** More than this many wrong join codes per minute from one client are refused (`slow-down`). */
 export const WRONG_JOINS_PER_MINUTE = 20;
-/** More than this many new rooms per minute from one client are refused (`slow-down`). */
-export const CREATES_PER_MINUTE = 10;
-/** A waiting room whose creator is gone (no socket) and nobody joined is deleted after this. */
+/**
+ * More than this many new rooms per minute from one client are refused (`slow-down`). One
+ * client = one address (a whole class or family behind one IPv4 shares it).
+ */
+export const CREATES_PER_MINUTE = 30;
+/**
+ * At most this many waiting rooms (code shown, nobody joined yet) per client at a time; one
+ * more create is refused (`slow-down`) until one is joined, left or expired.
+ */
+export const WAITING_ROOMS_PER_CLIENT = 3;
+/**
+ * A waiting room whose creator never connected is deleted after this. A creator whose socket
+ * closed later (phone locked) keeps the code for the full ROOM_WAIT_MS.
+ */
 export const ROOM_ABANDONED_MS = 60_000;
 
 /** WebSocket close codes (custom range). The client must not reconnect after any of them. */

@@ -7,7 +7,9 @@ import {
   parseConnectQuery,
   parseServerMessage,
   ROOM_CODE_RE,
+  ROOM_WAIT_MS,
   ROOMS_PROTOCOL_VERSION,
+  WAITING_ROOMS_PER_CLIENT,
   WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
 import {
@@ -17,6 +19,7 @@ import {
   originAllowed,
   randomCode,
   SlidingLimiter,
+  WaitingRooms,
   WrongJoinLimiter,
 } from './guard';
 
@@ -76,8 +79,8 @@ describe('wrong-join rate limit (AC9)', () => {
     expect(prune.mock.calls.length).toBeLessThanOrEqual(3); // not on every call
   });
 
-  it('SCRUM-371: create limit is 10 a minute', () => {
-    expect(CREATES_PER_MINUTE).toBe(10);
+  it('SCRUM-371 re-review #3: create limit is 30 a minute (a class starting games together)', () => {
+    expect(CREATES_PER_MINUTE).toBe(30);
   });
 
   it('allows 20 wrong codes (limit is "more than 20")', () => {
@@ -248,5 +251,61 @@ describe('messages carry the protocol version', () => {
     expect(parseServerMessage(JSON.stringify({ v: v + 1, t: 'state' }))).toBe('version');
     expect(parseServerMessage(JSON.stringify({ v: 999, t: 'version' }))).toBe('version');
     expect(parseServerMessage('hb-ok')).toBeNull();
+  });
+});
+
+describe('SCRUM-371 re-review #1: waiting rooms per client', () => {
+  it('at most 3 at a time; a joined, left or failed one frees its place', () => {
+    expect(WAITING_ROOMS_PER_CLIENT).toBe(3);
+    const w = new WaitingRooms(WAITING_ROOMS_PER_CLIENT);
+    const t = 1_000_000;
+    for (const code of ['0001', '0002', '0003']) {
+      expect(w.reserve('a', t)).toBe(true);
+      w.bind('a', code, t);
+    }
+    expect(w.reserve('a', t)).toBe(false); // the 4th
+    expect(w.reserve('b', t)).toBe(true); // other clients are not affected
+    w.cancel('b');
+    w.release('0002'); // joined or deleted
+    expect(w.reserve('a', t)).toBe(true);
+    expect(w.reserve('a', t)).toBe(false);
+    w.cancel('a'); // the create failed (no room)
+    expect(w.reserve('a', t)).toBe(true);
+    w.release('9999'); // unknown code: harmless
+  });
+
+  it('in-flight creates count (parallel creates cannot get past it)', () => {
+    const w = new WaitingRooms(3);
+    expect(Array.from({ length: 10 }, () => w.reserve('k', 5)).filter(Boolean)).toHaveLength(3);
+  });
+
+  it('a place frees itself when the room would have expired (10 min), even without release', () => {
+    const w = new WaitingRooms(3);
+    for (const code of ['0001', '0002', '0003']) {
+      w.reserve('a', 0);
+      w.bind('a', code, 0);
+    }
+    expect(w.reserve('a', ROOM_WAIT_MS - 1)).toBe(false);
+    expect(w.reserve('a', ROOM_WAIT_MS)).toBe(true);
+    expect(w.size).toBe(1);
+  });
+
+  it('a code taken over by a new room belongs to its new creator only', () => {
+    const w = new WaitingRooms(3);
+    w.reserve('a', 0);
+    w.bind('a', '0042', 0);
+    w.reserve('b', 1);
+    w.bind('b', '0042', 1); // the old room was deleted, the code is used again
+    w.release('0042');
+    for (let k = 0; k < 2; k++) expect(w.reserve('a', 2)).toBe(true);
+    expect(w.reserve('a', 2)).toBe(true); // a's old entry was dropped when b took the code
+    expect(w.reserve('a', 2)).toBe(false);
+    expect(w.reserve('b', 2)).toBe(true);
+  });
+
+  it('hard size cap: the oldest clients are forgotten first', () => {
+    const w = new WaitingRooms(3, ROOM_WAIT_MS, 100);
+    for (let k = 0; k < 300; k++) w.reserve(`k${k}`, k);
+    expect(w.size).toBeLessThanOrEqual(100);
   });
 });

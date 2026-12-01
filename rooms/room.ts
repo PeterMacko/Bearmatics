@@ -84,16 +84,23 @@ export function createRoom(code: string, size: RoomSize, tab: string, now: numbe
 }
 
 /**
+ * The creator's socket was never open (no connect, no disconnect yet). A creator whose socket
+ * closed later (phone locked, app in the background) has `awaySince` set and is not this.
+ */
+const creatorNeverConnected = (state: RoomState): boolean =>
+  state.phase === 'waiting' && !state.present[0] && state.awaySince[0] === null;
+
+/**
  * Deleted rooms answer no-game; waiting, ended-by-time rooms are gone as soon as they are due.
- * A waiting room nobody is connected to (the creator's socket is gone, nobody joined) holds its
- * code only ROOM_ABANDONED_MS (SCRUM-371: abandoned creates must not use up the code space).
+ * A waiting room keeps its code the full ROOM_WAIT_MS even when the creator's phone sleeps
+ * (the friend may need minutes to type it; SCRUM-371 re-review #2); only a room whose creator
+ * never connected goes after ROOM_ABANDONED_MS. The code space is protected by the per-client
+ * waiting-room cap in the Guard (WAITING_ROOMS_PER_CLIENT).
  */
 export function isExpired(state: RoomState, now: number): boolean {
   if (now >= state.created + ROOM_MAX_AGE_MS) return true;
   if (state.phase === 'waiting' && now >= state.created + ROOM_WAIT_MS) return true;
-  if (state.phase === 'waiting' && state.emptySince !== null) {
-    if (now >= state.emptySince + ROOM_ABANDONED_MS) return true;
-  }
+  if (creatorNeverConnected(state) && now >= state.created + ROOM_ABANDONED_MS) return true;
   return state.emptySince !== null && now >= state.emptySince + ROOM_EMPTY_MS;
 }
 
@@ -241,9 +248,7 @@ export function playAgain(state: RoomState, seat: Seat, rng: () => number): Step
 export function nextDeadline(state: RoomState): number {
   const times = [state.created + ROOM_MAX_AGE_MS];
   if (state.phase === 'waiting') times.push(state.created + ROOM_WAIT_MS);
-  if (state.phase === 'waiting' && state.emptySince !== null) {
-    times.push(state.emptySince + ROOM_ABANDONED_MS);
-  }
+  if (creatorNeverConnected(state)) times.push(state.created + ROOM_ABANDONED_MS);
   if (state.closeAt !== null) times.push(state.closeAt);
   if (state.emptySince !== null) times.push(state.emptySince + ROOM_EMPTY_MS);
   if (state.phase === 'playing' || state.phase === 'ended') {

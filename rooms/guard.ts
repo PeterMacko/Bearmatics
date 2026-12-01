@@ -73,6 +73,87 @@ export class SlidingLimiter {
   }
 }
 
+type WaitingEntry = { code: string | null; until: number };
+
+/**
+ * Waiting rooms per client (SCRUM-371 re-review #1), memory only: at most `limit` at a time.
+ * `reserve` checks and takes a place in one call (a create in flight already holds one, so
+ * parallel creates cannot get past it); `bind` gives it the room's code once the room exists,
+ * `cancel` frees it when no room was made, `release` frees it when the room was joined or
+ * deleted. A place frees itself `ttlMs` (the 10-minute waiting time) after it was taken, so a
+ * lost `release` or a Guard restart never blocks a client for longer. Keys are hashes made by
+ * the Worker; at most `maxKeys` clients are kept (the least recently used go first).
+ */
+export class WaitingRooms {
+  private readonly byKey = new Map<string, WaitingEntry[]>();
+  /** code -> client key of the room that waits with this code. */
+  private readonly owner = new Map<string, string>();
+
+  constructor(
+    private readonly limit = 3,
+    private readonly ttlMs = 10 * 60_000,
+    private readonly maxKeys = 10_000,
+  ) {}
+
+  private live(key: string, now: number): WaitingEntry[] {
+    const all = this.byKey.get(key) ?? [];
+    const list = all.filter((e) => e.until > now);
+    for (const e of all) if (e.until <= now && e.code !== null) this.owner.delete(e.code);
+    if (list.length) this.byKey.set(key, list);
+    else this.byKey.delete(key);
+    return list;
+  }
+
+  /** Take a place for a create; false = this client already has `limit` waiting rooms. */
+  reserve(key: string, now: number): boolean {
+    const list = this.live(key, now);
+    if (list.length >= this.limit) return false;
+    this.byKey.delete(key); // re-insert: the Map order is then least recently used first
+    this.byKey.set(key, [...list, { code: null, until: now + this.ttlMs }]);
+    for (const k of this.byKey.keys()) {
+      if (this.byKey.size <= this.maxKeys) break;
+      for (const e of this.byKey.get(k) ?? []) if (e.code !== null) this.owner.delete(e.code);
+      this.byKey.delete(k);
+    }
+    return true;
+  }
+
+  /** The reserved place now waits with `code` (the room exists). */
+  bind(key: string, code: string, now: number): void {
+    this.release(code); // the code belonged to an older, deleted room
+    const entry = this.byKey.get(key)?.find((e) => e.code === null);
+    if (!entry) return;
+    entry.code = code;
+    entry.until = now + this.ttlMs;
+    this.owner.set(code, key);
+  }
+
+  /** The create made no room: give the reserved place back. */
+  cancel(key: string): void {
+    const list = this.byKey.get(key);
+    const i = list?.findIndex((e) => e.code === null) ?? -1;
+    if (!list || i < 0) return;
+    list.splice(i, 1);
+    if (!list.length) this.byKey.delete(key);
+  }
+
+  /** The room with `code` is no longer waiting (joined or deleted). */
+  release(code: string): void {
+    const key = this.owner.get(code);
+    if (key === undefined) return;
+    this.owner.delete(code);
+    const list = this.byKey.get(key);
+    if (!list) return;
+    const rest = list.filter((e) => e.code !== code);
+    if (rest.length) this.byKey.set(key, rest);
+    else this.byKey.delete(key);
+  }
+
+  get size(): number {
+    return this.byKey.size;
+  }
+}
+
 /** The wrong-join counter (AC9): 20 wrong codes a minute. */
 export class WrongJoinLimiter extends SlidingLimiter {}
 

@@ -129,26 +129,36 @@ describe('room: create and join', () => {
     expect(tick(waiting, T0 + ROOM_WAIT_MS).state).toBeNull();
   });
 
-  it('SCRUM-371: a waiting room whose creator is gone is deleted after 60 s', () => {
+  it('SCRUM-371: a creator who never connected loses the code after 60 s', () => {
     expect(ROOM_ABANDONED_MS).toBe(60_000);
-    // never connected (the create socket failed)
+    // never connected (the create socket was never opened)
     const never = createRoom('1234', 6, A, T0);
     expect(nextDeadline(never)).toBe(T0 + ROOM_ABANDONED_MS);
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS)).toEqual({ kind: 'expired' });
-    // connected, then the socket closed 3 min later: 60 s from then
-    const waiting = must(connect(never, 1, A, T0, seeded()));
-    const gone = must(disconnect(waiting, 1, T0 + 180_000));
-    expect(nextDeadline(gone)).toBe(T0 + 180_000 + ROOM_ABANDONED_MS);
-    expect(isExpired(gone, T0 + 180_000 + ROOM_ABANDONED_MS - 1)).toBe(false);
-    expect(tick(gone, T0 + 180_000 + ROOM_ABANDONED_MS).state).toBeNull();
-    // back within 60 s: the code stays (until the 10 min)
-    const back = must(connect(gone, 1, A, T0 + 200_000, seeded()));
-    expect(isExpired(back, T0 + 300_000)).toBe(false);
-    expect(nextDeadline(back)).toBe(T0 + ROOM_WAIT_MS);
     // a started game is not affected (the friend's 10 min away rule applies)
     const playing = must(disconnect(must(disconnect(started(), 1, T0 + 5000)), 2, T0 + 6000));
     expect(isExpired(playing, T0 + 6000 + ROOM_ABANDONED_MS)).toBe(false);
+  });
+
+  it("SCRUM-371 re-review #2: the creator's phone sleeps: the code stays the full 10 min", () => {
+    const waiting = must(connect(createRoom('1234', 6, A, T0), 1, A, T0, seeded()));
+    // the phone locks 30 s after the code was shown: its socket closes
+    const asleep = must(disconnect(waiting, 1, T0 + 30_000));
+    expect(nextDeadline(asleep)).toBe(T0 + ROOM_WAIT_MS);
+    expect(isExpired(asleep, T0 + 5 * 60_000)).toBe(false);
+    expect(tick(asleep, T0 + 5 * 60_000).state).toBe(asleep);
+    // the friend joins after 5 min: the game starts
+    expect(admit(asleep, B, T0 + 5 * 60_000)).toEqual({ kind: 'seat', seat: 2 });
+    const joined = must(connect(asleep, 2, B, T0 + 5 * 60_000, seeded()));
+    expect(joined.phase).toBe('playing');
+    // the creator wakes up: same seat
+    expect(admit(joined, A, T0 + 6 * 60_000)).toEqual({ kind: 'seat', seat: 1 });
+    const back = must(connect(joined, 1, A, T0 + 6 * 60_000, seeded()));
+    expect(snapshot(back, 1)).toMatchObject({ you: 1, phase: 'playing', friend: 'here' });
+    // nobody joined: the code is gone at 10 min (as before)
+    expect(admit(asleep, B, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
+    expect(tick(asleep, T0 + ROOM_WAIT_MS).state).toBeNull();
   });
 });
 

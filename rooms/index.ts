@@ -11,7 +11,9 @@ import {
   parseClientMessage,
   parseConnectQuery,
   type Seat,
+  ROOM_WAIT_MS,
   type TerminalReason,
+  WAITING_ROOMS_PER_CLIENT,
   WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
 import {
@@ -21,6 +23,7 @@ import {
   originAllowed,
   randomCode,
   SlidingLimiter,
+  WaitingRooms,
   type RoomsEnvName,
 } from './guard';
 import {
@@ -78,6 +81,9 @@ async function clientKey(req: Request): Promise<string> {
 const internalUrl = (q: Record<string, string>) =>
   `https://room/connect?${new URLSearchParams(q).toString()}`;
 
+/** The one Guard object (its name predates the create limits). */
+const guardOf = (env: Env) => env.GUARD.get(env.GUARD.idFromName('wrong-joins'));
+
 /** Codes tried per create before giving up (each try is one room call). */
 const CREATE_TRIES = 8;
 
@@ -104,34 +110,54 @@ export default {
     const p = parseConnectQuery(url.searchParams);
     if (p === 'version' || p === 'bad') return refuse(p);
     const key = await clientKey(req);
-    const guard = env.GUARD.get(env.GUARD.idFromName('wrong-joins'));
+    const guard = guardOf(env);
     if (p.op === 'create') {
+      // One atomic Guard call: a waiting-room place and a create of this minute.
       if (!(await guard.create(key))) return refuse('slow-down');
-      for (let k = 0; k < CREATE_TRIES; k++) {
-        const code = randomCode(cryptoRandom);
-        const stub = env.ROOM.get(env.ROOM.idFromName(code));
-        const res = await stub.fetch(
-          new Request(internalUrl({ op: 'create', code, size: String(p.size), tab: p.tab }), req),
-        );
-        // 409 = code in use, try another (never sent to browsers)
-        if (res.status !== 409) return toBrowser(res);
+      let made = false;
+      try {
+        for (let k = 0; k < CREATE_TRIES; k++) {
+          const code = randomCode(cryptoRandom);
+          const stub = env.ROOM.get(env.ROOM.idFromName(code));
+          const res = await stub.fetch(
+            new Request(internalUrl({ op: 'create', code, size: String(p.size), tab: p.tab }), req),
+          );
+          // 409 = code in use, try another (never sent to browsers)
+          if (res.status === 409) continue;
+          if (res.headers.get('x-room-result') === 'seat') {
+            made = true;
+            await guard.created(key, code);
+          }
+          return toBrowser(res);
+        }
+        return refuse('bad');
+      } finally {
+        // No room was made (codes taken, the room call failed): the create does not count.
+        if (!made) await guard.createFailed(key).catch(() => undefined);
       }
-      return refuse('bad');
     }
-    // Counted BEFORE the room call (one atomic Guard call), refunded when the code was right.
+    // Counted BEFORE the room call (one atomic Guard call). Only a real wrong code stays
+    // counted (no-game / expired): a seat (also coming back to one's own seat), a full room,
+    // an error answer or a failed room call are refunded (SCRUM-371 re-review #5).
     if (!(await guard.join(key))) return refuse('slow-down');
-    const stub = env.ROOM.get(env.ROOM.idFromName(p.code));
-    const res = await stub.fetch(
-      new Request(internalUrl({ op: 'join', code: p.code, tab: p.tab }), req),
-    );
-    const outcome = res.headers.get('x-room-result');
-    if (outcome === 'seat' || outcome === 'full') await guard.refund(key);
-    return toBrowser(res);
+    let outcome: string | null = null;
+    try {
+      const stub = env.ROOM.get(env.ROOM.idFromName(p.code));
+      const res = await stub.fetch(
+        new Request(internalUrl({ op: 'join', code: p.code, tab: p.tab }), req),
+      );
+      outcome = res.headers.get('x-room-result');
+      return toBrowser(res);
+    } finally {
+      if (outcome !== 'no-game' && outcome !== 'expired') {
+        await guard.refund(key).catch(() => undefined);
+      }
+    }
   },
 } satisfies ExportedHandler<Env>;
 
 /**
- * Wrong-join and create counters shared by every Worker instance; memory only, nothing in
+ * Wrong-join, create and waiting-room counters shared by every Worker instance; memory only, nothing in
  * storage (a restart or redeploy of the Guard forgets them, accepted). Each method checks and
  * counts in one call: a Durable Object runs one call at a time, so parallel requests cannot all
  * pass a check before any of them is counted.
@@ -139,6 +165,7 @@ export default {
 export class Guard extends DurableObject<Env> {
   private readonly joins = new SlidingLimiter(WRONG_JOINS_PER_MINUTE);
   private readonly creates = new SlidingLimiter(CREATES_PER_MINUTE);
+  private readonly waiting = new WaitingRooms(WAITING_ROOMS_PER_CLIENT, ROOM_WAIT_MS);
 
   /** A join attempt: false = refuse with slow-down. Counted as wrong until `refund`. */
   join(key: string): boolean {
@@ -150,9 +177,32 @@ export class Guard extends DurableObject<Env> {
     this.joins.refund(key);
   }
 
-  /** A create: false = refuse with slow-down (more than CREATES_PER_MINUTE). */
+  /**
+   * A create: false = refuse with slow-down (WAITING_ROOMS_PER_CLIENT rooms already wait, or
+   * more than CREATES_PER_MINUTE). Takes a waiting place until `created` / `createFailed`.
+   */
   create(key: string): boolean {
-    return this.creates.attempt(key, Date.now());
+    const now = Date.now();
+    if (!this.waiting.reserve(key, now)) return false;
+    if (this.creates.attempt(key, now)) return true;
+    this.waiting.cancel(key);
+    return false;
+  }
+
+  /** The create made the room `code`: its place waits until `roomDone(code)` or 10 min. */
+  created(key: string, code: string): void {
+    this.waiting.bind(key, code, Date.now());
+  }
+
+  /** The create made no room: neither the place nor the create counts. */
+  createFailed(key: string): void {
+    this.waiting.cancel(key);
+    this.creates.refund(key);
+  }
+
+  /** The room `code` stopped waiting (a friend joined, or it was deleted): its place is free. */
+  roomDone(code: string): void {
+    this.waiting.release(code);
   }
 }
 
@@ -186,8 +236,18 @@ export class Room extends DurableObject<Env> {
     return seats;
   }
 
+  /** The waiting room stopped waiting: free its creator's waiting place in the Guard. */
+  private async doneWaiting(code: string): Promise<void> {
+    try {
+      await guardOf(this.env).roomDone(code);
+    } catch {
+      // The place frees itself after 10 min anyway.
+    }
+  }
+
   /** Delete the room: tell connected players, close their sockets, wipe storage and alarm. */
   private async wipe(tell: boolean): Promise<void> {
+    const waiting = this.state?.phase === 'waiting' ? this.state.code : null;
     for (const ws of this.sockets()) {
       try {
         if (tell) ws.send(encode({ t: 'expired' }));
@@ -199,6 +259,7 @@ export class Room extends DurableObject<Env> {
     this.state = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    if (waiting !== null) await this.doneWaiting(waiting);
   }
 
   private async apply(step: Step, tell = true, force = false): Promise<void> {
@@ -206,6 +267,7 @@ export class Room extends DurableObject<Env> {
     // Nothing changed (illegal flip, repeated again, ...): no storage write, no alarm reset.
     // `force` (the alarm): a fired alarm is gone, so always set the next one.
     if (!force && step.state === this.state && !step.changed && step.notes.length === 0) return;
+    const joined = this.state?.phase === 'waiting' && step.state.phase !== 'waiting';
     this.state = step.state;
     await this.ctx.storage.put('s', step.state);
     await this.ctx.storage.setAlarm(nextDeadline(step.state));
@@ -216,6 +278,8 @@ export class Room extends DurableObject<Env> {
       const s = snapshot(step.state, seat);
       this.send(seat, encode({ t: 'state', s, ...(step.ev ? { ev: step.ev } : {}), now }));
     }
+    // After the snapshots (a joined friend sees the board without waiting for the Guard).
+    if (joined) await this.doneWaiting(step.state.code);
   }
 
   private send(seat: Seat, text: string): void {
