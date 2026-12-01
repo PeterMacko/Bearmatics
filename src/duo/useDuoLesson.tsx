@@ -77,6 +77,8 @@ export function useDuoLesson(
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
           againPending: room.again[room.you - 1],
           onAgain: state.playAgain,
+          // Back (app bar, end screen) goes to the game list (useDuoState.end → games).
+          backLabel: d.gamesChoose,
           practice: () => (
             <DuoGameView
               key={presentation}

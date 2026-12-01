@@ -186,10 +186,7 @@ test('end: both counts; Play again needs both and gives a new board; leaving tel
     mine[0] >= mine[1] ? 'Your turn' : 'Friend’s turn',
   );
   // Leaving uses the leave question; the friend sees "Your friend left" with Play alone.
-  await a
-    .getByRole('navigation')
-    .getByRole('button', { name: /Choose level/ })
-    .click();
+  await a.getByRole('navigation').getByRole('button', { name: 'Choose a game' }).click();
   await a.getByRole('dialog').getByRole('button', { name: 'Choose a new trail' }).click();
   await expect(b.getByRole('heading', { level: 2 })).toHaveText('Your friend left');
   await expect(b.getByRole('button', { name: 'Play alone' })).toBeVisible();
@@ -595,6 +592,82 @@ for (const sk of [false, true])
       }
       await context.close();
     }
+  });
+
+// SCRUM-368 review (Peter): Back in the 2-player game and on its end screen goes to the game list,
+// so it says "Choose a game" / "Vyber si hru". The app-bar Back is the arrow with that name; the
+// end screen's button shows the words: one line inside its button, no sideways scroll, at the
+// small phones, 100% and 200% text, EN and SK.
+for (const sk of [false, true])
+  test(`Back label "${sk ? 'Vyber si hru' : 'Choose a game'}": app bar and end screen, fits at 320x568 and 360x640, 100% and 200% text`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const label = sk ? 'Vyber si hru' : 'Choose a game';
+    for (const { w, h } of [
+      { w: 320, h: 568 },
+      { w: 360, h: 640 },
+    ])
+      for (const big of [false, true]) {
+        const where = `${w}x${h}${big ? ' 200%' : ''}`;
+        const context = await browser.newContext({
+          viewport: { width: w, height: h },
+          hasTouch: true,
+        });
+        await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+        const page = await context.newPage();
+        await signedIn(page);
+        const rooms = await mockRooms(page);
+        await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
+        if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+        await openHub(page, { rooms: MOCK_ROOMS, sk, goto: false });
+        await page.locator('.duo-start').click();
+        await expect(page.locator('.duo-tile').first()).toBeVisible();
+        rooms.state(mockSnap(6, { turn: 1, open: [] }), { k: 'turn', seat: 1 });
+        await expect(page.locator('.duo-practice')).toBeVisible();
+        const barBack = page.getByRole('navigation').getByRole('button', { name: label });
+        await expect(barBack, where).toBeVisible();
+        await expect(barBack).toHaveAttribute('title', label);
+        const box = await barBack.boundingBox();
+        expect(box!.width, `${where} bar Back`).toBeGreaterThanOrEqual(44);
+        expect(box!.height, `${where} bar Back`).toBeGreaterThanOrEqual(44);
+        const found = mockBoard(6).map((_, i) => ({ p: 'ball', found: true, by: i < 8 ? 1 : 2 }));
+        rooms.state(
+          mockSnap(6, {
+            phase: 'ended',
+            board: found,
+            open: [],
+            scores: [3, 3],
+            result: { winner: null },
+          }),
+          { k: 'end' },
+        );
+        await expect(page.locator('.summary')).toBeVisible();
+        const back = page.locator('.summary').getByRole('button', { name: label });
+        await expect(back, where).toHaveText(label);
+        await expect(
+          page.getByRole('navigation').getByRole('button', { name: label }),
+        ).toBeVisible();
+        const fit = await back.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = new Set(
+            [...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top)),
+          );
+          const outside = [...range.getClientRects()].filter(
+            (r) => r.width > 1 && (r.left < b.left - 1 || r.right > b.right + 1),
+          ).length;
+          return {
+            lines: lines.size,
+            outside,
+            clipped: el.scrollWidth > el.clientWidth + 1,
+            x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        });
+        expect(fit, where).toEqual({ lines: 1, outside: 0, clipped: false, x: 0 });
+        await context.close();
+      }
   });
 
 // SCRUM-368: "Games for two" is the last home card (not a course): its game list leads to the

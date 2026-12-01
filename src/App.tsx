@@ -322,7 +322,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const back: BarBack | null = active
     ? {
         // SCRUM-309: a "Bear picks a game" lesson goes back to the course choice.
-        label: picks.game ? t.backToCourses : t.back,
+        // SCRUM-368: the 2-player game goes back to the game list ("Choose a game").
+        label: picks.game ? t.backToCourses : (lessonKind?.backLabel ?? t.back),
         onClick: active.done ? endPractice : () => requestLeave(),
       }
     : accountScreen
@@ -483,7 +484,8 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               onAgain={picks.game ? picks.nextGame : lessonKind.onAgain}
               onBack={picks.game ? picks.stopSummary : endPractice}
               againLabel={picks.game ? t.bearPicks.nextGame : undefined}
-              backLabel={picks.game ? t.bearPicks.stop : undefined}
+              backLabel={picks.game ? t.bearPicks.stop : lessonKind.backLabel}
+              backIcon={picks.game ? 'door' : 'list'}
               againPending={lessonKind.againPending}
             />
           ) : (

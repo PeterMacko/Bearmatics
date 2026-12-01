@@ -38,6 +38,11 @@ export type LessonKind = RunningLesson & {
   onAgain: () => void;
   /** SCRUM-373: Play again was pressed and waits for the friend (the button is aria-disabled). */
   againPending?: boolean;
+  /**
+   * The Back label (app bar and summary) when it is not "Choose level": the 2-player game goes
+   * back to the game list, "Choose a game" (Peter's SCRUM-368 review).
+   */
+  backLabel?: string;
   practice: () => ReactNode;
 };
 

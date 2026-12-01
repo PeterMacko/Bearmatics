@@ -410,20 +410,44 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     expect(document.querySelector('.summary')).toHaveTextContent('You found 4, Friend found 2');
     expect(document.querySelector('.summary')).toHaveTextContent('Well played, both of you!');
     wait(700);
+    // SCRUM-368 review: Back goes to the game list, so it says "Choose a game" (app bar too).
+    expect(
+      within(screen.getByRole('navigation')).getByRole('button', { name: 'Choose a game' }),
+    ).toBeInTheDocument();
     click(
       within(document.querySelector<HTMLElement>('.summary')!).getByRole('button', {
-        name: 'Choose level',
+        name: 'Choose a game',
       }),
     );
     expect(client().calls).toContain('leave');
+    expect(heading()).toHaveTextContent('Choose a game');
   });
   test('leaving mid-game asks first (Leave confirmation); leaving tells the room', () => {
     play();
-    click(screen.getByRole('button', { name: 'Choose level' }));
+    expect(screen.queryByRole('button', { name: 'Choose level' })).toBeNull();
+    click(screen.getByRole('button', { name: 'Choose a game' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Choose a new trail' }));
     expect(client().calls).toContain('leave');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+    expect(heading()).toHaveTextContent('Choose a game');
+  });
+  test('Slovak: Back in the game and on the end screen says "Vyber si hru"', () => {
+    toHub(6, 'sk');
+    click(button('Začať hru'));
+    send(snap(), { k: 'joined' });
+    wait(700);
+    expect(screen.queryByRole('button', { name: 'Vybrať úroveň' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vyber si hru' })).toHaveAttribute(
+      'title',
+      'Vyber si hru',
+    );
+    send(snap({ phase: 'ended', scores: [2, 4], result: { winner: 2 } }), { k: 'end' });
+    const summary = document.querySelector<HTMLElement>('.summary')!;
+    expect(within(summary).getByRole('button', { name: 'Vyber si hru' })).toHaveTextContent(
+      'Vyber si hru',
+    );
+    expect(within(summary).queryByRole('button', { name: 'Vybrať úroveň' })).toBeNull();
   });
 });
 
