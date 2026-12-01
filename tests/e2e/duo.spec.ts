@@ -11,6 +11,7 @@ import {
   duoPage,
   joinGame,
   names,
+  openGames,
   openHub,
   pairUp,
   playToEnd,
@@ -595,3 +596,66 @@ for (const sk of [false, true])
       await context.close();
     }
   });
+
+// SCRUM-368: "Games for two" is the last home card (not a course): its game list leads to the
+// hub; Back goes hub → game list → home; a reload on the list or the hub shows home (like a
+// reload on a level menu). The game list fits every defined device without page scroll.
+test('Games for two: home card → game list → hub, Back paths, reload goes home', async ({
+  browser,
+}) => {
+  const page = await duoPage(browser);
+  await page.goto(`/?rooms=${encodeURIComponent(DEAD_ROOMS)}`);
+  await expect(page.locator('.course-option').last()).toHaveClass(/course-duo/);
+  await openGames(page);
+  await expect(page.locator('.duo-game-list .course-option')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.course-choice h2')).toBeVisible();
+  await openGames(page);
+  await page.locator('.duo-game-pexeso').click();
+  await expect(page.locator('.duo-hub h2')).toBeFocused();
+  await page.reload();
+  await expect(page.locator('.course-choice h2')).toBeVisible();
+  await openGames(page);
+  await page.locator('.duo-game-pexeso').click();
+  await expect(page.locator('.duo-hub h2')).toBeFocused();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('.duo-games h2')).toBeFocused();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('.course-choice h2')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  for (const [w, h] of [
+    [390, 844],
+    [360, 640],
+    [320, 568],
+    [844, 390],
+    [568, 320],
+    [820, 1180],
+    [1180, 820],
+    [884, 1004],
+    [884, 838],
+    [884, 600],
+    [1280, 520],
+    [733, 500],
+    [1366, 900],
+  ]) {
+    await page.setViewportSize({ width: w, height: h });
+    await openGames(page);
+    const fit = await page.evaluate(() => {
+      const d = document.documentElement;
+      const card = document.querySelector<HTMLElement>('.duo-game-pexeso')!;
+      return {
+        page: d.scrollHeight - innerHeight,
+        side: d.scrollWidth - d.clientWidth,
+        bottom: card.getBoundingClientRect().bottom,
+        height: card.offsetHeight,
+      };
+    });
+    expect(fit.page, `${w}x${h} page scroll`).toBeLessThanOrEqual(0);
+    expect(fit.side, `${w}x${h} side scroll`).toBeLessThanOrEqual(0);
+    expect(fit.bottom, `${w}x${h} card in view`).toBeLessThanOrEqual(h);
+    expect(fit.height, `${w}x${h} card target`).toBeGreaterThanOrEqual(48);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.locator('.course-choice h2')).toBeFocused();
+  }
+});

@@ -12,6 +12,18 @@
   --duo-friend: #2f86d6;
 }
 
+/* SCRUM-368 "Games for two": the game list is the panel's one column of course-like cards (not
+   the workspace's level list: no own scroller, no second column on wide windows). */
+.menu-shell .pick-panel > .duo-game-list {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+
 /* Hub: the picture count, then Start a game / Join a game. */
 .duo-hub .duo-sizes {
   margin: 0;
