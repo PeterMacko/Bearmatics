@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { RoomSnapshot } from '../../shared/roomsProtocol';
 import App from '../App';
+import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
 import { PEXESO_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
@@ -336,6 +337,59 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     send(snap(o), { k: 'joined' });
     wait(700);
   };
+  test('sounds (SCRUM-368 review): a found pair plays the correct chime as single-player, for either finder; flips and misses tick; the last pair only the fanfare', async () => {
+    vi.spyOn(FeedbackAudio.prototype, 'setEnabled').mockResolvedValue(true);
+    const sound = vi.spyOn(FeedbackAudio.prototype, 'play').mockReturnValue(true);
+    play();
+    await act(async () => {});
+    const heard = () => sound.mock.calls.map((c) => c[0]);
+    const board = snap().board.slice();
+    send(snap({ open: [0] }), { k: 'flip', i: 0, seat: 1 });
+    expect(heard()).toEqual(['flip']);
+    sound.mockClear();
+    // My pair, then the friend's pair: the flip tick of the second card and the correct chime.
+    board[0] = { p: 'apple', found: true, by: 1 };
+    board[5] = { p: 'apple', found: true, by: 1 };
+    send(snap({ board, scores: [1, 0] }), { k: 'pair', seat: 1 });
+    expect(heard()).toEqual(['flip', 'correct']);
+    sound.mockClear();
+    board[1] = { p: 'ball', found: true, by: 2 };
+    board[6] = { p: 'ball', found: true, by: 2 };
+    send(snap({ board, scores: [1, 1], turn: 2 }), { k: 'pair', seat: 2 });
+    expect(heard()).toEqual(['flip', 'correct']);
+    sound.mockClear();
+    // A miss: only the tick.
+    send(snap({ board, scores: [1, 1], turn: 2, open: [2, 3], closing: true }), {
+      k: 'miss',
+      seat: 2,
+    });
+    expect(heard()).toEqual(['flip']);
+    sound.mockClear();
+    // The last pair ends the game: the tick and the fanfare once, no correct chime (as
+    // single-player, whose last pair plays the fanfare instead).
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 } }), {
+      k: 'end',
+    });
+    expect(heard().filter((c) => c === 'correct')).toEqual([]);
+    expect(heard().filter((c) => c === 'complete')).toHaveLength(1);
+    expect(heard().filter((c) => c === 'flip')).toHaveLength(1);
+  });
+  test('sounds: muted, a found pair plays nothing', async () => {
+    vi.spyOn(FeedbackAudio.prototype, 'setEnabled').mockResolvedValue(true);
+    const sound = vi.spyOn(FeedbackAudio.prototype, 'play').mockReturnValue(true);
+    play();
+    await act(async () => {});
+    fireEvent.click(button('Settings'));
+    fireEvent.click(screen.getByRole('button', { name: /^Sound (on|requested)$/ }));
+    fireEvent.click(button('Close settings'));
+    sound.mockClear();
+    const board = snap().board.slice();
+    board[0] = { p: 'apple', found: true, by: 2 };
+    board[5] = { p: 'apple', found: true, by: 2 };
+    send(snap({ board, scores: [0, 1], turn: 2 }), { k: 'pair', seat: 2 });
+    expect(sound).not.toHaveBeenCalled();
+  });
   test("friend's turn: cards are inert (aria-disabled), taps send nothing; own turn sends", () => {
     play({ turn: 2 });
     expect(document.querySelector('.duo-turn')).toHaveTextContent('Friend’s turn');

@@ -16,7 +16,7 @@ export function useDuoLesson(
     t: Copy;
     lessonRun: LessonRun;
     /** A game cue (useFeedbackAudio's; follows Mute). */
-    play: (cue: 'flip') => void;
+    play: (cue: 'flip' | 'correct') => void;
   },
 ) {
   const { room, news, boardRun, running } = state;
@@ -38,10 +38,13 @@ export function useDuoLesson(
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
   }, [presentation, boardRun]);
-  // A card turned face up (this player's or the friend's): the soft flip (follows Mute).
+  // A card turned face up (this player's or the friend's): the soft flip (follows Mute). A found
+  // pair also rings the correct chime, as in single-player Pexeso, on both devices (SCRUM-368
+  // review); the last pair ('end') gets the completion fanfare instead, as single-player's.
   useEffect(() => {
     const k = news?.ev.k;
     if (k === 'flip' || k === 'pair' || k === 'miss' || k === 'end') play('flip');
+    if (k === 'pair') play('correct');
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per move
   }, [news?.seq]);
 

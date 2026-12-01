@@ -271,7 +271,7 @@ const countNotes = (page: Page) =>
 const notes = (page: Page) =>
   page.evaluate(() => (window as unknown as { notes: number[] }).notes.slice());
 
-test('sounds follow Mute: the muted device schedules no sound in a whole game, the other plays flips and the end fanfare', async ({
+test('sounds follow Mute: the muted device schedules no sound in a whole game, the other plays flips, a chime per pair and the end fanfare', async ({
   browser,
 }) => {
   const a = await duoPage(browser);
@@ -302,6 +302,10 @@ test('sounds follow Mute: the muted device schedules no sound in a whole game, t
   // fanfare (C E G C) as single-player.
   expect(heard.filter((f) => f === 1100).length).toBeGreaterThanOrEqual(12);
   expect(heard.join(' ')).toContain('523.25 659.25 783.99 1046.5');
+  // SCRUM-368 review: every found pair rings the correct chime (C E G) as single-player, the
+  // friend's pairs too; the last pair has the fanfare instead: 6 pictures = 5 chimes + 1 fanfare.
+  const chimes = heard.join(' ').split('523.25 659.25 783.99').length - 1;
+  expect(chimes).toBe(5 + 1);
   expect(await notes(b)).toEqual([]);
 });
 
