@@ -28,9 +28,10 @@ export const DUO_LEAVE_WAIT_MS = 3000;
 
 /**
  * The child-friendly message screens. `expired`: the starter's waiting room ran out (nobody
- * joined with the code).
+ * joined with the code). `busy`: Start was refused (too many games starting on this
+ * connection, e.g. a whole class); `slow-down` is the wrong-codes one for Join.
  */
-export type DuoMessage = 'no-game' | 'full' | 'slow-down' | 'left' | 'offline' | 'expired';
+export type DuoMessage = 'no-game' | 'full' | 'slow-down' | 'busy' | 'left' | 'offline' | 'expired';
 
 export type DuoScreen =
   /** "Games for two" from the home screen: the list of 2-player games (today Pexeso). */
@@ -227,7 +228,8 @@ export function useDuoState() {
           case 'full':
             return finish(kind === 'rejoin' ? 'offline' : 'full');
           case 'slow-down':
-            return finish('slow-down');
+            // A refused Start (no code yet) is not about codes the child typed.
+            return finish(kind === 'code' && !last.current ? 'busy' : 'slow-down');
           default:
             return finish('offline');
         }

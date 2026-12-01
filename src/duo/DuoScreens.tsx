@@ -346,20 +346,28 @@ const MESSAGES: Record<
   {
     title:
       'noGameTitle' | 'fullTitle' | 'slowTitle' | 'leftTitle' | 'offlineTitle' | 'expiredTitle';
-    text: 'noGameText' | 'fullText' | 'slowText' | 'leftText' | 'offlineText' | 'expiredText';
+    text:
+      | 'noGameText'
+      | 'fullText'
+      | 'slowText'
+      | 'busyText'
+      | 'leftText'
+      | 'offlineText'
+      | 'expiredText';
   }
 > = {
   'no-game': { title: 'noGameTitle', text: 'noGameText' },
   full: { title: 'fullTitle', text: 'fullText' },
   'slow-down': { title: 'slowTitle', text: 'slowText' },
+  busy: { title: 'slowTitle', text: 'busyText' },
   left: { title: 'leftTitle', text: 'leftText' },
   offline: { title: 'offlineTitle', text: 'offlineText' },
   expired: { title: 'expiredTitle', text: 'expiredText' },
 };
 
 /**
- * Wrong/expired code, full, slow down, friend left, can't connect, the starter's code ran out:
- * the bear says it gently.
+ * Wrong/expired code, full, slow down, friend left, can't connect, the starter's code ran out,
+ * Start refused (many games starting): the bear says it gently.
  */
 function MessageScreen({
   t,
@@ -407,7 +415,7 @@ function MessageScreen({
                 {d.backToMenu}
               </button>
             </>
-          ) : message === 'expired' ? (
+          ) : message === 'expired' || message === 'busy' ? (
             <button
               type="button"
               className="primary duo-start"

@@ -905,6 +905,30 @@ describe('code review fixes (SCRUM-373)', () => {
     click(screen.getByRole('button', { name: 'Back' }));
     expect(heading()).toHaveTextContent('Play with a friend');
   });
+  test('a refused Start (many games starting on this connection): its own gentle line and Start a game', () => {
+    toHub(10);
+    click(button('Start a game'));
+    act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
+    expect(heading()).toHaveTextContent('Let’s wait a moment');
+    const text = document.querySelector('.duo-screen')!.textContent;
+    expect(text).toContain('Lots of games are starting right now. Wait a minute, then try again.');
+    expect(text).not.toContain('codes');
+    expect(heading()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
+    wait(700);
+    click(button('Start a game'));
+    expect(client().calls).toEqual(['create 10']);
+    expect(heading()).toHaveTextContent('Your game code');
+  });
+  test('Slovak: a refused Start', () => {
+    toHub(6, 'sk');
+    click(button('Začať hru'));
+    act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
+    expect(heading()).toHaveTextContent('Chvíľku počkajme');
+    expect(document.querySelector('.duo-screen')).toHaveTextContent(
+      'Práve sa začína veľa hier. Počkaj minútku a skús to znova.',
+    );
+  });
   test('Slovak: the starter’s waiting room runs out', () => {
     toHub(6, 'sk');
     click(button('Začať hru'));
