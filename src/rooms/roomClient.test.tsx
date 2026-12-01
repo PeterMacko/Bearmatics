@@ -6,6 +6,7 @@ import {
   CONNECT_TIMEOUT_MS,
   createRoomClient,
   HEARTBEAT_MS,
+  MAX_FAILED_OPENS,
   SILENCE_MS,
   WAKE_ANSWER_MS,
   type RoomClientEvent,
@@ -255,6 +256,86 @@ describe('room client: reconnect rules from the spike', () => {
     expect(sockets).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(sockets).toHaveLength(2);
+  });
+
+  it('SCRUM-371: never sends create again when no state arrived (no orphan rooms)', () => {
+    // (1) opened, then dropped before the first state
+    let t = setup();
+    t.client.create(6);
+    t.last().accept();
+    t.last().drop(1006);
+    vi.advanceTimersByTime(30_000);
+    expect(t.sockets.filter((s) => s.url.includes('op=create'))).toHaveLength(1);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (2) refused before it opened
+    t = setup();
+    t.client.create(6);
+    t.last().drop(1006);
+    vi.advanceTimersByTime(30_000);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (3) connect timeout
+    t = setup();
+    t.client.create(6);
+    vi.advanceTimersByTime(CONNECT_TIMEOUT_MS + 30_000);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
+    // (4) open but silent (heartbeat gives up): no second create either
+    t = setup();
+    t.client.create(6);
+    t.last().accept();
+    vi.advanceTimersByTime(SILENCE_MS + HEARTBEAT_MS * 2);
+    expect(t.sockets).toHaveLength(1);
+    expect(t.client.status).toBe('ended');
+  });
+
+  it('SCRUM-371: a server that never accepts (403/404/426 arrive as 1006) ends after 8 tries', () => {
+    const { client, sockets, last, events } = setup();
+    client.join('1234');
+    for (let k = 0; k < 20; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(sockets).toHaveLength(MAX_FAILED_OPENS);
+    expect(client.status).toBe('ended');
+    expect(events.filter((e) => e.type === 'ended')).toEqual([
+      { type: 'ended', reason: 'unreachable' },
+    ]);
+  });
+
+  it('SCRUM-371: during a game it keeps trying while the server still keeps the seat (10 min)', () => {
+    const { client, sockets, last } = setup();
+    client.join('1234');
+    last().accept();
+    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2 }), now: 1 });
+    last().drop(1006);
+    for (let k = 0; k < 200; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(client.status).toBe('reconnecting'); // ~400 s: still trying
+    const tried = sockets.length;
+    expect(tried).toBeGreaterThan(MAX_FAILED_OPENS);
+    for (let k = 0; k < 150 && client.status !== 'ended'; k++) {
+      last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(client.status).toBe('ended');
+    // a successful reconnect in between resets everything
+    const t = setup();
+    t.client.join('1234');
+    t.last().accept();
+    for (let k = 0; k < 7; k++) {
+      t.last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    t.last().accept();
+    for (let k = 0; k < 7; k++) {
+      t.last().drop(1006);
+      vi.advanceTimersByTime(BACKOFF_MAX_MS);
+    }
+    expect(t.client.status).not.toBe('ended');
   });
 
   it('close() stops everything (no reconnect, no heartbeat)', () => {

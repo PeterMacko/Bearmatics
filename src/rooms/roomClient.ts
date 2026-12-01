@@ -7,6 +7,7 @@
 import {
   CLOSE,
   connectQuery,
+  ROOM_AWAY_MS,
   encode,
   parseServerMessage,
   TERMINAL_MESSAGES,
@@ -23,6 +24,13 @@ export const SILENCE_MS = 9000;
 export const WAKE_ANSWER_MS = 2500;
 export const CONNECT_TIMEOUT_MS = 5000;
 export const BACKOFF_MAX_MS = 2000;
+/**
+ * SCRUM-371: attempts in a row that never opened before the room was ever reached (403/404/426
+ * and Worker errors arrive in browsers as a plain 1006 close): then end as `unreachable`.
+ */
+export const MAX_FAILED_OPENS = 8;
+/** After the room was reached once: keep trying while the server keeps the seat (10 min away). */
+export const GIVE_UP_MS = ROOM_AWAY_MS;
 
 /** Why the room connection stopped for good (the client does not reconnect after these). */
 export type EndReason =
@@ -30,7 +38,13 @@ export type EndReason =
   /** This tab sent `leave` (or `close()` was called). */
   | 'left'
   /** Another tab with the same tab id took the seat. */
-  | 'replaced';
+  | 'replaced'
+  /**
+   * SCRUM-371: the rooms server could not be reached (refused or no network for too long), or
+   * a create attempt failed before the room's first state (never sent twice: no orphan rooms).
+   * The app shows "can't connect".
+   */
+  | 'unreachable';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'ended';
 
@@ -132,6 +146,10 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   let state: RoomSnapshot | null = null;
   let status: ConnectionStatus = 'connecting';
   let attempts = 0;
+  /** Attempts in a row that closed before they opened. */
+  let failedOpens = 0;
+  /** A socket of this room opened at least once (since `create`/`join`). */
+  let everOpened = false;
   let lastAlive = 0;
   /** Counts every message heard (the wake check compares it; time alone can tie within 1 ms). */
   let heard = 0;
@@ -178,8 +196,16 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     emit({ type: 'ended', reason });
   }
 
+  /** No more tries: a create without a state yet, or the server is unreachable for too long. */
+  function shouldGiveUp(): boolean {
+    if (params?.op === 'create') return true;
+    if (!everOpened) return failedOpens >= MAX_FAILED_OPENS;
+    return now() - lastAlive >= GIVE_UP_MS;
+  }
+
   function scheduleReconnect() {
     if (!params) return;
+    if (shouldGiveUp()) return end('unreachable');
     clearTimeout(retryTimer);
     const delay = Math.min(BACKOFF_MAX_MS, 250 * 2 ** Math.min(attempts, 4));
     attempts++;
@@ -201,6 +227,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       }
     }
     if (!params) return;
+    if (shouldGiveUp()) return end('unreachable');
     setStatus('reconnecting');
     clearTimeout(retryTimer);
     connect();
@@ -244,6 +271,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     clearTimeout(connectTimer);
     const sock = open(`${opts.url.replace(/\/$/, '')}/ws?${connectQuery(params)}`);
     ws = sock;
+    let opened = false;
     connectTimer = setTimeout(() => {
       if (ws === sock && sock.readyState === CONNECTING) {
         sock.onopen = sock.onmessage = sock.onclose = sock.onerror = null;
@@ -253,6 +281,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
           // ignore
         }
         ws = null;
+        failedOpens++;
         scheduleReconnect();
       }
     }, CONNECT_TIMEOUT_MS);
@@ -260,6 +289,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       if (ws !== sock) return;
       clearTimeout(connectTimer);
       attempts = 0;
+      opened = true;
+      failedOpens = 0;
+      everOpened = true;
       lastAlive = now();
       setStatus('open');
     };
@@ -274,8 +306,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       ws = null;
       clearTimeout(connectTimer);
       const reason = REASON_BY_CLOSE[e.code];
-      if (reason) end(reason);
-      else scheduleReconnect();
+      if (reason) return end(reason);
+      if (!opened) failedOpens++;
+      scheduleReconnect();
     };
   }
 
@@ -284,6 +317,8 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     params = p;
     state = null;
     attempts = 0;
+    failedOpens = 0;
+    everOpened = false;
     status = 'connecting';
     emit({ type: 'status', status: 'connecting' });
     heartbeat = setInterval(() => {
