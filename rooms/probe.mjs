@@ -91,6 +91,15 @@ const median = (a) => {
   return s.length ? +s[Math.floor((s.length - 1) / 2)].toFixed(1) : null;
 };
 const worst = (a) => (a.length ? +Math.max(...a).toFixed(1) : null);
+/**
+ * SCRUM-385: least time between two game messages of one player. The rooms server ignores more
+ * than 20 messages per second from one socket (`MessageRate` in rooms/guard.ts, anti-spam); the
+ * app itself sends at most one card tap per 300 ms (`TAP_GAP_MS.card`). Unpaced, this scripted
+ * player flipped as fast as the echo came back (5 ms local, ~30 ms live), so a long winning
+ * streak sent the 21st message of a second - a flip or Play again - and the server ignored it
+ * (lost new game on live, flip timeout locally). 60 ms keeps it at <= 17 per second.
+ */
+const SEND_GAP_MS = 60;
 const tab = () =>
   Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 const socket = (viaProxy) => (url) =>
@@ -100,7 +109,14 @@ const socket = (viaProxy) => (url) =>
 
 function player(name, { viaProxy = false, id = tab() } = {}) {
   const c = createRoomClient({ url: base, tab: id, socket: socket(viaProxy), page: null });
-  const p = { name, c, id, log: [] };
+  const p = { name, c, id, log: [], lastSend: -Infinity };
+  /** Send a game message (flip, again) no sooner than SEND_GAP_MS after this player's last one. */
+  p.act = async (fn) => {
+    const wait = p.lastSend + SEND_GAP_MS - now();
+    if (wait > 0) await sleep(wait);
+    p.lastSend = now();
+    fn();
+  };
   c.subscribe((e) => p.log.push({ at: now(), ...e }));
   p.count = (pred) => p.log.filter(pred).length;
   p.waitFor = async (pred, timeout = 15000, from = 0) => {
@@ -141,7 +157,7 @@ async function pairUp(size) {
 /** Expect no message to anybody for `ms` after an illegal tap. */
 async function ignored(players, tap, ms = 500) {
   const before = players.map((p) => p.log.length);
-  tap();
+  await tap();
   await sleep(ms);
   return players.every((p, k) => p.log.length === before[k]);
 }
@@ -153,8 +169,11 @@ async function flipAndMeasure(R, by, i) {
   const other = by === R.A ? R.B : R.A;
   const nb = by.log.length;
   const no = other.log.length;
-  const t0 = now();
-  by.c.flip(i);
+  let t0 = 0;
+  await by.act(() => {
+    t0 = now();
+    by.c.flip(i);
+  });
   const eo = await other.waitFor(
     (e) => isState(e) && e.ev && ['flip', 'pair', 'miss', 'end'].includes(e.ev.k),
     5000,
@@ -190,14 +209,16 @@ async function playGame(R, illegal) {
       else byPic.set(p, i);
     }
     if (illegal && !illegal.notOnTurn) {
-      illegal.notOnTurn = await ignored([R.A, R.B], () => other.c.flip(faceDown[0]));
+      illegal.notOnTurn = await ignored([R.A, R.B], () =>
+        other.act(() => other.c.flip(faceDown[0])),
+      );
     }
     if (a === undefined) a = faceDown.find((i) => !known.has(i));
     let e = await flipAndMeasure(R, by, a);
     flips++;
     remember(e.state);
     if (illegal && !illegal.openCard)
-      illegal.openCard = await ignored([R.A, R.B], () => by.c.flip(a));
+      illegal.openCard = await ignored([R.A, R.B], () => by.act(() => by.c.flip(a)));
     if (b === undefined) {
       const pic = e.state.board[a].p;
       b = [...known].find(([i, p]) => p === pic && i !== a)?.[0];
@@ -211,14 +232,14 @@ async function playGame(R, illegal) {
       known.delete(a);
       known.delete(b);
       if (illegal && !illegal.foundCard && e.ev.k === 'pair') {
-        illegal.foundCard = await ignored([R.A, R.B], () => by.c.flip(a));
+        illegal.foundCard = await ignored([R.A, R.B], () => by.act(() => by.c.flip(a)));
       }
     }
     if (e.ev.k === 'miss') {
       const t0 = e.at;
       if (illegal && !illegal.duringClose) {
         const free = e.state.board.map((c, i) => (c ? -1 : i)).find((i) => i >= 0);
-        illegal.duringClose = await ignored([R.A, R.B], () => by.c.flip(free), 300);
+        illegal.duringClose = await ignored([R.A, R.B], () => by.act(() => by.c.flip(free)), 300);
       }
       const n = by.log.length;
       const t = await by.waitFor((x) => isState(x) && x.ev?.k === 'turn', 5000, n - 1);
@@ -269,8 +290,7 @@ try {
   // 2. Play again: both press -> new board, the loser starts (after a draw seat 2).
   const w = g.final.result.winner;
   const nA = R.A.log.length;
-  R.A.c.playAgain();
-  R.B.c.playAgain();
+  await Promise.all([R.A.act(() => R.A.c.playAgain()), R.B.act(() => R.B.c.playAgain())]);
   const ng = await R.A.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nA);
   check(
     'playAgainLoserStarts',
@@ -299,7 +319,7 @@ try {
     const s = R.A.c.state;
     if (s.turn === 1 && s.open.length === 0) {
       flippedWhileAway = s.board.findIndex((c) => c === null);
-      R.A.c.flip(flippedWhileAway);
+      await R.A.act(() => R.A.c.flip(flippedWhileAway));
     }
     await cutDone;
     const back = now();

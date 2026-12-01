@@ -10,6 +10,7 @@ import {
   ROOM_WAIT_MS,
   WAITING_ROOMS_PER_CLIENT,
 } from '../shared/roomsProtocol';
+import { TAP_GAP_MS } from '../src/tapGuard';
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -578,5 +579,91 @@ describe('SCRUM-368 crfix3: local no-limits switch (parallel Playwright workers 
       ),
     );
     expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(WAITING_ROOMS_PER_CLIENT);
+  });
+});
+
+describe('SCRUM-385: Play again pressed by both players at once', () => {
+  type Card = { cards: readonly number[]; found: readonly boolean[] };
+  type Inner = { state: { turn: 1 | 2; phase: string; game: Card } };
+
+  /** A started room of `size` pictures; returns the server-side sockets. */
+  async function room(size: 6 | 15) {
+    const w = await load();
+    const a = await w.call(`op=create&size=${size}&tab=${tab()}`);
+    const b = await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`);
+    expect(firstMsg(b)).toBe('state');
+    const { room, ctx } = w.rooms.get(codeOf(a))!;
+    const [s1, s2] = ctx.sockets;
+    const inner = room as unknown as Inner;
+    const msg = (ws: FakeWs, m: object) =>
+      room.webSocketMessage(ws as never, JSON.stringify({ v, ...m }));
+    /** The player on turn finds every pair in a row, `gapMs` apart (no misses, no alarms). */
+    const sweep = async (gapMs: number) => {
+      const by = inner.state.turn === 1 ? s1 : s2;
+      const { cards } = inner.state.game;
+      for (let i = 0; i < cards.length; i++) {
+        const g = inner.state.game;
+        if (g.found[i]) continue;
+        const j = g.cards.findIndex((p, k) => k !== i && p === g.cards[i]);
+        for (const k of [i, j]) {
+          await msg(by, { t: 'flip', i: k });
+          vi.setSystemTime(Date.now() + gapMs);
+        }
+      }
+      return by;
+    };
+    return { room, inner, s1, s2, msg, sweep };
+  }
+  /** Events the server sent on its end `ws` of a player's socket. */
+  const evs = (ws: FakeWs) =>
+    ws.sent
+      .map((s) => JSON.parse(s) as unknown)
+      .map((m) => (m as unknown as { ev?: { k: string } }).ev?.k)
+      .filter(Boolean);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+  });
+
+  it('both again messages handled at the same time: exactly one new game reaches both players', async () => {
+    const r = await room(6);
+    await r.sweep(300);
+    expect(r.inner.state.phase).toBe('ended');
+    await Promise.all([r.msg(r.s1, { t: 'again' }), r.msg(r.s2, { t: 'again' })]);
+    expect(r.inner.state.phase).toBe('playing');
+    for (const ws of [r.s1, r.s2]) expect(evs(ws).filter((k) => k === 'new-game')).toHaveLength(1);
+  });
+
+  it("the app's fastest taps (one card per TAP_GAP_MS.card) win a 15-picture game in one streak and Play again still works", async () => {
+    const r = await room(15);
+    await r.sweep(TAP_GAP_MS.card);
+    expect(r.inner.state.phase).toBe('ended');
+    await Promise.all([r.msg(r.s1, { t: 'again' }), r.msg(r.s2, { t: 'again' })]);
+    for (const ws of [r.s1, r.s2]) expect(evs(ws)).toContain('new-game');
+  });
+
+  it('why the unpaced probe lost Play again: the 21st message of one socket within a second is ignored (anti-spam), Play again included', async () => {
+    const r = await room(15);
+    // 10 pairs in one second (20 messages), as the scripted player did at ~30 ms per flip on live
+    const by = r.inner.state.turn === 1 ? r.s1 : r.s2;
+    const g = r.inner.state.game;
+    const done = new Set<number>();
+    for (let i = 0; done.size < 20; i++) {
+      if (done.has(i)) continue;
+      const j = g.cards.findIndex((p, k) => k !== i && p === g.cards[i]);
+      for (const k of [i, j]) {
+        await r.msg(by, { t: 'flip', i: k });
+        done.add(k);
+      }
+    }
+    expect(evs(by).filter((k) => k === 'pair')).toHaveLength(10);
+    const before = by.sent.length;
+    await r.msg(by, { t: 'flip', i: g.cards.findIndex((_, k) => !done.has(k)) });
+    expect(by.sent.length).toBe(before); // dropped: no answer at all
+    // a second later the same player is heard again
+    vi.setSystemTime(Date.now() + 1000);
+    await r.msg(by, { t: 'flip', i: g.cards.findIndex((_, k) => !done.has(k)) });
+    expect(by.sent.length).toBe(before + 1);
   });
 });
