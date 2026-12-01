@@ -192,6 +192,30 @@ test('end: both counts; Play again needs both and gives a new board; leaving tel
   await expect(b.getByRole('button', { name: 'Play alone' })).toBeVisible();
 });
 
+test('code review: the friend leaving the END screen keeps this result; no level pill on the board', async ({
+  browser,
+}) => {
+  const { a, b } = await pairUp(browser);
+  // A3: the 2-player board shows no "Level N" pill (it is not a Logic level).
+  for (const p of [a, b]) await expect(p.locator('.level-pill')).toHaveCount(0);
+  await playToEnd([a, b], { winner: a });
+  const scores = await b.locator('.duo-end-scores').textContent();
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await a.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
+  await expect(a.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
+  // A2: B keeps its counts and praise; a polite line says why Play again is unavailable.
+  await expect(b.locator('.duo-again-wait')).toHaveText('Your friend left');
+  await expect(b.locator('.duo-end-scores')).toHaveText(scores!);
+  const again = b.getByRole('button', { name: 'Play again' });
+  await expect(again).toHaveAttribute('aria-disabled', 'true');
+  await expect(again).toHaveAccessibleDescription('Your friend left');
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  await again.click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
+  await expect(b.locator('.summary')).toBeVisible();
+  await b.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
+  await expect(b.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
+});
+
 // SCRUM-368 proof: connecting again, sounds and Mute, reduced motion, keyboard only, screen-reader
 // names and the polite turn messages.
 
