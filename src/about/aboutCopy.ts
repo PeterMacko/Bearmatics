@@ -110,7 +110,7 @@ export const aboutCopy = {
     friend: [
       'In “Games for two” (the last card on the home screen) two children can play Matching pairs together, each on their own device: one taps Start a game and gets a 4-digit code (every digit has its own animal picture), the other taps Join a game and types it. They take turns; a pair found means another go.',
       'What is sent: only the game itself (which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare). No names, nicknames, accounts or bears; the other player is just “Friend”.',
-      'How long: a game is deleted 10 minutes after both players left, at the latest 2 hours after it started. Codes are not logged, and nothing goes to third parties. To stop code guessing, wrong codes are counted for one minute in memory only.',
+      'How long: a game is deleted 10 minutes after both players left, at the latest 2 hours after it started. Codes are not logged, and nothing goes to third parties. To stop code guessing, wrong codes are counted for one minute, in memory only, by a shortened scrambled form of the connection address (never stored).',
       'Signed in, a finished game gives 2 points for a win or a draw and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing.',
     ],
     dataTitle: 'Your data',
@@ -247,7 +247,7 @@ export const aboutCopy = {
     friend: [
       'V časti „Hry pre dvoch“ (posledná karta na úvodnej obrazovke) môžu hrať dve deti spolu Pexeso, každé na svojom zariadení: jedno ťukne na Začať hru a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka), druhé ťukne na Pripojiť sa a kód napíše. Striedajú sa; kto nájde dvojicu, hrá znova.',
       'Čo sa posiela: iba samotná hra (ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare). Žiadne mená, prezývky, účty ani medvede; druhý hráč je len „Kamarát“.',
-      'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu, iba v pamäti.',
+      'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).',
       'Po prihlásení dá dohraná hra 2 body za výhru alebo remízu a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
     ],
     dataTitle: 'Vaše údaje',
