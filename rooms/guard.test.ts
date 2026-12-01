@@ -1,7 +1,8 @@
 // SCRUM-368: wrong-join rate limit (AC9), origin allowlist, codes and the versioned protocol.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   connectQuery,
+  CREATES_PER_MINUTE,
   parseClientMessage,
   parseConnectQuery,
   parseServerMessage,
@@ -9,7 +10,15 @@ import {
   ROOMS_PROTOCOL_VERSION,
   WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
-import { originAllowed, randomCode, WrongJoinLimiter } from './guard';
+import {
+  cryptoRandom,
+  limiterAddress,
+  MessageRate,
+  originAllowed,
+  randomCode,
+  SlidingLimiter,
+  WrongJoinLimiter,
+} from './guard';
 
 const TAB = 'abcdefghijkl1234';
 const q = (s: string) => new URLSearchParams(s);
@@ -18,30 +27,107 @@ describe('wrong-join rate limit (AC9)', () => {
   it('refuses a client after 20 wrong codes within a minute, then lets it in again', () => {
     const l = new WrongJoinLimiter(WRONG_JOINS_PER_MINUTE);
     const t0 = 1_000_000;
-    for (let k = 0; k < 20; k++) {
-      expect(l.blocked('client-a', t0 + k)).toBe(false);
-      l.wrong('client-a', t0 + k);
-    }
-    expect(l.blocked('client-a', t0 + 30)).toBe(true); // the 21st attempt is refused
-    expect(l.blocked('client-b', t0 + 30)).toBe(false); // other clients are not affected
+    for (let k = 0; k < 20; k++) expect(l.attempt('client-a', t0 + k)).toBe(true);
+    expect(l.attempt('client-a', t0 + 30)).toBe(false); // the 21st attempt is refused
+    expect(l.attempt('client-b', t0 + 30)).toBe(true); // other clients are not affected
     expect(l.blocked('client-a', t0 + 59_999)).toBe(true);
-    expect(l.blocked('client-a', t0 + 60_000)).toBe(false); // the first wrong code left the window
+    expect(l.attempt('client-a', t0 + 60_000)).toBe(true); // the first one left the window
+  });
+
+  it('SCRUM-371: check and count are one step (attempts in flight count), right codes are refunded', () => {
+    const l = new SlidingLimiter(20);
+    // 50 at the same moment, none settled yet: only 20 pass
+    const passed = Array.from({ length: 50 }, () => l.attempt('k', 5)).filter(Boolean);
+    expect(passed).toHaveLength(20);
+    // refunds (right codes) give the budget back
+    for (let k = 0; k < 5; k++) l.refund('k');
+    expect(Array.from({ length: 10 }, () => l.attempt('k', 6)).filter(Boolean)).toHaveLength(5);
+    l.refund('nobody'); // harmless
   });
 
   it('counts per client and keeps only the last minute in memory', () => {
     const l = new WrongJoinLimiter(20, 60_000, 3);
-    l.wrong('a', 0);
-    l.wrong('b', 0);
-    l.wrong('c', 0);
+    l.attempt('a', 0);
+    l.attempt('b', 0);
+    l.attempt('c', 0);
     expect(l.size).toBe(3);
-    l.wrong('d', 60_000); // full -> prune drops a, b, c
+    l.attempt('d', 60_000); // over the cap -> prune drops a, b, c
     expect(l.size).toBe(1);
     l.prune(120_000);
     expect(l.size).toBe(0);
   });
 
+  it('SCRUM-371: hard size cap, least recently used clients go first; prune at most once a second', () => {
+    const l = new SlidingLimiter(2, 60_000, 100);
+    for (let k = 0; k < 100; k++) l.attempt(`k${k}`, 0);
+    l.attempt('k0', 1); // k0 used again: now the most recent (and at its limit)
+    for (let k = 100; k < 199; k++) {
+      l.attempt(`k${k}`, 2);
+      expect(l.size).toBeLessThanOrEqual(100);
+    }
+    expect(l.blocked('k0', 3)).toBe(true); // kept: recently used
+    expect(l.blocked('k198', 3)).toBe(false); // newest, 1 attempt
+    l.attempt('k1', 3); // k1 was forgotten: starts again from 1
+    expect(l.blocked('k1', 3)).toBe(false);
+    for (let k = 199; k < 1000; k++) l.attempt(`k${k}`, 4);
+    expect(l.size).toBe(100);
+    const prune = vi.spyOn(l, 'prune');
+    for (let k = 1000; k < 3000; k++) l.attempt(`k${k}`, 10 + Math.floor(k / 1000));
+    expect(prune.mock.calls.length).toBeLessThanOrEqual(3); // not on every call
+  });
+
+  it('SCRUM-371: create limit is 10 a minute', () => {
+    expect(CREATES_PER_MINUTE).toBe(10);
+  });
+
   it('allows 20 wrong codes (limit is "more than 20")', () => {
     expect(WRONG_JOINS_PER_MINUTE).toBe(20);
+  });
+});
+
+describe('SCRUM-371: limiter key and message limit', () => {
+  it('IPv4 counts in full, IPv6 by its /64 prefix', () => {
+    expect(limiterAddress('203.0.113.7')).toBe('203.0.113.7');
+    expect(limiterAddress('203.0.113.8')).not.toBe(limiterAddress('203.0.113.7'));
+    const a = limiterAddress('2001:db8:85a3:1234:aaaa:bbbb:cccc:dddd');
+    expect(a).toBe('2001:db8:85a3:1234::/64');
+    expect(limiterAddress('2001:0db8:85a3:1234:1::2')).toBe(a);
+    expect(limiterAddress('2001:DB8:85A3:1234::1')).toBe(a);
+    expect(limiterAddress('2001:db8:85a3:1235::1')).not.toBe(a);
+    expect(limiterAddress('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(limiterAddress('::1')).toBe('0:0:0:0::/64');
+    expect(limiterAddress('::ffff:198.51.100.4')).toBe('198.51.100.4');
+    expect(limiterAddress('unknown')).toBe('unknown');
+  });
+
+  it('a socket gets 20 messages a second; 3 flooded seconds in a row close it', () => {
+    const r = new MessageRate();
+    const t = 1_000_000;
+    for (let k = 0; k < 20; k++) expect(r.take(t)).toBe('ok');
+    expect(r.take(t + 10)).toBe('drop');
+    for (let k = 0; k < 20; k++) expect(r.take(t + 1000)).toBe('ok');
+    expect(r.take(t + 1000)).toBe('drop');
+    for (let k = 0; k < 20; k++) r.take(t + 2000);
+    expect(r.take(t + 2000)).toBe('close');
+  });
+
+  it('a quiet second resets the strikes', () => {
+    const r = new MessageRate();
+    for (const sec of [0, 1, 3, 4]) {
+      for (let k = 0; k < 20; k++) r.take(sec * 1000);
+      expect(r.take(sec * 1000)).toBe('drop');
+    }
+  });
+
+  it('codes and boards use the crypto random source', () => {
+    const spy = vi.spyOn(crypto, 'getRandomValues');
+    for (let k = 0; k < 100; k++) {
+      const x = cryptoRandom();
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
+    expect(spy).toHaveBeenCalled();
+    expect(randomCode(cryptoRandom)).toMatch(ROOM_CODE_RE);
   });
 });
 

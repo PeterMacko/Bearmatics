@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { PEXESO_CLOSE_MS } from '../src/logic/pexeso';
 import {
+  ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
   ROOM_CLOSE_MS,
   ROOM_EMPTY_MS,
@@ -120,12 +121,34 @@ describe('room: create and join', () => {
     expect(admit(s, C, T0)).toEqual({ kind: 'full' });
   });
 
-  it('a code is joinable for 10 minutes only', () => {
-    const waiting = createRoom('1234', 6, A, T0);
+  it('a code is joinable for 10 minutes only (creator connected)', () => {
+    const waiting = must(connect(createRoom('1234', 6, A, T0), 1, A, T0, seeded()));
     expect(admit(waiting, B, T0 + ROOM_WAIT_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(waiting, B, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
     expect(nextDeadline(waiting)).toBe(T0 + ROOM_WAIT_MS);
     expect(tick(waiting, T0 + ROOM_WAIT_MS).state).toBeNull();
+  });
+
+  it('SCRUM-371: a waiting room whose creator is gone is deleted after 60 s', () => {
+    expect(ROOM_ABANDONED_MS).toBe(60_000);
+    // never connected (the create socket failed)
+    const never = createRoom('1234', 6, A, T0);
+    expect(nextDeadline(never)).toBe(T0 + ROOM_ABANDONED_MS);
+    expect(admit(never, B, T0 + ROOM_ABANDONED_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
+    expect(admit(never, B, T0 + ROOM_ABANDONED_MS)).toEqual({ kind: 'expired' });
+    // connected, then the socket closed 3 min later: 60 s from then
+    const waiting = must(connect(never, 1, A, T0, seeded()));
+    const gone = must(disconnect(waiting, 1, T0 + 180_000));
+    expect(nextDeadline(gone)).toBe(T0 + 180_000 + ROOM_ABANDONED_MS);
+    expect(isExpired(gone, T0 + 180_000 + ROOM_ABANDONED_MS - 1)).toBe(false);
+    expect(tick(gone, T0 + 180_000 + ROOM_ABANDONED_MS).state).toBeNull();
+    // back within 60 s: the code stays (until the 10 min)
+    const back = must(connect(gone, 1, A, T0 + 200_000, seeded()));
+    expect(isExpired(back, T0 + 300_000)).toBe(false);
+    expect(nextDeadline(back)).toBe(T0 + ROOM_WAIT_MS);
+    // a started game is not affected (the friend's 10 min away rule applies)
+    const playing = must(disconnect(must(disconnect(started(), 1, T0 + 5000)), 2, T0 + 6000));
+    expect(isExpired(playing, T0 + 6000 + ROOM_ABANDONED_MS)).toBe(false);
   });
 });
 

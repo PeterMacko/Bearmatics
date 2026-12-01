@@ -1,13 +1,20 @@
-// SCRUM-368: wrong-join guard (AC9) and the WebSocket origin allowlist, as pure helpers.
+// SCRUM-368: wrong-join guard (AC9), create limit, per-socket message limit and the WebSocket
+// origin allowlist, as pure helpers. SCRUM-371 (code review): atomic check-and-count, IPv6 /64
+// keys, a hard size cap, crypto random codes.
 
 /**
- * Counts wrong join codes per client in memory only (never in storage). A client with
- * `limit` wrong codes in the last `windowMs` is refused (`slow-down`) until the oldest one
- * is older than the window; a refused attempt is not counted again. `key` is a hash of the
- * client's address, made by the Worker; the address itself never reaches this class.
+ * Counts attempts per client in memory only (never in storage). `attempt` checks AND counts in
+ * one synchronous call, so parallel requests cannot all pass the check before any is counted:
+ * at most `limit` attempts per `windowMs` get through, the rest are refused (`slow-down`) until
+ * the oldest one is older than the window; a refused attempt is not counted. `refund` takes
+ * back the newest attempt (used when a join found a real room: only wrong codes count).
+ * `key` is a hash of the client's address, made by the Worker; the address never reaches this
+ * class. Memory: at most `maxKeys` clients; expired entries are pruned at most once a second,
+ * and when still full the least recently used clients are forgotten (oldest first).
  */
-export class WrongJoinLimiter {
+export class SlidingLimiter {
   private readonly hits = new Map<string, number[]>();
+  private lastPrune = -Infinity;
 
   constructor(
     private readonly limit = 20,
@@ -22,25 +29,104 @@ export class WrongJoinLimiter {
     return list;
   }
 
-  /** True when this client must wait (it already had `limit` wrong codes this minute). */
+  /** True when this client must wait (it already used `limit` attempts this window). */
   blocked(key: string, now: number): boolean {
     return this.recent(key, now).length >= this.limit;
   }
 
-  /** Record one wrong code (unknown, finished or expired room). */
-  wrong(key: string, now: number): void {
-    if (this.hits.size >= this.maxKeys) this.prune(now);
-    this.hits.set(key, [...this.recent(key, now), now]);
+  /** Check and count one attempt; false = refused (not counted). */
+  attempt(key: string, now: number): boolean {
+    const list = this.recent(key, now);
+    if (list.length >= this.limit) return false;
+    this.hits.delete(key); // re-insert: the Map order is then least recently used first
+    this.hits.set(key, [...list, now]);
+    this.cap(now);
+    return true;
+  }
+
+  /** Take back the newest counted attempt (it was not a wrong code after all). */
+  refund(key: string): void {
+    const list = this.hits.get(key);
+    if (!list) return;
+    list.pop();
+    if (!list.length) this.hits.delete(key);
+  }
+
+  private cap(now: number): void {
+    if (this.hits.size <= this.maxKeys) return;
+    if (now - this.lastPrune >= 1000) this.prune(now);
+    // Still too many: forget the least recently used clients.
+    for (const key of this.hits.keys()) {
+      if (this.hits.size <= this.maxKeys) break;
+      this.hits.delete(key);
+    }
   }
 
   /** Forget everything older than the window (keeps memory small). */
   prune(now: number): void {
+    this.lastPrune = now;
     for (const key of this.hits.keys()) this.recent(key, now);
   }
 
   get size(): number {
     return this.hits.size;
   }
+}
+
+/** The wrong-join counter (AC9): 20 wrong codes a minute. */
+export class WrongJoinLimiter extends SlidingLimiter {}
+
+/**
+ * Messages per socket: at most `perSecond` in each 1-second window are handled, the rest are
+ * ignored; a socket that goes over the limit in `strikes` windows in a row is closed.
+ * Memory only (one small object per open socket).
+ */
+export class MessageRate {
+  private windowStart = -Infinity;
+  private count = 0;
+  private overStrikes = 0;
+
+  constructor(
+    private readonly perSecond = 20,
+    private readonly strikes = 3,
+  ) {}
+
+  /** 'ok' = handle it, 'drop' = ignore it, 'close' = flooding for a while: close the socket. */
+  take(now: number): 'ok' | 'drop' | 'close' {
+    if (now - this.windowStart >= 1000) {
+      const wasOver = this.count > this.perSecond;
+      const consecutive = now - this.windowStart < 2000;
+      this.overStrikes = wasOver && consecutive ? this.overStrikes : 0;
+      this.windowStart = now;
+      this.count = 0;
+    }
+    this.count++;
+    if (this.count <= this.perSecond) return 'ok';
+    if (this.count === this.perSecond + 1) this.overStrikes++;
+    return this.overStrikes >= this.strikes ? 'close' : 'drop';
+  }
+}
+
+/**
+ * The part of a client address the limits count by: an IPv4 address in full, an IPv6
+ * address by its /64 prefix (one home or phone usually gets a whole /64, so rotating the
+ * rest must not reset the counters). IPv4-mapped IPv6 counts as the IPv4 address.
+ */
+export function limiterAddress(ip: string): string {
+  const s = ip.trim().toLowerCase();
+  if (!s.includes(':')) return s;
+  const mapped = /^(?:0{0,4}:){0,5}(?:0{0,4}:)?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
+  if (mapped) return mapped[1];
+  const [head, tail = ''] = s.split('::');
+  const h = head ? head.split(':') : [];
+  const t = s.includes('::') && tail ? tail.split(':') : [];
+  const groups = s.includes('::')
+    ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
+    : h;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+/, '') || '0')
+    .join(':')}::/64`;
 }
 
 export type RoomsEnvName = 'live' | 'preview';
@@ -55,6 +141,9 @@ export function originAllowed(origin: string | null, env: RoomsEnvName): boolean
   if (env === 'live') return origin === LIVE_ORIGIN;
   return PREVIEW_ORIGIN_RE.test(origin) || LOCAL_ORIGIN_RE.test(origin);
 }
+
+/** A number in [0, 1) from the system's cryptographic random source (codes, board shuffles). */
+export const cryptoRandom = (): number => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 /** A random free-looking code 0000-9999 (the room checks it is not in use). */
 export function randomCode(rng: () => number): string {

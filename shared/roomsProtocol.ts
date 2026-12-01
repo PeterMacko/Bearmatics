@@ -28,6 +28,10 @@ export const ROOM_EMPTY_MS = 10 * 60_000;
 export const ROOM_MAX_AGE_MS = 2 * 60 * 60_000;
 /** More than this many wrong join codes per minute from one client are refused (`slow-down`). */
 export const WRONG_JOINS_PER_MINUTE = 20;
+/** More than this many new rooms per minute from one client are refused (`slow-down`). */
+export const CREATES_PER_MINUTE = 10;
+/** A waiting room whose creator is gone (no socket) and nobody joined is deleted after this. */
+export const ROOM_ABANDONED_MS = 60_000;
 
 /** WebSocket close codes (custom range). The client must not reconnect after any of them. */
 export const CLOSE = {

@@ -4,6 +4,7 @@
 // engine (`src/logic/pexeso.ts`); this file adds seats, turns, scores, presence and expiry.
 import { closeMiss, isFinished, newGame, tapCard, type PexesoGame } from '../src/logic/pexeso';
 import {
+  ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
   ROOM_CLOSE_MS,
   ROOM_EMPTY_MS,
@@ -82,10 +83,17 @@ export function createRoom(code: string, size: RoomSize, tab: string, now: numbe
   };
 }
 
-/** Deleted rooms answer no-game; waiting, ended-by-time rooms are gone as soon as they are due. */
+/**
+ * Deleted rooms answer no-game; waiting, ended-by-time rooms are gone as soon as they are due.
+ * A waiting room nobody is connected to (the creator's socket is gone, nobody joined) holds its
+ * code only ROOM_ABANDONED_MS (SCRUM-371: abandoned creates must not use up the code space).
+ */
 export function isExpired(state: RoomState, now: number): boolean {
   if (now >= state.created + ROOM_MAX_AGE_MS) return true;
   if (state.phase === 'waiting' && now >= state.created + ROOM_WAIT_MS) return true;
+  if (state.phase === 'waiting' && state.emptySince !== null) {
+    if (now >= state.emptySince + ROOM_ABANDONED_MS) return true;
+  }
   return state.emptySince !== null && now >= state.emptySince + ROOM_EMPTY_MS;
 }
 
@@ -233,6 +241,9 @@ export function playAgain(state: RoomState, seat: Seat, rng: () => number): Step
 export function nextDeadline(state: RoomState): number {
   const times = [state.created + ROOM_MAX_AGE_MS];
   if (state.phase === 'waiting') times.push(state.created + ROOM_WAIT_MS);
+  if (state.phase === 'waiting' && state.emptySince !== null) {
+    times.push(state.emptySince + ROOM_ABANDONED_MS);
+  }
   if (state.closeAt !== null) times.push(state.closeAt);
   if (state.emptySince !== null) times.push(state.emptySince + ROOM_EMPTY_MS);
   if (state.phase === 'playing' || state.phase === 'ended') {

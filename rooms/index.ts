@@ -6,13 +6,23 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   CLOSE,
+  CREATES_PER_MINUTE,
   encode,
   parseClientMessage,
   parseConnectQuery,
   type Seat,
   type TerminalReason,
+  WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
-import { originAllowed, randomCode, WrongJoinLimiter, type RoomsEnvName } from './guard';
+import {
+  cryptoRandom,
+  limiterAddress,
+  MessageRate,
+  originAllowed,
+  randomCode,
+  SlidingLimiter,
+  type RoomsEnvName,
+} from './guard';
 import {
   admit,
   connect,
@@ -54,9 +64,12 @@ export function refuse(reason: TerminalReason): Response {
   return new Response(null, { status: 101, webSocket: pair[0] });
 }
 
-/** A hash of the client's address, only for the wrong-join counter in memory. */
+/**
+ * A hash of the client's address (IPv4 in full, IPv6 by its /64), only for the wrong-join and
+ * create counters in memory.
+ */
 async function clientKey(req: Request): Promise<string> {
-  const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const ip = limiterAddress(req.headers.get('CF-Connecting-IP') ?? 'unknown');
   const data = new TextEncoder().encode(`bearmatics-rooms:${ip}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -64,6 +77,13 @@ async function clientKey(req: Request): Promise<string> {
 
 const internalUrl = (q: Record<string, string>) =>
   `https://room/connect?${new URLSearchParams(q).toString()}`;
+
+/** Codes tried per create before giving up (each try is one room call). */
+export const CREATE_TRIES = 8;
+
+/** The room's answer without its internal `x-room-result` header (never sent to browsers). */
+const toBrowser = (res: Response): Response =>
+  res.webSocket ? new Response(null, { status: 101, webSocket: res.webSocket }) : res;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -83,40 +103,56 @@ export default {
     }
     const p = parseConnectQuery(url.searchParams);
     if (p === 'version' || p === 'bad') return refuse(p);
+    const key = await clientKey(req);
+    const guard = env.GUARD.get(env.GUARD.idFromName('wrong-joins'));
     if (p.op === 'create') {
-      for (let k = 0; k < 40; k++) {
-        const code = randomCode(Math.random);
+      if (!(await guard.create(key))) return refuse('slow-down');
+      for (let k = 0; k < CREATE_TRIES; k++) {
+        const code = randomCode(cryptoRandom);
         const stub = env.ROOM.get(env.ROOM.idFromName(code));
         const res = await stub.fetch(
           new Request(internalUrl({ op: 'create', code, size: String(p.size), tab: p.tab }), req),
         );
-        if (res.status !== 409) return res; // 409 = code in use, try another (never sent to browsers)
+        // 409 = code in use, try another (never sent to browsers)
+        if (res.status !== 409) return toBrowser(res);
       }
       return refuse('bad');
     }
-    const key = await clientKey(req);
-    const guard = env.GUARD.get(env.GUARD.idFromName('wrong-joins'));
-    if (await guard.blocked(key)) return refuse('slow-down');
+    // Counted BEFORE the room call (one atomic Guard call), refunded when the code was right.
+    if (!(await guard.join(key))) return refuse('slow-down');
     const stub = env.ROOM.get(env.ROOM.idFromName(p.code));
     const res = await stub.fetch(
       new Request(internalUrl({ op: 'join', code: p.code, tab: p.tab }), req),
     );
     const outcome = res.headers.get('x-room-result');
-    if (outcome === 'no-game' || outcome === 'expired') await guard.wrong(key);
-    return res;
+    if (outcome === 'seat' || outcome === 'full') await guard.refund(key);
+    return toBrowser(res);
   },
 } satisfies ExportedHandler<Env>;
 
-/** Wrong-join counter shared by every Worker instance; memory only, nothing in storage. */
+/**
+ * Wrong-join and create counters shared by every Worker instance; memory only, nothing in
+ * storage (a restart or redeploy of the Guard forgets them, accepted). Each method checks and
+ * counts in one call: a Durable Object runs one call at a time, so parallel requests cannot all
+ * pass a check before any of them is counted.
+ */
 export class Guard extends DurableObject<Env> {
-  private readonly limiter = new WrongJoinLimiter();
+  private readonly joins = new SlidingLimiter(WRONG_JOINS_PER_MINUTE);
+  private readonly creates = new SlidingLimiter(CREATES_PER_MINUTE);
 
-  blocked(key: string): boolean {
-    return this.limiter.blocked(key, Date.now());
+  /** A join attempt: false = refuse with slow-down. Counted as wrong until `refund`. */
+  join(key: string): boolean {
+    return this.joins.attempt(key, Date.now());
   }
 
-  wrong(key: string): void {
-    this.limiter.wrong(key, Date.now());
+  /** The join found a real room (seat or full): it was not a wrong code. */
+  refund(key: string): void {
+    this.joins.refund(key);
+  }
+
+  /** A create: false = refuse with slow-down (more than CREATES_PER_MINUTE). */
+  create(key: string): boolean {
+    return this.creates.attempt(key, Date.now());
   }
 }
 
@@ -125,6 +161,8 @@ const OPEN = 1;
 
 export class Room extends DurableObject<Env> {
   private state: RoomState | null = null;
+  /** Message limit per open socket (memory only; a hibernated room starts fresh, accepted). */
+  private readonly rates = new WeakMap<WebSocket, MessageRate>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -163,8 +201,11 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
   }
 
-  private async apply(step: Step, tell = true): Promise<void> {
+  private async apply(step: Step, tell = true, force = false): Promise<void> {
     if (step.state === null) return this.wipe(tell);
+    // Nothing changed (illegal flip, repeated again, ...): no storage write, no alarm reset.
+    // `force` (the alarm): a fired alarm is gone, so always set the next one.
+    if (!force && step.state === this.state && !step.changed && step.notes.length === 0) return;
     this.state = step.state;
     await this.ctx.storage.put('s', step.state);
     await this.ctx.storage.setAlarm(nextDeadline(step.state));
@@ -215,7 +256,7 @@ export class Room extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`s${a.seat}`]);
     pair[1].serializeAttachment({ seat: a.seat } satisfies Attachment);
-    await this.apply(connect(state, a.seat, tab, now, Math.random));
+    await this.apply(connect(state, a.seat, tab, now, cryptoRandom));
     return new Response(null, {
       status: 101,
       webSocket: pair[0],
@@ -224,6 +265,20 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    let rate = this.rates.get(ws);
+    if (!rate) this.rates.set(ws, (rate = new MessageRate()));
+    const allowed = rate.take(Date.now());
+    if (allowed === 'drop') return;
+    if (allowed === 'close') {
+      // Flooding: the app shows "can't connect" for `bad`; the seat goes away as on any close.
+      try {
+        ws.send(encode({ t: 'bad' }));
+        ws.close(CLOSE.bad, 'bad');
+      } catch {
+        // already closing
+      }
+      return;
+    }
     const m = parseClientMessage(raw);
     if (m === null) return;
     if (m === 'version') {
@@ -243,7 +298,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (m.t === 'flip') await this.apply(flip(state, seat, m.i, now));
-    else if (m.t === 'again') await this.apply(playAgain(state, seat, Math.random));
+    else if (m.t === 'again') await this.apply(playAgain(state, seat, cryptoRandom));
     else if (m.t === 'leave') {
       try {
         ws.close(CLOSE.left, 'left');
@@ -276,6 +331,6 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const now = Date.now();
-    await this.apply(tick(reconcile(this.state, this.connectedSeats(), now), now));
+    await this.apply(tick(reconcile(this.state, this.connectedSeats(), now), now), true, true);
   }
 }
