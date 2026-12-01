@@ -19,6 +19,7 @@ import {
   originAllowed,
   randomCode,
   SlidingLimiter,
+  limitsOff,
   WaitingRooms,
   WrongJoinLimiter,
 } from './guard';
@@ -255,9 +256,15 @@ describe('messages carry the protocol version', () => {
 });
 
 describe('SCRUM-371 re-review #1: waiting rooms per client', () => {
-  it('at most 3 at a time; a joined, left or failed one frees its place', () => {
-    expect(WAITING_ROOMS_PER_CLIENT).toBe(3);
+  it('SCRUM-368 crfix3: the cap is 10 (a class behind one IPv4; 10,000 codes / 10 = 1,000 addresses to fill them)', () => {
+    expect(WAITING_ROOMS_PER_CLIENT).toBe(10);
     const w = new WaitingRooms(WAITING_ROOMS_PER_CLIENT);
+    for (let k = 0; k < 10; k++) expect(w.reserve('a', 0)).toBe(true);
+    expect(w.reserve('a', 0)).toBe(false);
+  });
+
+  it('at most 3 at a time (a WaitingRooms of 3); a joined, left or failed one frees its place', () => {
+    const w = new WaitingRooms(3);
     const t = 1_000_000;
     for (const code of ['0001', '0002', '0003']) {
       expect(w.reserve('a', t)).toBe(true);
@@ -307,5 +314,40 @@ describe('SCRUM-371 re-review #1: waiting rooms per client', () => {
     const w = new WaitingRooms(3, ROOM_WAIT_MS, 100);
     for (let k = 0; k < 300; k++) w.reserve(`k${k}`, k);
     expect(w.size).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('SCRUM-368 crfix3: local no-limits switch (Playwright rooms server only)', () => {
+  const on = { ROOMS_ENV: 'preview' as const, ROOMS_LOCAL_NO_LIMITS: '1' };
+  it('is on only with preview + ROOMS_LOCAL_NO_LIMITS=1 + a loopback client', () => {
+    for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', ' 127.0.0.1 '])
+      expect(limitsOff(on, ip)).toBe(true);
+  });
+
+  it('never for a non-loopback or missing address (local wrangler dev always sets 127.0.0.1)', () => {
+    for (const ip of [
+      '203.0.113.7',
+      '127.0.0.2',
+      '10.0.0.1',
+      '::2',
+      '2001:db8::1',
+      '',
+      'unknown',
+      null,
+    ])
+      expect(limitsOff(on, ip)).toBe(false);
+  });
+
+  it('never without the var or with another value', () => {
+    for (const val of [undefined, '', '0', 'true', '1 ', 'yes'])
+      expect(limitsOff({ ROOMS_ENV: 'preview', ROOMS_LOCAL_NO_LIMITS: val }, '127.0.0.1')).toBe(
+        false,
+      );
+    expect(limitsOff({ ROOMS_ENV: 'preview' }, '127.0.0.1')).toBe(false);
+  });
+
+  it('never on live, even with the var and a loopback client', () => {
+    expect(limitsOff({ ROOMS_ENV: 'live', ROOMS_LOCAL_NO_LIMITS: '1' }, '127.0.0.1')).toBe(false);
+    expect(limitsOff({ ROOMS_ENV: 'live', ROOMS_LOCAL_NO_LIMITS: '1' }, '::1')).toBe(false);
   });
 });

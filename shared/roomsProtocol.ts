@@ -35,9 +35,11 @@ export const WRONG_JOINS_PER_MINUTE = 20;
 export const CREATES_PER_MINUTE = 30;
 /**
  * At most this many waiting rooms (code shown, nobody joined yet) per client at a time; one
- * more create is refused (`slow-down`) until one is joined, left or expired.
+ * more create is refused (`slow-down`) until one is joined, left or expired. 10 leaves room
+ * for a class behind one school IPv4 starting games together, and still keeps one client from
+ * holding the code space: 10,000 codes / 10 = 1,000 distinct addresses needed to fill it.
  */
-export const WAITING_ROOMS_PER_CLIENT = 3;
+export const WAITING_ROOMS_PER_CLIENT = 10;
 /**
  * A waiting room whose creator never connected is deleted after this. A creator whose socket
  * closed later (phone locked) keeps the code for the full ROOM_WAIT_MS.

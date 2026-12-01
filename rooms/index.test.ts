@@ -4,7 +4,12 @@
 // the create limit and fast expiry of abandoned waiting rooms (S3), and the stripped internal
 // header (S8).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLOSE, ROOMS_PROTOCOL_VERSION, ROOM_WAIT_MS } from '../shared/roomsProtocol';
+import {
+  CLOSE,
+  ROOMS_PROTOCOL_VERSION,
+  ROOM_WAIT_MS,
+  WAITING_ROOMS_PER_CLIENT,
+} from '../shared/roomsProtocol';
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -264,12 +269,12 @@ describe('S3: room creation is limited', () => {
     expect(firstMsg(other)).toBe('state');
   });
 
-  it('parallel creates cannot get past the limits either (3 waiting rooms at a time)', async () => {
+  it('parallel creates cannot get past the limits either (10 waiting rooms at a time)', async () => {
     const w = await load();
     const res = await Promise.all(
       Array.from({ length: 30 }, () => w.call(`op=create&size=6&tab=${tab()}`)),
     );
-    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(3);
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(10);
   });
 
   it('tries at most 8 codes when codes are taken', async () => {
@@ -406,13 +411,13 @@ describe("re-review #2: the creator's phone sleeps while the code is shown", () 
   });
 });
 
-describe('re-review #1: at most 3 waiting rooms per client at a time', () => {
-  it('the 4th create gets slow-down until one is joined, left or expired; others not affected', async () => {
+describe('re-review #1: at most 10 waiting rooms per client at a time', () => {
+  it('the 11th create gets slow-down until one is joined, left or expired; others not affected', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_800_000_000_000);
     const w = await load();
     const codes = [];
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < WAITING_ROOMS_PER_CLIENT; k++) {
       const r = await w.call(`op=create&size=6&tab=${tab()}`);
       expect(firstMsg(r)).toBe('state');
       codes.push(codeOf(r));
@@ -433,14 +438,14 @@ describe('re-review #1: at most 3 waiting rooms per client at a time', () => {
     expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
     // 10 min later the unjoined rooms have expired: all places free
     vi.setSystemTime(1_800_000_000_000 + ROOM_WAIT_MS + 1000);
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < WAITING_ROOMS_PER_CLIENT; k++) {
       expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
     }
   });
 
   it('the creator coming back to its own waiting room does not free its place', async () => {
     const w = await load();
-    const creators = [tab(), tab(), tab()];
+    const creators = Array.from({ length: WAITING_ROOMS_PER_CLIENT }, tab);
     const codes = [];
     for (const t of creators) codes.push(codeOf(await w.call(`op=create&size=6&tab=${t}`)));
     const back = await w.call(`op=join&code=${codes[0]}&tab=${creators[0]}`);
@@ -506,5 +511,72 @@ describe('re-review #5: only real wrong codes count', () => {
         'no-game',
       );
     }
+  });
+});
+
+describe('SCRUM-368 crfix3: local no-limits switch (parallel Playwright workers share 127.0.0.1)', () => {
+  const LOOP = '127.0.0.1';
+  const creates = (w: Awaited<ReturnType<typeof load>>, ip: string, n = 40) =>
+    Promise.all(Array.from({ length: n }, () => w.call(`op=create&size=6&tab=${tab()}`, ip)));
+
+  it('preview + ROOMS_LOCAL_NO_LIMITS=1 + loopback: no waiting cap, no create or wrong-join limit', async () => {
+    const w = await load();
+    (w.env as Record<string, unknown>).ROOMS_LOCAL_NO_LIMITS = '1';
+    // wrong joins first (no room exists yet, so every code is wrong)
+    const wrong = await Promise.all(
+      Array.from({ length: 50 }, (_, k) =>
+        w.call(`op=join&code=${String(5000 + k)}&tab=${tab()}`, LOOP),
+      ),
+    );
+    expect(wrong.map(firstMsg).filter((t) => t === 'no-game')).toHaveLength(50);
+    for (const ip of [LOOP, '::1']) {
+      const res = await creates(w, ip);
+      expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(40);
+    }
+  });
+
+  it('the same var does nothing for a non-loopback client (limits hold)', async () => {
+    const w = await load();
+    (w.env as Record<string, unknown>).ROOMS_LOCAL_NO_LIMITS = '1';
+    const res = await creates(w, '203.0.113.7');
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(WAITING_ROOMS_PER_CLIENT);
+  });
+
+  it('without the var (deployed preview, npm run rooms:dev) loopback clients get the limits', async () => {
+    const w = await load();
+    // wrong joins first (no room exists yet, so every code is wrong)
+    const wrong = await Promise.all(
+      Array.from({ length: 50 }, (_, k) =>
+        w.call(`op=join&code=${String(5000 + k)}&tab=${tab()}`, LOOP),
+      ),
+    );
+    expect(wrong.map(firstMsg).filter((t) => t === 'slow-down')).toHaveLength(30);
+    const res = await creates(w, LOOP);
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(WAITING_ROOMS_PER_CLIENT);
+  });
+
+  it('never on live, even with the var and a loopback client', async () => {
+    const w = await load();
+    Object.assign(w.env as Record<string, unknown>, {
+      ROOMS_ENV: 'live',
+      ROOMS_LOCAL_NO_LIMITS: '1',
+    });
+    const res = await Promise.all(
+      Array.from(
+        { length: 30 },
+        () =>
+          w.mod.default.fetch(
+            new Request(`https://rooms.test/ws?v=${v}&op=create&size=6&tab=${tab()}`, {
+              headers: {
+                Upgrade: 'websocket',
+                Origin: 'https://bearmatics.pro22.workers.dev',
+                'CF-Connecting-IP': LOOP,
+              },
+            }),
+            w.env as never,
+          ) as unknown as Promise<FakeResponse>,
+      ),
+    );
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(WAITING_ROOMS_PER_CLIENT);
   });
 });

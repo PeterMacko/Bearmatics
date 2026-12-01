@@ -19,6 +19,7 @@ import {
 import {
   cryptoRandom,
   limiterAddress,
+  limitsOff,
   MessageRate,
   originAllowed,
   randomCode,
@@ -47,6 +48,8 @@ export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   GUARD: DurableObjectNamespace<Guard>;
   ROOMS_ENV: RoomsEnvName;
+  /** Local Playwright rooms server only (`wrangler dev --var`); never set in wrangler.jsonc. */
+  ROOMS_LOCAL_NO_LIMITS?: string;
 }
 
 const CLOSE_FOR: Record<TerminalReason, number> = {
@@ -111,9 +114,11 @@ export default {
     if (p === 'version' || p === 'bad') return refuse(p);
     const key = await clientKey(req);
     const guard = guardOf(env);
+    // Local Playwright rooms server only (see `limitsOff`): no Guard counting at all.
+    const free = limitsOff(env, req.headers.get('CF-Connecting-IP'));
     if (p.op === 'create') {
       // One atomic Guard call: a waiting-room place and a create of this minute.
-      if (!(await guard.create(key))) return refuse('slow-down');
+      if (!free && !(await guard.create(key))) return refuse('slow-down');
       let made = false;
       try {
         for (let k = 0; k < CREATE_TRIES; k++) {
@@ -126,20 +131,20 @@ export default {
           if (res.status === 409) continue;
           if (res.headers.get('x-room-result') === 'seat') {
             made = true;
-            await guard.created(key, code);
+            if (!free) await guard.created(key, code);
           }
           return toBrowser(res);
         }
         return refuse('bad');
       } finally {
         // No room was made (codes taken, the room call failed): the create does not count.
-        if (!made) await guard.createFailed(key).catch(() => undefined);
+        if (!made && !free) await guard.createFailed(key).catch(() => undefined);
       }
     }
     // Counted BEFORE the room call (one atomic Guard call). Only a real wrong code stays
     // counted (no-game / expired): a seat (also coming back to one's own seat), a full room,
     // an error answer or a failed room call are refunded (SCRUM-371 re-review #5).
-    if (!(await guard.join(key))) return refuse('slow-down');
+    if (!free && !(await guard.join(key))) return refuse('slow-down');
     let outcome: string | null = null;
     try {
       const stub = env.ROOM.get(env.ROOM.idFromName(p.code));
@@ -149,7 +154,7 @@ export default {
       outcome = res.headers.get('x-room-result');
       return toBrowser(res);
     } finally {
-      if (outcome !== 'no-game' && outcome !== 'expired') {
+      if (!free && outcome !== 'no-game' && outcome !== 'expired') {
         await guard.refund(key).catch(() => undefined);
       }
     }

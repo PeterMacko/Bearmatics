@@ -212,6 +212,29 @@ export function limiterAddress(ip: string): string {
 
 export type RoomsEnvName = 'live' | 'preview';
 
+/** Loopback client addresses (local `wrangler dev` sets CF-Connecting-IP from the socket). */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/**
+ * SCRUM-368 crfix3: the developer Playwright config's local rooms server runs its parallel test
+ * workers from one address (127.0.0.1), so they would share one client's limits and get
+ * `slow-down`. True (skip the wrong-join, create and waiting-room limits) ONLY when all three
+ * hold: the preview env, the var `ROOMS_LOCAL_NO_LIMITS` exactly '1' (set only by that config's
+ * `wrangler dev --var`, never in wrangler.jsonc, so no deployed Worker has it), and a loopback
+ * client. A missing address is not loopback (local wrangler dev always sets 127.0.0.1).
+ */
+export function limitsOff(
+  env: { ROOMS_ENV: RoomsEnvName; ROOMS_LOCAL_NO_LIMITS?: string },
+  ip: string | null,
+): boolean {
+  return (
+    env.ROOMS_ENV === 'preview' &&
+    env.ROOMS_LOCAL_NO_LIMITS === '1' &&
+    ip !== null &&
+    LOOPBACK.has(ip.trim().toLowerCase())
+  );
+}
+
 const LIVE_ORIGIN = 'https://bearmatics.pro22.workers.dev';
 const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+-bearmatics\.pro22\.workers\.dev$/;
 const LOCAL_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$/;

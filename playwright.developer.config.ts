@@ -31,7 +31,10 @@ export default defineConfig(base, {
     },
     // SCRUM-372/373: the local 2-player rooms server (tests/e2e/duo.spec.ts, ?rooms=ws://127.0.0.1:8790).
     {
-      command: 'npm run rooms:dev',
+      // SCRUM-368 crfix3: all test workers connect from 127.0.0.1 (one client), so this server
+      // runs without the per-client limits (preview env + this var + loopback only; see
+      // rooms/guard.ts `limitsOff`). `npm run rooms:dev` alone keeps the real limits.
+      command: 'npm run rooms:dev -- --var ROOMS_LOCAL_NO_LIMITS:1',
       url: 'http://127.0.0.1:8790/health',
       reuseExistingServer: false,
       timeout: 120_000,
