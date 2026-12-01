@@ -32,7 +32,7 @@ for (const [language, names] of [
       ask: 'Popros dospelého o odpoveď.',
       wrong: 'To nie je správne. Tu je nová otázka.',
       empty: 'Najprv napíš odpoveď.',
-      done: 'Si odhlásený.',
+      done: 'Odhlásenie je hotové.',
       deleted: 'Tvoj účet je zmazaný.',
     },
   ],

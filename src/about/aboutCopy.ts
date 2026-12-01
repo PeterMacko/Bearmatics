@@ -247,7 +247,7 @@ export const aboutCopy = {
     friend: [
       'V časti „Hry pre dvoch“ (posledná karta na úvodnej obrazovke) môžu hrať dve deti spolu Pexeso, každé na svojom zariadení: jedno ťukne na Začať hru a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka), druhé ťukne na Pripojiť sa a kód napíše. Striedajú sa; kto nájde dvojicu, hrá znova.',
       'Čo sa posiela: iba samotná hra (ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare). Žiadne mená, prezývky, účty ani medvede; druhý hráč je len „Kamarát“.',
-      'Ako dlho: hra sa zmaže 10 minút po tom, čo obaja hráči odišli, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu, iba v pamäti.',
+      'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu, iba v pamäti.',
       'Po prihlásení dá dohraná hra 2 body za výhru alebo remízu a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
     ],
     dataTitle: 'Vaše údaje',
