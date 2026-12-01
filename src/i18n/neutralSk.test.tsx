@@ -27,9 +27,9 @@ describe('Slovak child-facing texts are gender-neutral (SCRUM-368 review)', () =
   });
   test('the code-guessing limiter says it counts by a hashed connection address (About + What we store)', () => {
     const en =
-      'To stop code guessing, wrong codes are counted for one minute, in memory only, by a shortened scrambled form of the connection address (never stored).';
+      'To stop code guessing, wrong codes and new games are counted for one minute, in memory only, by a shortened scrambled form of the connection address (never stored).';
     const sk =
-      'Proti hádaniu kódov sa nesprávne kódy počítajú jednu minútu iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).';
+      'Proti hádaniu kódov sa nesprávne kódy a nové hry počítajú jednu minútu iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).';
     expect(aboutCopy.en.friend.join(' ')).toContain(en);
     expect(aboutCopy.sk.friend.join(' ')).toContain(sk);
     expect(copy.en.account.privacy.join(' ')).toContain(en);
