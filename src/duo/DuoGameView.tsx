@@ -7,7 +7,7 @@ import type { PexesoPicture } from '../logic/pexeso';
 import usePexesoFit from '../logic/usePexesoFit';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
-import { levelOfSize, type DuoNews } from './useDuoState';
+import type { DuoNews } from './useDuoState';
 
 /** The player's mark: You = coral circle, Friend = sky-blue triangle (shape AND colour). */
 export function DuoMark({ mine }: { mine: boolean }) {
@@ -114,7 +114,8 @@ export default function DuoGameView({
       data-my-turn={myTurn || undefined}
       style={{ '--cols': 3, '--rows': 4 } as CSSProperties}
     >
-      <PracticeHeader t={t} level={levelOfSize(room.size)}>
+      {/* No level pill: the 2-player game is not a Logic level (SCRUM-368 review). */}
+      <PracticeHeader t={t}>
         <div className="exercise-position pexeso-status duo-status">
           {score(room.you)}
           {score(friend)}
