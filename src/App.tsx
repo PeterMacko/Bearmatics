@@ -319,6 +319,24 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // A lesson in progress (not its summary): the bar shows no profile, so a child cannot leave
   // the lesson by mistake (SCRUM-133). Back still asks before leaving.
   const inLesson = !!active && !active.done;
+  // SCRUM-368 review: a 2-player game can end under the leave question (the friend left, or found
+  // the last pair). The question is about a lesson that is gone: close it (and forget its
+  // follow-up), then give focus to the screen that replaced the lesson.
+  const leaveGone = leaveOpen && !inLesson;
+  const refocusAfterLeave = useRef(false);
+  useEffect(() => {
+    if (!leaveGone) return;
+    afterLeave.current = null;
+    refocusAfterLeave.current = true;
+    setLeaveOpen(false);
+  }, [leaveGone]);
+  // After the dialog's own focus return (its cleanup runs first, in the same commit).
+  useEffect(() => {
+    if (leaveOpen || !refocusAfterLeave.current) return;
+    refocusAfterLeave.current = false;
+    window.scrollTo(0, 0);
+    (summaryRef.current ?? menuHeadingRef.current)?.focus({ preventScroll: true });
+  }, [leaveOpen]);
   const back: BarBack | null = active
     ? {
         // SCRUM-309: a "Bear picks a game" lesson goes back to the course choice.
@@ -487,6 +505,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
               backLabel={picks.game ? t.bearPicks.stop : lessonKind.backLabel}
               backIcon={picks.game ? 'door' : 'list'}
               againPending={lessonKind.againPending}
+              againNote={lessonKind.againNote}
             />
           ) : (
             lessonKind.practice()
@@ -512,6 +531,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             code={duoState.room?.code ?? null}
             signedIn={!!account}
             headingRef={menuHeadingRef}
+            keysActive={!modalOpen}
             onPexeso={duoState.openHub}
             onSize={duoState.setSize}
             onCreate={duoState.create}

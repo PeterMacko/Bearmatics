@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { RoomSnapshot } from '../../shared/roomsProtocol';
 import App from '../App';
@@ -21,6 +22,10 @@ import { DUO_GIVE_UP_MS, DUO_ROOM_KEY } from './useDuoState';
 type Fake = {
   calls: string[];
   emit: (e: RoomClientEvent) => void;
+  /** The client's connection status (tests set 'reconnecting'). */
+  status: string;
+  /** Subscribed listeners right now. */
+  listeners: Set<(e: RoomClientEvent) => void>;
 };
 const h = vi.hoisted(() => ({ clients: [] as Fake[] }));
 vi.mock('../rooms/roomClient', () => ({
@@ -28,7 +33,9 @@ vi.mock('../rooms/roomClient', () => ({
     const listeners = new Set<(e: RoomClientEvent) => void>();
     const fake: Fake = {
       calls: [],
-      emit: (e) => listeners.forEach((fn) => fn(e)),
+      emit: (e) => [...listeners].forEach((fn) => fn(e)),
+      status: 'open',
+      listeners,
     };
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
@@ -45,7 +52,9 @@ vi.mock('../rooms/roomClient', () => ({
         return () => listeners.delete(fn);
       },
       state: null,
-      status: 'open',
+      get status() {
+        return fake.status;
+      },
     };
   },
 }));
@@ -242,6 +251,7 @@ describe('Join keypad (AC 2, 11)', () => {
     toHub(6, 'sk');
     click(button('Pripojiť sa'));
     expect(heading()).toHaveTextContent('Napíš kód od kamaráta');
+    wait(700); // the keypad ignores taps in its first 600 ms (the rest of the Join tap)
     const keypad = screen.getByRole('group', { name: 'Klávesy kódu' });
     expect(
       within(keypad)
@@ -553,6 +563,8 @@ describe('points (AC 13)', () => {
       return reply({ error: 'not_found' }, 404);
     });
   }
+  // A finished 10-picture board (the snapshot's board matches its size).
+  const board = Array.from({ length: 20 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
   async function game(you: 1 | 2, scores: [number, number], winner: 1 | 2 | null) {
     vi.useRealTimers();
     const calls = signedIn();
@@ -567,7 +579,9 @@ describe('points (AC 13)', () => {
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
     );
-    send(snap({ you, size: 10, phase: 'ended', scores, result: { winner } }), { k: 'end' });
+    send(snap({ you, size: 10, phase: 'ended', scores, result: { winner }, board }), {
+      k: 'end',
+    });
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(1),
     );
@@ -598,6 +612,322 @@ describe('points (AC 13)', () => {
           points === 2 ? /\+2 points/ : /\+1 point/,
         ),
       );
+      // Code review: the same ended room again (a reconnect), the friend's Play again and the
+      // friend leaving the end screen save nothing more; the points stay on the summary.
+      const end = { you, size: 10, phase: 'ended', scores, result: { winner }, board } as const;
+      send(snap(end));
+      send(snap({ ...end, again: you === 1 ? [false, true] : [true, false] }), {
+        k: 'again',
+        seat: you === 1 ? 2 : 1,
+      });
+      act(() => client().emit({ type: 'friend', status: 'left' }));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1);
+      expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(1);
+      expect(document.querySelector('.summary')).toHaveTextContent(
+        points === 2 ? /\+2 points/ : /\+1 point/,
+      );
     },
   );
+  async function started() {
+    vi.useRealTimers();
+    const calls = signedIn();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
+    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(button('Start a game'), { detail: 0 });
+    send(snap(), { k: 'joined' });
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
+    );
+    return calls;
+  }
+  test('a game left mid-way saves no points: the friend leaves', async () => {
+    const calls = await started();
+    act(() => client().emit({ type: 'friend', status: 'left' }));
+    expect(heading()).toHaveTextContent('Your friend left');
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(0);
+  });
+  test('a game left mid-way saves no points: Back and Leave', async () => {
+    const calls = await started();
+    fireEvent.click(
+      within(screen.getByRole('navigation')).getByRole('button', { name: 'Choose a game' }),
+      { detail: 0 },
+    );
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Choose a new trail' }),
+      { detail: 0 },
+    );
+    expect(heading()).toHaveTextContent('Choose a game');
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(0);
+  });
+  test('signed out: a whole game sends no points requests', async () => {
+    vi.useRealTimers();
+    const calls = fakeServer(() => reply({ error: 'not_signed_in' }, 401));
+    render(<App />);
+    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(button('Start a game'), { detail: 0 });
+    send(snap(), { k: 'joined' });
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 } }), {
+      k: 'end',
+    });
+    expect(document.querySelector('.summary')).not.toBeNull();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(calls.filter((c) => c.path.startsWith('/api/progress/lessons'))).toHaveLength(0);
+  });
+});
+
+// SCRUM-368 code review (app findings A1-A5 and the Lows): each test failed before its fix.
+describe('code review fixes (SCRUM-373)', () => {
+  const play = (o: Partial<RoomSnapshot> = {}) => {
+    toHub();
+    click(button('Start a game'));
+    send(snap(o), { k: 'joined' });
+    wait(700);
+  };
+  const ended = (o: Partial<RoomSnapshot> = {}) => {
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 }, ...o }), {
+      k: 'end',
+    });
+  };
+  const askLeave = () => {
+    click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Choose a game' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  };
+
+  test('A1: the friend leaves while the leave question is open: it closes, the message stays', () => {
+    play();
+    askLeave();
+    act(() => client().emit({ type: 'friend', status: 'left' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(heading()).toHaveTextContent('Your friend left');
+    expect(heading()).toHaveFocus();
+    wait(700);
+    click(button('Back to menu'));
+    expect(heading()).toHaveTextContent('Choose a game');
+  });
+  test('A1: the game ends while the leave question is open: it closes, the end screen stays', () => {
+    play({ turn: 2 });
+    askLeave();
+    ended({ turn: 2, scores: [2, 4], result: { winner: 2 } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const summary = document.querySelector<HTMLElement>('.summary')!;
+    expect(summary).toHaveTextContent('You found 2, Friend found 4');
+    expect(heading()).toHaveTextContent('Look how far you’ve come!');
+    expect(heading()).toHaveFocus();
+    // A later Back is a plain Back again (no follow-up left over from the closed question).
+    wait(700);
+    click(within(summary).getByRole('button', { name: 'Choose a game' }));
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test.each(['friend-left', 'closed snapshot'] as const)(
+    'A2: the friend leaves the end screen (%s): this summary stays, Play again unavailable',
+    (how) => {
+      play();
+      ended();
+      const summary = document.querySelector<HTMLElement>('.summary')!;
+      if (how === 'friend-left') act(() => client().emit({ type: 'friend', status: 'left' }));
+      else send(snap({ phase: 'closed', scores: [4, 2], result: { winner: 1 } }));
+      expect(document.querySelector('.summary')).toBe(summary);
+      expect(summary).toHaveTextContent('You found 4, Friend found 2');
+      expect(summary).toHaveTextContent('Well played, both of you!');
+      const note = summary.querySelector('.duo-again-wait')!;
+      expect(note).toHaveTextContent('Your friend left');
+      const again = button('Play again');
+      expect(again).toHaveAttribute('aria-disabled', 'true');
+      expect(again).toHaveAccessibleDescription('Your friend left');
+      expect(client().calls).toContain('close');
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      wait(700);
+      click(again);
+      expect(client().calls).not.toContain('again');
+      expect(document.querySelector('.summary')).toBe(summary);
+      click(within(summary).getByRole('button', { name: 'Choose a game' }));
+      expect(heading()).toHaveTextContent('Choose a game');
+      expect(heading()).toHaveFocus();
+    },
+  );
+  test('A2: Slovak: the end screen says "Kamarát odišiel"', () => {
+    toHub(6, 'sk');
+    click(button('Začať hru'));
+    send(snap(), { k: 'joined' });
+    ended();
+    act(() => client().emit({ type: 'friend', status: 'left' }));
+    expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Kamarát odišiel');
+  });
+
+  test('A3: no level pill and no Logic/level words in the 2-player game or its end screen', () => {
+    play({ size: 10, board: Array.from({ length: 20 }, () => null) });
+    expect(document.querySelector('.duo-practice')).not.toBeNull();
+    expect(document.querySelector('.level-pill')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Level|Logic/);
+    ended({
+      size: 10,
+      board: Array.from({ length: 20 }, () => ({ p: 'ball', found: true, by: 1 }) as const),
+    });
+    expect(document.querySelector('.summary')).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/Level|Logic/);
+  });
+
+  test('A4: StrictMode (dev double mount): a stored code still comes back; no socket left open', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '0042');
+    const { unmount } = render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    // Every client but the live one was closed; the live one has exactly one listener.
+    expect(h.clients.slice(0, -1).every((c) => c.calls.includes('close'))).toBe(true);
+    expect(client().calls).toEqual(['join 0042']);
+    expect(client().listeners.size).toBe(1);
+    send(snap({ code: '0042', you: 2 }));
+    expect(cards()).toHaveLength(12);
+    unmount();
+    expect(client().calls).toContain('close');
+    expect(client().listeners.size).toBe(0);
+  });
+  test('A4: StrictMode with no answer: the 8 s fallback still says "doesn’t work right now"', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '0042');
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    expect(heading()).toHaveTextContent('Connecting again…');
+    wait(DUO_GIVE_UP_MS);
+    expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+  });
+
+  const typed = () => document.querySelector('.duo-tiles')!.getAttribute('aria-label');
+  test('A5: the rest of the Join tap (double tap, quick second tap) types nothing', () => {
+    toHub();
+    click(button('Join a game'));
+    fireEvent.click(screen.getByRole('button', { name: '7, owl' }), { detail: 2 });
+    click(screen.getByRole('button', { name: '4, duck' }));
+    expect(typed()).toBe('No number typed yet');
+    // Keyboard activation (detail 0) is never held back.
+    fireEvent.click(screen.getByRole('button', { name: '4, duck' }), { detail: 0 });
+    expect(typed()).toBe('Code typed so far: 4, duck');
+    fireEvent.click(screen.getByRole('button', { name: 'Erase' }), { detail: 0 });
+    expect(typed()).toBe('No number typed yet');
+  });
+  test('A5: after "Type the code again" too; then fast repeated taps type 1111', () => {
+    toHub();
+    click(button('Join a game'));
+    for (const k of '1234') fireEvent.keyDown(window, { key: k });
+    act(() => client().emit({ type: 'ended', reason: 'no-game' }));
+    wait(700);
+    click(button('Type the code again'));
+    fireEvent.click(screen.getByRole('button', { name: '7, owl' }), { detail: 2 });
+    click(screen.getByRole('button', { name: '4, duck' }));
+    click(screen.getByRole('button', { name: 'Erase' }));
+    expect(typed()).toBe('No number typed yet');
+    wait(700);
+    // A fast child: four taps on the same key count as a quadruple click (detail 1..4).
+    const one = screen.getByRole('button', { name: '1, dog' });
+    for (const detail of [1, 2, 3, 4]) fireEvent.click(one, { detail });
+    expect(client().calls).toEqual(['join 1111']);
+  });
+
+  test('keys: a held-down key (auto-repeat) types once; nothing is typed behind Settings', () => {
+    toHub();
+    click(button('Join a game'));
+    fireEvent.keyDown(window, { key: '1' });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: '1', repeat: true });
+    expect(typed()).toBe('Code typed so far: 1, dog');
+    fireEvent.click(button('Settings'));
+    fireEvent.keyDown(window, { key: '5' });
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    fireEvent.click(button('Close settings'));
+    expect(typed()).toBe('Code typed so far: 1, dog');
+    fireEvent.keyDown(window, { key: '2' });
+    expect(typed()).toBe('Code typed so far: 1, dog; 2, mouse');
+  });
+
+  test('leaving while connecting again: the leave goes out once the room answers', () => {
+    play();
+    const old = client();
+    old.status = 'reconnecting';
+    askLeave();
+    click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Choose a new trail' }));
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+    expect(old.calls).not.toContain('leave');
+    // The connection comes back (the server sends the snapshot): now the friend is told.
+    old.status = 'open';
+    act(() => old.emit({ type: 'state', state: snap() }));
+    expect(old.calls.filter((c) => c === 'leave')).toHaveLength(1);
+    // The app stays on the game list (the late snapshot is not shown).
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(document.querySelector('.duo-practice')).toBeNull();
+  });
+  test('leaving while connecting again: no answer in 3 s, the connection just closes', () => {
+    play();
+    const old = client();
+    old.status = 'reconnecting';
+    askLeave();
+    click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Choose a new trail' }));
+    wait(2900);
+    expect(old.calls).not.toContain('close');
+    wait(200);
+    expect(old.calls).toContain('close');
+    expect(old.calls).not.toContain('leave');
+    expect(old.listeners.size).toBe(0);
+  });
+
+  test('the starter’s waiting room runs out: a gentle line and Start a game (not "No game")', () => {
+    toHub(10);
+    click(button('Start a game'));
+    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    act(() => client().emit({ type: 'ended', reason: 'expired' }));
+    expect(heading()).toHaveTextContent('That took too long');
+    expect(document.querySelector('.duo-screen')).toHaveTextContent(
+      'Nobody joined with the code. Start a new game.',
+    );
+    expect(heading()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
+    wait(700);
+    click(button('Start a game'));
+    expect(client().calls).toEqual(['create 10']);
+    expect(heading()).toHaveTextContent('Your game code');
+    // Back from the message: the hub.
+    act(() => client().emit({ type: 'ended', reason: 'no-game' }));
+    expect(heading()).toHaveTextContent('That took too long');
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('Play with a friend');
+  });
+  test('Slovak: the starter’s waiting room runs out', () => {
+    toHub(6, 'sk');
+    click(button('Začať hru'));
+    send(snap({ phase: 'waiting', board: [] }));
+    act(() => client().emit({ type: 'ended', reason: 'expired' }));
+    expect(heading()).toHaveTextContent('Trvalo to pridlho');
+    expect(document.querySelector('.duo-screen')).toHaveTextContent(
+      'S kódom sa nikto nepripojil. Začni novú hru.',
+    );
+  });
+
+  test.each([
+    ['no board', { board: undefined }],
+    ['short board', { board: [null] }],
+    ['bad phase', { phase: 'dancing' }],
+    ['bad seat', { you: 3 }],
+    ['bad scores', { scores: [1] }],
+    ['bad card', { board: Array.from({ length: 12 }, () => ({ p: 7 })) }],
+  ])('a malformed snapshot (%s) is dropped', (_, bad) => {
+    play();
+    const before = document.querySelector('.duo-practice')!.innerHTML;
+    send({ ...snap(), ...bad } as unknown as RoomSnapshot);
+    expect(document.querySelector('.duo-practice')!.innerHTML).toBe(before);
+    expect(cards()).toHaveLength(12);
+  });
 });

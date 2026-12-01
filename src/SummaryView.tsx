@@ -22,6 +22,7 @@ export default function SummaryView({
   backIcon = 'list',
   lines,
   againPending,
+  againNote,
 }: {
   t: Copy;
   eyebrow?: string;
@@ -48,6 +49,8 @@ export default function SummaryView({
   lines?: ReactNode;
   /** SCRUM-373: Play again waits for the friend: aria-disabled (never `disabled`: focus stays). */
   againPending?: boolean;
+  /** The id of the line saying why Play again is unavailable (SCRUM-368: the friend left). */
+  againNote?: string;
 }) {
   return (
     <section className="summary">
@@ -86,6 +89,7 @@ export default function SummaryView({
       <button
         className="primary"
         aria-disabled={againPending || undefined}
+        aria-describedby={againNote}
         onClick={(event) => {
           // Ignore the continuation click of the Finish gesture, not a deliberate replay.
           if (!ignoreRepeatClick(event) && !againPending) onAgain();

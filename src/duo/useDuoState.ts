@@ -5,7 +5,7 @@
 // The rooms server owns the rules (turns, pairs, 1.5 s close, Play again); this file only shows
 // its snapshots and sends taps. Nothing about the child is sent: a random tab id and the code.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RoomEvent, RoomSize, RoomSnapshot, Seat } from '../../shared/roomsProtocol';
+import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtocol';
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
 import type { PexesoLevel } from '../logic/pexeso';
@@ -23,8 +23,14 @@ export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
 /** No answer from the rooms server this long after Start/Join: "doesn't work right now". */
 export const DUO_GIVE_UP_MS = 8000;
 
-/** The child-friendly message screens. */
-export type DuoMessage = 'no-game' | 'full' | 'slow-down' | 'left' | 'offline';
+/** Leaving while the connection is down: wait this long for it to come back to say so. */
+export const DUO_LEAVE_WAIT_MS = 3000;
+
+/**
+ * The child-friendly message screens. `expired`: the starter's waiting room ran out (nobody
+ * joined with the code).
+ */
+export type DuoMessage = 'no-game' | 'full' | 'slow-down' | 'left' | 'offline' | 'expired';
 
 export type DuoScreen =
   /** "Games for two" from the home screen: the list of 2-player games (today Pexeso). */
@@ -52,9 +58,7 @@ export type DuoNews = Readonly<{
 /** Pexeso level (as the Logic menu shows it) for a board size (Play alone). */
 export const levelOfSize = (size: RoomSize): PexesoLevel => (size === 6 ? 6 : size === 10 ? 7 : 8);
 
-export type ClientFactory = () => RoomClient;
-const browserClient: ClientFactory = () =>
-  createRoomClient({ url: roomsUrl(window.location), tab: tabId() });
+const browserClient = () => createRoomClient({ url: roomsUrl(window.location), tab: tabId() });
 
 function storage(): Storage | null {
   try {
@@ -71,7 +75,7 @@ const storeCode = (code: string | null) => {
     // blocked storage: a reload simply does not come back to the game
   }
 };
-export const storedRoomCode = () => {
+const storedRoomCode = () => {
   let code: string | null = null;
   try {
     code = storage()?.getItem(DUO_ROOM_KEY) ?? null;
@@ -81,16 +85,14 @@ export const storedRoomCode = () => {
   return code && ROOM_CODE_RE.test(code) ? code : null;
 };
 
-const other = (s: Seat): Seat => (s === 1 ? 2 : 1);
-
 /** Points of a finished game for this device: win or draw 2, loss 1. */
-export function duoPoints(room: RoomSnapshot): number {
+function duoPoints(room: RoomSnapshot): number {
   const winner = room.result?.winner ?? null;
   return winner === null || winner === room.you ? 2 : 1;
 }
 
 /** The game as lesson progress: one "exercise" per pair; done when the room ended. */
-export function duoProgress(room: RoomSnapshot): LessonProgress {
+function duoProgress(room: RoomSnapshot): LessonProgress {
   const found = room.scores[0] + room.scores[1];
   const done = room.phase === 'ended';
   return {
@@ -105,11 +107,7 @@ export function duoProgress(room: RoomSnapshot): LessonProgress {
   };
 }
 
-export function useDuoState({
-  makeClient = browserClient,
-}: {
-  makeClient?: ClientFactory;
-} = {}) {
+export function useDuoState() {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
   const [size, setSize] = useState<RoomSize>(6);
@@ -118,6 +116,11 @@ export function useDuoState({
   const [news, setNews] = useState<DuoNews | null>(null);
   /** Counts boards that started on this device (each one is a points run). */
   const [boardRun, setBoardRun] = useState(0);
+  /**
+   * The friend left after the game ended: the end screen stays (this child's result), the room
+   * is gone, so Play again is unavailable.
+   */
+  const [friendGone, setFriendGone] = useState(false);
   const client = useRef<RoomClient | null>(null);
   const off = useRef<(() => void) | null>(null);
   const giveUp = useRef(0);
@@ -132,20 +135,45 @@ export function useDuoState({
     setShownAt((n) => n + 1);
   }, []);
 
-  const drop = useCallback((how: 'leave' | 'close') => {
+  /** Stops listening to the room connection and closes it; the shown room stays. */
+  const release = useCallback((how: 'leave' | 'close') => {
     window.clearTimeout(giveUp.current);
     off.current?.();
     off.current = null;
     const c = client.current;
     client.current = null;
-    if (c) {
-      if (how === 'leave') c.leave();
-      else c.close();
-    }
-    last.current = null;
-    setRoom(null);
-    setNews(null);
+    if (!c) return;
+    if (how === 'close') return c.close();
+    if (c.status === 'open' || c.status === 'ended') return c.leave();
+    // Connecting (again): a leave now would be lost and the friend would wait up to 10 minutes.
+    // Keep the connection a moment and leave as soon as the room answers.
+    let timer = 0;
+    const stop = c.subscribe((e) => {
+      if (e.type === 'state') {
+        stop();
+        window.clearTimeout(timer);
+        c.leave();
+      } else if (e.type === 'ended') {
+        stop();
+        window.clearTimeout(timer);
+      }
+    });
+    timer = window.setTimeout(() => {
+      stop();
+      c.close();
+    }, DUO_LEAVE_WAIT_MS);
   }, []);
+
+  const drop = useCallback(
+    (how: 'leave' | 'close') => {
+      release(how);
+      last.current = null;
+      setRoom(null);
+      setNews(null);
+      setFriendGone(false);
+    },
+    [release],
+  );
 
   /** The room is over for this tab: show a message (or none: back to the game list). */
   const finish = useCallback(
@@ -157,25 +185,47 @@ export function useDuoState({
     [drop, setScreen],
   );
 
+  /**
+   * The friend left. During a game it is over ("Your friend left"); on the end screen this
+   * child's result stays and only Play again goes away (SCRUM-368 review).
+   */
+  const friendLeft = useCallback(
+    (ended: boolean) => {
+      if (!ended || screenRef.current?.kind !== 'game') return finish('left');
+      release('close');
+      storeCode(null);
+      setFriendGone(true);
+    },
+    [finish, release],
+  );
+
   const onEvent = useCallback(
     (e: RoomClientEvent) => {
       if (e.type === 'status') return setConn(e.status);
       if (e.type === 'friend') {
-        if (e.status === 'left') finish('left');
+        if (e.status === 'left') friendLeft(last.current?.phase === 'ended');
         return;
       }
       if (e.type === 'ended') {
-        const rejoining = screenRef.current?.kind === 'rejoin';
-        const inGame = screenRef.current?.kind === 'game';
+        const kind = screenRef.current?.kind;
         switch (e.reason) {
           case 'left':
             return;
           case 'no-game':
           case 'expired':
-            // A deleted room: after a reload just the game list; during a game it is over.
-            return finish(rejoining ? null : inGame ? 'left' : 'no-game');
+            // A deleted room: after a reload just the game list; during a game it is over; the
+            // starter's waiting room ran out (nobody joined).
+            return finish(
+              kind === 'rejoin'
+                ? null
+                : kind === 'game'
+                  ? 'left'
+                  : kind === 'code'
+                    ? 'expired'
+                    : 'no-game',
+            );
           case 'full':
-            return finish(rejoining ? 'offline' : 'full');
+            return finish(kind === 'rejoin' ? 'offline' : 'full');
           case 'slow-down':
             return finish('slow-down');
           default:
@@ -183,12 +233,14 @@ export function useDuoState({
         }
       }
       if (e.type !== 'state') return;
+      const s = e.state;
+      // The server is ours, but a broken snapshot must not break the screen: drop it.
+      if (!isSnapshot(s)) return;
       window.clearTimeout(giveUp.current);
       setConn('open'); // a snapshot came through: connected
-      const s = e.state;
       const before = last.current;
+      if (s.phase === 'closed') return friendLeft(before?.phase === 'ended');
       last.current = s;
-      if (s.phase === 'closed') return finish('left');
       storeCode(s.code);
       setRoom(s);
       setSize(s.size); // Play alone later uses the same board size
@@ -206,7 +258,7 @@ export function useDuoState({
         if (screenRef.current?.kind !== 'code') setScreen({ kind: 'code' });
       } else if (screenRef.current?.kind !== 'game') setScreen({ kind: 'game' });
     },
-    [finish, setScreen],
+    [finish, friendLeft, setScreen],
   );
 
   const connect = useCallback(
@@ -216,7 +268,7 @@ export function useDuoState({
         finish('offline');
         return;
       }
-      const c = makeClient();
+      const c = browserClient();
       client.current = c;
       off.current = c.subscribe(onEvent);
       setConn('connecting');
@@ -225,27 +277,21 @@ export function useDuoState({
       }, DUO_GIVE_UP_MS);
       start(c);
     },
-    [drop, finish, makeClient, onEvent],
+    [drop, finish, onEvent],
   );
 
-  // A reload during a game comes back to it (same tab id = same seat).
-  const restored = useRef(false);
+  // A reload during a game comes back to it (same tab id = same seat). Unmounting closes the
+  // connection (no socket, heartbeat or timer left behind); React's StrictMode mounts twice in
+  // development, so the second mount connects again (the stored code is still there).
   useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
     const code = storedRoomCode();
-    if (!code) return;
-    setScreen({ kind: 'rejoin' });
-    connect((c) => c.join(code));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, on the first render
+    if (code) {
+      setScreen({ kind: 'rejoin' });
+      connect((c) => c.join(code));
+    }
+    return () => drop('close');
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per mount
   }, []);
-  useEffect(
-    () => () => {
-      window.clearTimeout(giveUp.current);
-      off.current?.();
-    },
-    [],
-  );
 
   /** "Games for two" on the home screen: the list of 2-player games. */
   const openGames = () => setScreen({ kind: 'games' });
@@ -259,22 +305,26 @@ export function useDuoState({
     connect((c) => c.create(size));
   };
   const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
-  const typeDigit = (digit: number) => {
-    const s = screenRef.current;
-    if (s?.kind !== 'join' || s.joining || s.digits.length >= 4) return;
-    const digits = s.digits + String(digit);
-    const next = { kind: 'join', digits, joining: digits.length === 4 } as const;
-    screenRef.current = next;
-    setScreenState(next);
-    if (digits.length === 4) connect((c) => c.join(digits));
-  };
-  const erase = () => {
+  // Stable (the keypad's hardware-key listener subscribes once per screen).
+  const typeDigit = useCallback(
+    (digit: number) => {
+      const s = screenRef.current;
+      if (s?.kind !== 'join' || s.joining || s.digits.length >= 4) return;
+      const digits = s.digits + String(digit);
+      const next = { kind: 'join', digits, joining: digits.length === 4 } as const;
+      screenRef.current = next;
+      setScreenState(next);
+      if (digits.length === 4) connect((c) => c.join(digits));
+    },
+    [connect],
+  );
+  const erase = useCallback(() => {
     const s = screenRef.current;
     if (s?.kind !== 'join' || s.joining || !s.digits) return;
     const next = { ...s, digits: s.digits.slice(0, -1) };
     screenRef.current = next;
     setScreenState(next);
-  };
+  }, []);
   const flip = (index: number) => client.current?.flip(index);
   const playAgain = () => client.current?.playAgain();
   /**
@@ -341,10 +391,57 @@ export function useDuoState({
     playAgain,
     end,
     back,
+    /** The friend left the end screen: Play again is unavailable. */
+    friendGone,
     /** A menu-like duo screen is up (not the game). */
     menuScreen: screen !== null && screen.kind !== 'game',
-    friendSeat: room ? other(room.you) : null,
   };
 }
 
 export type DuoState = ReturnType<typeof useDuoState>;
+
+const PHASES: readonly unknown[] = ['waiting', 'playing', 'ended', 'closed'];
+const isSeat = (v: unknown) => v === 1 || v === 2;
+const isPair = (v: unknown, item: (x: unknown) => boolean) =>
+  Array.isArray(v) && v.length === 2 && v.every(item);
+const isCard = (c: unknown) => {
+  if (c === null) return true;
+  if (typeof c !== 'object') return false;
+  const o = c as Record<string, unknown>;
+  return (
+    typeof o.p === 'string' &&
+    (o.found === false || (o.found === true && (o.by === null || isSeat(o.by))))
+  );
+};
+
+/**
+ * A light shape check of a server snapshot (what the screens read): a malformed one is dropped
+ * instead of breaking the screen.
+ */
+function isSnapshot(s: unknown): s is RoomSnapshot {
+  if (typeof s !== 'object' || s === null) return false;
+  const o = s as Record<string, unknown>;
+  const size = o.size;
+  if (size !== 6 && size !== 10 && size !== 15) return false;
+  const board = o.board;
+  const waiting = o.phase === 'waiting' || o.phase === 'closed';
+  return (
+    typeof o.code === 'string' &&
+    ROOM_CODE_RE.test(o.code) &&
+    PHASES.includes(o.phase) &&
+    isSeat(o.you) &&
+    isSeat(o.turn) &&
+    Array.isArray(board) &&
+    (board.length === size * 2 || (waiting && board.length === 0)) &&
+    board.every(isCard) &&
+    Array.isArray(o.open) &&
+    o.open.every((i) => Number.isInteger(i)) &&
+    typeof o.closing === 'boolean' &&
+    isPair(o.scores, (n) => Number.isInteger(n)) &&
+    isPair(o.again, (b) => typeof b === 'boolean') &&
+    (o.result === null ||
+      (typeof o.result === 'object' && isSeatOrNull((o.result as { winner?: unknown }).winner))) &&
+    typeof o.friend === 'string'
+  );
+}
+const isSeatOrNull = (v: unknown) => v === null || isSeat(v);

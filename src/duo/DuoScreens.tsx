@@ -3,7 +3,7 @@ import { ROOM_SIZES, type RoomSize } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
-import { ignoreSettlingTap, useAppearedAt } from '../tapGuard';
+import { ignoreSettlingTap, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
 import { digitName } from './codePictures';
@@ -100,6 +100,8 @@ type Props = {
   code: string | null;
   signedIn: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Hardware keys type the code (false while a window, e.g. Settings, is open over it). */
+  keysActive: boolean;
   /** The game list's Pexeso: the hub. */
   onPexeso: () => void;
   onSize: (size: RoomSize) => void;
@@ -233,10 +235,22 @@ export default function DuoScreens(props: Props) {
         </div>
       </section>
     );
-  if (screen.kind === 'join') return <JoinScreen {...props} screen={screen} shownAt={key} />;
+  if (screen.kind === 'join') return <JoinScreen {...props} screen={screen} guardAt={shownAt} />;
   if (screen.kind === 'message')
     return <MessageScreen {...props} message={screen.message} guardAt={shownAt} />;
   return null;
+}
+
+/**
+ * A key on the keypad: a pointer tap in the first 600 ms after the keypad appeared is the rest of
+ * the tap that opened it (Join, Type the code again) and is ignored. After that every tap counts,
+ * also quick repeats on the same key (a code like 1111 is a "quadruple click", detail 1-4).
+ * Keyboard activation (detail 0) always works.
+ */
+function keyTooSoon(event: MouseEvent, shownAt: number | null) {
+  if (event.detail === 0 || !tooSoonAfter(shownAt)) return false;
+  event.preventDefault();
+  return true;
 }
 
 /** Join: the typed tiles and the big keypad (number + picture on every key; hardware digits too). */
@@ -244,13 +258,20 @@ function JoinScreen({
   t,
   screen,
   headingRef,
+  keysActive,
+  guardAt,
   onDigit,
   onErase,
-}: Props & { screen: Extract<DuoScreen, { kind: 'join' }> }) {
+}: Props & {
+  screen: Extract<DuoScreen, { kind: 'join' }>;
+  guardAt: { current: number | null };
+}) {
   const d = t.duo;
   useEffect(() => {
+    if (!keysActive) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // A held-down key repeats: one digit per press.
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if (/^[0-9]$/.test(event.key)) {
         event.preventDefault();
         onDigit(Number(event.key));
@@ -261,7 +282,7 @@ function JoinScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDigit, onErase]);
+  }, [keysActive, onDigit, onErase]);
   const typed = screen.digits;
   // Calculator order like the app's number pad: 7 8 9 / 4 5 6 / 1 2 3 / 0 and Erase.
   const keys = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0];
@@ -288,7 +309,9 @@ function JoinScreen({
               className={`duo-key duo-key-${n}`}
               aria-label={digitName(d.names, n)}
               aria-disabled={busy}
-              onClick={() => onDigit(n)}
+              onClick={(event) => {
+                if (!keyTooSoon(event, guardAt.current)) onDigit(n);
+              }}
             >
               <span className="duo-key-digit" aria-hidden="true">
                 {n}
@@ -303,7 +326,9 @@ function JoinScreen({
             className="duo-key duo-key-erase"
             aria-label={d.erase}
             aria-disabled={busy || !typed || undefined}
-            onClick={onErase}
+            onClick={(event) => {
+              if (!keyTooSoon(event, guardAt.current)) onErase();
+            }}
           >
             <span aria-hidden="true">⌫</span>
           </button>
@@ -319,8 +344,9 @@ function JoinScreen({
 const MESSAGES: Record<
   DuoMessage,
   {
-    title: 'noGameTitle' | 'fullTitle' | 'slowTitle' | 'leftTitle' | 'offlineTitle';
-    text: 'noGameText' | 'fullText' | 'slowText' | 'leftText' | 'offlineText';
+    title:
+      'noGameTitle' | 'fullTitle' | 'slowTitle' | 'leftTitle' | 'offlineTitle' | 'expiredTitle';
+    text: 'noGameText' | 'fullText' | 'slowText' | 'leftText' | 'offlineText' | 'expiredText';
   }
 > = {
   'no-game': { title: 'noGameTitle', text: 'noGameText' },
@@ -328,14 +354,19 @@ const MESSAGES: Record<
   'slow-down': { title: 'slowTitle', text: 'slowText' },
   left: { title: 'leftTitle', text: 'leftText' },
   offline: { title: 'offlineTitle', text: 'offlineText' },
+  expired: { title: 'expiredTitle', text: 'expiredText' },
 };
 
-/** Wrong/expired code, full, slow down, friend left, can't connect: the bear says it gently. */
+/**
+ * Wrong/expired code, full, slow down, friend left, can't connect, the starter's code ran out:
+ * the bear says it gently.
+ */
 function MessageScreen({
   t,
   message,
   headingRef,
   guardAt,
+  onCreate,
   onRetry,
   onPlayAlone,
   onMenu,
@@ -376,6 +407,17 @@ function MessageScreen({
                 {d.backToMenu}
               </button>
             </>
+          ) : message === 'expired' ? (
+            <button
+              type="button"
+              className="primary duo-start"
+              onClick={(event) => {
+                if (!guard(event, guardAt.current)) onCreate();
+              }}
+            >
+              <Icon name="play" />
+              {d.startGame}
+            </button>
           ) : (
             <button
               type="button"

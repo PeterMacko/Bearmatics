@@ -6,6 +6,9 @@ import type { LessonRun } from '../lesson/useLessonRun';
 import DuoGameView from './DuoGameView';
 import type { DuoState } from './useDuoState';
 
+/** The end screen's line under the counts (waiting for the friend's Play again / friend left). */
+const AGAIN_NOTE = 'duo-again-note';
+
 export function useDuoLesson(
   state: DuoState,
   {
@@ -19,7 +22,7 @@ export function useDuoLesson(
     play: (cue: 'flip' | 'correct') => void;
   },
 ) {
-  const { room, news, boardRun, running } = state;
+  const { room, news, boardRun, running, friendGone } = state;
   const { presentation, freshRun, beginDuo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -72,13 +75,19 @@ export function useDuoLesson(
               <p className="first-try duo-end-praise">
                 {room.result?.winner === null ? d.endDraw : d.endPraise}
               </p>
-              <p className="duo-again-wait" role="status" aria-live="polite">
-                {room.again[room.you - 1] && !room.again[2 - room.you] ? d.againWaiting : ''}
+              {/* The friend left the end screen: Play again is unavailable, this line says why. */}
+              <p id={AGAIN_NOTE} className="duo-again-wait" role="status" aria-live="polite">
+                {friendGone
+                  ? d.leftTitle
+                  : room.again[room.you - 1] && !room.again[2 - room.you]
+                    ? d.againWaiting
+                    : ''}
               </p>
             </>
           ),
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
-          againPending: room.again[room.you - 1],
+          againPending: room.again[room.you - 1] || friendGone,
+          againNote: friendGone ? AGAIN_NOTE : undefined,
           onAgain: state.playAgain,
           // Back (app bar, end screen) goes to the game list (useDuoState.end → games).
           backLabel: d.gamesChoose,
