@@ -361,15 +361,21 @@ test.each([
 );
 
 test.each([
-  ['en', 'Every screen has its own web address, so you can bookmark it or share it.'],
+  [
+    'en',
+    'Every menu and page of the app has its own web address, so it can be bookmarked or shared. A lesson’s address opens its level menu; the lesson starts with a tap.',
+  ],
   [
     'sk',
-    'Každá obrazovka má vlastnú webovú adresu, takže si ju môžeš uložiť medzi záložky alebo poslať ďalej.',
+    'Každá ponuka a stránka aplikácie má vlastnú webovú adresu, takže sa dá uložiť medzi záložky alebo poslať ďalej. Adresa lekcie otvorí ponuku jej úrovne; lekcia sa začne až ťuknutím.',
   ],
 ] as const)(
-  'SCRUM-377: the %s About page says every screen has its own address',
+  'SCRUM-377: the %s About page says menus and pages have their own address, next to the intro',
   (language, line) => {
     render(<AboutPage language={language} />);
-    expect(screen.getByText(line)).toBeInTheDocument();
+    const said = screen.getByText(line);
+    // Right after the intro (about the whole app), not in "How a lesson works".
+    expect(said.previousElementSibling).toHaveClass('about-intro');
+    expect(aboutCopy[language].lesson.some((item) => item.includes('web'))).toBe(false);
   },
 );
