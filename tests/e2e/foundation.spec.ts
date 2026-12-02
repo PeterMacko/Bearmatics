@@ -23,7 +23,8 @@ for (const [level, size] of [0, 1, 2, 3, 4, 5, 6, 7].flatMap((level) =>
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
     await openCourseLevel(page, level);
-    await expect(page).toHaveTitle('Bearmatics');
+    // SCRUM-377: the title names the course menu.
+    await expect(page).toHaveTitle(/^(Small maths|Maths)(, level \d)? – Bearmatics$/);
     await page.getByRole('radio', { name: `${size} exercises`, exact: true }).check();
     await page.getByRole('button', { name: 'Let’s count' }).click();
     const originalFacts: string[] = [];

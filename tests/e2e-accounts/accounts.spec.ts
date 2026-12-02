@@ -369,7 +369,8 @@ test('the address bar cannot put a message on the sign-in screen (QA114-04)', as
   await page.goto('/?account=Your%20password%20expired%2C%20enter%20it%20at%20evil.example');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByText('evil.example', { exact: false })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
+  // SCRUM-377: the result leaves the address, which then names the screen.
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
   await page.goto('/?account=google-failed');
   await expect(page.getByText('Google sign-in did not work. Try again.')).toBeVisible();
 });
@@ -402,7 +403,8 @@ test('Google: first sign-in asks for nickname, bear and parent; later sign-ins g
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('link', { name: 'Continue with Google' }).click();
   await expect(page.getByRole('heading', { name: 'Almost done!' })).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  // SCRUM-377: the result leaves the address, which then names the screen.
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
   await page.getByLabel('Nickname').fill('Maculko');
   // SCRUM-249: 4 random looks; dress the third one and keep it.
   const picker = page.getByRole('group', { name: 'Choose your bear' });

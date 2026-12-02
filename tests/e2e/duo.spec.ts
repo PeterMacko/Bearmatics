@@ -720,7 +720,7 @@ for (const sk of [false, true])
 // SCRUM-368: "Games for two" is the last home card (not a course): its game list leads to the
 // hub; Back goes hub → game list → home; a reload on the list or the hub shows home (like a
 // reload on a level menu). The game list fits every defined device without page scroll.
-test('Games for two: home card → game list → hub, Back paths, reload goes home', async ({
+test('Games for two: home card → game list → hub, Back paths, reload stays (SCRUM-377)', async ({
   browser,
 }) => {
   const page = await duoPage(browser);
@@ -728,15 +728,13 @@ test('Games for two: home card → game list → hub, Back paths, reload goes ho
   await expect(page.locator('.course-option').last()).toHaveClass(/course-duo/);
   await openGames(page);
   await expect(page.locator('.duo-game-list .course-option')).toHaveCount(1);
+  // SCRUM-377: a reload shows the same screen (its address), without any room.
   await page.reload();
-  await expect(page.locator('.course-choice h2')).toBeVisible();
-  await openGames(page);
+  await expect(page.locator('.duo-games h2')).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.locator('.duo-game-pexeso').click();
   await expect(page.locator('.duo-hub h2')).toBeFocused();
   await page.reload();
-  await expect(page.locator('.course-choice h2')).toBeVisible();
-  await openGames(page);
-  await page.locator('.duo-game-pexeso').click();
   await expect(page.locator('.duo-hub h2')).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Back' }).click();

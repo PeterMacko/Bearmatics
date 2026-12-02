@@ -83,9 +83,9 @@ test('English: 1/2 after two plays, the calculation on the summary, the top-leve
   await expect(radio(page, 7)).not.toHaveAccessibleName(/Next play/);
   await playLevel(page, 7);
   await expect(page.locator('.points-added')).toHaveText('+5 points');
-  // The counts stay on this device after a reload (same account, same day).
+  // The counts stay on this device after a reload (same account, same day). SCRUM-377: the
+  // reload shows the Maths menu again (the lesson's address opens its level menu).
   await page.reload();
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
   await expect(level(page, 1).locator('.next-play')).toHaveText('1/2');
   await expect(level(page, 7).locator('.next-play')).toHaveCount(0);
 });

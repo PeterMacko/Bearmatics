@@ -75,9 +75,10 @@ test('age screen, next-game screen, Choose another, remembered age and count', a
     expect(await game(page)).not.toBe(before);
     await page.waitForTimeout(SETTLE_WAIT_MS);
   }
-  // Next time the mode opens: no age question, the count from last time.
+  // Next time the mode opens: no age question, the count from last time. SCRUM-377: a reload
+  // on Bear picks opens it again.
   await page.reload();
-  await openMode(page);
+  await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(heading(page)).toHaveText('The bear picked this game');
   await until(page, NOT_PEXESO);
   await expect(page.getByRole('radio', { name: '10 exercises' })).toBeChecked();
