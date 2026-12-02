@@ -735,7 +735,9 @@ test('Games for two: home card → game list → hub, Back paths, reload stays (
   await page.locator('.duo-game-pexeso').click();
   await expect(page.locator('.duo-hub h2')).toBeFocused();
   await page.reload();
-  await expect(page.locator('.duo-hub h2')).toBeFocused();
+  // SCRUM-381: like every screen opened from an address, no heading focus on load.
+  await expect(page.locator('.duo-hub h2')).toBeVisible();
+  await expect(page.locator('.duo-hub h2')).not.toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.locator('.duo-games h2')).toBeFocused();
