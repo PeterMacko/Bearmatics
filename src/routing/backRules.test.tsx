@@ -144,6 +144,18 @@ describe('browser Back with a window open', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('9');
   });
+
+  it('closes the level-age popup and keeps the menu', async () => {
+    render(<App />);
+    click('Logic');
+    const badge = document.querySelector<HTMLElement>('.level-option.level-3 .level-age')!;
+    fireEvent.pointerDown(badge);
+    fireEvent.click(badge);
+    expect(document.querySelector('.level-age-popup')).not.toBeNull();
+    await browser(-1, '/en/logic/3');
+    expect(document.querySelector('.level-age-popup')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Level 3/ })).toBeChecked();
+  });
 });
 
 describe('history after leaving', () => {
@@ -210,6 +222,36 @@ describe('history after leaving', () => {
     await settled('/en/sign-in');
     expect(entry()).toMatchObject({ key: 'sign-in', prevKey: 'home', depth: 1 });
     await browser(-1, '/en/');
+  });
+});
+
+describe('the About link', () => {
+  it('stops history writes until the page comes back from the browser cache', () => {
+    render(<App />);
+    click('Settings');
+    const link = screen.getByRole('link', { name: 'About Bearmatics' });
+    // jsdom does not navigate: the app stays, as if the next page were still loading.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    click('Close settings');
+    click('Logic');
+    expect(where()).toBe('/en/');
+    // Back from About restores the page from the cache: the address catches up.
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(where()).toBe('/en/logic');
+  });
+
+  it('a click that opens a new tab (Ctrl) keeps the history writes', () => {
+    render(<App />);
+    click('Settings');
+    const link = screen.getByRole('link', { name: 'About Bearmatics' });
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link, { ctrlKey: true });
+    click('Close settings');
+    click('Logic');
+    expect(where()).toBe('/en/logic');
   });
 });
 
