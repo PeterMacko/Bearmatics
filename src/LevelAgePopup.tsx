@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackClose } from './routing/backWindows';
 
 /** How long the popup stays open by itself (Peter's SCRUM-308 round 2: "small popup"). */
 const AGE_POPUP_MS = 3000;
@@ -34,6 +35,8 @@ export default function LevelAgePopup({
   useLayoutEffect(() => {
     close.current = onClose;
   });
+  // SCRUM-381: browser Back closes the popup and keeps the menu.
+  useBackClose(onClose);
 
   useLayoutEffect(() => {
     const el = ref.current!;

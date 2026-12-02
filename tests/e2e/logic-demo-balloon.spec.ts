@@ -24,9 +24,10 @@ test('demo once per device: fresh device sees it; after it finished the next les
   await expect(page.locator('.logic-board')).toBeVisible();
   await expect(page.locator('.logic-board')).toBeFocused();
   await expect(page.locator('.logic-demo')).toHaveCount(0);
-  // A new visit (reload) on this device too.
+  // A new visit (reload) on this device too. SCRUM-377: the reload shows the Logic menu again
+  // (the lesson's address opens its level menu); level 1 as before.
   await page.reload();
-  await page.locator('.course-logic').click();
+  await page.locator('.logic-home .level-1').click();
   await page.locator('.logic-home .start-button').click();
   await expect(page.locator('.logic-board')).toBeVisible();
   await expect(page.locator('.logic-demo')).toHaveCount(0);

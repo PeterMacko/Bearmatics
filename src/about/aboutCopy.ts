@@ -36,6 +36,10 @@ export const aboutCopy = {
     pageTitle: 'About Bearmatics',
     intro:
       'Bearmatics is a free learning app for children aged 5–9, in Slovak and English. A friendly bear guides your child through short lessons in maths, logic and English. It runs in a web browser on phones, tablets, foldable phones and computers – nothing to install, no ads.',
+    // SCRUM-377: web addresses (about the whole app, so next to the intro; a lesson's address
+    // opens its level menu).
+    addresses:
+      'Every menu and page of the app has its own web address, so it can be bookmarked or shared. A lesson’s address opens its level menu; the lesson starts with a tap.',
     languages: 'Language / Jazyk',
     play: "Let's play",
     opensFull: '(full size, opens in a new tab)',
@@ -179,6 +183,8 @@ export const aboutCopy = {
     pageTitle: 'O aplikácii Bearmatics',
     intro:
       'Bearmatics je bezplatná aplikácia na učenie pre deti od 5 do 9 rokov, v slovenčine a angličtine. Priateľský medveď sprevádza dieťa krátkymi lekciami matematiky, logiky a angličtiny. Funguje vo webovom prehliadači na mobile, tablete, skladacom telefóne aj počítači – bez inštalácie a bez reklám.',
+    addresses:
+      'Každá ponuka a stránka aplikácie má vlastnú webovú adresu, takže sa dá uložiť medzi záložky alebo poslať ďalej. Adresa lekcie otvorí ponuku jej úrovne; lekcia sa začne až ťuknutím.',
     languages: 'Language / Jazyk',
     play: 'Poď hrať',
     opensFull: '(plná veľkosť, otvorí sa na novej karte)',

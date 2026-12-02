@@ -68,9 +68,10 @@ for (const lang of LANGS)
     const home = page.getByRole('banner').getByRole('link', { name: 'Bearmatics', exact: true });
     await expect(home).toHaveAttribute('href', `/?lang=${lang}`);
     await home.click();
-    // The app opens in the page's language and the parameter leaves the address.
+    // The app opens in the page's language and the parameter leaves the address (SCRUM-377:
+    // the language is in the path now).
     await expect(page.locator('.course-option')).toHaveCount(6);
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL(`/${lang}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     await expect(page.getByRole('button', { name: ABOUT_COPY[lang].appSettings })).toBeVisible();
     await expect(page.locator('.app-bar')).toBeVisible();
@@ -80,7 +81,11 @@ for (const lang of LANGS)
       'href',
       `/about/${lang}`,
     );
-    // replaceState, not a new entry: Back returns to the About page.
+    // replaceState, not a new entry: Back closes Settings (its own entry, SCRUM-377 review M1),
+    // the next Back returns to the About page.
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`/${lang}/`);
     await page.goBack();
     await expectAboutPage(page, lang, `/about/${lang}`);
   });
@@ -98,7 +103,7 @@ for (const other of LANGS)
     await expectAboutPage(page, other, `/about/${other}`);
     await page.getByRole('link', { name: 'Bearmatics', exact: true }).click();
     await expect(page.locator('.course-option')).toHaveCount(6);
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL(`/${other}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', other);
   });
 
@@ -113,8 +118,9 @@ test('the app start without a language, or with an unknown one, stays English as
     await page.goto(`/${query}`);
     await page.locator('.course-option').first().waitFor();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    // Ignored values are left alone in the address.
-    expect(new URL(page.url()).search).toBe(query === '?lang=' ? '?lang=' : query);
+    // Ignored values leave the address too (QA383-03): English Home, no query.
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+    expect(new URL(page.url()).pathname).toBe('/en/');
   }
   // A Slovak browser does not change the start either (only the About page follows it).
 });
@@ -129,7 +135,7 @@ test('the About link in a lesson with work asks first; leaving opens the page', 
   await page.locator('.settings-button').click();
   await page.getByRole('link', { name: 'About Bearmatics' }).click();
   await expect(page.getByRole('dialog', { name: 'Leave this trail?' })).toBeVisible();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/en/maths/1/play');
   await page.getByRole('button', { name: 'Keep practising' }).click();
   await expect(page.getByRole('textbox')).toHaveValue('7');
   await page.locator('.settings-button').click();

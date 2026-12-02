@@ -4,7 +4,7 @@ import Bear from './Bear';
 import { useCompactPractice, useTouchCapability } from './useCompactPractice';
 import CourseChoice from './CourseChoice';
 import LevelMenu from './LevelMenu';
-import AppBar, { type BarBack } from './AppBar';
+import AppBar from './AppBar';
 import SummaryView from './SummaryView';
 import { clearLessonStart, lessonTimeText, measureLessonTime } from './lessonTime';
 import type { LessonKind } from './lesson/types';
@@ -30,7 +30,6 @@ import { isPexesoLevel } from './logic/pexeso';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
-import LeaveDialog from './LeaveDialog';
 import LeaderboardDialog from './progress/LeaderboardDialog';
 import StreakOffer from './progress/StreakOffer';
 import SettingsDialog from './SettingsDialog';
@@ -42,7 +41,12 @@ import BadgeButton from './progress/BadgeButton';
 import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
-import { bearMood, hasProgress, progressValue } from './session';
+import { bearMood, progressValue } from './session';
+import type { Route } from './routing/route';
+import { useLeaveQuestion } from './routing/useLeaveQuestion';
+import { useScreenRoutes } from './routing/useScreenRoutes';
+import { useScreenFocus } from './routing/useScreenFocus';
+import { barBack } from './routing/barBack';
 
 // Every game, in the order the lessons are ended on the way out (and looked for on screen).
 const GAMES = [
@@ -57,9 +61,13 @@ const GAMES = [
 ] as const;
 type GameName = (typeof GAMES)[number];
 
-/** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
-export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
-  const [language, setLanguage] = useState<Language>(startLanguage);
+/**
+ * `startRoute`: the screen address the app was opened with (SCRUM-377, main.tsx); without one the
+ * app opens English Home.
+ */
+export default function App({ startRoute }: { startRoute?: Route } = {}) {
+  const start = startRoute ?? { language: 'en', screen: { name: 'home' } };
+  const [language, setLanguage] = useState<Language>(start.language);
   // Maths and Small maths (the lesson itself: useMathsLesson below).
   const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
@@ -68,7 +76,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   // (its inputs run on taps only).
   const picks = useBearPicks({
     onScreenChange: () => {
-      focusMenuHeading.current = true;
+      screenFocus.focusNext(true);
     },
     endPractice: () => endPractice(),
     startGame: (game, size) => {
@@ -119,11 +127,9 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const active = running?.progress ?? null;
   // The lesson plays its own cues: no answer melodies, only the completion fanfare.
   const fanfareOnly = running?.sounds === 'fanfare-only';
-  // Set on every screen change: the new screen's heading takes focus (effect below).
-  const focusMenuHeading = useRef(false);
   // Optional account (SCRUM-97). Everything works signed out; the server may be missing.
   const accountState = useAccount(() => {
-    focusMenuHeading.current = true;
+    screenFocus.focusNext(true);
   });
   const {
     account,
@@ -146,18 +152,15 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const [closeSubView, setCloseSubView] = useState<(() => void) | null>(null);
   const onSubView = useCallback((close: (() => void) | null) => setCloseSubView(() => close), []);
   const navigate = (next: Course | null) => {
-    focusMenuHeading.current = true;
+    screenFocus.focusNext(true);
     setCourse(next);
   };
-  const practising = !!active;
-  // After navigation (not on first load): the new screen starts at the top, so the bar is in
-  // view, and focus moves to its heading (also after leaving a lesson, QA139-01/02).
-  useEffect(() => {
-    if (!focusMenuHeading.current) return;
-    focusMenuHeading.current = false;
-    window.scrollTo(0, 0);
-    menuHeadingRef.current?.focus({ preventScroll: true });
-  }, [course, accountScreen, practising, pick?.screen, pick?.shownAt]);
+  // Every screen change: the new screen at the top, focus on its heading (not on first load).
+  const screenFocus = useScreenFocus(
+    menuHeadingRef,
+    [course, accountScreen, !!active, pick?.screen, pick?.shownAt],
+    { shownAt: duoState.shownAt, kind: duoState.screen?.kind },
+  );
   useAccountLoad(accountState);
   const compact = useCompactPractice();
   const touch = useTouchCapability();
@@ -225,24 +228,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const endPractice = () => {
     endLesson();
     clearLessonStart(); // SCRUM-211: leaving a lesson removes its start time
-    focusMenuHeading.current = true;
+    screenFocus.focusNext(true);
     words.stop();
     // Each game's lesson, its typed or chosen answer, planned arrows, timer and windows.
     for (const game of GAMES) states[game].end();
     hideDemo();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
     picks.end();
-  };
-  // What to open after leaving a lesson (the profile button asks like Back, then opens it).
-  const afterLeave = useRef<(() => void) | null>(null);
-  const requestLeave = (then: (() => void) | null = null) => {
-    if (leaveBlocked) return;
-    afterLeave.current = then;
-    if (lessonKind && hasProgress(lessonKind.progress, lessonKind.hasWork)) setLeaveOpen(true);
-    else {
-      endPractice();
-      then?.();
-    }
   };
   useEffect(() => {
     document.documentElement.lang = language;
@@ -292,15 +284,6 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
   const { pexeso, bearPath, patterns } = logic;
   // SCRUM-373: the 2-player board and end screen (board focus and the points run per board).
   const duo = useDuoLesson(duoState, { t, lessonRun, play });
-  // The duo screens are screens too: each change starts at the top with focus on its heading
-  // (the board's own focus is useDuoLesson's; leaving the game list shows the home screen).
-  const duoShown = duoState.shownAt;
-  const duoScreenKind = duoState.screen?.kind;
-  useEffect(() => {
-    if (!duoShown || duoScreenKind === 'game') return;
-    window.scrollTo(0, 0);
-    menuHeadingRef.current?.focus({ preventScroll: true });
-  }, [duoShown, duoScreenKind]);
   // Its word preload effect runs here, where it ran in App.
   const search = useSearchLesson(searchState, {
     t,
@@ -316,56 +299,35 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
-  // A lesson in progress (not its summary): the bar shows no profile, so a child cannot leave
-  // the lesson by mistake (SCRUM-133). Back still asks before leaving.
-  const inLesson = !!active && !active.done;
-  // SCRUM-368 review: a 2-player game can end under the leave question (the friend left, or found
-  // the last pair). The question is about a lesson that is gone: close it (and forget its
-  // follow-up), then give focus to the screen that replaced the lesson.
-  const leaveGone = leaveOpen && !inLesson;
-  const refocusAfterLeave = useRef(false);
-  useEffect(() => {
-    if (!leaveGone) return;
-    afterLeave.current = null;
-    refocusAfterLeave.current = true;
-    setLeaveOpen(false);
-  }, [leaveGone]);
-  // After the dialog's own focus return (its cleanup runs first, in the same commit).
-  useEffect(() => {
-    if (leaveOpen || !refocusAfterLeave.current) return;
-    refocusAfterLeave.current = false;
-    window.scrollTo(0, 0);
-    (summaryRef.current ?? menuHeadingRef.current)?.focus({ preventScroll: true });
-  }, [leaveOpen]);
-  const back: BarBack | null = active
-    ? {
-        // SCRUM-309: a "Bear picks a game" lesson goes back to the course choice.
-        // SCRUM-368: the 2-player game goes back to the game list ("Choose a game").
-        label: picks.game ? t.backToCourses : (lessonKind?.backLabel ?? t.back),
-        onClick: active.done ? endPractice : () => requestLeave(),
-      }
-    : accountScreen
-      ? {
-          label: t.account.back,
-          // SCRUM-249: on the dress screen Back cancels it (back to the form it came from).
-          onClick: () =>
-            closeSubView
-              ? closeSubView()
-              : openAccount(
-                  accountScreen === 'privacy'
-                    ? privacyFrom
-                    : accountScreen === 'signup'
-                      ? 'signin'
-                      : null,
-                ),
-        }
-      : duoState.menuScreen
-        ? { label: t.account.back, onClick: duoState.back }
-        : pick
-          ? { label: t.backToCourses, onClick: picks.stop }
-          : course
-            ? { label: t.backToCourses, onClick: () => navigate(null) }
-            : null;
+  // The leave question (bar Back, profile, About link, browser Back) and its focus effects.
+  const leave = useLeaveQuestion({
+    t,
+    open: leaveOpen,
+    setOpen: setLeaveOpen,
+    blocked: leaveBlocked,
+    lessonKind,
+    active,
+    endPractice,
+    picks,
+    endDuo: duoState.end,
+    closeSettings: () => setSettingsOpen(false),
+    summaryRef,
+    headingRef: menuHeadingRef,
+  });
+  const back = barBack({
+    t,
+    lesson: active && {
+      done: active.done,
+      picksGame: !!picks.game,
+      label: lessonKind?.backLabel,
+      end: endPractice,
+      ask: () => leave.requestLeave(),
+    },
+    account: { screen: accountScreen, closeSubView, privacyFrom, open: openAccount },
+    duoBack: duoState.menuScreen ? duoState.back : null,
+    picksStop: pick ? picks.stop : null,
+    toCourses: course ? () => navigate(null) : null,
+  });
 
   const summaryPoints =
     account && shownFrame ? (
@@ -403,6 +365,22 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     math: maths.menu,
     english: english.menu,
   };
+  // SCRUM-377: the screen's web address, browser Back/Forward and the page title.
+  const { accountPending } = useScreenRoutes({
+    start,
+    language,
+    t,
+    course,
+    setCourse,
+    menus,
+    lesson: { on: !!onScreen, duo: onScreen === 'duo' },
+    picks,
+    duo: duoState,
+    account: accountState,
+    endPractice,
+    focus: screenFocus,
+    leaveLesson: leave.leaveLesson,
+  });
 
   return (
     <div
@@ -439,16 +417,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
         <AccountButton
           t={t.account}
           account={account}
-          onClick={() => {
-            const open = () => openAccount(account ? 'profile' : 'signin');
-            if (inLesson) requestLeave(open);
-            else {
-              if (active) endPractice(); // the summary: nothing left to lose
-              picks.end(); // the profile ends "Bear picks a game" like Stop (no lesson left)
-              duoState.end(); // and leaves a waiting 2-player room
-              open();
-            }
-          }}
+          onClick={() => leave.openProfile(() => openAccount(account ? 'profile' : 'signin'))}
         />
         <button
           ref={settingsRef}
@@ -517,6 +486,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             account={account}
             notice={accountNotice}
             googleReady={googleReady}
+            pending={accountPending}
             headingRef={menuHeadingRef}
             onAccount={setAccount}
             onOpen={openAccount}
@@ -631,42 +601,13 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
           triggerRef={settingsRef}
           onLanguageChange={setLanguage}
           onToggleSound={toggleSound}
-          onAbout={(event) => {
-            // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
-            if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
-              clearLessonStart(); // leaving for the About page leaves the lesson too
-              duoState.end(); // and a 2-player room (a reload must not come back to it)
-              return;
-            }
-            event.preventDefault();
-            const href = event.currentTarget.href;
-            setSettingsOpen(false);
-            afterLeave.current = () => window.location.assign(href);
-            setLeaveOpen(true);
-          }}
+          onAbout={leave.onAbout}
           onClose={() => setSettingsOpen(false)}
         />
       )}
       {maths.hint}
       {pexeso.help}
-      {leaveOpen && (
-        <LeaveDialog
-          t={t}
-          onStay={() => {
-            afterLeave.current = null;
-            setLeaveOpen(false);
-          }}
-          onLeave={() => {
-            setLeaveOpen(false);
-            // QA321-06: leaving a Bear picks lesson shows the course choice; the rest of a double
-            // tap on "Choose a new trail" must not open the card under it.
-            if (picks.game) picks.settle();
-            endPractice();
-            afterLeave.current?.();
-            afterLeave.current = null;
-          }}
-        />
-      )}
+      {leave.dialog}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import MenuHeading from '../MenuHeading';
 import BearIcon from './BearIcon';
 import { describeLook } from './bearLook';
 import LookPartIcon from './LookPartIcon';
+import { useBackClose } from '../routing/backWindows';
 import { useDressLayout } from './useDressLayout';
 import { Message, useAction, type T } from './fields';
 
@@ -41,6 +42,8 @@ export function useDressing(onSubView?: SubView) {
   }, [dressing, onSubView]);
   // Leaving the whole screen while dressing: the bar's Back must not keep the old close.
   useEffect(() => () => onSubView?.(null), [onSubView]);
+  // SCRUM-381: browser Back closes it like the bar's Back (the form's address stays).
+  useBackClose(dressing ? () => setDressing(false) : null);
   return {
     dressing,
     opener,

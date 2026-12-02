@@ -168,6 +168,7 @@ export default function AboutPage({ language }: { language: Language }) {
       <main className="about-main">
         <h1>{a.title}</h1>
         <p className="about-intro">{a.intro}</p>
+        <p>{a.addresses}</p>
         <Shots language={language} shots={['course']} />
 
         <section aria-labelledby="about-courses">

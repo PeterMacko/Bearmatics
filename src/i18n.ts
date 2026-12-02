@@ -6,6 +6,7 @@ import { lessonCopy } from './i18n/lesson';
 import { logicCopy } from './i18n/logic';
 import { mathsCopy } from './i18n/maths';
 import { pointsCopy } from './i18n/points';
+import { routesCopy } from './i18n/routes';
 import { wordsearchCopy } from './i18n/wordsearch';
 
 export type Language = 'en' | 'sk';
@@ -23,6 +24,7 @@ export const copy = {
     ...wordsearchCopy.en,
     ...pointsCopy.en,
     ...accountCopy.en,
+    ...routesCopy.en,
   },
   sk: {
     ...lessonCopy.sk,
@@ -34,6 +36,7 @@ export const copy = {
     ...wordsearchCopy.sk,
     ...pointsCopy.sk,
     ...accountCopy.sk,
+    ...routesCopy.sk,
   },
 } as const;
 

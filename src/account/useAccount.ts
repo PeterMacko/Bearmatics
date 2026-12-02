@@ -67,7 +67,7 @@ export function useAccountLoad({
     // Result of a Google sign-in round trip: /?account=<result>. Remove it from the address.
     const result = new URLSearchParams(window.location.search).get('account');
     if (result) {
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(window.history.state, '', window.location.pathname);
       if (result === 'google-new') setAccountScreen('google-new');
       else if (result !== 'signed-in') {
         setAccountScreen('signin');
