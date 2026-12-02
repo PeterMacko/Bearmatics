@@ -1,4 +1,5 @@
 import { useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { useBackClose } from './routing/backWindows';
 
 /**
  * Focus handling shared by the app's modal dialogs:
@@ -8,6 +9,7 @@ import { useEffect, type KeyboardEvent, type RefObject } from 'react';
  *   'opener', the element that had focus when the dialog opened (focused normally);
  * - the returned keydown handler closes on Escape and keeps Tab inside the dialog, also when
  *   focus sits on a non-tabbable element in it (QA154-07);
+ * - browser Back closes the dialog like Escape (SCRUM-381), and keeps the screen;
  * - the dialog itself is focusable by script and mouse (tabindex -1, not in the Tab order), so a
  *   click on its padding or text keeps focus in the dialog instead of dropping it to body, where
  *   Escape and Tab would no longer reach the handler (SCRUM-281 for HintDialog, SCRUM-298 for
@@ -20,6 +22,7 @@ export function useModalFocus(
     restoreTo,
   }: { onEscape: () => void; restoreTo: RefObject<HTMLElement | null> | 'opener' },
 ) {
+  useBackClose(onEscape);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.hasAttribute('tabindex')) dialog.tabIndex = -1;

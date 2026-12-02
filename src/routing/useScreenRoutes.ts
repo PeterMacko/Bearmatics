@@ -18,7 +18,9 @@ import {
   type Route,
   type Screen,
 } from './route';
-import { useScreenHistory } from './useScreenHistory';
+import { closeTopWindow } from './backWindows';
+import type { ScreenFocus } from './useScreenFocus';
+import { useScreenHistory, type PopAnswer } from './useScreenHistory';
 
 const ACCOUNT_ROUTE: Record<AccountScreen, AccountRoute> = {
   signin: 'sign-in',
@@ -34,6 +36,9 @@ const ACCOUNT_SCREEN: Record<AccountRoute, AccountScreen> = {
   profile: 'profile',
   privacy: 'privacy',
 };
+
+/** Entries that are stale after signing in or out (SCRUM-381): the forms and the profile. */
+const STALE_AFTER_SIGN_IN_OUT = new Set(['sign-in', 'sign-up', 'profile']);
 
 /** The level number a course menu shows for its level state (Small maths: engine 0/8/9). */
 const shownOf = (course: Course, level: number) =>
@@ -52,6 +57,7 @@ export function useScreenRoutes({
   account: accountState,
   endPractice,
   focus,
+  leaveLesson,
 }: {
   /** The address the app was opened with (main.tsx); a lesson address opens its level menu. */
   start: Route;
@@ -67,8 +73,13 @@ export function useScreenRoutes({
   account: ReturnType<typeof useAccount>;
   /** App's way out of a lesson. */
   endPractice: () => void;
-  /** Whether the next screen's heading takes focus (App's screen-change effect). */
-  focus: (on: boolean) => void;
+  /** Whether the next screen's heading takes focus (App's screen-change effects). */
+  focus: ScreenFocus;
+  /**
+   * Browser Back/Forward in a lesson or its summary (SCRUM-381): App asks the leave question
+   * ('stay') or leaves like its own Back ('handled').
+   */
+  leaveLesson: () => PopAnswer;
 }) {
   const { account, accountKnown, accountScreen, openAccount } = accountState;
   // An account address waits for the account (neutral screen, no flash of the wrong form).
@@ -128,12 +139,12 @@ export function useScreenRoutes({
     if (!toPicks && picks.pick) picks.end();
     switch (s.name) {
       case 'home':
-        focus(true);
+        focus.focusNext(true);
         setCourse(null);
         break;
       case 'course':
       case 'lesson':
-        focus(true);
+        focus.focusNext(true);
         setCourse(s.course);
         if (s.level !== undefined) {
           const chosen = s.course;
@@ -159,11 +170,23 @@ export function useScreenRoutes({
     }
   };
 
-  const { replaceNext, leave } = useScreenHistory({
+  const { replaceNext, dropStale } = useScreenHistory({
     route: ready ? route : null,
     title: title(route, t),
     onPop: (target) => show(target, replaceNext),
+    // An open window closes first and the screen stays; then a lesson asks or leaves.
+    beforePop: () => (closeTopWindow() ? 'stay' : lesson.on ? leaveLesson() : 'show'),
   });
+
+  // Signed in, signed out or deleted (SCRUM-381): the next screen steps over the old forms and
+  // the profile, so walking Back never shows a form (or a profile) again.
+  const signedIn = accountKnown ? !!account : null;
+  const signedBefore = useRef(signedIn);
+  useLayoutEffect(() => {
+    if (signedBefore.current !== null && signedIn !== signedBefore.current)
+      dropStale((key) => STALE_AFTER_SIGN_IN_OUT.has(key));
+    signedBefore.current = signedIn;
+  }, [signedIn, dropStale]);
 
   // The opened address, once, before the first paint (no flash of Home); no heading focus on
   // load, as before.
@@ -172,7 +195,10 @@ export function useScreenRoutes({
     if (started.current) return;
     started.current = true;
     if (start.screen.name !== 'home') show(start, replaceNext);
-    focus(false);
+    focus.focusNext(false);
+    // SCRUM-381: a Games for two address takes no focus on load either (like every screen).
+    const duoStart = start.screen.name === 'games-for-two' || start.screen.name === 'pexeso';
+    if (duoStart) focus.quietDuo();
     setReady(true);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, with the start address
   }, []);
@@ -191,9 +217,5 @@ export function useScreenRoutes({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- when the account becomes known
   }, [accountPending, accountKnown]);
 
-  return {
-    accountPending: accountPending && !accountKnown,
-    /** Call before leaving the app for another page (the About link). */
-    leaveApp: leave,
-  };
+  return { accountPending: accountPending && !accountKnown };
 }

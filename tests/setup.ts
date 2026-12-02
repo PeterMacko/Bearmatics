@@ -7,7 +7,9 @@ import { afterEach } from 'vitest';
 // cleanup), let a pending Back land with nobody listening and start the next test at `/`.
 // Node's own timer: a test may leave the window's timers faked.
 afterEach(async () => {
-  await sleep(0);
+  // A few turns: a lesson left last steps back over its entry (SCRUM-381), and jsdom lands a
+  // history traversal a turn or two later.
+  for (let turn = 0; turn < 3; turn++) await sleep(0);
   window.history.replaceState(null, '', '/');
   document.title = '';
 });
