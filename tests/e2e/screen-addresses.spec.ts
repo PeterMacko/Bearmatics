@@ -209,12 +209,19 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await expect(levelRadio(page, 'en', 1)).toBeChecked();
   await expectAtTopWithFocus(page);
   await expect(page).toHaveTitle('Maths – Bearmatics');
-  // Forward into the ended lesson starts nothing: the menu stays.
+  // Forward into the ended lesson starts nothing (SCRUM-381): its level menu with that level
+  // chosen, the lesson's address fixed in place (the menu entry below stays).
+  const length = await page.evaluate(() => history.length);
   await page.goForward();
   await expect(page.locator('.summary')).toHaveCount(0);
   await expect.poll(() => path(page)).toBe('/en/maths');
   await expect(page.getByRole('button', { name: 'Let’s count' })).toBeVisible();
-  // Back: Home; Forward: Maths again.
+  await expect(levelRadio(page, 'en', 1)).toBeChecked();
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await expect.poll(() => page.evaluate(() => history.state?.key)).toBe('course:math');
+  // Back: the menu entry below it, then Home; Forward: Maths again.
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/en/maths');
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/en/');
   await expectAtTopWithFocus(page);
