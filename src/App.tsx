@@ -43,6 +43,8 @@ import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
 import { useLessonPoints } from './progress/useLessonPoints';
 import { bearMood, hasProgress, progressValue } from './session';
+import type { Route } from './routing/route';
+import { useScreenRoutes } from './routing/useScreenRoutes';
 
 // Every game, in the order the lessons are ended on the way out (and looked for on screen).
 const GAMES = [
@@ -57,9 +59,16 @@ const GAMES = [
 ] as const;
 type GameName = (typeof GAMES)[number];
 
-/** `startLanguage`: the language the app opens in (`/?lang=sk|en` from the About page, SCRUM-218). */
-export default function App({ startLanguage = 'en' }: { startLanguage?: Language } = {}) {
-  const [language, setLanguage] = useState<Language>(startLanguage);
+/**
+ * `startRoute`: the screen address the app was opened with (SCRUM-377, main.tsx); without one the
+ * app opens Home in `startLanguage`.
+ */
+export default function App({
+  startLanguage = 'en',
+  startRoute,
+}: { startLanguage?: Language; startRoute?: Route } = {}) {
+  const start = startRoute ?? { language: startLanguage, screen: { name: 'home' } };
+  const [language, setLanguage] = useState<Language>(start.language);
   // Maths and Small maths (the lesson itself: useMathsLesson below).
   const mathsState = useMathsState();
   // Course screen state: null is the course choice. Nothing is stored between visits.
@@ -403,6 +412,23 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
     math: maths.menu,
     english: english.menu,
   };
+  // SCRUM-377: the screen's web address, browser Back/Forward and the page title.
+  const { accountPending } = useScreenRoutes({
+    start,
+    language,
+    t,
+    course,
+    setCourse,
+    menus,
+    lesson: { on: !!onScreen, duo: onScreen === 'duo' },
+    picks,
+    duo: duoState,
+    account: accountState,
+    endPractice,
+    focus: (on) => {
+      focusMenuHeading.current = on;
+    },
+  });
 
   return (
     <div
@@ -517,6 +543,7 @@ export default function App({ startLanguage = 'en' }: { startLanguage?: Language
             account={account}
             notice={accountNotice}
             googleReady={googleReady}
+            pending={accountPending}
             headingRef={menuHeadingRef}
             onAccount={setAccount}
             onOpen={openAccount}

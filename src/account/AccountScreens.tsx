@@ -16,6 +16,7 @@ export default function AccountScreens({
   account,
   notice: noticeKey,
   googleReady,
+  pending = false,
   headingRef,
   onAccount,
   onOpen,
@@ -27,6 +28,8 @@ export default function AccountScreens({
   /** The notice key from the last screen change ('signed-out', a Google result...). */
   notice: string;
   googleReady: boolean;
+  /** SCRUM-377: opened from an address before the account is known: nothing yet (no flash). */
+  pending?: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onAccount: (account: Account | null) => void;
   onOpen: (next: AccountScreen | null, notice?: string) => void;
@@ -52,6 +55,7 @@ export default function AccountScreens({
     deleted: t.deleted,
   };
   const notice = notices[noticeKey] ?? '';
+  if (pending) return null;
   if (screen === 'privacy') return <PrivacyView t={t} headingRef={headingRef} />;
   if (screen === 'signup') return <SignUpView {...common} onSignedIn={signedIn} />;
   if (screen === 'google-new') return <GoogleNewView {...common} onSignedIn={signedIn} />;
