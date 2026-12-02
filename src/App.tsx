@@ -413,7 +413,7 @@ export default function App({
     english: english.menu,
   };
   // SCRUM-377: the screen's web address, browser Back/Forward and the page title.
-  const { accountPending } = useScreenRoutes({
+  const { accountPending, leaveApp } = useScreenRoutes({
     start,
     language,
     t,
@@ -661,6 +661,7 @@ export default function App({
           onAbout={(event) => {
             // SCRUM-218: the About page replaces the app; work in a lesson is asked about first.
             if (!inLesson || !lessonKind || !hasProgress(lessonKind.progress, lessonKind.hasWork)) {
+              leaveApp(); // SCRUM-377: a history write now would cancel the link
               clearLessonStart(); // leaving for the About page leaves the lesson too
               duoState.end(); // and a 2-player room (a reload must not come back to it)
               return;
@@ -668,7 +669,10 @@ export default function App({
             event.preventDefault();
             const href = event.currentTarget.href;
             setSettingsOpen(false);
-            afterLeave.current = () => window.location.assign(href);
+            afterLeave.current = () => {
+              leaveApp();
+              window.location.assign(href);
+            };
             setLeaveOpen(true);
           }}
           onClose={() => setSettingsOpen(false)}

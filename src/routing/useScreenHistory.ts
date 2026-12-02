@@ -25,6 +25,8 @@ export type ScreenEntry = Readonly<{
 
 /** Waiting longer than this for our own history.back() to land gives up (writes again). */
 export const BACK_WAIT_MS = 1000;
+/** How long the app writes no history while another page (About) loads. */
+export const LEAVE_WAIT_MS = 3000;
 
 function readEntry(): ScreenEntry & { own: boolean } {
   const state = window.history.state as Partial<ScreenEntry> | null;
@@ -64,6 +66,8 @@ export function useScreenHistory({
   const pending = useRef<number | null>(null);
   const first = useRef(true);
   const forceReplace = useRef(false);
+  // The app is leaving for another page (About): writing history now would cancel that.
+  const left = useRef(false);
   // Bumped after a popstate: the sync below runs again even when the screen did not change.
   const [tick, setTick] = useState(0);
   const latest = useRef({ route, onPop, beforePop });
@@ -72,7 +76,7 @@ export function useScreenHistory({
   });
 
   useEffect(() => {
-    if (path === null || key === null || pending.current !== null) return;
+    if (path === null || key === null || pending.current !== null || left.current) return;
     const entry = readEntry();
     const url = `${path}${keptSearch(window.location.search)}`;
     const here = window.location.pathname === path && entry.own;
@@ -151,5 +155,16 @@ export function useScreenHistory({
   const replaceNext = useCallback(() => {
     forceReplace.current = true;
   }, []);
-  return { replaceNext };
+  /**
+   * The page is being left (a link to the About page): no history writes for a moment. Should
+   * the page stay (the link opened in a new tab), the address catches up after that.
+   */
+  const leave = useCallback(() => {
+    left.current = true;
+    window.setTimeout(() => {
+      left.current = false;
+      setTick((n) => n + 1);
+    }, LEAVE_WAIT_MS);
+  }, []);
+  return { replaceNext, leave };
 }

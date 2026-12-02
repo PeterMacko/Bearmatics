@@ -127,6 +127,7 @@ describe('opening an address', () => {
     ['/en/english/3', '/en/english/3', /Level 3/],
     ['/en/word-search/2/', '/en/word-search/2', /Level 2/],
     ['/en/logic/99', '/en/logic', /Level 1/],
+    ['/en/small-maths/1', '/en/small-maths/1', /Level 1/],
   ])('%s shows the level menu (%s) with the level chosen, no lesson', (address, path, level) => {
     const length = window.history.length;
     openAt(address);

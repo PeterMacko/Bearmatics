@@ -75,6 +75,8 @@ export function useScreenRoutes({
   const [accountPending, setAccountPending] = useState(false);
   // The opened address is applied before the first paint; addresses are written after that.
   const [ready, setReady] = useState(false);
+  // Courses whose level came from an address: their level stays in the address, also level 1.
+  const [named, setNamed] = useState<ReadonlySet<Course>>(new Set());
 
   const screen = ((): Screen => {
     if (lesson.on) {
@@ -88,8 +90,9 @@ export function useScreenRoutes({
     if (picks.pick) return { name: 'bear-picks' };
     if (course) {
       const level = shownOf(course, menus[course].level);
-      // The first level is the menu's own choice: only another one is in the address.
-      return level === COURSE_LEVELS[course][0]
+      // The first level is the menu's own choice: only another one (or one from an address) is
+      // in the address.
+      return level === COURSE_LEVELS[course][0] && !named.has(course)
         ? { name: 'course', course }
         : { name: 'course', course, level };
     }
@@ -112,8 +115,10 @@ export function useScreenRoutes({
   };
 
   /** Shows the screen of an address with the app's own actions. */
-  const show = (target: Route, replaceNext: () => void) => {
-    const s = target.screen;
+  const show = (address: Route, replaceNext: () => void) => {
+    // A lesson address opens its level menu; only a menu address keeps level 1 in the address.
+    const named = address.screen.name === 'course';
+    const s = openable(address).screen;
     if (lesson.on) endPractice();
     const toAccount = s.name in ACCOUNT_SCREEN;
     const toDuo = s.name === 'games-for-two' || s.name === 'pexeso';
@@ -131,6 +136,8 @@ export function useScreenRoutes({
         focus(true);
         setCourse(s.course);
         if (s.level !== undefined) {
+          const chosen = s.course;
+          if (named) setNamed((before) => new Set(before).add(chosen));
           const menu = menus[s.course];
           menu.onLevelChange(
             s.course === 'small' ? engineLevel(SMALL_MATH_LEVELS, s.level)! : s.level,
@@ -152,10 +159,10 @@ export function useScreenRoutes({
     }
   };
 
-  const { replaceNext } = useScreenHistory({
+  const { replaceNext, leave } = useScreenHistory({
     route: ready ? route : null,
     title: title(route, t),
-    onPop: (target) => show(openable(target), replaceNext),
+    onPop: (target) => show(target, replaceNext),
   });
 
   // The opened address, once, before the first paint (no flash of Home); no heading focus on
@@ -164,7 +171,7 @@ export function useScreenRoutes({
   useLayoutEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (start.screen.name !== 'home') show(openable(start), replaceNext);
+    if (start.screen.name !== 'home') show(start, replaceNext);
     focus(false);
     setReady(true);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, with the start address
@@ -184,5 +191,9 @@ export function useScreenRoutes({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- when the account becomes known
   }, [accountPending, accountKnown]);
 
-  return { accountPending: accountPending && !accountKnown };
+  return {
+    accountPending: accountPending && !accountKnown,
+    /** Call before leaving the app for another page (the About link). */
+    leaveApp: leave,
+  };
 }
