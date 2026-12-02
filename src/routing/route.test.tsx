@@ -125,8 +125,14 @@ describe('screen addresses (SCRUM-380)', () => {
   it.each([
     ['?lang=sk', ''],
     ['?lang=en&rooms=ws%3A%2F%2F127.0.0.1%3A8790', '?rooms=ws%3A%2F%2F127.0.0.1%3A8790'],
-    ['?x=1&lang=sk&lang=en', '?x=1'],
-    ['?lang=de', '?lang=de'],
+    // QA383-03: the app's own params go whatever their value; params the app does not read go.
+    ['?x=1&lang=sk&lang=en', ''],
+    ['?lang=de', ''],
+    ['?lang=xx', ''],
+    ['?lang=', ''],
+    ['?account=', ''],
+    ['?account=whatever&rooms=x', '?rooms=x'],
+    ['?utm_source=mail&x=1', ''],
     ['?rooms=x', '?rooms=x'],
     ['', ''],
   ])('the query %s keeps %s on the app addresses', (search, kept) => {

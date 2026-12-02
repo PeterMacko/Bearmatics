@@ -119,7 +119,7 @@ test('M1: level-age popup on a fresh menu: Back closes it; Start from under it l
     .toEqual(['lesson:logic', 1, undefined]);
 });
 
-test('M2: Back in a lesson with work undoes the move (same entry, no new one); Stay and Back-as-Stay keep it', async ({
+test('M2: Back in a lesson with work undoes the move (same entry, no new one); Stay and Back again keep it', async ({
   browser,
 }) => {
   const page = await fresh(browser, '/en/maths');
@@ -134,14 +134,13 @@ test('M2: Back in a lesson with work undoes the move (same entry, no new one); S
   await expect.poll(async () => (await entry(page))?.mark).toBe(1);
   expect(await path(page)).toBe('/en/maths/1/play');
   expect(await page.evaluate(() => history.length)).toBe(length);
-  // The leave question up + Back = Stay, again on the same entry.
+  // The leave question up + Back again: it stays up, again on the same entry (QA383-01).
   await page.goBack();
-  await expect(leaveDialog(page)).toHaveCount(0);
   await expect.poll(async () => (await entry(page))?.mark).toBe(1);
-  await expect(page.getByRole('textbox')).toHaveValue('7');
-  // Back, then Leave: the same end as the app's Leave (the menu's own entry, the first one).
-  await page.goBack();
   await expect(leaveDialog(page)).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveValue('7');
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  // Then Leave: the same end as the app's Leave (the menu's own entry, the first one).
   await page.getByRole('button', { name: 'Choose a new trail' }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
   await expect

@@ -137,14 +137,20 @@ export function format({ language, screen }: Route): string {
 }
 
 /**
- * The query kept on the app's addresses: everything except a valid `lang` (it is in the path
- * now). Developer overrides such as `?rooms=` stay; `?account=` is removed by the account hook.
+ * The query params kept on the app's addresses: only `rooms`, the developer and e2e override of
+ * the 2-player rooms server (src/rooms/roomsUrl.ts reads it from the address when a game
+ * connects, so it must stay). Everything else goes when the address is written (QA383-03): the
+ * app's own `lang` (it is in the path now) and `account` (read once on load by the account
+ * hook), whatever their value, and any param the app does not read.
  */
+const KEPT_PARAMS = ['rooms'];
+
+/** The query kept on the app's addresses (`?rooms=` only, see KEPT_PARAMS). */
 export function keptSearch(search: string): string {
-  if (!queryLanguage(search)) return search;
   const params = new URLSearchParams(search);
-  params.delete('lang');
-  const rest = params.toString();
+  const kept = new URLSearchParams();
+  for (const [name, value] of params) if (KEPT_PARAMS.includes(name)) kept.append(name, value);
+  const rest = kept.toString();
   return rest ? `?${rest}` : '';
 }
 

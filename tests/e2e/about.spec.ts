@@ -118,8 +118,9 @@ test('the app start without a language, or with an unknown one, stays English as
     await page.goto(`/${query}`);
     await page.locator('.course-option').first().waitFor();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    // Ignored values are left alone in the address.
-    expect(new URL(page.url()).search).toBe(query === '?lang=' ? '?lang=' : query);
+    // Ignored values leave the address too (QA383-03): English Home, no query.
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+    expect(new URL(page.url()).pathname).toBe('/en/');
   }
   // A Slovak browser does not change the start either (only the About page follows it).
 });

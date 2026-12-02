@@ -20,7 +20,8 @@
 // lesson's menu is the entry below, the app steps back onto it instead (no menu twice).
 //
 // Browser Back/Forward never adds an entry (code review fix): when the app keeps the screen (a
-// window without its own entry was closed, or the leave question is asked), it undoes the move
+// window without its own entry was closed, the leave question is asked, or it is up already and
+// stays up, QA383-01), it undoes the move
 // with history.go() to the entry it came from, so Forward entries stay and Chrome never skips an
 // entry added without a tap.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +31,7 @@ import {
   ownsEntry,
   quietWindows,
   setWindowEntries,
+  topWindowStays,
   userInput,
 } from './backWindows';
 import {
@@ -125,7 +127,10 @@ export function useScreenHistory({
     const url = `${path}${keptSearch(window.location.search)}`;
     const here = window.location.pathname === path && entry.own;
     if (here && !first.current) {
+      // The entry already shows this screen: nothing to write, and no replace is left pending
+      // for the next screen change (QA383-02).
       stale.current = null;
+      forceReplace.current = false;
       return;
     }
     const write = (push: boolean, next: ScreenEntry) => {
@@ -150,8 +155,12 @@ export function useScreenHistory({
       return;
     }
     // A reloaded lesson (or Forward into an ended one) whose menu is the entry below: back onto
-    // that menu entry instead of a second entry for the same menu.
+    // that menu entry instead of a second entry for the same menu. That entry already says the
+    // menu's own place (its prevKey and depth): the replace asked for is done by the step, so
+    // the next screen change is written like any other (QA383-02: a replace left pending here
+    // turned the app's Back on that menu into a replace, a second Home entry).
     if (redo && over && isLessonKey(entry.key) && entry.prevKey === key) {
+      forceReplace.current = false;
       walk(-1);
       return;
     }
@@ -189,6 +198,17 @@ export function useScreenHistory({
         return;
       }
       stillHere();
+      // Undo the user's move: back to the entry it came from (no new entry).
+      const undo = () => {
+        const delta = (from?.depth ?? 0) - (to?.depth ?? 0);
+        walk(delta === 0 ? 1 : delta);
+      };
+      // The leave question is up (QA383-01): Back or Forward is undone and the question stays
+      // (from its own entry too); only its buttons and Escape answer it.
+      if (topWindowStays()) {
+        undo();
+        return;
+      }
       // Back from a window's own entry: that window closes, the screen stays (its address is
       // written again: a level chosen under the window was written into the window's entry).
       if (from?.window !== undefined && closeWindowOf(from.window)) {
@@ -200,11 +220,6 @@ export function useScreenHistory({
         walk(-1);
         return;
       }
-      // Undo the user's move: back to the entry it came from (no new entry).
-      const undo = () => {
-        const delta = (from?.depth ?? 0) - (to?.depth ?? 0);
-        walk(delta === 0 ? 1 : delta);
-      };
       const { route: shown, onPop: show, beforePop: ask } = latest.current;
       if (!shown) return;
       // A window with no entry of its own (opened by a browser Back, or with none to add): it

@@ -14,8 +14,13 @@ export default function LeaveDialog({
   onLeave: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  // Focus the first button on open; return focus to the opener on close.
-  const onKeyDown = useModalFocus(dialogRef, { onEscape: onStay, restoreTo: 'opener' });
+  // Focus the first button on open; return focus to the opener on close. Escape is Stay; browser
+  // Back and Forward leave the question up (QA383-01).
+  const onKeyDown = useModalFocus(dialogRef, {
+    onEscape: onStay,
+    restoreTo: 'opener',
+    backStays: true,
+  });
   return (
     <div className="modal-backdrop">
       <div

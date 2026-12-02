@@ -69,14 +69,14 @@ test('lesson with work: Back asks the leave question; Stay keeps the answer and 
   await expect(leaveDialog(page)).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveValue('7');
   expect(await path(page)).toBe('/en/maths/1/play');
-  // Leave question up + Back = Stay.
+  // Leave question up + Back again: the question stays up (QA383-01).
   await backStays(page, '/en/maths/1/play');
   await expect(leaveDialog(page)).toBeVisible();
   await backStays(page, '/en/maths/1/play');
-  await expect(leaveDialog(page)).toHaveCount(0);
+  await expect(leaveDialog(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep practising' })).toBeFocused();
   await expect(page.getByRole('textbox')).toHaveValue('7');
-  // Back again, then Leave: the level menu, like the app's Leave.
-  await backStays(page, '/en/maths/1/play');
+  // Then Leave: the level menu, like the app's Leave.
   await page.getByRole('button', { name: 'Choose a new trail' }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
   await expect(page.getByRole('button', { name: 'Let’s count' })).toBeVisible();

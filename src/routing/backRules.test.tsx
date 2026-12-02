@@ -83,15 +83,45 @@ describe('browser Back in a lesson', () => {
     expect(entry().key).toBe('course:math');
   });
 
-  it('with the leave question up, Back is Stay', async () => {
+  it('QA383-01: with the leave question up (app’s Back), Back and Forward keep it open', async () => {
     render(<App />);
     startMaths();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
     click('Choose level');
     expect(leaveDialog()).toBeInTheDocument();
+    const own = entry();
+    const length = window.history.length;
+    const push = vi.spyOn(window.history, 'pushState');
+    button('Choose a new trail').focus();
     await browser(-1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeInTheDocument();
+    expect(button('Choose a new trail')).toHaveFocus();
+    expect(entry()).toEqual(own);
+    await browser(1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeInTheDocument();
+    expect(entry()).toEqual(own);
+    expect(push).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(length);
+    // Escape is still Stay.
+    fireEvent.keyDown(leaveDialog()!, { key: 'Escape' });
     expect(leaveDialog()).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('7');
+  });
+
+  it('QA383-01: with the leave question up (browser Back), Back again keeps it open; Leave still leaves', async () => {
+    render(<App />);
+    startMaths();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
+    await browser(-1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeInTheDocument();
+    expect(button('Keep practising')).toHaveFocus();
+    await browser(-1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeInTheDocument();
+    expect(button('Keep practising')).toHaveFocus();
+    expect(entry().key).toBe('lesson:math');
+    click('Choose a new trail');
+    await settled('/en/maths');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
   });
 
   it('from the summary goes to the level menu (no question); Forward shows the menu again', async () => {
@@ -116,6 +146,39 @@ describe('browser Back in a lesson', () => {
     expect(button('Let’s count')).toBeInTheDocument();
     expect(window.history.length).toBe(length);
     expect(entry().key).toBe('course:math');
+  });
+});
+
+describe('QA383-02: Back and Forward over an ended lesson, then the app’s Back', () => {
+  it('from a menu reached from Home: the app’s Back goes back to the one Home entry', async () => {
+    render(<App />);
+    startMaths();
+    await browser(-1, '/en/maths');
+    await browser(-1, '/en/');
+    await browser(1, '/en/maths');
+    await browser(1, '/en/maths');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
+    const length = window.history.length;
+    click('Back to courses');
+    await settled('/en/');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: null, depth: 0 });
+    expect(window.history.length).toBe(length);
+  });
+
+  it('from a menu opened from a link: the same as a plain app’s Back (Home on top of it)', async () => {
+    window.history.replaceState(null, '', '/en/maths/3');
+    render(<App startRoute={parse('/en/maths/3')} />);
+    await settled('/en/maths/3');
+    click('Let’s count');
+    await settled('/en/maths/3/play');
+    await browser(-1, '/en/maths/3');
+    await browser(1, '/en/maths/3');
+    click('Back to courses');
+    await settled('/en/');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: 'course:math', depth: 1 });
+    // Browser Back: the menu it came from, not a second Home.
+    await browser(-1, '/en/maths/3');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: null, depth: 0 });
   });
 });
 
@@ -317,8 +380,9 @@ describe('code review fixes', () => {
     expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
     // The leave question opened by a browser Back has no entry of its own.
     expect(push).not.toHaveBeenCalled();
+    // QA383-01: Back again keeps the question up, on the same entry.
     await browser(-1, '/en/maths/1/play');
-    expect(leaveDialog()).toBeNull();
+    expect(leaveDialog()).toBeInTheDocument();
     expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
     expect(push).not.toHaveBeenCalled();
     expect(window.history.length).toBe(length);

@@ -10,10 +10,20 @@
 // back over its entry, so Forward never opens it again. A window opened without a tap (by a
 // browser Back: the leave question) gets no entry: Back then closes it and the app undoes the
 // move (useScreenHistory).
+//
+// QA383-01 (approved): the leave question is the one window Back does not close. Back or
+// Forward while it is up is undone (history.go) and the question stays, focus unchanged; only
+// its own buttons and Escape answer it.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { entryOf, isLeaving, moving, setCurrentEntry, walk } from './ownMoves';
 
-type OpenWindow = { close: () => void; entry: number | null; closing: boolean };
+type OpenWindow = {
+  close: () => void;
+  entry: number | null;
+  closing: boolean;
+  /** Back and Forward leave it open (the leave question). */
+  stays: boolean;
+};
 const open: OpenWindow[] = [];
 let nextEntry = 1;
 // The app's history is live (useScreenHistory wrote its first entry); before that, and in tests
@@ -55,6 +65,9 @@ function addEntry(): number {
   return id;
 }
 
+/** The newest open window stays up on Back and Forward (the leave question). */
+export const topWindowStays = () => open.at(-1)?.stays === true;
+
 /** Closes the newest open window; false when no window is open. */
 export function closeTopWindow(): boolean {
   const top = open.at(-1);
@@ -76,8 +89,11 @@ export function closeWindowOf(id: number): boolean {
 /** Whether an open window owns the window entry `id`. */
 export const ownsEntry = (id: number) => open.some((w) => w.entry === id);
 
-/** While mounted (and `close` is not null), browser Back calls `close` instead of moving on. */
-export function useBackClose(close: (() => void) | null) {
+/**
+ * While mounted (and `close` is not null), browser Back calls `close` instead of moving on.
+ * `stays`: Back and Forward are undone and the window stays open (the leave question).
+ */
+export function useBackClose(close: (() => void) | null, { stays = false } = {}) {
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
@@ -93,8 +109,10 @@ export function useBackClose(close: (() => void) | null) {
       close: () => latest.current?.(),
       entry: mayAddEntry() ? addEntry() : null,
       closing: false,
+      stays,
     };
     win.closing = false;
+    win.stays = stays;
     mine.current = win;
     open.push(win);
     return () => {
@@ -110,5 +128,5 @@ export function useBackClose(close: (() => void) | null) {
         if (entryOf(window.history.state)?.window === win.entry) walk(-1);
       });
     };
-  }, [on]);
+  }, [on, stays]);
 }
