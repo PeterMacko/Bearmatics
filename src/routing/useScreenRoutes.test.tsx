@@ -41,13 +41,18 @@ describe('addresses while the child taps', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Level 6/ }));
     expect(where()).toBe('/en/logic/6');
     expect(document.title).toBe('Logic, level 6 – Bearmatics');
+    // Level and language changes add no entries.
+    expect(window.history.length).toBe(length + 1);
     click('Settings');
     click('Slovenčina');
     click('Zavrieť nastavenia');
-    expect(where()).toBe('/sk/logic/6');
+    await waitFor(() => expect(where()).toBe('/sk/logic/6'));
     expect(document.title).toBe('Logika, úroveň 6 – Bearmatics');
-    // Level and language changes added no entries.
-    expect(window.history.length).toBe(length + 1);
+    // Settings had its own entry (now a Forward entry); the language changed the menu's entry
+    // in place.
+    await waitFor(() => expect(window.history.state).toMatchObject({ key: 'course:logic' }));
+    expect(window.history.state.window).toBeUndefined();
+    expect(window.history.length).toBe(length + 2);
   });
 
   it('app Back goes history.back() to the entry it came from', async () => {
@@ -88,10 +93,16 @@ describe('addresses while the child taps', () => {
     await browser(-1, '/en/logic/2');
     expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Let’s plan' })).toBeInTheDocument();
-    // Forward into the ended lesson starts nothing: the menu stays, its entry stays under it.
+    // Forward into the ended lesson starts nothing: its level menu with the lesson's level, on the
+    // menu's own entry (code review L1). Level 3 first, so the checks wait for the Forward to be
+    // handled (the lesson's level 2 comes back) instead of passing before it lands.
+    fireEvent.click(screen.getByRole('radio', { name: /Level 3/ }));
+    expect(where()).toBe('/en/logic/3');
     act(() => window.history.go(1));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked());
     await waitFor(() => expect(where()).toBe('/en/logic/2'));
     expect(screen.getByRole('button', { name: 'Let’s plan' })).toBeInTheDocument();
+    expect(window.history.state).toMatchObject({ key: 'course:logic' });
   });
 
   it('Bear picks, Games for two and the account screens have addresses', async () => {
@@ -137,10 +148,19 @@ describe('opening an address', () => {
     expect(document.querySelector('.viewport-progress')).toBeNull();
   });
 
-  it('opens Slovak Home for /?lang=sk and English Home for unknown addresses', () => {
+  it('opens Slovak Home for /?lang=sk', () => {
     openAt('/?lang=sk');
     expect(where()).toBe('/sk/');
     expect(document.documentElement.lang).toBe('sk');
+  });
+
+  it('opens English Home for an unknown address and fixes it in place', () => {
+    const length = window.history.length;
+    openAt('/xyz/logic');
+    expect(where()).toBe('/en/');
+    expect(document.documentElement.lang).toBe('en');
+    expect(screen.getByRole('heading', { name: 'What shall we learn today?' })).toBeInTheDocument();
+    expect(window.history.length).toBe(length);
   });
 
   it('keeps the developer query (?rooms=) on every address', () => {
@@ -163,6 +183,9 @@ describe('opening an address', () => {
     await waitFor(() => expect(where()).toBe('/en/sign-in'));
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(window.history.length).toBe(length);
+    // Code review L5: the correction on load takes no focus, like every address-opened screen.
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(screen.getByRole('heading', { name: 'Sign in' })).not.toHaveFocus();
   });
 
   it('sign-in while signed in shows the profile (replace)', async () => {
@@ -170,6 +193,8 @@ describe('opening an address', () => {
     openAt('/sk/sign-in');
     await waitFor(() => expect(where()).toBe('/sk/profile'));
     expect(screen.getByRole('heading', { name: 'Ahoj, Kid!' })).toBeInTheDocument();
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(screen.getByRole('heading', { name: 'Ahoj, Kid!' })).not.toHaveFocus();
     expect(document.title).toBe('Tvoj profil – Bearmatics');
     expect(window.location.href).not.toMatch(/kid/i);
   });

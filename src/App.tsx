@@ -63,13 +63,10 @@ type GameName = (typeof GAMES)[number];
 
 /**
  * `startRoute`: the screen address the app was opened with (SCRUM-377, main.tsx); without one the
- * app opens Home in `startLanguage`.
+ * app opens English Home.
  */
-export default function App({
-  startLanguage = 'en',
-  startRoute,
-}: { startLanguage?: Language; startRoute?: Route } = {}) {
-  const start = startRoute ?? { language: startLanguage, screen: { name: 'home' } };
+export default function App({ startRoute }: { startRoute?: Route } = {}) {
+  const start = startRoute ?? { language: 'en', screen: { name: 'home' } };
   const [language, setLanguage] = useState<Language>(start.language);
   // Maths and Small maths (the lesson itself: useMathsLesson below).
   const mathsState = useMathsState();

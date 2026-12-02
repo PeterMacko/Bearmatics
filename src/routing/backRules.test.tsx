@@ -6,7 +6,6 @@ import * as math from '../math/engine';
 import { ACCOUNT } from '../testing/account';
 import { fakeServer, reply } from '../testing/fakeServer';
 import { openMathematics } from '../testing/openMathematics';
-import { windowOpen } from './backWindows';
 import { parse } from './route';
 
 // SCRUM-377 (SCRUM-381): browser Back in a lesson asks the leave question; Back with a window
@@ -125,7 +124,7 @@ describe('browser Back with a window open', () => {
     render(<App />);
     click('Logic');
     click('Settings');
-    expect(windowOpen()).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
     await browser(-1, '/en/logic');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(button('Settings')).toHaveFocus();
@@ -226,7 +225,7 @@ describe('history after leaving', () => {
 });
 
 describe('the About link', () => {
-  it('stops history writes until the page comes back from the browser cache', () => {
+  it('stops history writes until the page comes back from the browser cache', async () => {
     render(<App />);
     click('Settings');
     const link = screen.getByRole('link', { name: 'About Bearmatics' });
@@ -240,10 +239,10 @@ describe('the About link', () => {
     act(() => {
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
-    expect(where()).toBe('/en/logic');
+    await settled('/en/logic');
   });
 
-  it('a click that opens a new tab (Ctrl) keeps the history writes', () => {
+  it('a click that opens a new tab (Ctrl) keeps the history writes', async () => {
     render(<App />);
     click('Settings');
     const link = screen.getByRole('link', { name: 'About Bearmatics' });
@@ -251,7 +250,7 @@ describe('the About link', () => {
     fireEvent.click(link, { ctrlKey: true });
     click('Close settings');
     click('Logic');
-    expect(where()).toBe('/en/logic');
+    await settled('/en/logic');
   });
 });
 
@@ -260,5 +259,157 @@ describe('opening a Games for two address', () => {
     window.history.replaceState(null, '', '/en/games-for-two');
     render(<App startRoute={parse('/en/games-for-two')} />);
     expect(screen.getByRole('heading', { name: 'Choose a game' })).not.toHaveFocus();
+  });
+});
+
+// Code review fixes (PR #91): windows have one entry of their own; browser Back/Forward never
+// adds an entry; reload in a lesson, a link-opened sign-in, the About flag, the own-move wait,
+// the level kept from an address.
+describe('code review fixes', () => {
+  it('M1: a window opened on the first entry has its own entry; Back closes only the window', async () => {
+    render(<App />);
+    expect(entry()).toMatchObject({ key: 'home', depth: 0 });
+    fireEvent.pointerDown(button('Settings'));
+    click('Settings');
+    expect(entry()).toMatchObject({ key: 'home', depth: 1, window: expect.any(Number) });
+    expect(where()).toBe('/en/');
+    await browser(-1, '/en/');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(button('Settings')).toHaveFocus();
+    expect(entry()).toMatchObject({ key: 'home', depth: 0 });
+    // Forward never opens it again: its old entry is stepped over.
+    act(() => window.history.go(1));
+    await settled('/en/');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(entry()).toMatchObject({ key: 'home', depth: 0 });
+  });
+
+  it('M1: the window’s own close goes back over its entry (no stray entry)', async () => {
+    render(<App />);
+    click('Logic');
+    click('Settings');
+    expect(entry()).toMatchObject({ key: 'course:logic', depth: 2 });
+    click('Close settings');
+    await settled('/en/logic');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 });
+  });
+
+  it('M1: the leave question from the app’s Back has its own entry; Leave leaves no stray entry', async () => {
+    render(<App />);
+    startMaths();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
+    click('Choose level');
+    expect(entry()).toMatchObject({ key: 'lesson:math', depth: 3, window: expect.any(Number) });
+    click('Choose a new trail');
+    await settled('/en/maths');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
+  });
+
+  it('M2: Back in a lesson with work goes back to the same entry (no push); Forward stays', async () => {
+    render(<App />);
+    startMaths();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
+    window.history.replaceState({ ...window.history.state, mark: 1 }, '');
+    const length = window.history.length;
+    const push = vi.spyOn(window.history, 'pushState');
+    await browser(-1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeInTheDocument();
+    expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
+    // The leave question opened by a browser Back has no entry of its own.
+    expect(push).not.toHaveBeenCalled();
+    await browser(-1, '/en/maths/1/play');
+    expect(leaveDialog()).toBeNull();
+    expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
+    expect(push).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(length);
+  });
+
+  it('L1: a reload in a lesson goes back onto its menu’s entry (one entry per menu)', async () => {
+    window.history.replaceState(
+      { bearmatics: 1, key: 'home', prevKey: null, depth: 0 },
+      '',
+      '/en/',
+    );
+    window.history.pushState(
+      { bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 },
+      '',
+      '/en/logic',
+    );
+    window.history.pushState(
+      { bearmatics: 1, key: 'lesson:logic', prevKey: 'course:logic', depth: 2 },
+      '',
+      '/en/logic/2/play',
+    );
+    render(<App startRoute={parse('/en/logic/2/play')} />);
+    await settled('/en/logic/2');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 });
+    expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked();
+  });
+
+  it('L2: signing in on a sign-in page opened from a link replaces it', async () => {
+    window.history.replaceState(null, '', '/en/sign-in');
+    const length = window.history.length;
+    render(<App startRoute={parse('/en/sign-in')} />);
+    await waitFor(() => expect(screen.getByLabelText('Username')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'kid' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-password' } });
+    await act(async () => {
+      fireEvent.submit(screen.getByLabelText('Username').closest('form')!);
+    });
+    await settled('/en/');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: null, depth: 0 });
+    expect(window.history.length).toBe(length);
+  });
+
+  it('L3: the About flag ends at the next tap when the page stayed', async () => {
+    render(<App />);
+    click('Settings');
+    const link = screen.getByRole('link', { name: 'About Bearmatics' });
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    click('Close settings');
+    fireEvent.pointerDown(button('Logic'));
+    click('Logic');
+    await settled('/en/logic');
+  });
+
+  it('L3: an Alt-click (a download) keeps the history writes', async () => {
+    render(<App />);
+    click('Settings');
+    const link = screen.getByRole('link', { name: 'About Bearmatics' });
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link, { altKey: true });
+    click('Close settings');
+    click('Logic');
+    await settled('/en/logic');
+  });
+
+  it('L4: a late landing of the app’s own Back is not repeated (one step only)', async () => {
+    render(<App />);
+    click('Logic');
+    const go = window.history.go.bind(window.history);
+    const moves: number[] = [];
+    // The browser is slow: the step lands after the wait has run out.
+    vi.spyOn(window.history, 'go').mockImplementation((delta?: number) => {
+      moves.push(delta ?? 0);
+      setTimeout(() => go(delta), 1300);
+    });
+    vi.spyOn(window.history, 'back').mockImplementation(() => window.history.go(-1));
+    click('Back to courses');
+    await act(() => new Promise((done) => setTimeout(done, 1800)));
+    await settled('/en/');
+    expect(moves).toEqual([-1]);
+    expect(entry()).toMatchObject({ key: 'home', depth: 0 });
+    expect(screen.getByRole('heading', { name: 'What shall we learn today?' })).toBeInTheDocument();
+  });
+
+  it('a level from an address stays in it only until its menu is left', async () => {
+    window.history.replaceState(null, '', '/en/logic/1');
+    render(<App startRoute={parse('/en/logic/1')} />);
+    expect(where()).toBe('/en/logic/1');
+    click('Back to courses');
+    await settled('/en/');
+    click('Logic');
+    await settled('/en/logic');
   });
 });

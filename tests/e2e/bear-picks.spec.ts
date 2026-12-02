@@ -78,11 +78,11 @@ test('age screen, next-game screen, Choose another, remembered age and count', a
   // Next time the mode opens: no age question, the count from last time. SCRUM-377: a reload
   // on Bear picks opens it again.
   await page.reload();
-  await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(heading(page)).toHaveText('The bear picked this game');
   await until(page, NOT_PEXESO);
   await expect(page.getByRole('radio', { name: '10 exercises' })).toBeChecked();
-  await page.getByRole('button', { name: 'Change age (7)' }).click();
+  // By keyboard (never held back by the tap guard after the reload): no fixed wait needed.
+  await page.getByRole('button', { name: 'Change age (7)' }).press('Enter');
   await expect(heading(page)).toHaveText('How old are you?');
   await expect(page.getByRole('button', { name: '7 years', exact: true })).toHaveAttribute(
     'aria-pressed',

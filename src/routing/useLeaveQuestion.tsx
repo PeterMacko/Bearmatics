@@ -103,8 +103,9 @@ export function useLeaveQuestion({
     /** SCRUM-218: the About page replaces the app; work in a lesson is asked about first. */
     onAbout: (event: MouseEvent<HTMLAnchorElement>) => {
       if (!inLesson || !hasWork) {
-        // A new tab or window (modifier keys, middle button) keeps this page as it is.
-        const newTab = event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0;
+        // A new tab or window (Ctrl, Cmd, Shift) or a download (Alt) keeps this page as it is. A
+        // middle click is no `click` event at all, so it never gets here.
+        const newTab = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
         if (!newTab) leavePage(); // SCRUM-377: a history write now would cancel the link
         clearLessonStart(); // leaving for the About page leaves the lesson too
         endDuo(); // and a 2-player room (a reload must not come back to it)

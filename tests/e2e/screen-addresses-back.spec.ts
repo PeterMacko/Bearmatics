@@ -37,12 +37,12 @@ async function mathsWithWork(page: Page) {
 
 /**
  * Browser Back from the app's first entry leaves the app. Chromium goes to the blank page the
- * context opened with; Firefox has no entry before the first page (Back stays, nothing changes).
+ * context opened with; Firefox has no entry before the first page: goBack returns at once and
+ * nothing changes (no wait needed, the entry is checked as it is).
  */
 async function leavesTheApp(page: Page) {
   await page.goBack();
   if (test.info().project.name === 'firefox') {
-    await page.waitForTimeout(300);
     expect(await path(page)).toBe('/en/');
     expect(await entry(page)).toMatchObject({ key: 'home', depth: 0 });
   } else await expect.poll(() => page.url()).toBe('about:blank');
@@ -93,10 +93,18 @@ test('lesson with work at 200% text: the leave question after Back fits and work
   await backStays(page, '/en/maths/1/play');
   const dialog = leaveDialog(page);
   await expect(dialog).toBeVisible();
+  // Whole inside the window, across and down: the heading and both buttons.
+  await expect(dialog.getByRole('heading', { name: 'Leave this trail?' })).toBeInViewport({
+    ratio: 1,
+  });
   for (const name of ['Keep practising', 'Choose a new trail']) {
-    const box = (await dialog.getByRole('button', { name }).boundingBox())!;
+    const button = dialog.getByRole('button', { name });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
   }
   await dialog.getByRole('button', { name: 'Keep practising' }).click();
   await expect(page.getByRole('textbox')).toHaveValue('7');
@@ -251,7 +259,8 @@ test('sign in: walking Back never shows the sign-in form again', async ({ browse
   await page.getByLabel('Username').fill('kid');
   await page.getByLabel('Password', { exact: true }).fill('honeyPot42');
   await page.locator('.account-form button[type="submit"]').click();
-  await expect.poll(() => path(page)).toBe('/en/');
+  // The password key is derived first (slow under a loaded test machine, Firefox above all).
+  await expect.poll(() => path(page), { timeout: 20_000 }).toBe('/en/');
   await expect.poll(async () => await entry(page)).toMatchObject({ key: 'home', depth: 0 });
   // Back leaves the app: the form (and Bear picks under it) are only ahead.
   await leavesTheApp(page);

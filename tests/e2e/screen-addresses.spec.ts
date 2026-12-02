@@ -194,7 +194,10 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await page.getByRole('button', { name: 'English' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
-  expect(await page.evaluate(() => history.length)).toBe(entries);
+  // Settings had one entry of its own (code review M1), left again when it closed: one Forward
+  // entry, never more however often it opens.
+  expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+  await expect.poll(() => page.evaluate(() => history.state?.window)).toBeUndefined();
   await page.getByRole('radio', { name: '5 exercises', exact: true }).check();
   await page.getByRole('button', { name: 'Let’s count' }).click();
   await expect.poll(() => path(page)).toBe('/en/maths/1/play');
@@ -210,7 +213,8 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await expectAtTopWithFocus(page);
   await expect(page).toHaveTitle('Maths – Bearmatics');
   // Forward into the ended lesson starts nothing (SCRUM-381): its level menu with that level
-  // chosen, the lesson's address fixed in place (the menu entry below stays).
+  // chosen. Code review L1: the app steps back onto the menu's own entry (no second entry for
+  // the same menu), so Forward changes nothing.
   const length = await page.evaluate(() => history.length);
   await page.goForward();
   await expect(page.locator('.summary')).toHaveCount(0);
@@ -218,10 +222,10 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await expect(page.getByRole('button', { name: 'Let’s count' })).toBeVisible();
   await expect(levelRadio(page, 'en', 1)).toBeChecked();
   expect(await page.evaluate(() => history.length)).toBe(length);
-  await expect.poll(() => page.evaluate(() => history.state?.key)).toBe('course:math');
-  // Back: the menu entry below it, then Home; Forward: Maths again.
-  await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect
+    .poll(() => page.evaluate(() => [history.state?.key, history.state?.depth]))
+    .toEqual(['course:math', 1]);
+  // Back: Home; Forward: Maths again.
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/en/');
   await expectAtTopWithFocus(page);

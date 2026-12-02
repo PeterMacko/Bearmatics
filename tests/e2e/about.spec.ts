@@ -81,7 +81,11 @@ for (const lang of LANGS)
       'href',
       `/about/${lang}`,
     );
-    // replaceState, not a new entry: Back returns to the About page.
+    // replaceState, not a new entry: Back closes Settings (its own entry, SCRUM-377 review M1),
+    // the next Back returns to the About page.
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`/${lang}/`);
     await page.goBack();
     await expectAboutPage(page, lang, `/about/${lang}`);
   });

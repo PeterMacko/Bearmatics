@@ -2,60 +2,64 @@
 // App says which screen is up (`route`); this hook writes it into the address and answers the
 // browser's Back/Forward (`popstate`) by asking App to show that entry's screen (`onPop`).
 //
-// Every history entry the app writes carries `{ bearmatics: 1, key, prevKey, depth }`: the screen
+// Every history entry the app writes carries a ScreenEntry (src/routing/ownMoves.ts): the screen
 // key (src/routing/route.ts `screenKey`), the key of the entry below it when the app pushed it
-// (null for an address opened from a link or a reload) and how many app entries lie below. A new
-// screen is written as:
+// (null for an address opened from a link or a reload), how many app entries lie below, and for
+// a window's own entry its `window` (src/routing/backWindows.ts). A new screen is written as:
 //   - the same screen (level chosen, language switched)     -> replaceState
 //   - the screen of the entry below (App's Back and the like) -> history.back(), so the browser's
 //     Back and Forward walk the same screens as the app's Back
-//   - anything after a lesson, or after signing in or out over an account form (SCRUM-381):
-//     the stale entry is stepped over with history.back() and the screen is written again from
-//     the entry below (a lesson cannot be opened again; a form must not come back on Back)
+//   - anything on top of a window's entry (a screen change from inside a window), a lesson, or
+//     an account form after signing in or out: the stale entry is stepped over with
+//     history.back() and the screen is written again from the entry below (a window, a lesson
+//     and a form never come back on Back or Forward); a stale form that is the first entry is
+//     replaced instead
 //   - any other screen change                                 -> pushState
-// The first write after start always replaces (the opened address is fixed in place), and so
-// does the write after the browser landed on an old lesson entry (its level menu is shown).
+// The first write after start replaces (the opened address is fixed in place), and so does the
+// write after the browser landed on an old lesson entry (its level menu is shown); when that
+// lesson's menu is the entry below, the app steps back onto it instead (no menu twice).
+//
+// Browser Back/Forward never adds an entry (code review fix): when the app keeps the screen (a
+// window without its own entry was closed, or the leave question is asked), it undoes the move
+// with history.go() to the entry it came from, so Forward entries stay and Chrome never skips an
+// entry added without a tap.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  closeTopWindow,
+  closeWindowOf,
+  ownsEntry,
+  quietWindows,
+  setWindowEntries,
+  userInput,
+} from './backWindows';
+import {
+  currentEntry,
+  entryOf,
+  isLeaving,
+  moving,
+  ownLanding,
+  resetMoves,
+  setCurrentEntry,
+  stillHere,
+  walk,
+  type ScreenEntry,
+} from './ownMoves';
 import { format, isLessonKey, keptSearch, parse, screenKey, type Route } from './route';
 
-/** What the app keeps in `history.state` for each of its entries. */
-export type ScreenEntry = Readonly<{
-  bearmatics: 1;
-  key: string;
-  prevKey: string | null;
-  depth: number;
-}>;
+export { leavePage } from './ownMoves';
+export type { ScreenEntry } from './ownMoves';
 
-/** Waiting longer than this for our own history.back() to land gives up (writes again). */
-export const BACK_WAIT_MS = 1000;
 /**
  * What App answers before a browser Back/Forward changes the screen (SCRUM-381): 'show' the
- * entry's screen; 'stay' (a window was closed, or the leave question is up): the current screen
- * is written back as a new entry; 'handled': App already showed its own next screen (a lesson
- * left like its Back), which is written like a tap.
+ * entry's screen; 'stay' (the leave question is up): the move is undone and the screen stays;
+ * 'handled': App already showed its own next screen (a lesson left like its Back), which is
+ * written like a tap.
  */
 export type PopAnswer = 'show' | 'stay' | 'handled';
 
-// The app is leaving for another page (the About link): writing history now would cancel that
-// navigation (Chromium). Set until the page comes back from the browser's page cache (pageshow,
-// persisted), so it never runs out while the next page loads, however slowly.
-let leaving = false;
-
-/** Call just before the page is left for another page (the About link). */
-export function leavePage() {
-  leaving = true;
-}
-
 function readEntry(): ScreenEntry & { own: boolean } {
-  const state = window.history.state as Partial<ScreenEntry> | null;
-  if (state?.bearmatics === 1 && typeof state.key === 'string')
-    return {
-      bearmatics: 1,
-      key: state.key,
-      prevKey: state.prevKey ?? null,
-      depth: state.depth ?? 0,
-      own: true,
-    };
+  const entry = entryOf(window.history.state);
+  if (entry) return { ...entry, own: true };
   const route = parse(window.location.pathname, window.location.search);
   return { bearmatics: 1, key: screenKey(route), prevKey: null, depth: 0, own: false };
 }
@@ -72,13 +76,11 @@ export function useScreenHistory({
   title: string;
   /** Browser Back/Forward landed on `target` (a different screen): show it. */
   onPop: (target: Route) => void;
-  /** Asked first on browser Back/Forward (the leave question, open windows). */
+  /** Asked first on browser Back/Forward (the leave question). */
   beforePop?: (target: Route) => PopAnswer;
 }) {
   const path = route ? format(route) : null;
   const key = route ? screenKey(route) : null;
-  // Our own history.back() is on its way (its popstate only confirms the screen App shows).
-  const pending = useRef<number | null>(null);
   const first = useRef(true);
   const forceReplace = useRef(false);
   // After signing in or out: which old entries are stale (stepped over by the next write).
@@ -90,61 +92,87 @@ export function useScreenHistory({
     latest.current = { route, onPop, beforePop };
   });
 
+  // A new app on this page: no move or About flag carried over. The About flag ends as soon as
+  // the page shows it is still here: a tap, a key, a popstate or pageshow (the About page did
+  // not load, or it was opened in a new tab, or the page came back from the browser cache).
   useEffect(() => {
-    leaving = false; // a new app on this page (tests mount one app after another)
-    const onShow = (event: PageTransitionEvent) => {
-      if (!event.persisted || !leaving) return;
-      leaving = false;
-      setTick((n) => n + 1);
+    const again = () => setTick((n) => n + 1);
+    resetMoves({ onLate: again, onBackHere: again });
+    // StrictMode runs this again after the first write: windows keep adding entries.
+    if (!first.current) setWindowEntries(true);
+    const input = () => {
+      userInput();
+      stillHere();
     };
-    window.addEventListener('pageshow', onShow);
-    return () => window.removeEventListener('pageshow', onShow);
+    window.addEventListener('pageshow', stillHere);
+    window.addEventListener('pointerdown', input, true);
+    window.addEventListener('keydown', input, true);
+    window.addEventListener('click', userInput, true);
+    return () => {
+      resetMoves(null);
+      setWindowEntries(false);
+      window.removeEventListener('pageshow', stillHere);
+      window.removeEventListener('pointerdown', input, true);
+      window.removeEventListener('keydown', input, true);
+      window.removeEventListener('click', userInput, true);
+    };
   }, []);
 
   useEffect(() => {
-    if (path === null || key === null || pending.current !== null || leaving) return;
+    if (path === null || key === null || moving() || isLeaving()) return;
     const entry = readEntry();
+    setCurrentEntry(entry.own ? entry : null);
     const url = `${path}${keptSearch(window.location.search)}`;
     const here = window.location.pathname === path && entry.own;
     if (here && !first.current) {
       stale.current = null;
       return;
     }
-    const replace = (prevKey: string | null, depth: number) =>
-      window.history.replaceState(
-        { bearmatics: 1, key, prevKey, depth } satisfies ScreenEntry,
-        '',
-        url,
-      );
-    const back = () => {
-      pending.current = window.setTimeout(() => {
-        pending.current = null;
-        setTick((n) => n + 1);
-      }, BACK_WAIT_MS);
-      window.history.back();
+    const write = (push: boolean, next: ScreenEntry) => {
+      if (push) window.history.pushState(next, '', url);
+      else window.history.replaceState(next, '', url);
+      setCurrentEntry(next);
     };
-    if (first.current || forceReplace.current || key === entry.key)
-      replace(entry.prevKey, entry.depth);
-    else if (key === entry.prevKey) back();
+    const replace = (prevKey: string | null, depth: number, windowId?: number) =>
+      write(false, {
+        bearmatics: 1,
+        key,
+        prevKey,
+        depth,
+        ...(windowId === undefined ? {} : { window: windowId }),
+      });
+    const redo = first.current || forceReplace.current;
+    const over = entry.own && entry.depth > 0;
+    // A window's entry under a new screen (a screen change from inside the window), or after a
+    // reload: step over it; the screen is written from the entry below.
+    if (over && entry.window !== undefined && (first.current || key !== entry.key)) {
+      walk(-1);
+      return;
+    }
+    // A reloaded lesson (or Forward into an ended one) whose menu is the entry below: back onto
+    // that menu entry instead of a second entry for the same menu.
+    if (redo && over && isLessonKey(entry.key) && entry.prevKey === key) {
+      walk(-1);
+      return;
+    }
+    if (redo || key === entry.key) replace(entry.prevKey, entry.depth, entry.window);
+    else if (key === entry.prevKey) walk(-1);
     else if (
-      entry.own &&
+      over &&
       entry.prevKey !== null &&
-      entry.depth > 0 &&
       (isLessonKey(entry.key) || stale.current?.(entry.key))
     ) {
       // Step over the stale entry; on landing this runs again from the entry below.
-      back();
+      walk(-1);
       return;
-    } else if (isLessonKey(entry.key)) replace(entry.prevKey, entry.depth);
-    else
-      window.history.pushState(
-        { bearmatics: 1, key, prevKey: entry.key, depth: entry.depth + 1 } satisfies ScreenEntry,
-        '',
-        url,
-      );
+    } else if (isLessonKey(entry.key) || (entry.own && stale.current?.(entry.key)))
+      // A lesson or a stale form that cannot be stepped over (the first entry): replaced.
+      replace(entry.prevKey, entry.depth);
+    else write(true, { bearmatics: 1, key, prevKey: entry.key, depth: entry.depth + 1 });
     first.current = false;
     forceReplace.current = false;
     stale.current = null;
+    setWindowEntries(true);
   }, [path, key, tick]);
 
   useEffect(() => {
@@ -153,33 +181,48 @@ export function useScreenHistory({
 
   useEffect(() => {
     const onPopState = () => {
-      if (pending.current !== null) {
-        window.clearTimeout(pending.current);
-        pending.current = null;
+      const from = currentEntry();
+      const to = entryOf(window.history.state);
+      setCurrentEntry(to);
+      if (ownLanding(window.history.state)) {
         setTick((n) => n + 1);
         return;
       }
+      stillHere();
+      // Back from a window's own entry: that window closes, the screen stays (its address is
+      // written again: a level chosen under the window was written into the window's entry).
+      if (from?.window !== undefined && closeWindowOf(from.window)) {
+        setTick((n) => n + 1);
+        return;
+      }
+      // A window entry whose window is closed (Forward after closing it): step back past it.
+      if (to?.window !== undefined && !ownsEntry(to.window)) {
+        walk(-1);
+        return;
+      }
+      // Undo the user's move: back to the entry it came from (no new entry).
+      const undo = () => {
+        const delta = (from?.depth ?? 0) - (to?.depth ?? 0);
+        walk(delta === 0 ? 1 : delta);
+      };
       const { route: shown, onPop: show, beforePop: ask } = latest.current;
       if (!shown) return;
+      // A window with no entry of its own (opened by a browser Back, or with none to add): it
+      // closes and the screen stays.
+      if (closeTopWindow()) {
+        undo();
+        return;
+      }
       const target = parse(window.location.pathname, window.location.search);
       // The same screen (a fragment change, or an entry in the other language): nothing to show.
       if (format({ ...target, language: shown.language }) === format(shown)) {
         setTick((n) => n + 1);
         return;
       }
+      quietWindows(); // the leave question opened now has no entry of its own
       const answer = ask ? ask(target) : 'show';
       if (answer === 'stay') {
-        const entry = readEntry();
-        window.history.pushState(
-          {
-            bearmatics: 1,
-            key: screenKey(shown),
-            prevKey: entry.key,
-            depth: entry.depth + 1,
-          } satisfies ScreenEntry,
-          '',
-          `${format(shown)}${keptSearch(window.location.search)}`,
-        );
+        undo();
         return;
       }
       // An old lesson entry (Forward after its summary): its level menu, address fixed in place.
@@ -188,11 +231,7 @@ export function useScreenHistory({
       setTick((n) => n + 1);
     };
     window.addEventListener('popstate', onPopState);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      if (pending.current !== null) window.clearTimeout(pending.current);
-      pending.current = null;
-    };
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   /** The next screen change replaces the entry (address redirects: profile -> sign in). */

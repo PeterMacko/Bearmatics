@@ -731,8 +731,8 @@ test('Games for two: home card → game list → hub, Back paths, reload stays (
   // SCRUM-377: a reload shows the same screen (its address), without any room.
   await page.reload();
   await expect(page.locator('.duo-games h2')).toBeVisible();
-  await page.waitForTimeout(SETTLE_WAIT_MS);
-  await page.locator('.duo-game-pexeso').click();
+  // By keyboard (the tap guard lets it through at once after the reload): no fixed wait.
+  await page.locator('.duo-game-pexeso').press('Enter');
   await expect(page.locator('.duo-hub h2')).toBeFocused();
   await page.reload();
   // SCRUM-381: like every screen opened from an address, no heading focus on load.

@@ -1,7 +1,7 @@
 // SCRUM-377 (SCRUM-380): App's screens as addresses. Which screen App shows is read from its state
 // (the same order App renders them in); an address (opened link, reload, browser Back/Forward)
 // is shown by calling the same actions the app's own taps call. useScreenHistory does the rest.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AccountScreen } from '../account/AccountScreens';
 import type { useAccount } from '../account/useAccount';
 import type { useBearPicks } from '../bearPicks/useBearPicks';
@@ -18,7 +18,6 @@ import {
   type Route,
   type Screen,
 } from './route';
-import { closeTopWindow } from './backWindows';
 import type { ScreenFocus } from './useScreenFocus';
 import { useScreenHistory, type PopAnswer } from './useScreenHistory';
 
@@ -86,8 +85,13 @@ export function useScreenRoutes({
   const [accountPending, setAccountPending] = useState(false);
   // The opened address is applied before the first paint; addresses are written after that.
   const [ready, setReady] = useState(false);
-  // Courses whose level came from an address: their level stays in the address, also level 1.
-  const [named, setNamed] = useState<ReadonlySet<Course>>(new Set());
+  // The course menu whose level came from an address: its level stays in the address, also the
+  // menu's own first level, until the menu is left (code review: the same rule as the default
+  // level after that; a later visit writes `/en/logic` again).
+  const [named, setNamed] = useState<Course | null>(null);
+  useEffect(() => {
+    if (named !== null && course !== named) setNamed(null);
+  }, [course, named]);
 
   const screen = ((): Screen => {
     if (lesson.on) {
@@ -103,7 +107,7 @@ export function useScreenRoutes({
       const level = shownOf(course, menus[course].level);
       // The first level is the menu's own choice: only another one (or one from an address) is
       // in the address.
-      return level === COURSE_LEVELS[course][0] && !named.has(course)
+      return level === COURSE_LEVELS[course][0] && named !== course
         ? { name: 'course', course }
         : { name: 'course', course, level };
     }
@@ -128,8 +132,14 @@ export function useScreenRoutes({
   /** Shows the screen of an address with the app's own actions. */
   const show = (address: Route, replaceNext: () => void) => {
     // A lesson address opens its level menu; only a menu address keeps level 1 in the address.
-    const named = address.screen.name === 'course';
+    const fromMenu = address.screen.name === 'course';
     const s = openable(address).screen;
+    // Focus and scroll move only when the screen really changes (not between two levels of the
+    // menu on show, code review L6): a flag left set would scroll the next lesson start.
+    const sameScreen =
+      !lesson.on &&
+      ((s.name === 'home' && screen.name === 'home') ||
+        (s.name === 'course' && screen.name === 'course' && screen.course === s.course));
     if (lesson.on) endPractice();
     const toAccount = s.name in ACCOUNT_SCREEN;
     const toDuo = s.name === 'games-for-two' || s.name === 'pexeso';
@@ -139,16 +149,15 @@ export function useScreenRoutes({
     if (!toPicks && picks.pick) picks.end();
     switch (s.name) {
       case 'home':
-        focus.focusNext(true);
+        focus.focusNext(!sameScreen);
         setCourse(null);
         break;
       case 'course':
       case 'lesson':
-        focus.focusNext(true);
+        focus.focusNext(!sameScreen);
         setCourse(s.course);
+        if (fromMenu) setNamed(s.level !== undefined ? s.course : null);
         if (s.level !== undefined) {
-          const chosen = s.course;
-          if (named) setNamed((before) => new Set(before).add(chosen));
           const menu = menus[s.course];
           menu.onLevelChange(
             s.course === 'small' ? engineLevel(SMALL_MATH_LEVELS, s.level)! : s.level,
@@ -174,8 +183,8 @@ export function useScreenRoutes({
     route: ready ? route : null,
     title: title(route, t),
     onPop: (target) => show(target, replaceNext),
-    // An open window closes first and the screen stays; then a lesson asks or leaves.
-    beforePop: () => (closeTopWindow() ? 'stay' : lesson.on ? leaveLesson() : 'show'),
+    // A lesson asks or leaves (open windows are closed by the history hook first).
+    beforePop: () => (lesson.on ? leaveLesson() : 'show'),
   });
 
   // Signed in, signed out or deleted (SCRUM-381): the next screen steps over the old forms and
@@ -207,12 +216,16 @@ export function useScreenRoutes({
   useLayoutEffect(() => {
     if (!accountPending || !accountKnown) return;
     setAccountPending(false);
+    // No heading focus or scroll for this correction (code review L5): like every screen opened
+    // from an address, the corrected one keeps focus where the browser put it.
     if (accountScreen === 'profile' && !account) {
       replaceNext();
       openAccount('signin');
+      focus.focusNext(false);
     } else if ((accountScreen === 'signin' || accountScreen === 'signup') && account) {
       replaceNext();
       openAccount('profile');
+      focus.focusNext(false);
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- when the account becomes known
   }, [accountPending, accountKnown]);
