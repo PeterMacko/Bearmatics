@@ -148,6 +148,25 @@ Independent QA of the owner-approved snapshot passed in Chromium and Firefox wit
 
 No hosted GitHub Actions CI workflow is included in this initial app publication; test/build evidence comes from local developer and isolated independent-QA runs.
 
+## Addresses
+
+Since SCRUM-377 every screen has its own web address (English words in both languages, the language first), so a screen can be bookmarked, shared and reloaded. The model is `src/routing/route.ts` (pure: parse, format, title); `src/routing/useScreenHistory.ts` keeps the address and the browser history in step with the screen.
+
+| Screen | Address (Slovak: the same with `/sk/`) |
+| --- | --- |
+| Home | `/en/` |
+| Course menu | `/en/small-maths` `/en/maths` `/en/logic` `/en/english` `/en/word-search` |
+| Course menu with a level chosen | `/en/logic/6` (the level numbers the menu shows) |
+| Lesson and its summary | `/en/logic/6/play` |
+| Bear picks a game, its lesson | `/en/bear-picks`, `/en/bear-picks/play` |
+| Account | `/en/sign-in` `/en/sign-up` `/en/profile` `/en/privacy` |
+| Games for two, Pexeso with a friend | `/en/games-for-two`, `/en/games-for-two/pexeso` (every Pexeso-with-a-friend screen) |
+
+- **Opening an address** shows that screen with the level chosen. A lesson address (`…/play`) opens the level menu with that level chosen: no lesson starts by itself (lessons are random and sound needs a tap). `/en/bear-picks/play` opens Bear picks' first screen.
+- **Wrong addresses** open the nearest valid screen and the address is fixed in place (`replaceState`, no new entry): an unknown level → the course menu, extra parts → the screen they start with, an unknown course or page → Home, an unknown language → `/en/`, `/` → `/en/`, `/?lang=sk` → `/sk/`, a trailing slash is dropped, the profile while signed out → sign-in, sign-in/sign-up while signed in → the profile. `/api/*` and `/about*` are not app addresses.
+- **History**: a screen change by a tap adds an entry; choosing a level and switching language replace it. Browser Back and Forward show the screen of that entry, like the app's Back; the app's Back goes `history.back()` when the entry below is where it goes. Browser Back in a lesson with work asks the app's leave question (Stay keeps the lesson and its address); without work, and from the summary, it goes to the level menu. With a window open (Settings, hint, leaderboard, Pexeso help, the leave question, a profile window, the level-age popup, Dress your bear) Back closes only that window. Old lesson entries, Bear picks entries after Stop and account forms after signing in or out are stepped over, so walking Back never shows them again; Forward into an ended lesson shows its level menu (address fixed in place). The page title names the screen in the current language ("Logic, level 6 – Bearmatics").
+- **Privacy**: an address holds only the screen, its level and the language — never a nickname, age, points, a join code or anything else about the child.
+
 ## Hosting and data
 
 Hosting: **Cloudflare Workers with Static Assets**, connected to this GitHub repository by Peter. The MVP is live at https://bearmatics.pro22.workers.dev (release verification in #13); branch previews are at `https://<branch>-bearmatics.pro22.workers.dev`. The workers.dev account name changed from the old account name to `pro22` on 2026-11-20 (SCRUM-226); the old addresses no longer work.

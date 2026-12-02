@@ -92,6 +92,8 @@ export const aboutCopy = {
       'The summary shows how many were right on the first try without hints.',
       'It also shows how long the lesson took and about how long one exercise took. The time is not saved anywhere.',
       'Mute switches the sounds off; English words are always spoken.',
+      // SCRUM-377: screen addresses.
+      'Every screen has its own web address, so you can bookmark it or share it.',
     ],
     signInTitle: 'Signing in (optional)',
     signIn: [
@@ -231,6 +233,8 @@ export const aboutCopy = {
       'Na konci vidíš, koľko príkladov bolo správne na prvý pokus bez pomôcky.',
       'Uvidíš aj, ako dlho lekcia trvala a koľko asi trval jeden príklad. Čas sa nikam neukladá.',
       'Tlačidlo zvuku vypne zvuky; anglické slová zaznejú vždy.',
+      // SCRUM-377: screen addresses.
+      'Každá obrazovka má vlastnú webovú adresu, takže si ju môžeš uložiť medzi záložky alebo poslať ďalej.',
     ],
     signInTitle: 'Prihlásenie (nepovinné)',
     signIn: [

@@ -359,3 +359,17 @@ test.each([
     expect(aboutCopy[language].lesson.indexOf(sentence)).toBe(1);
   },
 );
+
+test.each([
+  ['en', 'Every screen has its own web address, so you can bookmark it or share it.'],
+  [
+    'sk',
+    'Každá obrazovka má vlastnú webovú adresu, takže si ju môžeš uložiť medzi záložky alebo poslať ďalej.',
+  ],
+] as const)(
+  'SCRUM-377: the %s About page says every screen has its own address',
+  (language, line) => {
+    render(<AboutPage language={language} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  },
+);
