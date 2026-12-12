@@ -45,16 +45,17 @@ export type MenuState<L extends number> = {
   onStart: () => void;
   /**
    * SCRUM-390: the Pexeso card set (Logic only). On levels without a count the menu shows the
-   * Cards choice in the count's place; `onOpen` runs each time the menu opens.
+   * Cards choice in the count's place; `onClose` runs when the menu closes (it forgets the
+   * in-menu choice, so the next opening shows the remembered set from its first render).
    */
   cardSets?: CardSetsState;
 };
 
-/** The Cards choice of a level menu: the chosen set, a change, and the menu opening. */
+/** The Cards choice of a level menu: the shown set, a change, and the menu closing. */
 export type CardSetsState = {
   value: PexesoSet;
   onChange: (set: PexesoSet) => void;
-  onOpen: () => void;
+  onClose: () => void;
 };
 
 /** A course's menu state from its level and count states and its start. */

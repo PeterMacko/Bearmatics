@@ -50,10 +50,11 @@ export default function LevelMenu<L extends number>({
   // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box).
   const cardChoice = withoutCount && cardSets;
   const controlsRef = useCardSetSlot(!!cardChoice);
-  // The menu shows the set remembered on this device each time it opens (a menu mounts anew on
-  // every opening; `onOpen` is stable).
-  const openCardSets = cardSets?.onOpen;
-  useEffect(() => openCardSets?.(), [openCardSets]);
+  // The menu shows the set remembered on this device each time it opens: the course reads it
+  // while the menu renders; closing the menu (or another course's menu taking its place) makes
+  // the course forget the in-menu choice. `onClose` is stable.
+  const closeCardSets = cardSets?.onClose;
+  useEffect(() => closeCardSets, [closeCardSets]);
   return (
     <section className={className}>
       <MenuHeading {...heading} headingRef={headingRef} />

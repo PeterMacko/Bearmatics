@@ -19,15 +19,18 @@ export function useLogicCourse(
 ) {
   const [level, setLevel] = useState<LogicMenuLevel>(1);
   const [size, setSize] = useState(10);
-  // SCRUM-390: the Pexeso card set shown in the menu: the remembered one each time the menu
-  // opens; a choice is remembered on this device and used for the game started from the menu,
-  // also when the device refuses to remember it (then Classic again after a reload).
-  const [cardSet, setCardSet] = useState<PexesoSet>(readCardSet);
-  const openCardSets = useCallback(() => setCardSet(readCardSet()), []);
+  // SCRUM-390: the Pexeso card set shown in the menu. SCRUM-386 review: a menu that opens shows
+  // the set remembered on this device, read while it renders (no first frame with an older set);
+  // while it is open it shows the child's choice, which is remembered at once. The game started
+  // from the menu uses the shown set, also when the device refuses to remember it (then the menu
+  // shows Classic again whenever it opens again). Leaving the menu forgets the in-menu choice.
+  const [chosen, setChosen] = useState<PexesoSet | null>(null);
+  const cardSet = chosen ?? readCardSet();
   const chooseCardSet = useCallback((set: PexesoSet) => {
-    setCardSet(set);
+    setChosen(set);
     writeCardSet(set);
   }, []);
+  const closeCardSets = useCallback(() => setChosen(null), []);
   /** Each game starts its own lesson (the two picture games with their demo); `pick`: Bear picks. */
   const start = (pick?: PickStart<LogicMenuLevel>) => {
     const lessonLevel = pick ? pick.level : level;
@@ -43,7 +46,7 @@ export function useLogicCourse(
   const patterns = usePatternLesson(states.patterns, { ...shared, onAgain: start });
   const menu = {
     ...menuState({ level, setLevel, size, setSize, start }),
-    cardSets: { value: cardSet, onChange: chooseCardSet, onOpen: openCardSets },
+    cardSets: { value: cardSet, onChange: chooseCardSet, onClose: closeCardSets },
   };
   return { pexeso, bearPath, patterns, menu, start };
 }
