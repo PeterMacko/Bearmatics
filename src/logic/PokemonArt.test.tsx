@@ -121,34 +121,44 @@ describe('placeholders (SCRUM-386)', () => {
   });
 
   it('PexesoFace delegates Pokémon ids; Classic faces are unchanged (no placeholder)', () => {
-    // No art files are committed yet, so the app shows the placeholders.
-    expect(markup(<PexesoFace picture="snorlax" />)).toBe(
-      markup(<PokemonFace picture="snorlax" files={{}} />),
-    );
-    for (const picture of PEXESO_PICTURES)
-      expect(markup(<PexesoFace picture={picture} />), picture).not.toContain('data-placeholder');
+    // Whatever art files are there (none, some or all): PexesoFace draws what PokemonFace draws.
+    for (const picture of POKEMON_PICTURES)
+      expect(markup(<PexesoFace picture={picture} />), picture).toBe(
+        markup(<PokemonFace picture={picture} />),
+      );
+    for (const picture of PEXESO_PICTURES) {
+      const html = markup(<PexesoFace picture={picture} />);
+      expect(html, picture).not.toContain('data-placeholder');
+      expect(html, picture).not.toContain('<img');
+    }
   });
 
-  it('card backs: Classic = the paw back as before; Pokémon = its own placeholder back', () => {
+  it('card backs: Classic = the paw back as before; Pokémon = its own back (file or placeholder)', () => {
     const paw = markup(<PexesoBack />);
     expect(markup(<PexesoBack set="classic" />)).toBe(paw);
     const pokemon = markup(<PexesoBack set="pokemon" />);
-    expect(pokemon).toBe(markup(<PokemonBack files={{}} />));
+    expect(pokemon).toBe(markup(<PokemonBack />));
     expect(pokemon).not.toBe(paw);
-    expect(pokemon).toContain('data-placeholder="back"');
-    expect(pokemon).toContain('class="pexeso-set-back"');
+    expect(pokemon).toContain('pexeso-set-back');
     expect(paw).not.toContain('pexeso-set-back');
     expect(pokemon).toContain('aria-hidden="true"');
-    // No face of either set looks like the placeholder back.
+    // Without a back file: the placeholder back.
+    const placeholder = markup(<PokemonBack files={{}} />);
+    expect(placeholder).toContain('data-placeholder="back"');
+    expect(placeholder).toContain('class="pexeso-set-back"');
+    // No face of either set looks like the set's back.
     for (const set of PEXESO_SETS)
-      for (const picture of SET_PICTURES[set])
+      for (const picture of SET_PICTURES[set]) {
         expect(markup(<PexesoFace picture={picture} />)).not.toBe(pokemon);
+        expect(markup(<PexesoFace picture={picture} />)).not.toBe(placeholder);
+      }
   });
 
   it('no Pokémon name, picture or link anywhere in the placeholder art', () => {
+    // The placeholders themselves (no files), whatever the folder holds.
     const art = [
-      ...POKEMON_PICTURES.map((picture) => markup(<PexesoFace picture={picture} />)),
-      markup(<PexesoBack set="pokemon" />),
+      ...POKEMON_PICTURES.map((picture) => markup(<PokemonFace picture={picture} files={{}} />)),
+      markup(<PokemonBack files={{}} />),
     ];
     for (const html of art) {
       const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');

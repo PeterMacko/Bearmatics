@@ -6,7 +6,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import App from '../App';
 import * as picker from '../bearPicks/picker';
 import { BEAR_PICKS_KEY } from '../bearPicks/storage';
@@ -64,6 +63,13 @@ const flip = (n: number) => {
   fireEvent.click(faces()[n - 1].closest('button')!, { detail: 1 });
 };
 const stored = () => localStorage.getItem(CARD_SET_KEY);
+/** A set's back as the app renders it (art file or placeholder alike). */
+const backMarkup = (set?: PexesoSet) => {
+  const { container, unmount } = render(<PexesoBack set={set} />);
+  const html = container.innerHTML;
+  unmount();
+  return html;
+};
 const blockStorage = () =>
   vi.stubGlobal('localStorage', {
     getItem: () => {
@@ -188,7 +194,7 @@ describe('the board deals the chosen set', () => {
         }
         // Every card face down shows the set's own back (same markup as PexesoBack of the set).
         expect(setsOnBoard()).toEqual(new Set([set]));
-        const back = renderToStaticMarkup(<PexesoBack set={set} />);
+        const back = backMarkup(set);
         for (const face of faces()) expect(face.innerHTML).toBe(back);
         // The picture is not in the DOM before a card turns.
         expect(document.querySelectorAll('.pexeso-board [data-picture]')).toHaveLength(0);
@@ -203,7 +209,7 @@ describe('the board deals the chosen set', () => {
     level(6);
     start();
     expect(deal).toHaveBeenLastCalledWith(6, Math.random, 'classic');
-    const paw = renderToStaticMarkup(<PexesoBack />);
+    const paw = backMarkup();
     for (const face of faces()) expect(face.innerHTML).toBe(paw);
   });
 
@@ -264,7 +270,7 @@ describe('help window per set', () => {
     const cards = [...dialog.querySelectorAll<HTMLElement>('.pexeso-help-card')];
     expect(cards.map((c) => c.dataset.set)).toEqual([set, set, set]);
     expect(cards.map((c) => c.dataset.picture ?? 'back')).toEqual([pair, pair, 'back']);
-    expect(cards[2].innerHTML).toBe(renderToStaticMarkup(<PexesoBack set={set} />));
+    expect(cards[2].innerHTML).toBe(backMarkup(set));
     expect(
       within(dialog).getByRole('img', {
         name: set === 'classic' ? en.helpPicture : en.helpPictureSet,
