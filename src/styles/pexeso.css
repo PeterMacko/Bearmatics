@@ -173,6 +173,21 @@
   width: 100%;
   height: 100%;
 }
+/* SCRUM-386: a card set's supplied image file fills the picture box without cropping. A set's
+   own card back (file or placeholder) fills the whole face-down card, its corners rounded like
+   the card's inside (10px radius - 2px border). The Classic paw back is unchanged. */
+.pexeso-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.pexeso-face:has(> .pexeso-set-back) {
+  overflow: hidden;
+  border-radius: 8px;
+}
 /* A card turns: it narrows to an edge and opens again on its other side (no 3D, cheap). */
 @keyframes pexeso-flip {
   0% {

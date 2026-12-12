@@ -1,0 +1,164 @@
+// SCRUM-386: the Pokémon set's art slot. Licensed files supplied by Peter when present, neutral
+// numbered placeholders otherwise; never a drawn Pokémon.
+import { render } from '@testing-library/react';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ReactElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import { copy } from '../i18n';
+import { PexesoBack, PexesoFace } from './PexesoArt';
+import { POKEMON_PICTURES, PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from './pexeso';
+import {
+  CARD_ART_EXTENSIONS,
+  PLACEHOLDER_COLOURS,
+  PokemonBack,
+  PokemonFace,
+  cardArtUrl,
+  type CardArtFiles,
+} from './PokemonArt';
+
+const markup = (ui: ReactElement) => {
+  const { container, unmount } = render(ui);
+  const html = container.innerHTML;
+  unmount();
+  return html;
+};
+
+const NAMES = POKEMON_PICTURES.flatMap((p) => [copy.en.pexeso.names[p], copy.sk.pexeso.names[p]]);
+
+describe('art files (SCRUM-386)', () => {
+  it('the resolver finds svg, png and webp files by id, and null when there is none', () => {
+    for (const extension of ['svg', 'png', 'webp']) {
+      const files = { [`./pokemon-cards/pikachu.${extension}`]: `/assets/p.${extension}` };
+      expect(cardArtUrl(files, 'pikachu'), extension).toBe(`/assets/p.${extension}`);
+      expect(cardArtUrl(files, 'eevee'), extension).toBeNull();
+      expect(cardArtUrl(files, 'back'), extension).toBeNull();
+    }
+    expect(cardArtUrl({}, 'pikachu')).toBeNull();
+    expect(cardArtUrl({ './pokemon-cards/back.webp': 'data:image/webp;base64,AA' }, 'back')).toBe(
+      'data:image/webp;base64,AA',
+    );
+  });
+
+  it('only exact names count; svg wins over png, png over webp', () => {
+    const near: CardArtFiles = {
+      './pokemon-cards/pikachu2.svg': 'x',
+      './pokemon-cards/Pikachu.svg': 'x',
+      './pokemon-cards/pikachu.gif': 'x',
+      './pokemon-cards/pikachu.svg.png': 'x',
+      './pokemon-cards/sub/pikachu.svg': 'x',
+      './pikachu.svg': 'x',
+    };
+    expect(cardArtUrl(near, 'pikachu')).toBeNull();
+    const all = {
+      './pokemon-cards/eevee.webp': 'w',
+      './pokemon-cards/eevee.png': 'p',
+      './pokemon-cards/eevee.svg': 's',
+    };
+    expect(cardArtUrl(all, 'eevee')).toBe('s');
+    expect(cardArtUrl({ ...all, './pokemon-cards/eevee.svg': '' }, 'eevee')).toBe('p');
+    expect(CARD_ART_EXTENSIONS).toEqual(['svg', 'png', 'webp']);
+  });
+
+  it('the folder holds only the README and correctly named art files', () => {
+    const allowed = new Set(
+      [...POKEMON_PICTURES, 'back'].flatMap((id) => CARD_ART_EXTENSIONS.map((e) => `${id}.${e}`)),
+    );
+    const files = readdirSync(join(dirname(fileURLToPath(import.meta.url)), 'pokemon-cards'));
+    expect(files).toContain('README.md');
+    for (const file of files) if (file !== 'README.md') expect(allowed, file).toContain(file);
+  });
+
+  it('a present file shows as a decorative, not draggable image; others stay placeholders', () => {
+    const files = {
+      './pokemon-cards/gengar.png': '/assets/gengar-1a2b.png',
+      './pokemon-cards/back.svg': '/assets/back-3c4d.svg',
+    };
+    const { container, unmount } = render(<PokemonFace picture="gengar" files={files} />);
+    const img = container.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('/assets/gengar-1a2b.png');
+    expect(img.getAttribute('alt')).toBe('');
+    expect(img.getAttribute('aria-hidden')).toBe('true');
+    expect(img.getAttribute('draggable')).toBe('false');
+    expect(img).toHaveClass('pexeso-art-file');
+    expect(img).not.toHaveClass('pexeso-set-back');
+    expect(container.querySelector('svg')).toBeNull();
+    unmount();
+
+    const other = render(<PokemonFace picture="eevee" files={files} />);
+    expect(other.container.querySelector('img')).toBeNull();
+    expect(other.container.querySelector('svg')!.getAttribute('data-placeholder')).toBe('8');
+    other.unmount();
+
+    const back = render(<PokemonBack files={files} />);
+    const backImg = back.container.querySelector('img')!;
+    expect(backImg.getAttribute('src')).toBe('/assets/back-3c4d.svg');
+    expect(backImg).toHaveClass('pexeso-set-back');
+    expect(backImg.getAttribute('alt')).toBe('');
+    expect(backImg.getAttribute('draggable')).toBe('false');
+    back.unmount();
+  });
+});
+
+describe('placeholders (SCRUM-386)', () => {
+  it('15 numbered placeholders: number = place in the list, own colour, distinct markup', () => {
+    const drawings = POKEMON_PICTURES.map((picture, i) => {
+      const { container, unmount } = render(<PokemonFace picture={picture} files={{}} />);
+      const svg = container.querySelector('svg')!;
+      expect(svg.getAttribute('aria-hidden'), picture).toBe('true');
+      expect(svg.getAttribute('data-placeholder'), picture).toBe(String(i + 1));
+      expect(svg.querySelector('text')!.textContent, picture).toBe(String(i + 1));
+      expect(svg.querySelector('circle')!.getAttribute('fill'), picture).toBe(
+        PLACEHOLDER_COLOURS[i],
+      );
+      const html = svg.outerHTML;
+      unmount();
+      return html;
+    });
+    expect(new Set(drawings).size).toBe(15);
+    expect(new Set(PLACEHOLDER_COLOURS).size).toBe(15);
+  });
+
+  it('PexesoFace delegates Pokémon ids; Classic faces are unchanged (no placeholder)', () => {
+    // No art files are committed yet, so the app shows the placeholders.
+    expect(markup(<PexesoFace picture="snorlax" />)).toBe(
+      markup(<PokemonFace picture="snorlax" files={{}} />),
+    );
+    for (const picture of PEXESO_PICTURES)
+      expect(markup(<PexesoFace picture={picture} />), picture).not.toContain('data-placeholder');
+  });
+
+  it('card backs: Classic = the paw back as before; Pokémon = its own placeholder back', () => {
+    const paw = markup(<PexesoBack />);
+    expect(markup(<PexesoBack set="classic" />)).toBe(paw);
+    const pokemon = markup(<PexesoBack set="pokemon" />);
+    expect(pokemon).toBe(markup(<PokemonBack files={{}} />));
+    expect(pokemon).not.toBe(paw);
+    expect(pokemon).toContain('data-placeholder="back"');
+    expect(pokemon).toContain('class="pexeso-set-back"');
+    expect(paw).not.toContain('pexeso-set-back');
+    expect(pokemon).toContain('aria-hidden="true"');
+    // No face of either set looks like the placeholder back.
+    for (const set of PEXESO_SETS)
+      for (const picture of SET_PICTURES[set])
+        expect(markup(<PexesoFace picture={picture} />)).not.toBe(pokemon);
+  });
+
+  it('no Pokémon name, picture or link anywhere in the placeholder art', () => {
+    const art = [
+      ...POKEMON_PICTURES.map((picture) => markup(<PexesoFace picture={picture} />)),
+      markup(<PexesoBack set="pokemon" />),
+    ];
+    for (const html of art) {
+      const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+      for (const text of doc.querySelectorAll('text'))
+        expect(text.textContent, html).toMatch(/^([1-9]|1[0-5])$/);
+      const words = (doc.body.textContent ?? '').toLowerCase();
+      for (const name of [...NAMES, 'pokémon', 'pokemon', 'poké', 'poke'])
+        expect(words, name).not.toContain(name.toLowerCase());
+      for (const banned of ['<image', 'href', 'url(', '<img', '<use'])
+        expect(html).not.toContain(banned);
+    }
+  });
+});

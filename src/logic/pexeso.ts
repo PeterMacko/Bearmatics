@@ -73,6 +73,10 @@ export type PexesoPicture = ClassicPicture | PokemonPicture;
 export const PEXESO_SETS = ['classic', 'pokemon'] as const;
 export type PexesoSet = (typeof PEXESO_SETS)[number];
 
+/** Whether a picture belongs to the Pokémon set (its art is in PokemonArt.tsx). */
+export const isPokemonPicture = (picture: PexesoPicture): picture is PokemonPicture =>
+  (POKEMON_PICTURES as readonly string[]).includes(picture);
+
 export const isPexesoSet = (x: unknown): x is PexesoSet =>
   (PEXESO_SETS as readonly unknown[]).includes(x);
 
