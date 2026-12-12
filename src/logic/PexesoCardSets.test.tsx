@@ -5,7 +5,7 @@
 // placeholders (the tests pass with the set's image files present too).
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import App from '../App';
 import * as picker from '../bearPicks/picker';
 import { BEAR_PICKS_KEY } from '../bearPicks/storage';
@@ -397,6 +397,134 @@ describe('useCardSetSlot', () => {
       '264px',
       '73px',
     ]);
+  });
+
+  // SCRUM-386 review (app #7): the watchers are built once per Cards choice, not per render;
+  // a size change places the choice again; nothing is left after unmount (StrictMode too).
+  type FakeObserver = { targets: Element[]; on: boolean; fire: () => void };
+  const watchers = () => {
+    const observers: FakeObserver[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        o: FakeObserver;
+        constructor(callback: () => void) {
+          this.o = { targets: [], on: true, fire: () => callback() };
+          observers.push(this.o);
+        }
+        observe(target: Element) {
+          this.o.targets.push(target);
+        }
+        unobserve() {}
+        disconnect() {
+          this.o.on = false;
+        }
+      },
+    );
+    const resize = new Set<EventListenerOrEventListenerObject>();
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+      if (type === 'resize' && listener) resize.add(listener);
+      add(type, listener, options);
+    });
+    vi.spyOn(window, 'removeEventListener').mockImplementation((type, listener, options) => {
+      if (type === 'resize' && listener) resize.delete(listener);
+      remove(type, listener, options);
+    });
+    return { observers, live: () => observers.filter((o) => o.on), resize };
+  };
+  /** The count's box (left, top, width, height) the fake layout reports; the row is fixed. */
+  let count = [28, 400.5, 264, 73];
+  const fakeLayout = () =>
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('menu-controls')) return rect(20, 400, 280, 145);
+      if (this.classList.contains('session-options')) {
+        const [left, top, width, height] = count;
+        return rect(left, top, width, height);
+      }
+      return rect(0, 0, 0, 0);
+    });
+  function Busy() {
+    const [n, setN] = useState(0);
+    const ref = useCardSetSlot(true);
+    return (
+      <>
+        <button onClick={() => setN(n + 1)}>render {n}</button>
+        <div ref={ref} className="menu-controls">
+          <fieldset className="session-options" />
+          <fieldset className="card-sets" />
+        </div>
+      </>
+    );
+  }
+  const box = () => {
+    const s = document.querySelector<HTMLElement>('.card-sets')!.style;
+    return [s.left, s.top, s.width, s.height];
+  };
+
+  it('other renders (age popup, language, level taps) keep the same watchers', () => {
+    count = [28, 400.5, 264, 73];
+    fakeLayout();
+    const w = watchers();
+    render(<Busy />);
+    expect(w.live()).toHaveLength(1);
+    expect(w.resize.size).toBe(1);
+    const [observer] = w.live();
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: /^render/ }));
+    expect(screen.getByRole('button', { name: 'render 3' })).toBeInTheDocument();
+    expect(w.observers).toHaveLength(1);
+    expect(w.live()).toEqual([observer]);
+    expect(w.resize.size).toBe(1);
+  });
+
+  it('a size change of the count (observer) or the window places the choice again', () => {
+    count = [28, 400.5, 264, 73];
+    fakeLayout();
+    const w = watchers();
+    render(<Busy />);
+    expect(box()).toEqual(['8px', '0.5px', '264px', '73px']);
+    const [observer] = w.live();
+    expect(observer.targets.map((t) => t.className)).toEqual(['menu-controls', 'session-options']);
+    count = [24, 402, 272, 96]; // 200% text: a taller count
+    act(() => observer.fire());
+    expect(box()).toEqual(['4px', '2px', '272px', '96px']);
+    count = [30, 400, 250, 80]; // another window size
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(box()).toEqual(['10px', '0px', '250px', '80px']);
+  });
+
+  it('unmount leaves no observer or window listener, also after a StrictMode double mount', () => {
+    count = [28, 400.5, 264, 73];
+    fakeLayout();
+    const w = watchers();
+    const { unmount } = render(
+      <StrictMode>
+        <Busy />
+      </StrictMode>,
+    );
+    // StrictMode mounted, cleaned up and mounted again: one live set of watchers.
+    expect(w.live()).toHaveLength(1);
+    expect(w.resize.size).toBe(1);
+    expect(box()).toEqual(['8px', '0.5px', '264px', '73px']);
+    unmount();
+    expect(w.live()).toHaveLength(0);
+    expect(w.resize.size).toBe(0);
+  });
+
+  it('the choice leaving (a level with a count) removes the watchers too', () => {
+    count = [28, 400.5, 264, 73];
+    fakeLayout();
+    const w = watchers();
+    render(<Slot />);
+    expect(w.observers).toHaveLength(0);
+    fireEvent.click(screen.getByText('toggle'));
+    expect(w.live()).toHaveLength(1);
+    fireEvent.click(screen.getByText('toggle'));
+    expect(w.live()).toHaveLength(0);
+    expect(w.resize.size).toBe(0);
   });
 });
 

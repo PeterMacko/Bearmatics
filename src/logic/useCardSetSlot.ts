@@ -8,6 +8,8 @@ import { watchResize } from '../watchResize';
 /**
  * The menu controls' ref. While `on`, its `.card-sets` child gets the box of its
  * `.session-options` child (left, top, width, height), again whenever either changes size.
+ * SCRUM-386 review: the watchers are built once when the choice appears (`on`; the choice
+ * mounts with it) and removed when it goes or the menu closes, not rebuilt on every render.
  */
 export function useCardSetSlot(on: boolean) {
   const ref = useRef<HTMLDivElement>(null);
@@ -28,6 +30,6 @@ export function useCardSetSlot(on: boolean) {
     // The count changes size with the text size, the language, the window and the menu's
     // compact/tight steps; the controls row with the window (Start beside or under it).
     return watchResize(place, [controls, count]);
-  });
+  }, [on]);
   return ref;
 }
