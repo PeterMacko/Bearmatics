@@ -20,6 +20,7 @@ import {
   tap,
 } from './support/duo';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './support/timing';
+import { ROOMS_PROTOCOL_VERSION } from '../../shared/roomsProtocol';
 
 // SCRUM-372/373: Pexeso with a friend, two browser contexts against the local rooms server
 // (rooms:dev on :8790, started by the developer config). Device sweeps and the preview latency
@@ -225,13 +226,22 @@ test('connecting again: a calm note over the inert board, the status keeps one r
   const page = await duoPage(browser);
   // A mocked rooms server: the friend is here, then the connection drops and comes back.
   const board = Array.from({ length: 12 }, () => null);
-  const snap = { code: '3061', size: 6, phase: 'playing', you: 1, board, open: [], closing: false };
+  const snap = {
+    code: '3061',
+    size: 6,
+    set: 'classic',
+    phase: 'playing',
+    you: 1,
+    board,
+    open: [],
+    closing: false,
+  };
   const playing = { ...snap, turn: 1, scores: [0, 0], again: [false, false], result: null };
   let down = false;
   let sockets = 0;
   let current: WebSocketRoute | null = null;
   const send = (ws: WebSocketRoute, s: object) =>
-    ws.send(JSON.stringify({ v: 2, t: 'state', s, now: 0 }));
+    ws.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'state', s, now: 0 }));
   await page.routeWebSocket(/\/ws\?/, (ws) => {
     if (down) return void ws.close({ code: 1011, reason: 'down' });
     sockets++;

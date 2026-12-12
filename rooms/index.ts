@@ -1,9 +1,10 @@
 // SCRUM-368: `bearmatics-rooms` Worker. One Durable Object `Room` per 4-digit code
 // (`idFromName`), WebSocket Hibernation (idle rooms cost nothing), heartbeat "hb" -> "hb-ok"
 // answered by Cloudflare without waking the room. The game rules live in `room.ts` (pure).
-// Privacy: storage holds only the board, turn, scores, phase, times and two random tab ids;
+// Privacy: storage holds only the board, card set, turn, scores, phase, times and two random tab ids;
 // no names, accounts or addresses. Nothing is logged (observability off, no console output).
 import { DurableObject } from 'cloudflare:workers';
+import { isPexesoSet } from '../src/logic/pexeso';
 import {
   CLOSE,
   CREATES_PER_MINUTE,
@@ -125,7 +126,10 @@ export default {
           const code = randomCode(cryptoRandom);
           const stub = env.ROOM.get(env.ROOM.idFromName(code));
           const res = await stub.fetch(
-            new Request(internalUrl({ op: 'create', code, size: String(p.size), tab: p.tab }), req),
+            new Request(
+              internalUrl({ op: 'create', code, size: String(p.size), set: p.set, tab: p.tab }),
+              req,
+            ),
           );
           // 409 = code in use, try another (never sent to browsers)
           if (res.status === 409) continue;
@@ -307,7 +311,9 @@ export class Room extends DurableObject<Env> {
       if (this.state && !isExpired(this.state, now)) return new Response(null, { status: 409 });
       if (this.state) await this.wipe(true);
       const size = Number(q.get('size')) as RoomState['size'];
-      this.state = createRoom(code, size, tab, now);
+      // The Worker checked the set (parseConnectQuery); an unknown one here deals Classic.
+      const set = q.get('set');
+      this.state = createRoom(code, size, isPexesoSet(set) ? set : 'classic', tab, now);
     }
     const a = admit(this.state, tab, now);
     if (a.kind !== 'seat') {

@@ -1,11 +1,12 @@
 import { expect, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
+import { ROOMS_PROTOCOL_VERSION } from '../../../shared/roomsProtocol';
 import { mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
 // SCRUM-372/373: Pexeso with a friend against the local rooms server (`npm run rooms:dev`,
-// started by playwright.developer.config.ts on :8790).
+// started by playwright.developer.config.ts on :8790; E2E_ROOMS points a private run elsewhere).
 
-export const ROOMS = 'ws://127.0.0.1:8790';
+export const ROOMS = process.env.E2E_ROOMS ?? 'ws://127.0.0.1:8790';
 /** A port nothing listens on: "Playing with a friend does not work right now". */
 export const DEAD_ROOMS = 'ws://127.0.0.1:9';
 
@@ -27,7 +28,7 @@ export async function duoPage(
  */
 export async function openHub(
   page: Page,
-  { size = 6, sk = false, rooms = ROOMS, goto = true }: OpenHub = {},
+  { size = 6, sk = false, rooms = ROOMS, goto = true, set }: OpenHub = {},
 ) {
   if (goto) await page.goto(`/?rooms=${encodeURIComponent(rooms)}${sk ? '&lang=sk' : ''}`);
   await openGames(page, { sk });
@@ -40,8 +41,20 @@ export async function openHub(
     await page.locator('.duo-sizes label').nth(i).click();
     await expect(page.locator('.duo-sizes input').nth(i)).toBeChecked();
   }
+  // SCRUM-391: the Cards choice (tap the visible tile, never the hidden radio).
+  if (set) {
+    await page.locator(`.duo-card-sets .card-set[data-set="${set}"]`).click();
+    await expect(page.locator(`.duo-card-sets input[value="${set}"]`)).toBeChecked();
+  }
 }
-type OpenHub = { size?: 6 | 10 | 15; sk?: boolean; rooms?: string; goto?: boolean };
+type OpenHub = {
+  size?: 6 | 10 | 15;
+  sk?: boolean;
+  rooms?: string;
+  goto?: boolean;
+  /** SCRUM-391: a card set to choose on the hub (else the remembered one stays). */
+  set?: string;
+};
 
 /** Home → the "Games for two" card: the game list, its heading focused. */
 export async function openGames(page: Page, { sk = false } = {}) {
@@ -176,10 +189,11 @@ export function mockBoard(size: number) {
   return cards;
 }
 
-/** A room snapshot (protocol 2) for the mocked rooms server. */
+/** A room snapshot (protocol 3: with the room's card set) for the mocked rooms server. */
 export const mockSnap = (size: number, o: Record<string, unknown> = {}) => ({
   code: '3061',
   size,
+  set: 'classic',
   phase: 'playing',
   you: 1,
   board: mockBoard(size),
@@ -207,12 +221,14 @@ export async function mockRooms(page: Page) {
     });
     const url = new URL(ws.url());
     const size = Number(url.searchParams.get('size') || 6);
+    const set = url.searchParams.get('set') || 'classic';
     if (url.searchParams.get('op') === 'create')
       ws.send(
         JSON.stringify({
-          v: 2,
+          v: ROOMS_PROTOCOL_VERSION,
           t: 'state',
           s: mockSnap(size, {
+            set,
             phase: 'waiting',
             board: [],
             open: [],
@@ -225,6 +241,10 @@ export async function mockRooms(page: Page) {
   });
   return {
     state: (s: object, ev?: object) =>
-      m.sock!.send(JSON.stringify({ v: 2, t: 'state', s, ...(ev ? { ev } : {}), now: 0 })),
+      m.sock!.send(
+        JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'state', s, ...(ev ? { ev } : {}), now: 0 }),
+      ),
+    /** The address of the last socket (SCRUM-391: the create carries the set). */
+    url: () => m.sock?.url() ?? '',
   };
 }

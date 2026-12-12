@@ -4,6 +4,9 @@
 //   local:   node rooms/probe.mjs ws://127.0.0.1:8790
 //   preview: node rooms/probe.mjs wss://bearmatics-rooms-preview.pro22.workers.dev
 // Player B goes through a local TCP proxy that can cut the network (silent hang or reset).
+// Protocol 3 (SCRUM-391): room 1 is created with the second card set, room 2 with Classic; both
+// seats must get the room's set in every state and see only its pictures (Play again too); a
+// create with a missing, unknown or differently written set is refused (`bad`).
 // Prints one JSON object with the results; exit code 1 when a check failed.
 import { build } from 'esbuild';
 import net from 'node:net';
@@ -24,7 +27,15 @@ const tPort = +target.port || (secure ? 443 : 80);
 
 // ---- the real client module
 const bundled = await build({
-  entryPoints: [join(root, 'src/rooms/roomClient.ts')],
+  stdin: {
+    contents: [
+      "export { createRoomClient } from './src/rooms/roomClient.ts';",
+      "export { ROOMS_PROTOCOL_VERSION } from './shared/roomsProtocol.ts';",
+      "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'ts',
+  },
   bundle: true,
   format: 'esm',
   platform: 'neutral',
@@ -32,7 +43,12 @@ const bundled = await build({
 });
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'rooms-probe-'));
 writeFileSync(join(dir, 'client.mjs'), bundled.outputFiles[0].text);
-const { createRoomClient } = await import(pathToFileURL(join(dir, 'client.mjs')).href);
+const { createRoomClient, ROOMS_PROTOCOL_VERSION, PEXESO_SETS, SET_PICTURES } = await import(
+  pathToFileURL(join(dir, 'client.mjs')).href
+);
+const V = ROOMS_PROTOCOL_VERSION;
+/** The set that is not Classic (room 1). */
+const SECOND = PEXESO_SETS.find((s) => s !== 'classic');
 
 // ---- network-cut proxy for player B (plain ws on loopback -> ws/wss upstream)
 const conns = new Set();
@@ -132,6 +148,31 @@ function player(name, { viaProxy = false, id = tab() } = {}) {
   return p;
 }
 const isState = (e) => e.type === 'state';
+/**
+ * SCRUM-391: every state either player got carries `set` and shows only that set's pictures.
+ * Returns the sets seen and any picture of another set.
+ */
+function setsSeen(players, from = []) {
+  const sets = new Set();
+  const foreign = new Set();
+  players.forEach((p, k) => {
+    for (const e of p.log.slice(from[k] ?? 0)) {
+      if (!isState(e)) continue;
+      sets.add(e.state.set);
+      for (const c of e.state.board)
+        if (c && !SET_PICTURES[e.state.set]?.includes(c.p)) foreign.add(c.p);
+    }
+  });
+  return { sets: [...sets], foreign: [...foreign] };
+}
+/** The first message a raw socket gets for `query` (a refused create answers and closes). */
+const firstAnswer = (query) =>
+  new Promise((resolve) => {
+    const ws = new WebSocket(`${base}/ws?${query}`, { headers: { Origin: ORIGIN } });
+    ws.onmessage = (e) => resolve({ msg: JSON.parse(e.data).t });
+    ws.onclose = (e) => resolve({ close: e.code });
+    setTimeout(() => resolve('timeout'), 5000);
+  });
 const view = (s) => JSON.stringify({ ...s, you: 0, friend: 0 });
 const out = { base, origin: ORIGIN, at: new Date().toISOString(), checks: {}, problems: [] };
 const check = (name, ok, detail) => {
@@ -139,11 +180,11 @@ const check = (name, ok, detail) => {
   if (!ok) out.problems.push(name);
 };
 
-async function pairUp(size) {
+async function pairUp(size, set) {
   const A = player('A');
   const B = player('B', { viaProxy: true });
   const t0 = now();
-  A.c.create(size);
+  A.c.create(size, set);
   const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting');
   const code = w.state.code;
   const created = now() - t0;
@@ -256,9 +297,9 @@ async function playGame(R, illegal) {
 }
 
 try {
-  // 1. Create + join, full game with latency on every flip (15 pictures).
-  const R = await pairUp(15);
-  out.room1 = { code: R.code, createMs: R.createMs, joinMs: R.joinMs };
+  // 1. Create (the second card set) + join, full game with latency on every flip (15 pictures).
+  const R = await pairUp(15, SECOND);
+  out.room1 = { code: R.code, set: SECOND, createMs: R.createMs, joinMs: R.joinMs };
   const illegal = {};
   const g = await playGame(R, illegal);
   check('gameEnds', g.final.phase === 'ended' && g.final.scores[0] + g.final.scores[1] === 15, {
@@ -286,12 +327,47 @@ try {
     missCloseDelayWorstMs: worst(lat.closeDelay),
   };
   check('medianUnder300ms', median(lat.other) < 300);
+  const seen1 = setsSeen([R.A, R.B]);
+  check(
+    'bothSeatsSameSet',
+    seen1.sets.length === 1 &&
+      seen1.sets[0] === SECOND &&
+      R.A.c.state.set === SECOND &&
+      R.B.c.state.set === SECOND &&
+      seen1.foreign.length === 0,
+    { wanted: SECOND, ...seen1 },
+  );
 
   // 2. Play again: both press -> new board, the loser starts (after a draw seat 2).
   const w = g.final.result.winner;
   const nA = R.A.log.length;
   await Promise.all([R.A.act(() => R.A.c.playAgain()), R.B.act(() => R.B.c.playAgain())]);
   const ng = await R.A.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nA);
+  // SCRUM-391: the new board is the same set; play a few turns of it to see its pictures.
+  const nB = R.B.log.length;
+  for (let i = 0; i < 4; i++) {
+    const s = R.A.c.state;
+    if (s.phase !== 'playing') break;
+    if (s.closing) {
+      await sleep(1700);
+      continue;
+    }
+    const by = s.turn === 1 ? R.A : R.B;
+    await flipAndMeasure(
+      R,
+      by,
+      s.board.findIndex((c) => c === null),
+    );
+  }
+  const seenAgain = setsSeen([R.A, R.B], [nA, nB]);
+  check(
+    'playAgainKeepsSet',
+    ng.state.set === SECOND &&
+      seenAgain.sets.length === 1 &&
+      seenAgain.sets[0] === SECOND &&
+      seenAgain.foreign.length === 0,
+    { ...seenAgain },
+  );
   check(
     'playAgainLoserStarts',
     ng.state.phase === 'playing' &&
@@ -375,8 +451,8 @@ try {
   const cEnd = await C.waitFor((e) => e.type === 'ended', 10000);
   check('thirdDeviceFull', cEnd.reason === 'full', { reason: cEnd.reason });
 
-  // 6. Two rooms at the same time never mix.
-  const R2 = await pairUp(6);
+  // 6. Two rooms at the same time never mix (room 2: Classic).
+  const R2 = await pairUp(6, 'classic');
   const before = [R.A.log.length, B2.log.length];
   let k = 0;
   for (let i = 0; i < 6; i++) {
@@ -392,6 +468,12 @@ try {
     k++;
   }
   await sleep(500);
+  const seen2 = setsSeen([R2.A, R2.B]);
+  check(
+    'room2ClassicBothSeats',
+    seen2.sets.length === 1 && seen2.sets[0] === 'classic' && seen2.foreign.length === 0,
+    { ...seen2 },
+  );
   check(
     'twoRoomsIsolated',
     R2.code !== R.code && R.A.log.length === before[0] && B2.log.length === before[1],
@@ -444,6 +526,22 @@ try {
     setTimeout(() => resolve('timeout'), 5000);
   });
   check('versionMismatch', vMsg?.msg?.t === 'version', vMsg);
+  // SCRUM-391: a create without a known set is refused (bad, close 4007); a v2 create gets version.
+  const badSets = {};
+  for (const [name, q] of [
+    ['missing', ''],
+    ['unknown', '&set=animals'],
+    ['caseVariant', '&set=Classic'],
+    ['twoSets', `&set=classic&set=${SECOND}`],
+  ])
+    badSets[name] = await firstAnswer(`v=${V}&op=create&size=6${q}&tab=${tab()}`);
+  check(
+    'badSetRefused',
+    Object.values(badSets).every((a) => a?.msg === 'bad'),
+    badSets,
+  );
+  const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
+  check('protocol2CreateGetsVersion', v2?.msg === 'version', v2);
 
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);

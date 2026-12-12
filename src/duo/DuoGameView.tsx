@@ -158,8 +158,18 @@ export default function DuoGameView({
                     event.preventDefault();
                 }}
               >
-                <span className="pexeso-face" key={card ? 'up' : 'down'}>
-                  {card ? <PexesoFace picture={card.p as PexesoPicture} /> : <PexesoBack />}
+                {/* SCRUM-391: faces and backs of the room's set (the creator's choice). */}
+                <span
+                  className="pexeso-face"
+                  key={card ? 'up' : 'down'}
+                  data-set={room.set}
+                  data-picture={card?.p}
+                >
+                  {card ? (
+                    <PexesoFace picture={card.p as PexesoPicture} />
+                  ) : (
+                    <PexesoBack set={room.set} />
+                  )}
                 </span>
                 {by !== null && <DuoMark mine={by === room.you} />}
               </button>

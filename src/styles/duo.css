@@ -423,3 +423,75 @@
     display: none;
   }
 }
+
+/* SCRUM-391: the Cards choice (Classic / the second set) between the picture count and Start.
+   It adds about 100 px, so the two short defined windows keep the hub without page scroll:
+   - short landscape (568x320): Pictures and Cards side by side when the panel is wide enough;
+     signed in (the points note, 2 lines in Firefox) also the two legends leave the screen and
+     the intro is small (below);
+   - short upright phones (320x568), signed in: the Pictures legend leaves the screen like Bear
+     picks' size legend (the radios say "6 pictures") and the intro is shown small like the
+     course choice's.
+   A legend that leaves the screen stays for screen readers (the groups are still announced as
+   "Pictures" and "Cards"). */
+.duo-hub .duo-card-sets {
+  margin: 0;
+}
+/* Wide windows up to 760 px high centre the panel beside the heading (bear-picks.css) in the
+   room below the floating app bar (measured --bar-height), so a taller hub (Cards added, 200%
+   text, 1280x520) never reaches up under the bar's points and profile. Not where the bar is a
+   side column (short landscape phones up to 950 px: --bar-height is its bottom there). */
+@media (min-width: 621px) and (min-height: 501px) and (max-height: 760px),
+  (min-width: 951px) and (max-height: 760px) {
+  .menu-shell .workspace:has(> .duo-hub) .pick-panel {
+    align-self: safe center;
+    margin-top: max(0px, calc(var(--bar-height, 0px) - 4px));
+  }
+}
+@media (max-height: 500px) {
+  @container (min-width: 26em) {
+    .menu-shell .duo-hub .pick-panel {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
+    .menu-shell .duo-hub .pick-panel > .duo-sizes {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .menu-shell .duo-hub .pick-panel > .duo-card-sets {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .menu-shell .duo-hub .pick-panel > .duo-actions,
+    .menu-shell .duo-hub .pick-panel > .duo-points-note {
+      grid-column: 1 / span 2;
+    }
+    .menu-shell .duo-hub .pick-panel:has(> .duo-points-note) {
+      align-items: center;
+    }
+    .menu-shell .duo-hub .pick-panel:has(> .duo-points-note) legend {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .menu-shell .duo-hub:has(.duo-points-note) .duo-sizes legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait), (max-height: 500px) and (max-width: 620px) {
+  .menu-shell .duo-hub:has(.duo-points-note) .menu-heading .intro {
+    font-size: 0.85rem;
+    line-height: 1.25;
+  }
+}

@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { RoomSnapshot } from '../../shared/roomsProtocol';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
-import { PEXESO_PICTURES } from '../logic/pexeso';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CARD_SET_KEY } from '../logic/cardSet';
+import { PexesoBack } from '../logic/PexesoArt';
+import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
 import type { RoomClientEvent } from '../rooms/roomClient';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
@@ -40,7 +43,7 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number) => fake.calls.push(`create ${size}`),
+      create: (size: number, set: string) => fake.calls.push(`create ${size} ${set}`),
       join: (code: string) => fake.calls.push(`join ${code}`),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
       playAgain: log('again'),
@@ -63,6 +66,7 @@ const client = () => h.clients[h.clients.length - 1];
 const snap = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   code: '3061',
   size: 6,
+  set: 'classic',
   phase: 'playing',
   you: 1,
   board: Array.from({ length: 12 }, () => null),
@@ -216,7 +220,7 @@ describe('menu and Start (AC 1, 2)', () => {
     expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('radio', { name: /^10 pictures/ }));
     click(button('Start a game'));
-    expect(client().calls).toEqual(['create 10']);
+    expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
     send(snap({ phase: 'waiting', size: 10, board: [] }));
     expect(screen.getByRole('list', { name: /^Game code/ })).toHaveAccessibleName(
@@ -405,12 +409,12 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     expect(document.querySelector('.duo-turn')).toHaveTextContent('Friend’s turn');
     expect(cards()[0]).toHaveAttribute('aria-disabled', 'true');
     click(cards()[0]);
-    expect(client().calls).toEqual(['create 6']);
+    expect(client().calls).toEqual(['create 6 classic']);
     send(snap({ turn: 1 }), { k: 'turn', seat: 1 });
     expect(document.querySelector('.duo-turn')).toHaveTextContent('Your turn');
     expect(document.querySelector('.pexeso-message')).toHaveTextContent('Your turn');
     click(cards()[4]);
-    expect(client().calls).toEqual(['create 6', 'flip 4']);
+    expect(client().calls).toEqual(['create 6 classic', 'flip 4']);
   });
   test('found pairs carry the finder’s mark and name; scores say whose they are', () => {
     play();
@@ -436,7 +440,7 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     expect(document.querySelector('.pexeso-message')).toHaveTextContent('Waiting for your friend…');
     expect(cards()[3]).toHaveAttribute('aria-disabled', 'true');
     click(cards()[3]);
-    expect(client().calls).toEqual(['create 6']);
+    expect(client().calls).toEqual(['create 6 classic']);
   });
   test('end: both counts, the draw message; Play again waits for the friend', () => {
     play();
@@ -512,6 +516,178 @@ describe('the game (AC 3, 4, 7, 11)', () => {
       'Vyber si hru',
     );
     expect(within(summary).queryByRole('button', { name: 'Vybrať úroveň' })).toBeNull();
+  });
+});
+
+describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => {
+  /** Unmounts the app between two rounds of one test (a fresh home screen, no stored room). */
+  const cleanupApp = () => {
+    cleanup();
+    h.clients.length = 0;
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  };
+  const SECOND = PEXESO_SETS[1];
+  const setName = (lang: 'en' | 'sk', set: (typeof PEXESO_SETS)[number]) =>
+    copy[lang].pexeso.setNames[set];
+  const stored = () => localStorage.getItem(CARD_SET_KEY);
+  /** The face/back wrappers of the board's cards. */
+  const faces = () => [...document.querySelectorAll<HTMLElement>('.pexeso-card .pexeso-face')];
+
+  test.each(['en', 'sk'] as const)(
+    '%s: the Cards choice beside the picture count, both sets named, Classic chosen on a fresh device',
+    (lang) => {
+      toHub(6, lang);
+      const group = screen.getByRole('group', { name: lang === 'sk' ? 'Karty' : 'Cards' });
+      const radios = within(group).getAllByRole('radio');
+      expect(radios.map((r) => r.getAttribute('value'))).toEqual([...PEXESO_SETS]);
+      for (const set of PEXESO_SETS)
+        expect(within(group).getByRole('radio', { name: setName(lang, set) })).toHaveAttribute(
+          'name',
+          'duo-cards',
+        );
+      expect(within(group).getByRole('radio', { name: setName(lang, 'classic') })).toBeChecked();
+      // after the picture count, before Start / Join (DOM = visual = keyboard order)
+      const sizes = screen.getByRole('group', { name: copy[lang].duo.pictures });
+      const start = button(copy[lang].duo.startGame);
+      expect(sizes.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(group.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(stored()).toBeNull(); // opening the hub writes nothing
+    },
+  );
+
+  test('the hub opens with the set this device remembered; Start sends it', () => {
+    localStorage.setItem(CARD_SET_KEY, JSON.stringify(SECOND));
+    toHub(10);
+    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
+    click(button('Start a game'));
+    expect(client().calls).toEqual([`create 10 ${SECOND}`]);
+  });
+
+  test('changing the choice remembers it on this device and Start sends the new one', () => {
+    toHub();
+    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
+    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
+    expect(stored()).toBe(JSON.stringify(SECOND));
+    click(screen.getByRole('radio', { name: setName('en', 'classic') }));
+    expect(stored()).toBe(JSON.stringify('classic'));
+    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
+    click(button('Start a game'));
+    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
+    // Back from the code to the hub keeps the choice; a later Start sends it again
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
+    wait(700);
+    click(button('Start a game'));
+    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
+  });
+
+  test('blocked storage: the hub still works (Classic), choosing and Start too', () => {
+    // localStorage only (the room code and tab id live in sessionStorage)
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', {
+      getItem: blocked,
+      setItem: blocked,
+      removeItem: blocked,
+      clear: () => {},
+      key: () => null,
+      length: 0,
+    });
+    toHub();
+    expect(screen.getByRole('radio', { name: setName('en', 'classic') })).toBeChecked();
+    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
+    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
+    click(button('Start a game'));
+    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
+  });
+
+  test("the joiner's board shows the room's set; the joiner's own remembered set never changes", () => {
+    for (const [mine, room] of [
+      ['classic', SECOND],
+      [SECOND, 'classic'],
+    ] as const) {
+      localStorage.setItem(CARD_SET_KEY, JSON.stringify(mine));
+      toHub();
+      expect(screen.getByRole('radio', { name: setName('en', mine) })).toBeChecked();
+      click(button('Join a game'));
+      wait(700);
+      for (const d of '3061') fireEvent.keyDown(window, { key: d });
+      expect(client().calls).toEqual(['join 3061']); // no set when joining
+      send(snap({ set: room, you: 2, turn: 1 }), { k: 'joined' });
+      expect(cards()).toHaveLength(12);
+      expect(faces().map((f) => f.dataset.set)).toEqual(Array(12).fill(room));
+      // a face up and a found pair of the room's set
+      const [p, q] = SET_PICTURES[room];
+      const board = snap().board.slice();
+      board[0] = { p, found: false };
+      board[3] = { p: q, found: true, by: 1 };
+      board[7] = { p: q, found: true, by: 1 };
+      send(snap({ set: room, you: 2, board, open: [0], scores: [1, 0] }), {
+        k: 'flip',
+        i: 0,
+        seat: 1,
+      });
+      expect(faces()[0].dataset.picture).toBe(p);
+      expect(faces()[3].dataset.picture).toBe(q);
+      expect(cards()[0]).toHaveAccessibleName(`Card 1, ${copy.en.pexeso.names[p]}`);
+      expect(faces()[1].dataset.picture).toBeUndefined();
+      expect(stored()).toBe(JSON.stringify(mine));
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      cleanupApp();
+    }
+  });
+
+  test('both seats: every card back and face of the board is the room set (also the end state)', () => {
+    for (const set of PEXESO_SETS) {
+      toHub();
+      click(button('Start a game'));
+      send(snap({ set, phase: 'waiting', board: [] }));
+      send(snap({ set }), { k: 'joined' });
+      const downs = faces();
+      expect(downs).toHaveLength(12);
+      for (const f of downs) {
+        expect(f.dataset.set).toBe(set);
+        expect(f.dataset.picture).toBeUndefined();
+      }
+      // the back drawn is the set's own back (file or placeholder, whatever PexesoBack draws)
+      const back = renderToStaticMarkup(<PexesoBack set={set} />);
+      for (const f of downs) expect(f.innerHTML).toBe(back);
+      const found = SET_PICTURES[set]
+        .slice(0, 6)
+        .flatMap((p) => [p, p])
+        .map((p) => ({ p, found: true, by: 1 }) as const);
+      send(snap({ set, phase: 'ended', board: found, scores: [6, 0], result: { winner: 1 } }), {
+        k: 'end',
+      });
+      for (const f of faces()) expect(f.dataset.set).toBe(set);
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      cleanupApp();
+    }
+  });
+
+  test('Classic and the second set have different backs on the board', () => {
+    const backOf = (set: (typeof PEXESO_SETS)[number]) => {
+      toHub();
+      click(button('Start a game'));
+      send(snap({ set }), { k: 'joined' });
+      const html = faces()[0].innerHTML;
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      cleanupApp();
+      return html;
+    };
+    expect(backOf('classic')).not.toBe(backOf(SECOND));
+  });
+
+  test('a snapshot without a known set is dropped (the screen stays as it was)', () => {
+    toHub();
+    click(button('Start a game'));
+    send({ ...snap({ phase: 'waiting', board: [] }), set: 'Classic' as never });
+    send({ ...snap({ phase: 'waiting', board: [] }), set: undefined as never });
+    expect(screen.queryByRole('list', { name: /^Game code/ })).toBeNull();
+    send(snap({ phase: 'waiting', board: [] }));
+    expect(screen.getByRole('list', { name: /^Game code/ })).toBeInTheDocument();
   });
 });
 
@@ -897,7 +1073,7 @@ describe('code review fixes (SCRUM-373)', () => {
     expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
     wait(700);
     click(button('Start a game'));
-    expect(client().calls).toEqual(['create 10']);
+    expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
     // Back from the message: the hub.
     act(() => client().emit({ type: 'ended', reason: 'no-game' }));
@@ -917,7 +1093,7 @@ describe('code review fixes (SCRUM-373)', () => {
     expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
     wait(700);
     click(button('Start a game'));
-    expect(client().calls).toEqual(['create 10']);
+    expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
   });
   test('Slovak: a refused Start', () => {
