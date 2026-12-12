@@ -364,10 +364,8 @@ test.describe('AC6 picture and layout', () => {
     browser,
   }) => {
     const { page } = await lessonPage(browser, DEVICE.phone);
-    for (const lang of ['en', 'sk'] as const) {
-      await start(page, lang, 5);
-      await expect(page.getByRole('img', { name: COPY[lang].picture, exact: true })).toBeVisible();
-      // Text and accessible names of everything but the name buttons' group say no name.
+    /** The Pokémon names (any letter case, review I11) outside the name buttons' group. */
+    const leaks = async () => {
       const withoutGroup = await page.evaluate(() => {
         const main = document.querySelector('main')!.cloneNode(true) as HTMLElement;
         main.querySelector('.name-options')?.remove();
@@ -380,8 +378,17 @@ test.describe('AC6 picture and layout', () => {
           ]),
         ].join(' ');
       });
-      for (const name of NAMES) expect(withoutGroup).not.toContain(name);
+      return NAMES.filter((name) => withoutGroup.toLowerCase().includes(name.toLowerCase()));
+    };
+    for (const lang of ['en', 'sk'] as const) {
+      await start(page, lang, 5);
+      await expect(page.getByRole('img', { name: COPY[lang].picture, exact: true })).toBeVisible();
+      // Text and accessible names of everything but the name buttons' group say no name.
+      expect(await leaks(), lang).toEqual([]);
     }
+    // Negative control: an id-based lower-case label (Slovak page) is caught.
+    await page.locator('.practice h2').evaluate((h) => h.setAttribute('aria-label', 'pikachu'));
+    expect(await leaks()).toEqual(['Pikachu']);
     await page.context().close();
   });
 

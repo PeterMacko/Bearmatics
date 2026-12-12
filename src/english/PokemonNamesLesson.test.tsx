@@ -100,11 +100,10 @@ test('level 5: 4 different name buttons on every question, the Pokémon shown am
   expect(document.querySelector('.summary')).not.toBeNull();
 });
 
-test('nothing but the name buttons says which Pokémon it is (accessible names and text)', async () => {
-  await startNames(5);
+/** Every element outside the name buttons: no Pokémon name in its text or labels (any case). */
+function expectNoNameOutsideButtons() {
   const names = POKEMON_PICTURES.map((id) => new RegExp(pokemonName(id), 'i'));
   const grid = document.querySelector('.name-options')!;
-  expect(picture()).toHaveAccessibleName('Which Pokémon is this?');
   for (const el of document.body.querySelectorAll('*')) {
     if (grid.contains(el)) continue;
     const ownText = [...el.childNodes]
@@ -119,6 +118,21 @@ test('nothing but the name buttons says which Pokémon it is (accessible names a
       expect(labels).not.toMatch(name);
     }
   }
+}
+
+test('nothing but the name buttons says which Pokémon it is (accessible names and text)', async () => {
+  await startNames(5);
+  expect(picture()).toHaveAccessibleName('Which Pokémon is this?');
+  expectNoNameOutsideButtons();
+});
+
+test('review I11: the same in Slovak', async () => {
+  render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
+  fireEvent.click(button('Angličtina'));
+  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 5 / }));
+  await act(async () => fireEvent.click(button(/Poďme počúvať/)));
+  expect(screen.getByRole('img', { name: 'Ktorý Pokémon je to?' })).toBeInTheDocument();
+  expectNoNameOutsideButtons();
 });
 
 test('tapping a name plays its file and selects it; one at a time; the playing button lights', async () => {
