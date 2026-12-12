@@ -547,4 +547,23 @@ test.describe('code review fixes', () => {
     }
     await page.context().close();
   });
+
+  test('review M3: on a short landscape phone the picture does not shrink for overflow the name column causes', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.smallPhoneLandscape);
+    await start(page, 'en', 5);
+    await settle(page);
+    expect((await measure(page)).picture).toBeGreaterThanOrEqual(120);
+    // The name column, not the picture, now makes the page scroll; the page is scrolled down.
+    await page.addStyleTag({ content: '.name-options { min-height: 130vh !important; }' });
+    await settle(page);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+      await settle(page);
+    }
+    expect((await measure(page)).picture).toBeGreaterThanOrEqual(120);
+    await page.context().close();
+  });
 });

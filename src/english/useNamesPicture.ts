@@ -31,18 +31,40 @@ export default function useNamesPicture(key: unknown, refit?: unknown) {
         return;
       }
       let size: number;
+      let overflow: (() => number) | null = null;
       if (mode === 'side') {
-        // Column 1 of the lesson form: picture, (gap), feedback line, Check.
+        // Column 1 of the lesson form: picture (row 1), feedback line (row 3), Check (row 4); the
+        // name buttons span rows 1-4 of column 2. Measured from column 1's own parts, not from
+        // where the grid puts them: a taller name column stretches the shared rows (and centres
+        // the picture lower), and that overflow is not the picture's to fix (review M3).
         const column = px(getComputedStyle(form).gridTemplateColumns.split(' ')[0]);
-        // Everything under the picture down to the page's end: feedback line, Check and the
-        // workspace's and the shell's bottom paddings (rows are content-sized: not the picture's).
+        const formStyle = getComputedStyle(form);
+        const formBox = form.getBoundingClientRect();
+        const outer = (part: Element | null) => {
+          if (!part) return 0;
+          const s = getComputedStyle(part);
+          return part.getBoundingClientRect().height + px(s.marginTop) + px(s.marginBottom);
+        };
+        // Everything under the picture's row down to the page's end: the row gaps, feedback
+        // line, Check, the form's bottom padding and the workspace's and the shell's.
         const shell = workspace.parentElement;
-        const box = el.getBoundingClientRect();
-        const end =
-          workspace.getBoundingClientRect().bottom +
-          (shell ? px(getComputedStyle(shell).paddingBottom) : BOTTOM_ROOM);
+        const shellRoom = shell ? px(getComputedStyle(shell).paddingBottom) : BOTTOM_ROOM;
+        const below =
+          px(formStyle.rowGap) * (formStyle.gridTemplateRows.split(' ').length - 1) +
+          outer(form.querySelector(':scope > .feedback')) +
+          outer(form.querySelector(':scope > .answer-actions')) +
+          px(formStyle.paddingBottom) +
+          px(formStyle.borderBottomWidth) +
+          (workspace.getBoundingClientRect().bottom - formBox.bottom) +
+          shellRoom;
+        // The top of row 1 in page coordinates (a scrolled page must not give a larger picture).
+        const top =
+          formBox.top + window.scrollY + px(formStyle.borderTopWidth) + px(formStyle.paddingTop);
         const viewport = document.documentElement.clientHeight || window.innerHeight;
-        size = Math.min(column, MAX_PICTURE, viewport - box.top - (end - box.bottom) - 0.5);
+        size = Math.min(column, MAX_PICTURE, viewport - top - below - 0.5);
+        // How far the page's end (in page coordinates, to the fraction) lies below the window.
+        overflow = () =>
+          workspace.getBoundingClientRect().bottom + window.scrollY + shellRoom - viewport;
       } else {
         // The bear's column of the workspace grid; beside it the lesson's header, heading, bear
         // and form at their content height (english.css aligns them to the start of their rows).
@@ -62,16 +84,23 @@ export default function useNamesPicture(key: unknown, refit?: unknown) {
       const set = (value: number) =>
         el.style.setProperty('--names-picture', `${Math.max(48, Math.floor(value))}px`);
       set(size);
-      if (mode === 'side') {
-        // Whatever still makes the page scroll (paddings below the lesson) comes off the picture,
-        // which is the tallest part of its column here (fractional positions round up). Three
-        // corrections at most.
-        for (let i = 0; i < 3; i++) {
-          const over =
-            document.documentElement.scrollHeight - document.documentElement.clientHeight;
-          if (!(over > 0.5)) break;
+      if (overflow) {
+        // Whatever still makes the page scroll (a taller name column stretching the shared rows,
+        // fractions) comes off the picture, three corrections at most and only while they help:
+        // when a smaller picture does not reduce the overflow (it comes from the name column or
+        // elsewhere), the last one is undone (review M3).
+        let over = overflow();
+        for (let i = 0; i < 3 && over > 0; i++) {
+          const previous = size;
           size -= Math.ceil(over);
           set(size);
+          const now = overflow();
+          if (!(now < over)) {
+            size = previous;
+            set(size);
+            break;
+          }
+          over = now;
         }
       }
     };
