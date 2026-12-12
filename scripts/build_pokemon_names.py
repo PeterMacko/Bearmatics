@@ -1,4 +1,4 @@
-"""SCRUM-398: the spoken Pokémon names for the Pokémon pairs game (Kokoro-82M, British voice bf_emma).
+"""SCRUM-398: the spoken Pokémon names for English levels 4-5 (Pokémon names; Kokoro-82M, British voice bf_emma).
 
 Same voice and format as the English words (build_words.py, whose functions this script reuses):
 kokoro-onnx, bf_emma, lang en-gb, speed 0.9, silence trim at -45 dB, loudnorm I=-16:TP=-1.5:LRA=11,
@@ -47,6 +47,7 @@ import hiss  # noqa: E402  (onset-hiss scan, MP3 loader)
 
 REPO = HERE.parent
 SOURCE = REPO / "src" / "logic" / "pexeso.ts"
+NAMES_SOURCE = REPO / "src" / "i18n" / "logic.ts"
 OUT = REPO / "public" / "audio" / "pokemon"
 VOICE, LANG, SPEED = "bf_emma", "en-gb", 0.9
 PH = "phonemes:"
@@ -111,6 +112,28 @@ def read_ids(source: Path = SOURCE) -> list[str]:
 
 def name(pid: str) -> str:
     return pid.capitalize()
+
+
+def read_display_names(source: Path = NAMES_SOURCE) -> dict[str, str]:
+    """The names the buttons show: pokemonNames in src/i18n/logic.ts (the single display list)."""
+    text = source.read_text(encoding="utf-8")
+    found = re.findall(r"export const pokemonNames = \{(.*?)\} as const;", text, re.S)
+    if len(found) != 1:
+        sys.exit(f"build_pokemon_names: cannot find pokemonNames in {source}")
+    return dict(re.findall(r"([a-z]+): '([^']+)'", found[0]))
+
+
+def validate(ids: list[str], names: dict[str, str] | None = None) -> None:
+    """Stops before any synthesis (SCRUM-399 review I8) when an override table has a key that is
+    not an id (a stale or mistyped key would silently give the plain, mispronounced take), or when
+    the spoken text (the capitalised id) differs from the display name the buttons show."""
+    stale = sorted((set(SPELLINGS) | set(RESPELLINGS) | set(PHONEMES) | set(ONSET)) - set(ids))
+    if stale:
+        sys.exit(f"build_pokemon_names: override keys that are not ids: {stale}")
+    shown = read_display_names() if names is None else names
+    wrong = {pid: shown.get(pid) for pid in ids if shown.get(pid) != name(pid)}
+    if wrong:
+        sys.exit(f"build_pokemon_names: spoken text differs from the display names: {wrong}")
 
 
 def candidates(pid: str) -> list[tuple[str, str]]:
@@ -341,6 +364,7 @@ def main() -> None:
     parser.add_argument("--listen-all", type=Path, help="join the shipped files into this listening MP3")
     args = parser.parse_args()
     ids = read_ids()
+    validate(ids)
     if args.listen_all:
         missing = [i for i in ids if not (OUT / f"{i}.mp3").exists()]
         if missing:
