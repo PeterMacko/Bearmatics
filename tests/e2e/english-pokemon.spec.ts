@@ -381,6 +381,71 @@ test.describe('AC6 picture and layout', () => {
       }
     });
 
+  /**
+   * Review I1: every name into the buttons (the longest first, then all 15 in groups), refit, and
+   * which ones break onto two lines or out of their square (deterministic, like the 111-word check
+   * on levels 1-2). `css` injects a defect first (negative control).
+   */
+  async function brokenNames(page: Page, level: 4 | 5, css?: string) {
+    if (css) await page.addStyleTag({ content: css });
+    const count = level === 4 ? 2 : 4;
+    const groups = [['Jigglypuff', 'Charmander', 'Bulbasaur', 'Dragonite'].slice(0, count)];
+    for (let i = 0; i < NAMES.length; i += count) groups.push(NAMES.slice(i, i + count));
+    const broken: string[] = [];
+    for (const group of groups)
+      broken.push(
+        ...(await page.evaluate(async (group) => {
+          const buttons = [...document.querySelectorAll<HTMLElement>('.name-options .word-option')];
+          buttons.forEach((b, i) => (b.textContent = group[i % group.length]));
+          window.dispatchEvent(new Event('resize'));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return buttons
+            .filter((b) => {
+              const range = document.createRange();
+              range.selectNodeContents(b);
+              return range.getClientRects().length !== 1 || b.scrollWidth > b.clientWidth;
+            })
+            .map((b) => b.textContent ?? '');
+        }, group)),
+      );
+    return [...new Set(broken)];
+  }
+
+  for (const device of DEVICES)
+    test(`review I1: all 15 names stay on one line at ${device.name} ${device.width}x${device.height} (L4/L5, EN/SK)`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      for (const lang of ['en', 'sk'] as const)
+        for (const level of [4, 5] as const) {
+          const { page } = await lessonPage(browser, device);
+          await start(page, lang, level);
+          await settle(page);
+          expect(await brokenNames(page, level), `${lang} L${level}`).toEqual([]);
+          await page.context().close();
+        }
+    });
+
+  test('review I1: the one-line check catches names without the 0.75rem font floor (320x568, 884x600 in Firefox)', async ({
+    browser,
+    browserName,
+  }) => {
+    // Without the floor Charmander breaks at 320x568 in both engines and at 884x600 in Firefox
+    // (Chromium's narrower text still fits there).
+    const devices = [
+      DEVICE.smallPhone,
+      ...(browserName === 'firefox' ? [DEVICE.foldableVivaldi] : []),
+    ];
+    for (const device of devices) {
+      const { page } = await lessonPage(browser, device);
+      await start(page, 'en', 5);
+      await settle(page);
+      const broken = await brokenNames(page, 5, '.name-options { --word-font-min: 1 !important; }');
+      expect(broken, `${device.width}x${device.height}`).not.toEqual([]);
+      await page.context().close();
+    }
+  });
+
   for (const device of [DEVICE.smallPhone, DEVICE.wideShort])
     test(`signed in with a 12-character nickname, ${device.name}: no new scroll or overlap`, async ({
       browser,
