@@ -1,4 +1,25 @@
 // Logic: the bear path, patterns and Pexeso.
+
+// SCRUM-386: the Pokémon card names are their official names, the same in both languages
+// (screen readers read them as the card's name).
+const pokemonNames = {
+  pikachu: 'Pikachu',
+  charmander: 'Charmander',
+  squirtle: 'Squirtle',
+  bulbasaur: 'Bulbasaur',
+  jigglypuff: 'Jigglypuff',
+  gengar: 'Gengar',
+  snorlax: 'Snorlax',
+  eevee: 'Eevee',
+  dragonite: 'Dragonite',
+  togepi: 'Togepi',
+  magikarp: 'Magikarp',
+  poliwag: 'Poliwag',
+  oddish: 'Oddish',
+  caterpie: 'Caterpie',
+  diglett: 'Diglett',
+} as const;
+
 export const logicCopy = {
   en: {
     // SCRUM-262: Logic course, level 1 "Bear goes to the honey".
@@ -103,7 +124,11 @@ export const logicCopy = {
         car: 'car',
         umbrella: 'umbrella',
         butterfly: 'butterfly',
+        ...pokemonNames,
       },
+      // SCRUM-386: the card sets (the choice's group name and each set's name).
+      cardSets: 'Cards',
+      setNames: { classic: 'Classic', pokemon: 'Pokémon' },
       title: 'Find the pairs',
       board: 'Cards',
       cardDown: 'Card {n}, face down',
@@ -228,7 +253,10 @@ export const logicCopy = {
         car: 'auto',
         umbrella: 'dáždnik',
         butterfly: 'motýľ',
+        ...pokemonNames,
       },
+      cardSets: 'Karty',
+      setNames: { classic: 'Klasické', pokemon: 'Pokémon' },
       title: 'Nájdi dvojice',
       board: 'Karty',
       cardDown: 'Karta {n}, otočená rubom',
