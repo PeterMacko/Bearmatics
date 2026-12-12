@@ -228,7 +228,7 @@ test('at 200% text the sign leaves the level number readable (phones, 3 courses,
   const courses = [
     ['Small maths', 'Malá matematika', 3, 3],
     ['Maths', 'Matematika', 7, 6], // 1/2, 1/4 and the stars on levels 4-7
-    ['English', 'Angličtina', 3, 3],
+    ['English', 'Angličtina', 3, 4], // SCRUM-395: + the star on level 5 (level 4 has no sign at 0 plays)
   ] as const;
   for (const language of ['EN', 'SK'] as const) {
     if (language === 'SK') {
