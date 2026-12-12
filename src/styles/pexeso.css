@@ -188,6 +188,16 @@
   overflow: hidden;
   border-radius: 8px;
 }
+/* SCRUM-386 review: a long press on an image opens the browser's image menu (save, share, search
+   the picture), which can take a child out of the app. The card button, the Cards tile or the
+   help card stays the touch target instead (taps work as before); no callout or selection, like
+   the bear (bear-moods.css). */
+.pexeso-art-file {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
 /* A card turns: it narrows to an edge and opens again on its other side (no 3D, cheap). */
 @keyframes pexeso-flip {
   0% {

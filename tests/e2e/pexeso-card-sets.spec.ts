@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { copy } from '../../src/i18n';
 import { CARD_SET_KEY } from '../../src/logic/cardSet';
 import { PEXESO_SETS, SET_PICTURES, type PexesoSet } from '../../src/logic/pexeso';
-import { signedOut, tapCard } from './support/pexeso';
+import { expectNoImageHit, signedOut, tapCard } from './support/pexeso';
 import { SETTLE_WAIT_MS } from './support/timing';
 
 // SCRUM-390 (SCRUM-386 one player): the Cards choice in the Logic menu (levels 6-8), the
@@ -106,6 +106,38 @@ for (const level of [6, 7, 8] as const)
       expect(name).toContain(copy.en.pexeso.names[picture as keyof typeof copy.en.pexeso.names]),
     );
   });
+
+test('long press on the second set: a finger on a card, a menu tile or the help cards hits the button or label, never an image', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await openLogic(page);
+  await chooseLevel(page, 6);
+  for (const set of PEXESO_SETS)
+    await expectNoImageHit(
+      page.locator(`.card-sets .card-set[data-set="${set}"] .card-set-back`),
+      '.card-set',
+      `menu tile ${set}`,
+    );
+  await chooseSet(page, OTHER);
+  await start(page);
+  const card = (i: number) => page.locator('.pexeso-card').nth(i);
+  for (const i of [0, 5]) await expectNoImageHit(card(i), '.pexeso-card', `face-down card ${i}`);
+  await tapCard(page, 0);
+  await expect(faces(page).first()).toHaveAttribute('data-picture', /./);
+  await expectNoImageHit(card(0), '.pexeso-card', 'face-up card');
+  // The tap still turns a card (the finger lands in the button).
+  await tapCard(page, 5);
+  await expect(faces(page).nth(5)).toHaveAttribute('data-picture', /./);
+  await page.waitForTimeout(1700);
+  await page.locator('.pexeso-help-button').click();
+  const help = page.locator('.pexeso-help-card');
+  await expect(help).toHaveCount(3);
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  for (let i = 0; i < 3; i++)
+    await expectNoImageHit(help.nth(i), '.pexeso-help-card', `help card ${i}`);
+});
 
 test('Classic board as before: a fresh device plays Classic with the paw back and Classic pictures', async ({
   page,

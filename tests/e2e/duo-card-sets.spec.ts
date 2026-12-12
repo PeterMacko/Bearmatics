@@ -13,7 +13,7 @@ import {
   startGame,
   tap,
 } from './support/duo';
-import { signedIn, signedOut } from './support/pexeso';
+import { expectNoImageHit, signedIn, signedOut } from './support/pexeso';
 import { SETTLE_WAIT_MS } from './support/timing';
 
 // SCRUM-391 (feature SCRUM-386): Pexeso with a friend - the Cards choice on the hub, the room's
@@ -133,6 +133,43 @@ test('a Classic room: both boards show the Classic back and pictures; Start send
   expect(await downBacks(page)).toEqual([back]);
   expect((await faces(page))[3]).toEqual({ set: 'classic', picture: 'apple' });
   await expect(page.locator('.pexeso-card').nth(3)).toHaveAccessibleName('Card 4, apple');
+});
+
+test('long press on the second set: a finger on a hub tile or on a duo card (face down and up) hits the label or button, never an image', async ({
+  browser,
+}) => {
+  const page = await duoPage(browser);
+  const rooms = await mockRooms(page);
+  await openHub(page, { rooms: MOCK_ROOMS, set: SECOND });
+  for (const set of PEXESO_SETS)
+    await expectNoImageHit(
+      page.locator(`.duo-card-sets .card-set[data-set="${set}"] .card-set-back`),
+      '.card-set',
+      `hub tile ${set}`,
+    );
+  await page.locator('.duo-start').click();
+  await expect(page.locator('.duo-tile').first()).toBeVisible();
+  const picture = SET_PICTURES[SECOND][0];
+  rooms.state({
+    code: '3061',
+    size: 6,
+    set: SECOND,
+    phase: 'playing',
+    you: 1,
+    board: Array.from({ length: 12 }, (_, i) => (i === 3 ? { p: picture, found: false } : null)),
+    open: [3],
+    closing: false,
+    turn: 1,
+    scores: [0, 0],
+    again: [false, false],
+    result: null,
+    friend: 'here',
+  });
+  const card = (i: number) => page.locator('.pexeso-card').nth(i);
+  await expect(card(3).locator('.pexeso-face')).toHaveAttribute('data-picture', picture);
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  await expectNoImageHit(card(0), '.pexeso-card', 'face-down duo card');
+  await expectNoImageHit(card(3), '.pexeso-card', 'face-up duo card');
 });
 
 for (const sk of [false, true])

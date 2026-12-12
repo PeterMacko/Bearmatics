@@ -1,7 +1,7 @@
 // SCRUM-386: the Pokémon set's art slot. Licensed files supplied by Peter when present, neutral
 // numbered placeholders otherwise; never a drawn Pokémon.
 import { render } from '@testing-library/react';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
@@ -169,6 +169,43 @@ describe('placeholders (SCRUM-386)', () => {
         expect(words, name).not.toContain(name.toLowerCase());
       for (const banned of ['<image', 'href', 'url(', '<img', '<use'])
         expect(html).not.toContain(banned);
+    }
+  });
+});
+
+describe('long press on an art file (SCRUM-386 review M1)', () => {
+  const css = (file: string) =>
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles', file), 'utf8');
+  /** The declarations of the top-level rule `selector { ... }` of a style sheet. */
+  const rule = (sheet: string, selector: string) => {
+    const body = new RegExp(`\\n${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(sheet)?.[1];
+    return new Map(
+      (body ?? '')
+        .split(';')
+        .map((d) => d.trim())
+        .filter(Boolean)
+        .map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]),
+    );
+  };
+  it('the image is never the touch target: pointer-events none, no callout or selection (as the bear)', () => {
+    const art = rule(css('pexeso.css'), '.pexeso-art-file');
+    expect(art.get('pointer-events')).toBe('none');
+    const bear = rule(css('bear-moods.css'), '.bear');
+    for (const property of ['-webkit-touch-callout', 'user-select', '-webkit-user-select']) {
+      expect(bear.get(property), `bear ${property}`).toBe('none');
+      expect(art.get(property), property).toBe('none');
+    }
+  });
+  it('every supplied file (face and back) is drawn with that class', () => {
+    const files = { './pokemon-cards/pikachu.png': '/p.png', './pokemon-cards/back.png': '/b.png' };
+    for (const html of [
+      markup(<PokemonFace picture="pikachu" files={files} />),
+      markup(<PokemonBack files={files} />),
+    ]) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const images = [...doc.querySelectorAll('img')];
+      expect(images).toHaveLength(1);
+      expect(images[0].classList.contains('pexeso-art-file')).toBe(true);
     }
   });
 });
