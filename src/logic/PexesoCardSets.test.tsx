@@ -401,18 +401,46 @@ describe('useCardSetSlot', () => {
 });
 
 describe('privacy and About copy', () => {
-  it('the privacy list names the device-only card set, SK and EN, right after Bear picks', () => {
+  it('the privacy list: the card set is remembered on this device and, with a friend, sent to the rooms server (SK, EN, right after Bear picks)', () => {
     const en = copy.en.account.privacy;
     const sk = copy.sk.account.privacy;
     const enLine =
-      'For Matching pairs the app remembers on this device which set of cards was chosen; nothing is sent.';
+      'For Matching pairs the app remembers on this device which set of cards was chosen. In a game with a friend the chosen set is also sent to the rooms server and kept only with that game.';
     const skLine =
-      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná; nič sa neodosiela.';
+      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. Pri hre s kamarátom sa vybraná sada pošle aj na server hier a zostane uložená len pri tejto hre.';
     expect(en.filter((l) => l === enLine)).toHaveLength(1);
     expect(sk.filter((l) => l === skLine)).toHaveLength(1);
     expect(en.indexOf(enLine)).toBe(en.findIndex((l) => l.includes('Bear picks a game')) + 1);
     expect(sk.indexOf(skLine)).toBe(sk.findIndex((l) => l.includes('Medveď vyberie hru')) + 1);
     expect(en.length).toBe(sk.length);
+    // No line says the set is never sent.
+    for (const line of [enLine, skLine])
+      expect(line).not.toMatch(/nothing is sent|nič sa neodosiela/);
+  });
+
+  it('the rooms privacy line and the About “what is sent” line name the card set (EN, SK)', () => {
+    const rooms = (lines: readonly string[], start: string) =>
+      lines.filter((l) => l.startsWith(start));
+    expect(rooms(copy.en.account.privacy, 'Matching pairs with a friend: ')).toEqual([
+      expect.stringMatching(
+        /^Matching pairs with a friend: the game \(card set, cards, turns, pairs of each player\), /,
+      ),
+    ]);
+    expect(rooms(copy.sk.account.privacy, 'Pexeso s kamarátom: ')).toEqual([
+      expect.stringMatching(
+        /^Pexeso s kamarátom: hra \(sada kariet, karty, ťahy, dvojice každého hráča\), /,
+      ),
+    ]);
+    expect(rooms(aboutCopy.en.friend, 'What is sent: ')).toEqual([
+      expect.stringMatching(
+        /^What is sent: only the game itself \(the card set, which cards are turned, the pairs of each player\) and the code, /,
+      ),
+    ]);
+    expect(rooms(aboutCopy.sk.friend, 'Čo sa posiela: ')).toEqual([
+      expect.stringMatching(
+        /^Čo sa posiela: iba samotná hra \(sada kariet, ktoré karty sú otočené, dvojice každého hráča\) a kód, /,
+      ),
+    ]);
   });
 
   it('About: one sentence that Matching pairs has two card sets chosen in the menu (EN, SK)', () => {

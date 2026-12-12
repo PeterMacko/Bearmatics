@@ -1,5 +1,6 @@
-// SCRUM-386: the Pexeso card set (Classic or Pokémon) is remembered on this device only: one
-// localStorage entry holding the JSON string "classic" or "pokemon", never sent anywhere.
+// SCRUM-386: the Pexeso card set (Classic or Pokémon) is remembered on this device: one
+// localStorage entry holding the JSON string "classic" or "pokemon". Only a game with a friend
+// sends the chosen set (Start, to the rooms server, which keeps it with that room).
 // Missing, unreadable, blocked or unknown = Classic; a refused write is ignored.
 import { readJson, writeJson } from '../deviceStore';
 import { isPexesoSet, type PexesoSet } from './pexeso';
