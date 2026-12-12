@@ -47,7 +47,7 @@ Answer controls are neutral blue before checking, green on success, and red afte
 
 Sound preference starts **on by default**. Browser audio activates only from a genuine interaction such as Start; it does not autoplay on page load. Settings distinguishes requested, ready, unavailable and muted states. Muting before Start is respected, and mute stops active/scheduled tones immediately. Correct/retry cues use stronger bounded synthesized tones; a distinct two-second completion fanfare plays once after the original session and all required mastery review are finished, without replaying on settings/language changes or unmute. No background music or microphone access is used; the only recorded sound effect is the bear's roar when it is tapped (`public/audio/bear-growl.mp3`, ~0.9 s, chosen by the owner in SCRUM-172; it follows Mute). If the browser blocks audio, practice continues with visual feedback. The bear has short non-looping success/retry reactions; reduced-motion settings disable movement while keeping the expressions. Human listening and device volume remain separate review checks.
 
-The bear SVG, expression variations and procedural sound patterns were created for Bearmatics; no third-party image or audio assets are included. A repository-wide license has not been selected by this task.
+The bear SVG, expression variations and procedural sound patterns were created for Bearmatics. The only third-party images are the Pokémon card pictures in `src/logic/pokemon-cards/` (the second Pexeso card set), supplied by the product owner; no third-party audio assets are included. A repository-wide license has not been selected by this task.
 
 ## Team
 

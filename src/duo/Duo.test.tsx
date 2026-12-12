@@ -5,9 +5,9 @@ import type { RoomSnapshot } from '../../shared/roomsProtocol';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { CARD_SET_KEY } from '../logic/cardSet';
 import { PexesoBack } from '../logic/PexesoArt';
+import * as art from '../logic/PokemonArt';
 import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
 import type { RoomClientEvent } from '../rooms/roomClient';
@@ -651,8 +651,13 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
         expect(f.dataset.set).toBe(set);
         expect(f.dataset.picture).toBeUndefined();
       }
-      // the back drawn is the set's own back (file or placeholder, whatever PexesoBack draws)
-      const back = renderToStaticMarkup(<PexesoBack set={set} />);
+      // the back drawn is the set's own back (file or placeholder, whatever PexesoBack draws;
+      // rendered by the same DOM renderer, since static markup adds image preload links)
+      const probe = render(<PexesoBack set={set} />, {
+        container: document.createElement('div'),
+      });
+      const back = probe.container.innerHTML;
+      probe.unmount();
       for (const f of downs) expect(f.innerHTML).toBe(back);
       const found = SET_PICTURES[set]
         .slice(0, 6)
@@ -665,6 +670,19 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       act(() => client().emit({ type: 'ended', reason: 'expired' }));
       cleanupApp();
     }
+  });
+
+  test('the room set starts loading its card pictures once, when the board first shows that set', () => {
+    const preload = vi.spyOn(art, 'preloadSetArt');
+    toHub();
+    click(button('Start a game'));
+    send(snap({ set: SECOND, phase: 'waiting', board: [] }));
+    expect(preload).toHaveBeenCalledTimes(1);
+    expect(preload).toHaveBeenLastCalledWith(SECOND, SET_PICTURES[SECOND]);
+    send(snap({ set: SECOND }), { k: 'joined' });
+    expect(preload).toHaveBeenCalledTimes(1); // same set: no second preload
+    act(() => client().emit({ type: 'ended', reason: 'expired' }));
+    preload.mockRestore();
   });
 
   test('Classic and the second set have different backs on the board', () => {

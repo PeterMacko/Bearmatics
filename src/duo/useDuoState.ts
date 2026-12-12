@@ -9,7 +9,8 @@ import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtoc
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
 import { readCardSet, writeCardSet } from '../logic/cardSet';
-import { isPexesoSet, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
+import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
+import { preloadSetArt } from '../logic/PokemonArt';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -251,7 +252,8 @@ export function useDuoState() {
       last.current = s;
       storeCode(s.code);
       setRoom(s);
-      // TODO(merge): if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
+      // The room's set: its card pictures start loading when the board first shows it.
+      if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
       setSize(s.size); // Play alone later uses the same board size
       if (e.ev) {
         let picture: string | undefined;
