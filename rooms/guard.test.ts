@@ -12,6 +12,7 @@ import {
   WAITING_ROOMS_PER_CLIENT,
   WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
+import { PEXESO_SETS } from '../src/logic/pexeso';
 import {
   cryptoRandom,
   limiterAddress,
@@ -187,12 +188,12 @@ describe('codes', () => {
 });
 
 describe('connect query (checked before any room is touched)', () => {
-  it('round-trips create and join', () => {
-    expect(parseConnectQuery(q(connectQuery({ op: 'create', size: 10, tab: TAB })))).toEqual({
-      op: 'create',
-      size: 10,
-      tab: TAB,
-    });
+  it('round-trips create (with every card set) and join', () => {
+    for (const set of PEXESO_SETS) {
+      const query = connectQuery({ op: 'create', size: 10, set, tab: TAB });
+      expect(q(query).get('set')).toBe(set);
+      expect(parseConnectQuery(q(query))).toEqual({ op: 'create', size: 10, set, tab: TAB });
+    }
     expect(parseConnectQuery(q(connectQuery({ op: 'join', code: '0007', tab: TAB })))).toEqual({
       op: 'join',
       code: '0007',
@@ -209,11 +210,56 @@ describe('connect query (checked before any room is touched)', () => {
       `v=${v}&op=join&code=12345&tab=${TAB}`,
       `v=${v}&op=join&code=1234&tab=short`,
       `v=${v}&op=join&code=1234&tab=UPPERCASEUPPERCASE`,
-      `v=${v}&op=create&size=8&tab=${TAB}`,
-      `v=${v}&op=create&size=06&tab=${TAB}`,
+      `v=${v}&op=create&size=8&set=classic&tab=${TAB}`,
+      `v=${v}&op=create&size=06&set=classic&tab=${TAB}`,
       `v=${v}&op=delete&code=1234&tab=${TAB}`,
     ])
       expect(parseConnectQuery(q(bad))).toBe('bad');
+  });
+
+  it('SCRUM-391 (protocol 3): create needs exactly one known card set (missing, unknown, case variant = bad)', () => {
+    expect(ROOMS_PROTOCOL_VERSION).toBe(3);
+    const v = ROOMS_PROTOCOL_VERSION;
+    const create = (rest: string) => q(`v=${v}&op=create&size=6&tab=${TAB}${rest}`);
+    for (const set of PEXESO_SETS)
+      expect(parseConnectQuery(create(`&set=${set}`))).toEqual({
+        op: 'create',
+        size: 6,
+        set,
+        tab: TAB,
+      });
+    for (const bad of [
+      '',
+      '&set=',
+      '&set=Classic',
+      '&set=CLASSIC',
+      `&set=${PEXESO_SETS[1].toUpperCase()}`,
+      `&set=${PEXESO_SETS[1][0].toUpperCase()}${PEXESO_SETS[1].slice(1)}`,
+      '&set=%20classic',
+      '&set=classic%20',
+      '&set=animals',
+      '&set=0',
+      '&set=classic&set=classic',
+      `&set=classic&set=${PEXESO_SETS[1]}`,
+    ])
+      expect(parseConnectQuery(create(bad)), bad).toBe('bad');
+    // Joining needs no set (the room has the creator's); one sent along changes nothing.
+    expect(parseConnectQuery(q(`v=${v}&op=join&code=1234&tab=${TAB}`))).toEqual({
+      op: 'join',
+      code: '1234',
+      tab: TAB,
+    });
+    expect(parseConnectQuery(q(`v=${v}&op=join&code=1234&set=x&tab=${TAB}`))).toEqual({
+      op: 'join',
+      code: '1234',
+      tab: TAB,
+    });
+  });
+
+  it('SCRUM-391: an app of protocol 2 (create without a set) gets the version answer, not bad', () => {
+    expect(parseConnectQuery(q(`v=2&op=create&size=6&tab=${TAB}`))).toBe('version');
+    expect(parseConnectQuery(q(`v=2&op=join&code=1234&tab=${TAB}`))).toBe('version');
+    expect(parseClientMessage(JSON.stringify({ v: 2, t: 'flip', i: 0 }))).toBe('version');
   });
 });
 
@@ -250,8 +296,30 @@ describe('messages carry the protocol version', () => {
   it('client side: a server of another version is a version mismatch', () => {
     expect(parseServerMessage(JSON.stringify({ v, t: 'full' }))).toEqual({ v, t: 'full' });
     expect(parseServerMessage(JSON.stringify({ v: v + 1, t: 'state' }))).toBe('version');
+    expect(parseServerMessage(JSON.stringify({ v: 2, t: 'state', s: { code: '1234' } }))).toBe(
+      'version',
+    );
     expect(parseServerMessage(JSON.stringify({ v: 999, t: 'version' }))).toBe('version');
     expect(parseServerMessage('hb-ok')).toBeNull();
+  });
+
+  it('SCRUM-391: a state message carries the room card set; the client takes only a known one', () => {
+    const state = (s: unknown) => JSON.stringify({ v, t: 'state', s, now: 1 });
+    for (const set of PEXESO_SETS) {
+      const m = parseServerMessage(state({ code: '1234', set }));
+      expect(m).toMatchObject({ t: 'state', s: { set } });
+    }
+    for (const s of [
+      { code: '1234' },
+      { code: '1234', set: null },
+      { code: '1234', set: 'Classic' },
+      { code: '1234', set: 'animals' },
+      { code: '1234', set: 1 },
+      null,
+      'classic',
+    ])
+      expect(parseServerMessage(state(s)), JSON.stringify(s)).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ v, t: 'state' }))).toBeNull();
   });
 });
 

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtocol';
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
-import type { PexesoLevel } from '../logic/pexeso';
+import { isPexesoSet, type PexesoLevel } from '../logic/pexeso';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -304,7 +304,7 @@ export function useDuoState() {
   };
   const create = () => {
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size));
+    connect((c) => c.create(size, 'classic'));
   };
   const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
   // Stable (the keypad's hardware-key listener subscribes once per screen).
@@ -425,6 +425,7 @@ function isSnapshot(s: unknown): s is RoomSnapshot {
   const o = s as Record<string, unknown>;
   const size = o.size;
   if (size !== 6 && size !== 10 && size !== 15) return false;
+  if (!isPexesoSet(o.set)) return false;
   const board = o.board;
   const waiting = o.phase === 'waiting' || o.phase === 'closed';
   return (

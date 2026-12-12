@@ -2,7 +2,15 @@
 // source passed in), so every rule is unit-tested; `index.ts` only stores the state, keeps the
 // sockets and sends what these functions return. The board rules come from the single-player
 // engine (`src/logic/pexeso.ts`); this file adds seats, turns, scores, presence and expiry.
-import { closeMiss, isFinished, newGame, tapCard, type PexesoGame } from '../src/logic/pexeso';
+import {
+  closeMiss,
+  isFinished,
+  isPexesoSet,
+  newGame,
+  tapCard,
+  type PexesoGame,
+  type PexesoSet,
+} from '../src/logic/pexeso';
 import {
   ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
@@ -19,10 +27,18 @@ import {
   type Seat,
 } from '../shared/roomsProtocol';
 
-/** Everything a room keeps in Durable Object storage: board, turn, scores, phase, 2 tab ids, times. */
+/**
+ * Everything a room keeps in Durable Object storage: board, card set, turn, scores, phase, 2 tab
+ * ids, times.
+ */
 export type RoomState = Readonly<{
   code: string;
   size: RoomSize;
+  /**
+   * SCRUM-391 (protocol 3): the creator's card set; every deal (also Play again) uses it.
+   * Missing in rooms stored before protocol 3: those are Classic (`roomSet`).
+   */
+  set?: PexesoSet;
   created: number;
   phase: RoomPhase;
   /** Random per-tab ids of seat 1 and seat 2 (null until seat 2 joins). */
@@ -63,10 +79,21 @@ const put = <T>(pair: readonly [T, T], s: Seat, v: T): readonly [T, T] =>
   s === 1 ? [v, pair[1]] : [pair[0], v];
 const same = (state: RoomState | null): Step => ({ state, changed: false, notes: [] });
 
-export function createRoom(code: string, size: RoomSize, tab: string, now: number): RoomState {
+/** The room's card set; a room stored before protocol 3 (no `set`) is Classic. */
+export const roomSet = (state: RoomState): PexesoSet =>
+  isPexesoSet(state.set) ? state.set : 'classic';
+
+export function createRoom(
+  code: string,
+  size: RoomSize,
+  set: PexesoSet,
+  tab: string,
+  now: number,
+): RoomState {
   return {
     code,
     size,
+    set,
     created: now,
     phase: 'waiting',
     tabs: [tab, null],
@@ -121,7 +148,7 @@ function deal(state: RoomState, starter: Seat, rng: () => number): RoomState {
   return {
     ...state,
     phase: 'playing',
-    game: newGame(state.size, rng),
+    game: newGame(state.size, rng, roomSet(state)),
     foundBy: Array.from({ length: state.size * 2 }, () => null),
     turn: starter,
     scores: [0, 0],
@@ -314,6 +341,7 @@ export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
   return {
     code: state.code,
     size: state.size,
+    set: roomSet(state),
     phase: state.phase,
     you,
     board,

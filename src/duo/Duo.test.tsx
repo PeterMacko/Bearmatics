@@ -63,6 +63,7 @@ const client = () => h.clients[h.clients.length - 1];
 const snap = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   code: '3061',
   size: 6,
+  set: 'classic',
   phase: 'playing',
   you: 1,
   board: Array.from({ length: 12 }, () => null),
