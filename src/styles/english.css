@@ -485,7 +485,7 @@
 .names-picture {
   display: grid;
   place-items: center;
-  width: var(--names-picture, clamp(120px, 28vh, 260px));
+  width: var(--names-picture, 150px);
   aspect-ratio: 1;
   -webkit-touch-callout: none;
   user-select: none;
@@ -499,6 +499,100 @@
   object-fit: contain;
   -webkit-user-drag: none;
 }
+/* Long names (Jigglypuff, Charmander) stay on one line in small squares: the word font may go
+   down to 0.75rem and the squares to 5rem here, so 200% text scrolls no more than levels 1-2
+   (useWordGrid; English words keep their 1rem font and 6.5rem square floors). */
+.name-options {
+  --word-font-min: 0.75;
+  --word-square-min: 5;
+}
 .name-options[data-count='2'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Layout (Dev's proposal, SCRUM-399 choice 7): the picture is the main element. */
+/* Upright phones: the picture takes the bear's box; the bear moves small to the speaker's spot
+   of levels 1-2 (it keeps its moods and taps). */
+@media (orientation: portrait) {
+  .compact-practice .workspace:has(> .names-practice) {
+    --names-picture: calc(var(--practice-bear-size) * 1.077);
+  }
+  .compact-practice .workspace:has(> .names-practice) .companion {
+    left: calc(50% + var(--names-picture) / 2 + 4px);
+    transform: none;
+    width: 64px;
+  }
+  .compact-practice .workspace:has(> .names-practice) .companion .bear-scene {
+    width: 64px;
+    flex-basis: 64px;
+  }
+  .compact-practice .names-practice .names-picture {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+/* Short landscape phones: the bear stays in its column; the picture takes the speaker's spot,
+   as large as fits beside the buttons (useNamesPicture). */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .names-practice .names-picture {
+    --names-fit: side;
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+/* Wide screens: the picture in the bear's column (absolute, sized and centred by useNamesPicture),
+   the bear small in the speaker's spot. The lesson's header, heading and form join the workspace
+   grid (display: contents on the section only, so the form keeps its own box and layout). */
+@media (min-width: 621px) {
+  .app-shell:not(.compact-practice) .workspace:has(> .names-practice) {
+    position: relative;
+    grid-template-areas:
+      'side header'
+      'side heading'
+      'side bear'
+      'side form';
+    grid-template-rows: repeat(4, auto);
+    align-content: center;
+    row-gap: 8px;
+  }
+  .app-shell:not(.compact-practice) .names-practice {
+    display: contents;
+  }
+  .app-shell:not(.compact-practice) .names-practice .practice-header {
+    grid-area: header;
+    align-self: start;
+    margin: 0;
+  }
+  .app-shell:not(.compact-practice) .names-practice h2 {
+    grid-area: heading;
+    align-self: start;
+    margin: 0;
+  }
+  .app-shell:not(.compact-practice) .workspace:has(> .names-practice) .companion {
+    grid-area: bear;
+    align-self: start;
+    justify-self: center;
+    padding: 0;
+  }
+  /* As tall as the levels 1-2 speaker (the bear's box is 1.077 times as tall as wide). */
+  .app-shell:not(.compact-practice) .workspace:has(> .names-practice) .bear-scene {
+    width: calc(clamp(64px, 10vh, 112px) / 1.077);
+    margin: 0;
+  }
+  .app-shell:not(.compact-practice) .workspace:has(> .names-practice) .scene-leaf {
+    display: none;
+  }
+  .app-shell:not(.compact-practice) .names-practice form {
+    grid-area: form;
+    align-self: start;
+  }
+  .app-shell:not(.compact-practice) .names-practice .names-picture {
+    --names-fit: column;
+    position: absolute;
+    top: 50%;
+    left: var(--names-left, 0);
+    transform: translateY(-50%);
+  }
 }

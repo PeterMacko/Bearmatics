@@ -7,6 +7,7 @@ import type { LessonStatus } from '../lesson/lessonText';
 import { PokemonFace } from '../logic/PokemonArt';
 import type { PlaySource } from './playSource';
 import { pokemonName, type NameQuestion } from './pokemonNames';
+import useNamesPicture from './useNamesPicture';
 import useWordGrid from './useWordGrid';
 
 /**
@@ -44,6 +45,7 @@ export default function PokemonNamesView({
   onNext: () => void;
 }) {
   const gridRef = useWordGrid(question, playFailed);
+  const pictureRef = useNamesPicture(question, playFailed);
   return (
     <section className="practice english-practice names-practice">
       <PracticeHeader t={t} level={question.level} position={position} />
@@ -57,6 +59,7 @@ export default function PokemonNamesView({
         }}
       >
         <div
+          ref={pictureRef}
           className="names-picture"
           role="img"
           aria-label={t.namesPicture}
