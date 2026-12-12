@@ -447,3 +447,39 @@ test.describe('AC6 picture and layout', () => {
     }
   });
 });
+
+test.describe('code review fixes', () => {
+  test('review M1: after Next a picture still loading never shows the previous Pokémon', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.phone);
+    // A slow connection: every Pokémon picture file arrives 3 s late.
+    const art = new RegExp(`/assets/(${POKEMON_PICTURES.join('|')})-[^/]*\\.(webp|png|svg)$`);
+    await page.route(art, async (route) => {
+      await new Promise((done) => setTimeout(done, 3000));
+      await route.continue();
+    });
+    await start(page, 'en', 4);
+    const image = page.locator('.names-picture img');
+    await expect
+      .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+    const first = (await target(page))!;
+    const before = await page.locator('.names-picture').screenshot();
+    await page.locator(`.word-option[data-name="${first}"]`).click();
+    await page.locator('.answer-button').click();
+    await page.locator('.answer-button').click(); // Next word
+    await expect(page.locator('.names-picture')).not.toHaveAttribute('data-picture', first);
+    // What the picture paints right after Next (within the 3 s delay): never the old file.
+    const after = await page.locator('.names-picture').screenshot();
+    expect(after.equals(before), 'the picture right after Next looks like question 1').toBe(false);
+    for (let i = 0; i < 5; i++) {
+      const painted = await image.evaluate((el: HTMLImageElement) => el.currentSrc);
+      expect(painted, `sample ${i}`).not.toMatch(new RegExp(`/${first}-`));
+      await page.waitForTimeout(200);
+    }
+    await page.context().close();
+  });
+});

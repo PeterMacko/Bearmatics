@@ -48,16 +48,19 @@ const loadImage = (url: string) => {
 /**
  * SCRUM-390: a new board starts loading its art files at once (each dealt picture once, then the
  * set's back), so a card's picture does not appear late when it turns on a slow connection. Sets
- * without files (Classic, placeholders) load nothing. Returns the URLs it loads.
+ * without files (Classic, placeholders) load nothing. Returns the URLs it loads. SCRUM-399: the
+ * English names lesson passes `{ back: false }` (its pictures are never turned over).
  */
 export function preloadSetArt(
   set: PexesoSet,
   pictures: readonly PexesoPicture[],
   files: CardArtFiles = CARD_FILES,
   load: (url: string) => void = loadImage,
+  { back = true }: { back?: boolean } = {},
 ): string[] {
   if (set !== 'pokemon') return [];
-  const ids: PokemonArtId[] = [...new Set(pictures.filter(isPokemonPicture)), 'back'];
+  const faces: PokemonArtId[] = [...new Set(pictures.filter(isPokemonPicture))];
+  const ids: PokemonArtId[] = back ? [...faces, 'back'] : faces;
   const urls = ids.map((id) => cardArtUrl(files, id)).filter((url): url is string => url !== null);
   preloading = [];
   for (const url of urls) load(url);

@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App';
+import * as art from '../logic/PokemonArt';
 import { POKEMON_PICTURES } from '../logic/pexeso';
 import { button } from '../testing/ui';
 import { pokemonName } from './pokemonNames';
@@ -216,6 +217,25 @@ test('Play again: a new names lesson of the same level at its first question, qu
   expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Choose the right name');
   expect(nameButtons()).toHaveLength(2);
   expect(played).toHaveLength(before);
+});
+
+test('review M1: every picture of the lesson starts loading at Start (no card back); each Pokémon gets a new image', async () => {
+  const preload = vi.spyOn(art, 'preloadSetArt');
+  const artId = (url: string) => /\/([a-z]+)\.(?:svg|png|webp)/.exec(url)?.[1];
+  await startNames(5);
+  const atStart = preload.mock.results.flatMap((r) => r.value as string[]).map(artId);
+  const shown: string[] = [];
+  for (let i = 1; i <= 5; i++) {
+    shown.push(target());
+    const old = picture().querySelector('img');
+    expect(old).not.toBeNull();
+    await answer(target());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+    // The previous Pokémon's image is gone: a still-loading picture never shows the old one.
+    if (i < 5) expect(picture().querySelector('img')).not.toBe(old);
+  }
+  expect(preload).toHaveBeenCalledTimes(1);
+  expect([...atStart].sort()).toEqual([...shown].sort());
 });
 
 test('levels 1-2 keep their speaker and word files (names do not change the word URLs)', async () => {

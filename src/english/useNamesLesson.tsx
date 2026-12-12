@@ -7,6 +7,7 @@ import type { Copy } from '../i18n';
 import { lessonStatus } from '../lesson/lessonText';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import { preloadSetArt } from '../logic/PokemonArt';
 import {
   advance,
   clearFeedback,
@@ -70,13 +71,24 @@ export function useNamesLesson(
     words.preload([...question.options, ...(following ? following.options : [])], pokemonNameUrl);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preload once per question
   }, [question]);
-  /** A new lesson. Nothing plays: the child hears a name only by tapping it. */
+  /**
+   * A new lesson. Nothing plays: the child hears a name only by tapping it. Every picture of the
+   * lesson starts loading now, so a Next never waits for its picture on a slow connection.
+   */
   const start = (level: NameLevel, size: number, bearPicks: boolean) => {
     beginRun(size, { course: 'english', level }, bearPicks);
     freshRun();
     words.stop();
     setChoice('');
-    setSession(createSession(generateNameSession(level, size)));
+    const questions = generateNameSession(level, size);
+    preloadSetArt(
+      'pokemon',
+      questions.map((q) => q.target),
+      undefined,
+      undefined,
+      { back: false },
+    );
+    setSession(createSession(questions));
   };
   /** A tap says the name and selects it (the feedback-sound mute does not apply, as for words). */
   const choose = (id: string) => {

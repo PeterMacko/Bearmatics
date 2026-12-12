@@ -66,7 +66,9 @@ export default function PokemonNamesView({
           data-picture={question.target}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <PokemonFace picture={question.target} />
+          {/* A new image per Pokémon: a reused <img> keeps showing the previous Pokémon until the
+              new file has loaded (SCRUM-399 review M1). */}
+          <PokemonFace key={question.target} picture={question.target} />
         </div>
         <div
           ref={(el) => {
