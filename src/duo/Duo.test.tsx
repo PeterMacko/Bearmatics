@@ -707,6 +707,36 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     send(snap({ phase: 'waiting', board: [] }));
     expect(screen.getByRole('list', { name: /^Game code/ })).toBeInTheDocument();
   });
+
+  // SCRUM-386 review (server #2): a room keeps its card set. A snapshot of the open room (same
+  // code) with another set can only be a server fault: it is dropped, so a Classic room never
+  // draws the other set's faces; a new room (another code, or the same code after leaving) may
+  // have any set.
+  test('the open room keeps its set: a snapshot with another set for the same code is dropped', () => {
+    const picture = SET_PICTURES[SECOND][0];
+    const up = (p: string) => {
+      const board = snap().board.slice();
+      board[0] = { p, found: false };
+      return board;
+    };
+    const flip = { k: 'flip', i: 0, seat: 1 } as const;
+    toHub();
+    click(button('Start a game'));
+    send(snap({ set: SECOND }), { k: 'joined' });
+    expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set([SECOND]));
+    // The same room with the other set (and a Classic face): dropped, the board stays as it was.
+    send(snap({ set: 'classic', board: up('apple'), open: [0] }), flip);
+    expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set([SECOND]));
+    expect(faces()[0].dataset.picture).toBeUndefined();
+    // The room's own set still comes through.
+    send(snap({ set: SECOND, board: up(picture), open: [0] }), flip);
+    expect(faces()[0].dataset.picture).toBe(picture);
+    expect(faces()[0].dataset.set).toBe(SECOND);
+    // A snapshot of another room (another code) may have any set: shown.
+    send(snap({ code: '4172', set: 'classic', board: up('apple'), open: [0] }), flip);
+    expect(faces()[0].dataset.picture).toBe('apple');
+    expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set(['classic']));
+  });
 });
 
 describe('reload (AC 5)', () => {

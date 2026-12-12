@@ -245,9 +245,13 @@ export function useDuoState() {
       const s = e.state;
       // The server is ours, but a broken snapshot must not break the screen: drop it.
       if (!isSnapshot(s)) return;
+      const before = last.current;
+      // SCRUM-386 review: a room keeps its card set. A snapshot of the open room (same code) with
+      // another set can only be a server fault: drop it too (a new room or code may have any set;
+      // leaving a room forgets it).
+      if (before && before.code === s.code && before.set !== s.set) return;
       window.clearTimeout(giveUp.current);
       setConn('open'); // a snapshot came through: connected
-      const before = last.current;
       if (s.phase === 'closed') return friendLeft(before?.phase === 'ended');
       last.current = s;
       storeCode(s.code);
