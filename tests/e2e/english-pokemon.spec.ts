@@ -148,19 +148,24 @@ function measure(page: Page) {
     const hit = (a: DOMRect, b: DOMRect) =>
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-    const overlaps: string[] = [];
+    // Each overlapping pair with its depth (vertical, px; the deepest of its boxes).
+    const overlaps = new Map<string, number>();
     const all = [...boxes, ...texts];
     for (let i = 0; i < all.length; i++)
       for (let j = i + 1; j < all.length; j++)
-        if (all[i].name !== all[j].name && hit(all[i].r, all[j].r))
-          overlaps.push(`${all[i].name}/${all[j].name}`);
+        if (all[i].name !== all[j].name && hit(all[i].r, all[j].r)) {
+          const pair = `${all[i].name}/${all[j].name}`;
+          const depth =
+            Math.min(all[i].r.bottom, all[j].r.bottom) - Math.max(all[i].r.top, all[j].r.top);
+          overlaps.set(pair, Math.max(depth, overlaps.get(pair) ?? 0));
+        }
     const buttons = [...document.querySelectorAll<HTMLElement>('.word-option')];
     const check = document.querySelector('.answer-actions .answer-button')!.getBoundingClientRect();
     const picture = document.querySelector('.names-picture')?.getBoundingClientRect();
     return {
       scroll: de.scrollHeight - de.clientHeight,
       sideScroll: de.scrollWidth - de.clientWidth,
-      overlaps: [...new Set(overlaps)],
+      overlaps: [...overlaps].map(([pair, depth]) => ({ pair, depth })),
       smallest: Math.min(...buttons.map((b) => Math.min(b.offsetWidth, b.offsetHeight))),
       oneLine: buttons.every((b) => {
         const range = document.createRange();
@@ -181,10 +186,10 @@ function problems(layout: Layout, level1Scroll: number, { bigText = false } = {}
     out.push(`page scroll ${layout.scroll} > level 1 ${level1Scroll}`);
   if (layout.sideScroll > 0) out.push(`side scroll ${layout.sideScroll}`);
   // At 200% text the position line's taller line box touches the parts above and below it by
-  // 1-3 px on level 1 too (Firefox); boxes must still never overlap.
-  const overlaps = bigText
-    ? layout.overlaps.filter((o) => !o.includes('position'))
-    : layout.overlaps;
+  // 1-3 px on level 1 too (Firefox); only such shallow touches are allowed (review I2).
+  const overlaps = layout.overlaps
+    .filter((o) => !(bigText && o.pair.includes('position') && o.depth <= 3))
+    .map((o) => o.pair);
   if (overlaps.length) out.push(`overlaps ${overlaps.join(', ')}`);
   if (layout.smallest < 48) out.push(`button ${layout.smallest} px`);
   // Long words may wrap at 200% text, as on levels 1-2.
@@ -483,6 +488,27 @@ test.describe('AC6 picture and layout', () => {
         await page.context().close();
       }
     });
+
+  test('review I2: at 200% text a deep overlap with the position line is still reported', async ({
+    browser,
+  }) => {
+    const device = DEVICE.smallPhone;
+    const reference = await level1Scroll(browser, device, 'en', true);
+    const { page } = await lessonPage(browser, device);
+    await start(page, 'en', 5);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await settle(page);
+    const big = { bigText: true };
+    expect(problems(await measure(page), reference, big), 'clean before').toEqual([]);
+    await page.addStyleTag({
+      content: '.exercise-position { position: relative; top: 40px !important; }',
+    });
+    await settle(page);
+    expect(problems(await measure(page), reference, big).join(' | ')).toMatch(
+      /overlaps .*position/,
+    );
+    await page.context().close();
+  });
 
   // Negative controls: each layout check above fails on an injected defect (CSS with !important).
   test('the layout checks catch an overlap, extra scroll, small buttons and a wrapped name', async ({
