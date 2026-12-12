@@ -1,11 +1,16 @@
 // SCRUM-399: English levels 4-5 "Pokémon names" through the whole app (menu, lesson, review,
 // summary). jsdom plays no audio, so play() is mocked here (the files: pokemonAudio.test).
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App';
+import * as picker from '../bearPicks/picker';
+import { BEAR_PICKS_KEY } from '../bearPicks/storage';
+import { LEVEL_AGES } from '../levelAges';
 import * as art from '../logic/PokemonArt';
 import { POKEMON_PICTURES } from '../logic/pexeso';
-import { button } from '../testing/ui';
+import { PLAYS_KEY } from '../progress/playCounts';
+import { fakeServer, reply } from '../testing/fakeServer';
+import { button, flush } from '../testing/ui';
 import { pokemonName } from './pokemonNames';
 
 let played: string[] = [];
@@ -251,6 +256,66 @@ test('review I4: after Start the name preloads are exactly the current and the n
   expect(atStart).toEqual(
     [...new Set([...first, ...second])].map((id) => `/audio/pokemon/${id}.mp3`).sort(),
   );
+});
+
+test('review I6: Bear picks starting English 4 opens the names lesson and plays nothing', async () => {
+  let now = 1000;
+  // Every guard sees time passing beyond its 600 ms.
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 700));
+  const realPickGame = picker.pickGame;
+  const englishFour = LEVEL_AGES.filter((r) => r.course === 'english' && r.shown === 4);
+  vi.spyOn(picker, 'pickGame').mockImplementation((age, exclude, rng) =>
+    realPickGame(age, exclude, rng, englishFour),
+  );
+  localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 5, size: 5 }));
+  render(<App />);
+  fireEvent.click(button('Bear picks a game'), { detail: 1 });
+  expect(document.querySelector('.pick-game')).toHaveTextContent(/English.*Level 4/);
+  await act(async () => fireEvent.click(button('Play'), { detail: 1 }));
+  expect(document.querySelector('.names-picture')).not.toBeNull();
+  expect(nameButtons()).toHaveLength(2);
+  expect(played).toEqual([]);
+});
+
+test('review I6: a signed-in level 4 lesson is recorded as english:4 in the play counts', async () => {
+  const account = {
+    kind: 'password',
+    username: 'kid',
+    nickname: 'Kid',
+    look: { fur: 0, background: 0, head: 3, neck: 0, eyes: 0 },
+    email: null,
+  };
+  let total = 7;
+  const calls = fakeServer(({ path, body }) => {
+    if (path === '/api/me') return reply({ account });
+    if (path === '/api/auth/google') return reply({ available: false });
+    if (path === '/api/progress') return reply({ points: total });
+    if (path === '/api/progress/lessons') return reply({ lessonId: 'c'.repeat(32) }, 201);
+    if (path === '/api/progress/lessons/finish') {
+      total += (body as { points: number }).points;
+      return reply({ points: total, added: (body as { points: number }).points });
+    }
+    return reply({ error: 'not_found' }, 404);
+  });
+  render(<App />);
+  await flush();
+  fireEvent.click(button('English'));
+  fireEvent.click(screen.getByRole('radio', { name: /^Level 4 / }));
+  fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+  await act(async () => fireEvent.click(button(/Let’s listen/)));
+  await waitFor(() =>
+    expect(calls.find((c) => c.path === '/api/progress/lessons')?.body).toEqual({ size: 5 }),
+  );
+  while (!document.querySelector('.summary')) {
+    await answer(target());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+  }
+  await waitFor(() =>
+    expect(calls.find((c) => c.path === '/api/progress/lessons/finish')).toBeDefined(),
+  );
+  expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)['password:kid'].counts).toEqual({
+    'english:4': 1,
+  });
 });
 
 test('levels 1-2 keep their speaker and word files (names do not change the word URLs)', async () => {
