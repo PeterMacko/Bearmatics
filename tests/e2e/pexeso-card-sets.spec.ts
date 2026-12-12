@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { copy } from '../../src/i18n';
 import { CARD_SET_KEY } from '../../src/logic/cardSet';
+import { CLASSIC_ART_MAIN } from '../../src/logic/classicArtMain.fixture';
 import { PEXESO_SETS, SET_PICTURES, type PexesoSet } from '../../src/logic/pexeso';
 import { expectNoImageHit, signedOut, tapCard } from './support/pexeso';
 import { SETTLE_WAIT_MS } from './support/timing';
@@ -160,10 +161,32 @@ test('Classic board as before: a fresh device plays Classic with the paw back an
   }
   // The Classic paw back is the plain svg (not a set's own back).
   expect(paw).not.toContain('pexeso-set-back');
+  // SCRUM-386 review: pinned to main 3ed28e4's markup (face down and up), ignoring only the
+  // agreed data-set / data-picture of the face wrapper.
+  const againstMain = (i: number, main: string) =>
+    faces(page)
+      .nth(i)
+      .evaluate((el, main) => {
+        const clone = el.cloneNode(true) as HTMLElement;
+        clone.removeAttribute('data-set');
+        clone.removeAttribute('data-picture');
+        const template = document.createElement('template');
+        template.innerHTML = `<span class="pexeso-face">${main}</span>`;
+        return { head: clone.outerHTML, main: template.innerHTML };
+      }, main);
+  for (const i of [0, 5, 11]) {
+    const { head, main } = await againstMain(i, CLASSIC_ART_MAIN.back);
+    expect(head, `card ${i} face down`).toBe(main);
+  }
   for (const i of [0, 1, 2]) {
     await tapCard(page, i);
     const picture = await faces(page).nth(i).getAttribute('data-picture');
     expect(SET_PICTURES.classic).toContain(picture);
+    const { head, main } = await againstMain(
+      i,
+      CLASSIC_ART_MAIN.faces[picture as keyof typeof CLASSIC_ART_MAIN.faces],
+    );
+    expect(head, `card ${i}: ${picture}`).toBe(main);
   }
 });
 

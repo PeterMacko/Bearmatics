@@ -14,6 +14,7 @@ import { copy } from '../i18n';
 import { button } from '../testing/ui';
 import { openLogic } from '../testing/openCourse';
 import { CARD_SET_KEY } from './cardSet';
+import { CLASSIC_ART_MAIN } from './classicArtMain.fixture';
 import { PexesoBack } from './PexesoArt';
 import * as pexeso from './pexeso';
 import { gameFromCards, PEXESO_SETS, SET_PICTURES, type PexesoSet } from './pexeso';
@@ -69,6 +70,19 @@ const backMarkup = (set?: PexesoSet) => {
   const html = container.innerHTML;
   unmount();
   return html;
+};
+/** `html` as this document writes it (React's server and client markup then compare). */
+const normalised = (html: string) => {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.innerHTML;
+};
+/** A board face wrapper's markup without the attributes SCRUM-386 added (data-set, data-picture). */
+const withoutSetAttributes = (face: HTMLElement) => {
+  const clone = face.cloneNode(true) as HTMLElement;
+  clone.removeAttribute('data-set');
+  clone.removeAttribute('data-picture');
+  return normalised(clone.outerHTML);
 };
 const blockStorage = () =>
   vi.stubGlobal('localStorage', {
@@ -211,6 +225,16 @@ describe('the board deals the chosen set', () => {
     expect(deal).toHaveBeenLastCalledWith(6, Math.random, 'classic');
     const paw = backMarkup();
     for (const face of faces()) expect(face.innerHTML).toBe(paw);
+    // SCRUM-386 review: pinned to main 3ed28e4 (face down and up), ignoring only the agreed
+    // data-set / data-picture of the face wrapper.
+    const mainBack = normalised(`<span class="pexeso-face">${CLASSIC_ART_MAIN.back}</span>`);
+    for (const face of faces()) expect(withoutSetAttributes(face)).toBe(mainBack);
+    flip(1);
+    const picture = faces()[0].dataset.picture as (typeof CLASSIC_ART_MAIN.pictures)[number];
+    expect(CLASSIC_ART_MAIN.pictures).toContain(picture);
+    expect(withoutSetAttributes(faces()[0])).toBe(
+      normalised(`<span class="pexeso-face">${CLASSIC_ART_MAIN.faces[picture]}</span>`),
+    );
   });
 
   it('a turned card names its picture of the set; Play again keeps the set of the game', () => {
