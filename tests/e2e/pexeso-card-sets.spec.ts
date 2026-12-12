@@ -137,6 +137,11 @@ test('long press on the second set: a finger on a card, a menu tile or the help 
   await page.waitForTimeout(SETTLE_WAIT_MS);
   for (let i = 0; i < 3; i++)
     await expectNoImageHit(help.nth(i), '.pexeso-help-card', `help card ${i}`);
+  // Image files in the help cards keep their proportions (scaled to fit, as on the board).
+  const fits = await help
+    .locator('img')
+    .evaluateAll((images) => images.map((image) => getComputedStyle(image).objectFit));
+  for (const fit of fits) expect(fit).toBe('contain');
 });
 
 test('Classic board as before: a fresh device plays Classic with the paw back and Classic pictures', async ({

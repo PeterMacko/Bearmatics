@@ -173,20 +173,24 @@ describe('placeholders (SCRUM-386)', () => {
   });
 });
 
+const css = (file: string) =>
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles', file), 'utf8');
+/**
+ * The declarations that `selector` gets from a style sheet: every rule whose selector list holds
+ * exactly `selector` (comments removed; later rules win, like the cascade at equal specificity).
+ */
+const rule = (sheet: string, selector: string) => {
+  const out = new Map<string, string>();
+  const text = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, prelude, body] of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!prelude.split(',').some((s) => s.trim() === selector)) continue;
+    for (const d of body.split(';').map((x) => x.trim()))
+      if (d) out.set(d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim());
+  }
+  return out;
+};
+
 describe('long press on an art file (SCRUM-386 review M1)', () => {
-  const css = (file: string) =>
-    readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles', file), 'utf8');
-  /** The declarations of the top-level rule `selector { ... }` of a style sheet. */
-  const rule = (sheet: string, selector: string) => {
-    const body = new RegExp(`\\n${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(sheet)?.[1];
-    return new Map(
-      (body ?? '')
-        .split(';')
-        .map((d) => d.trim())
-        .filter(Boolean)
-        .map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]),
-    );
-  };
   it('the image is never the touch target: pointer-events none, no callout or selection (as the bear)', () => {
     const art = rule(css('pexeso.css'), '.pexeso-art-file');
     expect(art.get('pointer-events')).toBe('none');
@@ -207,5 +211,13 @@ describe('long press on an art file (SCRUM-386 review M1)', () => {
       expect(images).toHaveLength(1);
       expect(images[0].classList.contains('pexeso-art-file')).toBe(true);
     }
+  });
+});
+
+describe('art files keep their proportions (SCRUM-386 review)', () => {
+  it('help window and board: an image file is scaled to fit, never stretched or cropped', () => {
+    const sheet = css('pexeso.css');
+    expect(rule(sheet, '.pexeso-help-card img').get('object-fit')).toBe('contain');
+    expect(rule(sheet, '.pexeso-face img').get('object-fit')).toBe('contain');
   });
 });

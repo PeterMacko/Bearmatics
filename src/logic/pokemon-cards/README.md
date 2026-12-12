@@ -37,9 +37,11 @@ The card back is `back.<ext>`. The number is the one the placeholder shows.
   with the app. They are never loaded from another site.
 - If two files share an id, `svg` wins over `png`, and `png` wins over `webp`.
 - A face is shown inside the open card (the same box as the Classic pictures), scaled to fit
-  without cropping (`object-fit: contain`). Square art with a light or transparent background
-  works best.
-- The back fills the whole face-down card, which rounds off its corners.
+  without cropping (`object-fit: contain`), on the board and in the help window. Square art with
+  a light or transparent background works best.
+- The back takes the whole face-down card's box, scaled the same way (`object-fit: contain`),
+  with the card's rounded corners: a square back fills the card completely, another shape leaves
+  bands of the card colour.
 - The card button carries the screen-reader name, so the image itself is decorative (`alt=""`).
 - Changing a file needs no code change: replace it (see above), then build.
 

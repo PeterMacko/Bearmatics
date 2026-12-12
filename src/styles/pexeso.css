@@ -173,9 +173,11 @@
   width: 100%;
   height: 100%;
 }
-/* SCRUM-386: a card set's supplied image file fills the picture box without cropping. A set's
-   own card back (file or placeholder) fills the whole face-down card, its corners rounded like
-   the card's inside (10px radius - 2px border). The Classic paw back is unchanged. */
+/* SCRUM-386: a card set's supplied image file is scaled to fit the picture box without cropping
+   or stretching (object-fit: contain). A set's own card back (file or placeholder) takes the
+   whole face-down card's box, scaled the same way (a square back fills it completely, another
+   shape leaves bands of the card colour), its corners rounded like the card's inside (10px
+   radius - 2px border). The Classic paw back is unchanged. */
 .pexeso-face img {
   display: block;
   width: 100%;
@@ -242,6 +244,11 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+/* SCRUM-386 review: a set's image file keeps its proportions in the help window, as on the
+   board (scaled to fit, never stretched). */
+.pexeso-help-card img {
+  object-fit: contain;
 }
 /* SCRUM-386: a set's own back (file or placeholder) keeps the help card's rounded corners. */
 .pexeso-help-back:has(> .pexeso-set-back) {
