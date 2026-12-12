@@ -30,7 +30,7 @@ const bundled = await build({
   stdin: {
     contents: [
       "export { createRoomClient } from './src/rooms/roomClient.ts';",
-      "export { ROOMS_PROTOCOL_VERSION } from './shared/roomsProtocol.ts';",
+      "export { ROOMS_PROTOCOL_VERSION, CLOSE } from './shared/roomsProtocol.ts';",
       "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
     ].join('\n'),
     resolveDir: root,
@@ -43,7 +43,7 @@ const bundled = await build({
 });
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'rooms-probe-'));
 writeFileSync(join(dir, 'client.mjs'), bundled.outputFiles[0].text);
-const { createRoomClient, ROOMS_PROTOCOL_VERSION, PEXESO_SETS, SET_PICTURES } = await import(
+const { createRoomClient, ROOMS_PROTOCOL_VERSION, CLOSE, PEXESO_SETS, SET_PICTURES } = await import(
   pathToFileURL(join(dir, 'client.mjs')).href
 );
 const V = ROOMS_PROTOCOL_VERSION;
@@ -165,12 +165,17 @@ function setsSeen(players, from = []) {
   });
   return { sets: [...sets], foreign: [...foreign] };
 }
-/** The first message a raw socket gets for `query` (a refused create answers and closes). */
+/** The first message a raw socket gets for `query` and its close code (a refused create answers
+ * and closes; the close is awaited up to 2 s after the message). */
 const firstAnswer = (query) =>
   new Promise((resolve) => {
     const ws = new WebSocket(`${base}/ws?${query}`, { headers: { Origin: ORIGIN } });
-    ws.onmessage = (e) => resolve({ msg: JSON.parse(e.data).t });
-    ws.onclose = (e) => resolve({ close: e.code });
+    let msg;
+    ws.onmessage = (e) => {
+      msg ??= JSON.parse(e.data).t;
+      setTimeout(() => resolve({ msg, close: null }), 2000);
+    };
+    ws.onclose = (e) => resolve({ msg, close: e.code });
     setTimeout(() => resolve('timeout'), 5000);
   });
 const view = (s) => JSON.stringify({ ...s, you: 0, friend: 0 });
@@ -378,6 +383,25 @@ try {
       nextTurn: ng.state.turn,
     },
   );
+  // SCRUM-386 review: the set flips above usually leave a card open or a miss closing. Settle the
+  // board for step 3 again (no card open, no miss closing, A's turn), so its "A flips while B is
+  // offline" flip runs and B must get it from the snapshot (`flippedWhileAway`).
+  for (let k = 0; k < 40; k++) {
+    const s = R.A.c.state;
+    if (s.phase !== 'playing') break;
+    if (s.closing) {
+      await sleep(1700);
+      continue;
+    }
+    if (s.open.length === 0 && s.turn === 1) break;
+    await flipAndMeasure(
+      R,
+      s.turn === 1 ? R.A : R.B,
+      s.board.findIndex((c) => c === null),
+    );
+  }
+  const settled = R.A.c.state;
+  out.beforeDrops = { open: settled.open.length, closing: settled.closing, turn: settled.turn };
 
   // 3. Network drops on B: reset (A sees away/back) and an 8 s silent hang. Same seat and state after.
   out.drops = [];
@@ -431,6 +455,8 @@ try {
     ),
     { drops: out.drops.length },
   );
+  // SCRUM-386 review: the first drop flips while B is away again (the board was settled).
+  check('flipWhileAway', out.drops[0]?.flippedWhileAway != null, { ...out.beforeDrops });
 
   // 4. Reload of B (new client, same tab id): same seat and state; A sees away then back.
   const nA3 = R.A.log.length;
@@ -526,7 +552,8 @@ try {
     setTimeout(() => resolve('timeout'), 5000);
   });
   check('versionMismatch', vMsg?.msg?.t === 'version', vMsg);
-  // SCRUM-391: a create without a known set is refused (bad, close 4007); a v2 create gets version.
+  // SCRUM-391: a create without a known set is refused (message `bad`, close 4007); a v2 create
+  // gets `version` (close 4003).
   const badSets = {};
   for (const [name, q] of [
     ['missing', ''],
@@ -537,11 +564,11 @@ try {
     badSets[name] = await firstAnswer(`v=${V}&op=create&size=6${q}&tab=${tab()}`);
   check(
     'badSetRefused',
-    Object.values(badSets).every((a) => a?.msg === 'bad'),
+    Object.values(badSets).every((a) => a?.msg === 'bad' && a?.close === CLOSE.bad),
     badSets,
   );
   const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
-  check('protocol2CreateGetsVersion', v2?.msg === 'version', v2);
+  check('protocol2CreateGetsVersion', v2?.msg === 'version' && v2?.close === CLOSE.version, v2);
 
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);
