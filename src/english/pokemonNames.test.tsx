@@ -77,7 +77,7 @@ function distributionProblems(generate: Generate): string[] {
   for (const level of [4, 5] as const) {
     const buttons = NAME_BUTTONS[level];
     const first = new Map<string, number>();
-    const index: number[] = new Array<number>(buttons).fill(0);
+    const index: number[] = Array.from({ length: buttons }, () => 0);
     const pairs = new Map<string, Map<string, number>>();
     let questions = 0;
     for (let seed = 1; seed <= LESSONS; seed++) {
