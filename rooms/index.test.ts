@@ -739,12 +739,15 @@ describe('SCRUM-391: protocol 3, the card set in create and in every state messa
     expect(w.roomCalls()).toBe(0);
   });
 
-  it('a room stored before the deploy (no set) is Classic for both seats and deals Classic again', async () => {
+  // SCRUM-386 review: checks what the title says (both seats); Play again of such a room is in
+  // room.test.ts (pure deal).
+  it('a room stored before the deploy (no set) is Classic for both seats when they come back', async () => {
     const w = await load();
     const creator = tab();
+    const joiner = tab();
     const a = await w.call(`op=create&size=6&set=${PEXESO_SETS[1]}&tab=${creator}`);
     const code = codeOf(a);
-    const b = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    const b = await w.call(`op=join&code=${code}&tab=${joiner}`);
     expect(firstMsg(b)).toBe('state');
     // The stored room as protocol 2 wrote it (no set), loaded by a fresh object after a deploy.
     const stored = structuredClone(w.rooms.get(code)!.ctx.storage.data.get('s')) as Record<
@@ -764,5 +767,7 @@ describe('SCRUM-391: protocol 3, the card set in create and in every state messa
     await ctx.ready;
     const back = await w.call(`op=join&code=${code}&tab=${creator}`);
     expect(stateOf(back).s).toMatchObject({ you: 1, set: 'classic' });
+    const backB = await w.call(`op=join&code=${code}&tab=${joiner}`);
+    expect(stateOf(backB).s).toMatchObject({ you: 2, set: 'classic' });
   });
 });
