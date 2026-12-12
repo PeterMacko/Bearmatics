@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtocol';
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
-import { isPexesoSet, type PexesoLevel } from '../logic/pexeso';
+import { readCardSet, writeCardSet } from '../logic/cardSet';
+import { isPexesoSet, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -112,6 +113,11 @@ export function useDuoState() {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
   const [size, setSize] = useState<RoomSize>(6);
+  /**
+   * SCRUM-391: the hub's Cards choice (this device's remembered set; Start sends it). Joining
+   * never reads or writes it: a joined room shows the creator's set (`room.set`).
+   */
+  const [cardSet, setCardSet] = useState<PexesoSet>(() => readCardSet());
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [conn, setConn] = useState<ConnectionStatus>('connecting');
   const [news, setNews] = useState<DuoNews | null>(null);
@@ -245,6 +251,7 @@ export function useDuoState() {
       last.current = s;
       storeCode(s.code);
       setRoom(s);
+      // TODO(merge): if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
       setSize(s.size); // Play alone later uses the same board size
       if (e.ev) {
         let picture: string | undefined;
@@ -297,14 +304,20 @@ export function useDuoState() {
 
   /** "Games for two" on the home screen: the list of 2-player games. */
   const openGames = () => setScreen({ kind: 'games' });
-  /** Pexeso in the game list: the hub, 6 pictures chosen. */
+  /** Pexeso in the game list: the hub, 6 pictures and this device's remembered card set chosen. */
   const openHub = () => {
     setSize(6);
+    setCardSet(readCardSet());
     setScreen({ kind: 'hub' });
+  };
+  /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
+  const chooseSet = (set: PexesoSet) => {
+    setCardSet(set);
+    writeCardSet(set);
   };
   const create = () => {
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size, 'classic'));
+    connect((c) => c.create(size, cardSet));
   };
   const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
   // Stable (the keypad's hardware-key listener subscribes once per screen).
@@ -377,6 +390,8 @@ export function useDuoState() {
     shownAt,
     size,
     setSize,
+    cardSet,
+    chooseSet,
     room,
     conn,
     news,
