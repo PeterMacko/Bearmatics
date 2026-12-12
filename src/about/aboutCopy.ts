@@ -237,7 +237,7 @@ export const aboutCopy = {
       'V Logike na úrovniach 3–5 si dieťa pozrie rad obrázkov a ťukne na obrázok, ktorý patrí na miesto „?“. Nesprávny obrázok dostane červenú značku a dá sa skúsiť iný. Krátka obrázková ukážka ukáže ako pri prvej takej lekcii na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'V Logike na úrovniach 6–8 (Pexeso) dieťa otáča vždy dve karty a hľadá všetky dvojice obrázkov (len obrázky, bez čítania). Dve karty, ktoré nie sú dvojica, sa po chvíli otočia späť. Krátka pomoc (tlačidlo „i“) vysvetlí pravidlo; karty sa pri každej hre zamiešajú nanovo.',
       'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
-      'V Angličtine na úrovniach 4–5 (Mená Pokémonov) dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 4 vyberá z 2 mien, na úrovni 5 zo 4. Meno zaznie, keď naň ťukne; samo nič nehrá.',
+      'V Angličtine na úrovniach 4–5 (Mená Pokémonov) dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 4 vyberá z 2 mien, na úrovni 5 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
       'Príklady, ktoré potrebovali viac pokusov, sa vrátia v krátkom opakovaní.',
       'Na konci vidíš, koľko príkladov bolo správne na prvý pokus bez pomôcky.',
