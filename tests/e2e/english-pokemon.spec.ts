@@ -1,12 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { POKEMON_PICTURES } from '../../src/logic/pexeso';
 import { pokemonNames } from '../../src/i18n/logic';
 import { DEVICE, type Device } from './support/devices';
 import { mockApi } from './support/mockApi';
 
-// SCRUM-399: English levels 4-5 "Pokémon names" (AC1-AC3, AC6). The name files come from another
-// branch (SCRUM-395 audio), so name plays are answered with an existing word file here.
+// SCRUM-399: English levels 4-5 "Pokémon names" (AC1-AC3, AC6). The real name files are played
+// (review I4); a route only aborts them where a failed play is the point.
 
 type Lang = 'en' | 'sk';
 const COPY = {
@@ -27,7 +26,6 @@ const TITLES = {
   en: { 4: 'Pokémon names: 2 names', 5: 'Pokémon names: 4 names' },
   sk: { 4: 'Mená Pokémonov: 2 mená', 5: 'Mená Pokémonov: 4 mená' },
 } as const;
-const WORD_FILE = readFileSync('public/audio/words/seven.mp3');
 const NAMES = POKEMON_PICTURES.map((id) => pokemonNames[id]);
 
 /** Every defined device (Peter's test scope, SCRUM-71) plus the foldable with browser bars. */
@@ -48,8 +46,8 @@ const DEVICES: Device[] = [
 ];
 
 /**
- * A page on `device`: plays are recorded (`window.played`, paths) and the name and word files are
- * answered with a word file, or fail when `failing()` says so.
+ * A page on `device`: plays are recorded (`window.played`, paths), and so are the HTTP statuses of
+ * the name files (`statuses`); the files are the real ones, aborted only while `state.fail`.
  */
 async function lessonPage(browser: Browser, device: Device, signedIn = false) {
   const context = await browser.newContext({
@@ -76,11 +74,26 @@ async function lessonPage(browser: Browser, device: Device, signedIn = false) {
     });
   const state = { fail: false };
   await page.route('**/audio/**/*.mp3', (route) =>
-    state.fail && route.request().resourceType() === 'media'
-      ? route.abort()
-      : route.fulfill({ body: WORD_FILE, contentType: 'audio/mpeg' }),
+    state.fail && route.request().resourceType() === 'media' ? route.abort() : route.continue(),
   );
-  return { page, state };
+  const statuses = new Map<string, number[]>();
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith('/audio/pokemon/'))
+      statuses.set(path, [...(statuses.get(path) ?? []), response.status()]);
+  });
+  return { page, state, statuses };
+}
+
+/** Review I4: every played name file came back from the server (200; media ranges 206). */
+async function expectServed(statuses: Map<string, number[]>, paths: string[]) {
+  for (const path of paths) {
+    await expect.poll(() => statuses.get(path) ?? [], path).toContain(200);
+    expect(
+      statuses.get(path)!.every((s) => s === 200 || s === 206),
+      path,
+    ).toBe(true);
+  }
 }
 
 const played = (page: Page) =>
@@ -265,7 +278,7 @@ test.describe('AC3 sound and answers', () => {
   test('nothing plays on Start; a tapped name plays its own file; Next is quiet', async ({
     browser,
   }) => {
-    const { page } = await lessonPage(browser, DEVICE.phone);
+    const { page, statuses } = await lessonPage(browser, DEVICE.phone);
     await start(page, 'en', 5);
     expect(await played(page)).toEqual([]);
     const [first, second] = await ids(page);
@@ -275,6 +288,7 @@ test.describe('AC3 sound and answers', () => {
       `/audio/pokemon/${first}.mp3`,
       `/audio/pokemon/${second}.mp3`,
     ]);
+    await expectServed(statuses, [`/audio/pokemon/${first}.mp3`, `/audio/pokemon/${second}.mp3`]);
     await expect(page.locator(`.word-option[data-name="${second}"]`)).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -292,7 +306,7 @@ test.describe('AC3 sound and answers', () => {
   test('a failed play shows the could-not-play line; Try again plays the name again', async ({
     browser,
   }) => {
-    const { page, state } = await lessonPage(browser, DEVICE.smallPhone);
+    const { page, state, statuses } = await lessonPage(browser, DEVICE.smallPhone);
     await start(page, 'en', 5);
     state.fail = true;
     const [, tapped] = await ids(page);
@@ -305,6 +319,7 @@ test.describe('AC3 sound and answers', () => {
       `/audio/pokemon/${tapped}.mp3`,
       `/audio/pokemon/${tapped}.mp3`,
     ]);
+    await expectServed(statuses, [`/audio/pokemon/${tapped}.mp3`]);
     await page.context().close();
   });
 

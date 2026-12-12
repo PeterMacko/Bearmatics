@@ -1,5 +1,5 @@
 // SCRUM-399: English levels 4-5 "Pokémon names" through the whole app (menu, lesson, review,
-// summary). The name files come from another branch, so play() is mocked here.
+// summary). jsdom plays no audio, so play() is mocked here (the files: pokemonAudio.test).
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App';
@@ -236,6 +236,21 @@ test('review M1: every picture of the lesson starts loading at Start (no card ba
   }
   expect(preload).toHaveBeenCalledTimes(1);
   expect([...atStart].sort()).toEqual([...shown].sort());
+});
+
+test('review I4: after Start the name preloads are exactly the current and the next question’s /audio/pokemon files', async () => {
+  for (const link of document.head.querySelectorAll('link[data-word-preload]')) link.remove();
+  await startNames(5);
+  const atStart = [...document.head.querySelectorAll<HTMLLinkElement>('link[data-word-preload]')]
+    .map((link) => new URL(link.href).pathname)
+    .sort();
+  const first = nameButtons().map((b) => b.dataset.name);
+  await answer(target());
+  await act(async () => fireEvent.click(button(/Next word/)));
+  const second = nameButtons().map((b) => b.dataset.name);
+  expect(atStart).toEqual(
+    [...new Set([...first, ...second])].map((id) => `/audio/pokemon/${id}.mp3`).sort(),
+  );
 });
 
 test('levels 1-2 keep their speaker and word files (names do not change the word URLs)', async () => {
