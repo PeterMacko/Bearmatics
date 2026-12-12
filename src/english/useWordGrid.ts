@@ -35,7 +35,8 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       let width = Math.min(max, el.getBoundingClientRect().width);
       // Height falls by rows/cols of the width: a 2x2 block 1:1, one row of 4 four times slower,
       // one row of 2 (SCRUM-399 Pokémon names level 4) twice slower.
-      const count = el.querySelectorAll(LAYOUT.wordButton).length || 4;
+      // (`data-count`: the buttons when not 4.)
+      const count = Number(el.dataset.count) || 4;
       width -= overflow * (cols / Math.max(1, Math.ceil(count / cols)));
       width = Math.floor(Math.max(Math.min(min, el.parentElement?.clientWidth ?? min), width));
       el.style.width = `${width}px`;
