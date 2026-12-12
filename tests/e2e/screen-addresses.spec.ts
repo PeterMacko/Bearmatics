@@ -74,11 +74,15 @@ function expectPlain(url: string, secrets: string[], search = '') {
 test.describe.configure({ timeout: 180_000 });
 
 for (const lang of ['en', 'sk'] as const) {
-  test(`${lang}: every course address opens its menu with the level chosen`, async ({
-    browser,
-  }) => {
-    for (const course of COURSES) {
+  // One test per course (they run in parallel; all in one test took ~3 min in Firefox): its menu
+  // address, every level address and its last level's lesson address.
+  for (const course of COURSES)
+    test(`${lang}: ${course.slug} addresses open its menu with the level chosen`, async ({
+      browser,
+    }) => {
+      let opened = 0;
       const menu = await open(browser, `/${lang}/${course.slug}`, `/${lang}/${course.slug}`);
+      opened++;
       await expect(levelRadio(menu, lang, 1)).toBeChecked();
       await expect(menu).toHaveTitle(`${course.name[lang]} – Bearmatics`);
       await expect(menu.locator('html')).toHaveAttribute('lang', lang);
@@ -89,6 +93,7 @@ for (const lang of ['en', 'sk'] as const) {
           `/${lang}/${course.slug}/${n}`,
           `/${lang}/${course.slug}/${n}`,
         );
+        opened++;
         await expect(levelRadio(page, lang, n)).toBeChecked();
         await expect(page).toHaveTitle(
           `${course.name[lang]}, ${lang === 'en' ? 'level' : 'úroveň'} ${n} – Bearmatics`,
@@ -102,10 +107,12 @@ for (const lang of ['en', 'sk'] as const) {
         `/${lang}/${course.slug}/${n}/play`,
         `/${lang}/${course.slug}/${n}`,
       );
+      opened++;
       await expect(levelRadio(play, lang, n)).toBeChecked();
       await play.context().close();
-    }
-  });
+      test.info().annotations.push({ type: 'addresses', description: String(opened) });
+      expect(opened).toBe(course.levels + 2);
+    });
 
   test(`${lang}: Home, Bear picks, account and Games for two addresses open their screens`, async ({
     browser,
