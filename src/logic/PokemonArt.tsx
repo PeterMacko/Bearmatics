@@ -1,9 +1,9 @@
 // SCRUM-386: the Pokémon card set's art. All of it lives here and in `pokemon-cards/`, so the set
-// can be removed quickly. The pictures and the card back are ONLY official licensed image files
-// that Peter supplies (`pokemon-cards/README.md`); nothing here draws, traces or approximates a
-// Pokémon or the Poké Ball. Until a file is there, the card shows a neutral placeholder: a number
-// 1-15 on its own colour (numbers differ in shape, so colour-blind children can still match
-// them), and a purple card back with dots and a star.
+// can be removed quickly. The pictures and the card back are ONLY the official licensed image
+// files that Peter supplied (committed in `pokemon-cards/`, see its README); nothing here draws,
+// traces or approximates a Pokémon or the Poké Ball. If a file were missing, its card would show a
+// neutral placeholder: a number 1-15 on its own colour (numbers differ in shape, so colour-blind
+// children can still match them), and a purple card back with dots and a star.
 import {
   isPokemonPicture,
   POKEMON_PICTURES,

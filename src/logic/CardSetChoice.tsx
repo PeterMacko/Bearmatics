@@ -1,7 +1,8 @@
 // SCRUM-386: the Pexeso card-set choice ("Cards": Classic or Pokémon). Each tile shows the set's
 // card back on the card look with the set's name under it. Native radios (one `name`): arrow keys
 // move and choose like the 5/10/20 radios. Choosing is harmless, so there are no tap guards.
-// Screens place it themselves (one-player menu, Bear picks, Pexeso with a friend).
+// Screens place it themselves: the Logic level menu (levels 6-8) and the Pexeso with a friend
+// hub. Bear picks has no choice (its Pexeso plays the remembered set).
 import type { Copy } from '../i18n';
 import { PexesoBack } from './PexesoArt';
 import { PEXESO_SETS, type PexesoSet } from './pexeso';

@@ -224,7 +224,8 @@ describe('pexeso points (AC 6)', () => {
   });
 });
 
-// SCRUM-386: card sets. Classic = the SCRUM-324 pictures, unchanged; Pokémon = 15 own drawings.
+// SCRUM-386: card sets. Classic = the SCRUM-324 pictures, unchanged; Pokémon = 15 pictures from
+// the owner's licensed image files (`pokemon-cards/`).
 describe('card sets (SCRUM-386)', () => {
   const CLASSIC = [
     'bear',

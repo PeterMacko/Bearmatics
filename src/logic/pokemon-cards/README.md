@@ -4,8 +4,17 @@ This folder holds the art for the Pexeso **Pokémon** card set. It contains **on
 licensed art that Peter supplies**. Nobody here draws, traces or approximates a Pokémon or the
 Poké Ball, and no other image belongs in this folder.
 
-**No art files are committed yet.** Until a file is added, the app shows a neutral numbered
-placeholder for that card (see `../PokemonArt.tsx`).
+**The files are committed:** the 15 pictures `<id>.webp` (table below) and the card back
+`back.webp` are the owner's (Peter's) licensed files. Do not edit, resize, convert or regenerate
+them. If a file were missing, the app would show a neutral numbered placeholder for that card
+(see `../PokemonArt.tsx`).
+
+## Replacing a file
+
+Only the owner supplies files here. To replace one, put the new licensed file in this folder
+under the same id (`pikachu.webp`, `back.webp`, ...) and remove the old file if the new one has
+another type (otherwise `svg` wins over `png`, and `png` over `webp`), then build. No code change
+is needed.
 
 ## File names
 
@@ -32,7 +41,7 @@ The card back is `back.<ext>`. The number is the one the placeholder shows.
   works best.
 - The back fills the whole face-down card, which rounds off its corners.
 - The card button carries the screen-reader name, so the image itself is decorative (`alt=""`).
-- Changing a file needs no code change: add or replace it, then build.
+- Changing a file needs no code change: replace it (see above), then build.
 
 ## Removing the set
 
