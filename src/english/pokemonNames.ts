@@ -21,7 +21,7 @@ export type NameQuestion = Readonly<{
 export const pokemonName = (id: PokemonPicture): string => pokemonNames[id];
 
 /** Whether `level` is one of the Pokémon names levels. */
-export const isNameLevel = (level: unknown): level is NameLevel => level === 4 || level === 5;
+const isNameLevel = (level: unknown): level is NameLevel => level === 4 || level === 5;
 
 /**
  * The Pokémon of a session: 5 or 10 = the first ones of a shuffle (no repeats); 20 = all 15
