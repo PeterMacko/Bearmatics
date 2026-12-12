@@ -271,8 +271,10 @@ const STEPS = {
     await page.evaluate(() => document.activeElement?.blur?.());
   },
   // SCRUM-324: the Logic menu scrolled to Levels 6-8, Level 7 chosen (no exercise count).
+  // SCRUM-390: in the count's place the Cards choice, with Classic chosen.
   'logic-menu': async (page, lang) => {
     await home(page, lang);
+    await page.evaluate(() => localStorage.setItem('bearmatics-pexeso-cards', '"classic"'));
     await openCourse(page, 'logic');
     await page.locator('.level-option').nth(6).click();
     await page

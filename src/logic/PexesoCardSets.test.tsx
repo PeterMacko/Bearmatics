@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import App from '../App';
 import * as picker from '../bearPicks/picker';
 import { BEAR_PICKS_KEY } from '../bearPicks/storage';
+import { aboutCopy } from '../about/aboutCopy';
 import { copy } from '../i18n';
 import { button } from '../testing/ui';
 import { openLogic } from '../testing/openCourse';
@@ -390,5 +391,33 @@ describe('useCardSetSlot', () => {
       '264px',
       '73px',
     ]);
+  });
+});
+
+describe('privacy and About copy', () => {
+  it('the privacy list names the device-only card set, SK and EN, right after Bear picks', () => {
+    const en = copy.en.account.privacy;
+    const sk = copy.sk.account.privacy;
+    const enLine =
+      'For Matching pairs the app remembers on this device which set of cards was chosen; nothing is sent.';
+    const skLine =
+      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná; nič sa neodosiela.';
+    expect(en.filter((l) => l === enLine)).toHaveLength(1);
+    expect(sk.filter((l) => l === skLine)).toHaveLength(1);
+    expect(en.indexOf(enLine)).toBe(en.findIndex((l) => l.includes('Bear picks a game')) + 1);
+    expect(sk.indexOf(skLine)).toBe(sk.findIndex((l) => l.includes('Medveď vyberie hru')) + 1);
+    expect(en.length).toBe(sk.length);
+  });
+
+  it('About: one sentence that Matching pairs has two card sets chosen in the menu (EN, SK)', () => {
+    expect(
+      aboutCopy.en.lesson.filter((l) => l.startsWith('Matching pairs has two card sets')),
+    ).toEqual([
+      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice.',
+    ]);
+    expect(aboutCopy.sk.lesson.filter((l) => l.startsWith('Pexeso má dve sady kariet'))).toEqual([
+      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
+    ]);
+    expect(aboutCopy.en.lesson.length).toBe(aboutCopy.sk.lesson.length);
   });
 });

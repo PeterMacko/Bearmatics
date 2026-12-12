@@ -91,6 +91,8 @@ export const aboutCopy = {
       'In Logic levels 3–5, your child looks at a row of pictures and taps the picture that belongs in the “?” place. A wrong picture gets a red mark and another one can be tried. A short picture demo shows how at the first such lesson on a device; Show me plays it again any time.',
       // SCRUM-324
       'In Logic levels 6–8 (Matching pairs), your child turns over two cards at a time and finds every pair of pictures (pictures only, no reading). Two cards that are not a pair turn back after a moment. A short help (the “i” button) explains the rule; the board is shuffled anew for every game.',
+      // SCRUM-390
+      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice.',
       'In Word search, your child taps the first and then the last letter of a word. Each grid hides 5 words; a lesson of 5, 10 or 20 words has 1, 2 or 4 new grids. A word counts on the first try when no wrong pair was tapped before it.',
       'Exercises that needed more tries come back in a short review round.',
       'The summary shows how many were right on the first try without hints.',
@@ -150,7 +152,7 @@ export const aboutCopy = {
       },
       'logic-menu': {
         caption: 'Logic: the levels, with Matching pairs',
-        alt: 'The Logic levels with their suggested ages; Levels 6, 7 and 8 are Matching pairs with 6, 10 and 15 pictures, Level 7 is chosen, and there is no exercise count to choose.',
+        alt: 'The Logic levels with their suggested ages; Levels 6, 7 and 8 are Matching pairs with 6, 10 and 15 pictures, Level 7 is chosen, and instead of an exercise count there is the Cards choice with Classic chosen.',
       },
       pexeso: {
         caption: 'Logic: Matching pairs',
@@ -232,6 +234,7 @@ export const aboutCopy = {
       'V Logike dieťa naplánuje šípkami cestu medveďa k medu a potom stlačí Choď. Krátka obrázková ukážka ukáže ako pri prvej lekcii Logiky na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'V Logike na úrovniach 3–5 si dieťa pozrie rad obrázkov a ťukne na obrázok, ktorý patrí na miesto „?“. Nesprávny obrázok dostane červenú značku a dá sa skúsiť iný. Krátka obrázková ukážka ukáže ako pri prvej takej lekcii na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'V Logike na úrovniach 6–8 (Pexeso) dieťa otáča vždy dve karty a hľadá všetky dvojice obrázkov (len obrázky, bez čítania). Dve karty, ktoré nie sú dvojica, sa po chvíli otočia späť. Krátka pomoc (tlačidlo „i“) vysvetlí pravidlo; karty sa pri každej hre zamiešajú nanovo.',
+      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
       'Príklady, ktoré potrebovali viac pokusov, sa vrátia v krátkom opakovaní.',
       'Na konci vidíš, koľko príkladov bolo správne na prvý pokus bez pomôcky.',
@@ -289,7 +292,7 @@ export const aboutCopy = {
       },
       'logic-menu': {
         caption: 'Logika: úrovne aj s Pexesom',
-        alt: 'Úrovne Logiky s odporúčaným vekom; úrovne 6, 7 a 8 sú Pexeso so 6, 10 a 15 obrázkami, vybraná je úroveň 7 a počet príkladov sa nevyberá.',
+        alt: 'Úrovne Logiky s odporúčaným vekom; úrovne 6, 7 a 8 sú Pexeso so 6, 10 a 15 obrázkami, vybraná je úroveň 7 a namiesto počtu príkladov sa vyberajú Karty, vybrané sú Klasické.',
       },
       pexeso: {
         caption: 'Logika: Pexeso',
