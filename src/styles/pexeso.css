@@ -227,10 +227,71 @@
   border-color: #4f7fb8;
   background: #5b8bc4;
 }
-.pexeso-help-card svg {
+.pexeso-help-card svg,
+.pexeso-help-card img {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* SCRUM-386: a set's own back (file or placeholder) keeps the help card's rounded corners. */
+.pexeso-help-back:has(> .pexeso-set-back) {
+  overflow: hidden;
+}
+
+/* SCRUM-386: the card-set choice ("Cards"): two tiles, each the set's card back on the card look
+   with the name under it. Same legend and checked colours as the 5/10/20 pills; checked is also
+   a thicker ring (not colour alone). Kept low to sit where the hidden 5/10/20 row is. */
+.card-sets {
+  --card: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 8px;
+}
+.card-sets legend {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.card-set {
+  flex: 1 1 auto;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.card-set input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.card-set .pexeso-card {
+  cursor: inherit;
+}
+.card-set .pexeso-face {
+  animation: none;
+}
+.card-set-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.card-set:has(input:checked) {
+  background: #ffe9dc;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  color: var(--accent);
+}
+.card-set:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
 }
 .pexeso-help-note {
   font-weight: 700;
