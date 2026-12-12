@@ -130,7 +130,8 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
     for (const { value, shown } of [...SMALL_MATH_LEVELS, ...MATH_LEVELS])
       expect(items).toContain(`${t.level} ${shown}: ${t.levels[value]} (${a.levelDetails[value]})`);
-    for (const value of [1, 2, 3] as const)
+    // SCRUM-395: + Pokémon names 4-5.
+    for (const value of [1, 2, 3, 4, 5] as const)
       expect(items).toContain(`${t.level} ${value}: ${t.englishLevels[value]}`);
     // SCRUM-262: Logic, level 1.
     expect(items).toContain(`${t.level} 1: ${t.logicLevels[1]} (${a.logicDetail})`);

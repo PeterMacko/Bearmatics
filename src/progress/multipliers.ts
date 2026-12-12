@@ -1,6 +1,6 @@
 // SCRUM-202: daily points multipliers per level. Playing the same easy level again and again
 // on one day gives fewer points; the first play of the day of the harder levels (Maths 4-7,
-// level 3 of Small maths and English) gives more. The rows below are the whole configuration
+// level 3 of Small maths, English 3 and 5) gives more. The rows below are the whole configuration
 // (code only, no settings screen).
 import type { Course } from '../courses';
 
