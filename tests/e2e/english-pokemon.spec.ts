@@ -187,16 +187,28 @@ function measure(page: Page) {
       }),
       checkInView: check.top + scrollY >= 0 && check.bottom + scrollY <= de.clientHeight + 0.5,
       picture: picture ? Math.round(Math.min(picture.width, picture.height)) : 0,
+      bear: Math.round(
+        document.querySelector('.companion .bear')?.getBoundingClientRect().width ?? 0,
+      ),
     };
   });
 }
 type Layout = Awaited<ReturnType<typeof measure>>;
 
-/** What is wrong with a names lesson's layout, compared with level 1 at the same device. */
-function problems(layout: Layout, level1Scroll: number, { bigText = false } = {}) {
+/**
+ * What is wrong with a names lesson's layout, compared with level 1 at the same device (`bear`:
+ * level 1's bear size, the picture's minimum on upright phones and wide screens, review I5).
+ */
+function problems(
+  layout: Layout,
+  level1Scroll: number,
+  { bigText = false, bear }: { bigText?: boolean; bear?: number } = {},
+) {
   const out: string[] = [];
   if (layout.scroll > level1Scroll)
     out.push(`page scroll ${layout.scroll} > level 1 ${level1Scroll}`);
+  if (bear !== undefined && layout.picture < bear)
+    out.push(`picture ${layout.picture} px < level 1 bear ${bear} px`);
   if (layout.sideScroll > 0) out.push(`side scroll ${layout.sideScroll}`);
   // At 200% text the position line's taller line box touches the parts above and below it by
   // 1-3 px on level 1 too (Firefox); only such shallow touches are allowed (review I2).
@@ -219,16 +231,18 @@ const settle = (page: Page) =>
       ),
   );
 
-/** Level 1's page scroll at this device: the reference (levels 1-3 are unchanged). */
-async function level1Scroll(browser: Browser, device: Device, lang: Lang, big = false) {
+/** Level 1 at this device: the reference (levels 1-3 are unchanged): page scroll and bear size. */
+async function level1(browser: Browser, device: Device, lang: Lang, big = false) {
   const { page } = await lessonPage(browser, device);
   await start(page, lang, 1);
   if (big) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   await settle(page);
-  const { scroll } = await measure(page);
+  const { scroll, bear } = await measure(page);
   await page.context().close();
-  return scroll;
+  return { scroll, bear };
 }
+const level1Scroll = async (browser: Browser, device: Device, lang: Lang, big = false) =>
+  (await level1(browser, device, lang, big)).scroll;
 
 test.describe('AC1 menu and addresses', () => {
   for (const lang of ['en', 'sk'] as const)
@@ -372,18 +386,22 @@ test.describe('AC6 picture and layout', () => {
   });
 
   for (const device of DEVICES)
-    test(`fits ${device.name} ${device.width}x${device.height}: no new scroll, no overlap, names on one line (EN/SK, failed play)`, async ({
+    test(`fits ${device.name} ${device.width}x${device.height}: no new scroll, no overlap, names on one line (EN/SK, failed play, wrong and right answer)`, async ({
       browser,
     }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(150_000);
+      // Landscape phones have their own picture targets; elsewhere at least level 1's bear.
+      const landscapePhone =
+        device === DEVICE.phoneLandscape || device === DEVICE.smallPhoneLandscape;
       for (const lang of ['en', 'sk'] as const) {
-        const reference = await level1Scroll(browser, device, lang);
+        const { scroll: reference, bear } = await level1(browser, device, lang);
+        const check = { bear: landscapePhone ? undefined : bear };
         for (const level of [4, 5] as const) {
           const { page, state } = await lessonPage(browser, device);
           await start(page, lang, level);
           await settle(page);
           const layout = await measure(page);
-          expect(problems(layout, reference), `${lang} L${level} start`).toEqual([]);
+          expect(problems(layout, reference, check), `${lang} L${level} start`).toEqual([]);
           // Targets of the layout proposal: the picture is the main element.
           if (device === DEVICE.phoneLandscape) expect(layout.picture).toBeGreaterThanOrEqual(150);
           if (device === DEVICE.smallPhoneLandscape)
@@ -393,9 +411,36 @@ test.describe('AC6 picture and layout', () => {
           await page.locator('.word-option').nth(1).click();
           await expect(page.getByRole('alert')).toBeVisible();
           await settle(page);
-          expect(problems(await measure(page), reference), `${lang} L${level} failed play`).toEqual(
-            [],
+          expect(
+            problems(await measure(page), reference, check),
+            `${lang} L${level} failed play`,
+          ).toEqual([]);
+          state.fail = false;
+          // Review I5: after a wrong answer (feedback line) and after the right one (Next).
+          const shown = (await target(page))!;
+          const wrong = (await ids(page)).find((id) => id !== shown)!;
+          await page.locator(`.word-option[data-name="${wrong}"]`).click();
+          await page.locator('.answer-button').click();
+          await expect(page.locator(`.word-option[data-name="${wrong}"]`)).toHaveAttribute(
+            'data-state',
+            'incorrect',
           );
+          await settle(page);
+          expect(
+            problems(await measure(page), reference, check),
+            `${lang} L${level} wrong answer`,
+          ).toEqual([]);
+          await page.locator(`.word-option[data-name="${shown}"]`).click();
+          await page.locator('.answer-button').click();
+          await expect(page.locator(`.word-option[data-name="${shown}"]`)).toHaveAttribute(
+            'data-state',
+            'correct',
+          );
+          await settle(page);
+          expect(
+            problems(await measure(page), reference, check),
+            `${lang} L${level} right answer`,
+          ).toEqual([]);
           await page.context().close();
         }
       }
@@ -551,6 +596,22 @@ test.describe('AC6 picture and layout', () => {
       expect(problems(await measure(page), reference).join(' | '), what).toMatch(expected);
       await page.context().close();
     }
+  });
+
+  test('review I5: the picture check catches a picture smaller than the level 1 bear (390x844)', async ({
+    browser,
+  }) => {
+    const { scroll, bear } = await level1(browser, DEVICE.phone, 'en');
+    const { page } = await lessonPage(browser, DEVICE.phone);
+    await start(page, 'en', 5);
+    await settle(page);
+    expect(problems(await measure(page), scroll, { bear }), 'clean before').toEqual([]);
+    await page.addStyleTag({ content: '.names-picture { width: 100px !important; }' });
+    await settle(page);
+    expect(problems(await measure(page), scroll, { bear }).join(' | ')).toMatch(
+      /picture \d+ px < level 1 bear/,
+    );
+    await page.context().close();
   });
 });
 
