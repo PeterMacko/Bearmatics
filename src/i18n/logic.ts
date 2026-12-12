@@ -1,4 +1,25 @@
 // Logic: the bear path, patterns and Pexeso.
+
+// SCRUM-386: the Pokémon card names are their official names, the same in both languages
+// (screen readers read them as the card's name).
+const pokemonNames = {
+  pikachu: 'Pikachu',
+  charmander: 'Charmander',
+  squirtle: 'Squirtle',
+  bulbasaur: 'Bulbasaur',
+  jigglypuff: 'Jigglypuff',
+  gengar: 'Gengar',
+  snorlax: 'Snorlax',
+  eevee: 'Eevee',
+  dragonite: 'Dragonite',
+  togepi: 'Togepi',
+  magikarp: 'Magikarp',
+  poliwag: 'Poliwag',
+  oddish: 'Oddish',
+  caterpie: 'Caterpie',
+  diglett: 'Diglett',
+} as const;
+
 export const logicCopy = {
   en: {
     // SCRUM-262: Logic course, level 1 "Bear goes to the honey".
@@ -103,7 +124,11 @@ export const logicCopy = {
         car: 'car',
         umbrella: 'umbrella',
         butterfly: 'butterfly',
+        ...pokemonNames,
       },
+      // SCRUM-386: the card sets (the choice's group name and each set's name).
+      cardSets: 'Cards',
+      setNames: { classic: 'Classic', pokemon: 'Pokémon' },
       title: 'Find the pairs',
       board: 'Cards',
       cardDown: 'Card {n}, face down',
@@ -122,6 +147,8 @@ export const logicCopy = {
       helpTextSignedOut:
         'Find all the pairs: turn over two cards at a time and remember where each picture is.',
       helpPicture: 'Two cards with the same apple make a pair',
+      // SCRUM-390: the help picture of a set other than Classic (its first picture, any set).
+      helpPictureSet: 'Two cards with the same picture make a pair',
       summaryPairs: 'Pairs found: {pairs}',
       summaryTurns: 'Turns: {turns}',
       // The lesson time line of the summary, per pair instead of per exercise.
@@ -228,7 +255,10 @@ export const logicCopy = {
         car: 'auto',
         umbrella: 'dáždnik',
         butterfly: 'motýľ',
+        ...pokemonNames,
       },
+      cardSets: 'Karty',
+      setNames: { classic: 'Klasické', pokemon: 'Pokémon' },
       title: 'Nájdi dvojice',
       board: 'Karty',
       cardDown: 'Karta {n}, otočená rubom',
@@ -251,6 +281,7 @@ export const logicCopy = {
       helpTextSignedOut:
         'Nájdi všetky dvojice: otáčaj vždy dve karty a pamätaj si, kde je ktorý obrázok.',
       helpPicture: 'Dve karty s rovnakým jablkom sú dvojica',
+      helpPictureSet: 'Dve karty s rovnakým obrázkom sú dvojica',
       summaryPairs: 'Nájdené dvojice: {pairs}',
       summaryTurns: 'Ťahy: {turns}',
       timeLine: 'Čas {time} · asi {average} na dvojicu',

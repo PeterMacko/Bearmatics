@@ -5,7 +5,9 @@ import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
 import { ignoreSettlingTap, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
+import CardSetChoice from '../logic/CardSetChoice';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
+import type { PexesoSet } from '../logic/pexeso';
 import { digitName } from './codePictures';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 
@@ -97,6 +99,8 @@ type Props = {
   /** Changes with every screen change (focus, tap guards). */
   shownAt: number;
   size: RoomSize;
+  /** SCRUM-391: the hub's Cards choice (sent with Start). */
+  cardSet: PexesoSet;
   code: string | null;
   signedIn: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -105,6 +109,7 @@ type Props = {
   /** The game list's Pexeso: the hub. */
   onPexeso: () => void;
   onSize: (size: RoomSize) => void;
+  onCardSet: (set: PexesoSet) => void;
   onCreate: () => void;
   onJoin: () => void;
   onDigit: (digit: number) => void;
@@ -187,6 +192,14 @@ export default function DuoScreens(props: Props) {
               </label>
             ))}
           </fieldset>
+          {/* SCRUM-391: the creator picks the cards; the friend who joins sees the same set. */}
+          <CardSetChoice
+            t={t}
+            name="duo-cards"
+            value={props.cardSet}
+            className="duo-card-sets"
+            onChange={props.onCardSet}
+          />
           <div className="duo-actions">
             <button
               type="button"

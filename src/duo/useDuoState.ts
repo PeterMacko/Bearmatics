@@ -8,7 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtocol';
 import { ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
-import type { PexesoLevel } from '../logic/pexeso';
+import { readCardSet, writeCardSet } from '../logic/cardSet';
+import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
+import { preloadSetArt } from '../logic/PokemonArt';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -112,6 +114,11 @@ export function useDuoState() {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
   const [size, setSize] = useState<RoomSize>(6);
+  /**
+   * SCRUM-391: the hub's Cards choice (this device's remembered set; Start sends it). Joining
+   * never reads or writes it: a joined room shows the creator's set (`room.set`).
+   */
+  const [cardSet, setCardSet] = useState<PexesoSet>(() => readCardSet());
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [conn, setConn] = useState<ConnectionStatus>('connecting');
   const [news, setNews] = useState<DuoNews | null>(null);
@@ -238,13 +245,19 @@ export function useDuoState() {
       const s = e.state;
       // The server is ours, but a broken snapshot must not break the screen: drop it.
       if (!isSnapshot(s)) return;
+      const before = last.current;
+      // SCRUM-386 review: a room keeps its card set. A snapshot of the open room (same code) with
+      // another set can only be a server fault: drop it too (a new room or code may have any set;
+      // leaving a room forgets it).
+      if (before && before.code === s.code && before.set !== s.set) return;
       window.clearTimeout(giveUp.current);
       setConn('open'); // a snapshot came through: connected
-      const before = last.current;
       if (s.phase === 'closed') return friendLeft(before?.phase === 'ended');
       last.current = s;
       storeCode(s.code);
       setRoom(s);
+      // The room's set: its card pictures start loading when the board first shows it.
+      if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
       setSize(s.size); // Play alone later uses the same board size
       if (e.ev) {
         let picture: string | undefined;
@@ -297,14 +310,20 @@ export function useDuoState() {
 
   /** "Games for two" on the home screen: the list of 2-player games. */
   const openGames = () => setScreen({ kind: 'games' });
-  /** Pexeso in the game list: the hub, 6 pictures chosen. */
+  /** Pexeso in the game list: the hub, 6 pictures and this device's remembered card set chosen. */
   const openHub = () => {
     setSize(6);
+    setCardSet(readCardSet());
     setScreen({ kind: 'hub' });
+  };
+  /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
+  const chooseSet = (set: PexesoSet) => {
+    setCardSet(set);
+    writeCardSet(set);
   };
   const create = () => {
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size));
+    connect((c) => c.create(size, cardSet));
   };
   const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
   // Stable (the keypad's hardware-key listener subscribes once per screen).
@@ -377,6 +396,8 @@ export function useDuoState() {
     shownAt,
     size,
     setSize,
+    cardSet,
+    chooseSet,
     room,
     conn,
     news,
@@ -425,6 +446,7 @@ function isSnapshot(s: unknown): s is RoomSnapshot {
   const o = s as Record<string, unknown>;
   const size = o.size;
   if (size !== 6 && size !== 10 && size !== 15) return false;
+  if (!isPexesoSet(o.set)) return false;
   const board = o.board;
   const waiting = o.phase === 'waiting' || o.phase === 'closed';
   return (

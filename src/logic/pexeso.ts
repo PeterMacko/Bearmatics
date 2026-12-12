@@ -23,7 +23,7 @@ export const PEXESO_CLOSE_MS = 1500;
 export const isPexesoLevel = (level: number): level is PexesoLevel =>
   (PEXESO_LEVELS as readonly number[]).includes(level);
 
-/** The 15 card pictures (art in PexesoArt.tsx, names in i18n). */
+/** The 15 Classic card pictures (art in PexesoArt.tsx, names in i18n). */
 export const PEXESO_PICTURES = [
   'bear',
   'pirate',
@@ -41,7 +41,50 @@ export const PEXESO_PICTURES = [
   'umbrella',
   'butterfly',
 ] as const;
-export type PexesoPicture = (typeof PEXESO_PICTURES)[number];
+
+/** SCRUM-386: the 15 Pokémon card pictures (art in PokemonArt.tsx, names in i18n). */
+export const POKEMON_PICTURES = [
+  'pikachu',
+  'charmander',
+  'squirtle',
+  'bulbasaur',
+  'jigglypuff',
+  'gengar',
+  'snorlax',
+  'eevee',
+  'dragonite',
+  'togepi',
+  'magikarp',
+  'poliwag',
+  'oddish',
+  'caterpie',
+  'diglett',
+] as const;
+
+export type ClassicPicture = (typeof PEXESO_PICTURES)[number];
+export type PokemonPicture = (typeof POKEMON_PICTURES)[number];
+/** A card picture of any set (ids are unique across the sets). */
+export type PexesoPicture = ClassicPicture | PokemonPicture;
+
+/**
+ * SCRUM-386: the card sets the child can choose. The set only changes the pictures and the card
+ * back; points, rules, sizes and timing are the same for every set.
+ */
+export const PEXESO_SETS = ['classic', 'pokemon'] as const;
+export type PexesoSet = (typeof PEXESO_SETS)[number];
+
+/** Whether a picture belongs to the Pokémon set (its art is in PokemonArt.tsx). */
+export const isPokemonPicture = (picture: PexesoPicture): picture is PokemonPicture =>
+  (POKEMON_PICTURES as readonly string[]).includes(picture);
+
+export const isPexesoSet = (x: unknown): x is PexesoSet =>
+  (PEXESO_SETS as readonly unknown[]).includes(x);
+
+/** The pictures of each set, in a fixed order (Classic = `PEXESO_PICTURES`, unchanged). */
+export const SET_PICTURES: Readonly<Record<PexesoSet, readonly PexesoPicture[]>> = {
+  classic: PEXESO_PICTURES,
+  pokemon: POKEMON_PICTURES,
+};
 
 /** What the last finished turn was (for the bear, the sounds and the polite message). */
 type TurnResult =
@@ -93,9 +136,17 @@ export function gameFromCards(cards: readonly PexesoPicture[]): PexesoGame {
   };
 }
 
-/** A new board: `pairs` of the 15 pictures chosen at random, each twice, in random order. */
-export function newGame(pairs: PexesoPairs, rng: () => number): PexesoGame {
-  const pictures = shuffled(PEXESO_PICTURES, rng).slice(0, pairs);
+/**
+ * A new board: `pairs` of the set's 15 pictures chosen at random, each twice, in random order.
+ * The rng is used the same way for every set, so a Classic board is the same as before sets.
+ */
+export function newGame(
+  pairs: PexesoPairs,
+  rng: () => number,
+  set: PexesoSet = 'classic',
+): PexesoGame {
+  // An unknown set (e.g. an old or damaged message) plays Classic rather than failing.
+  const pictures = shuffled(SET_PICTURES[isPexesoSet(set) ? set : 'classic'], rng).slice(0, pairs);
   return gameFromCards(shuffled([...pictures, ...pictures], rng));
 }
 

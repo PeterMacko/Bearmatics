@@ -1,20 +1,27 @@
 // SCRUM-324: the pexeso engine with fixed card orders (AC 4-6).
 import { describe, expect, it } from 'vitest';
 import { lessonPoints, multiplierFor } from '../progress/multipliers';
+import { seeded } from '../testing/seeded';
 import {
   FREE_MISSES,
   PEXESO_PICTURES,
+  PEXESO_SETS,
+  POKEMON_PICTURES,
+  SET_PICTURES,
+  asProgress,
   boardShape,
   closeMiss,
   gameFromCards,
   gamePoints,
   heartsLeft,
   isFinished,
+  isPexesoSet,
   newGame,
   pexesoPoints,
   tapCard,
   type PexesoGame,
   type PexesoPicture,
+  type PexesoSet,
 } from './pexeso';
 
 // 6 pictures, laid out a a b b c c d d e e f f (pairs side by side) unless a test says otherwise.
@@ -214,5 +221,177 @@ describe('pexeso points (AC 6)', () => {
     expect(logic(8, 5)).toBe(0.25);
     expect(lessonPoints(floor, logic(8, 5), false)).toBe(1);
     expect(lessonPoints(floor, logic(8, 7), true)).toBe(1);
+  });
+});
+
+// SCRUM-386: card sets. Classic = the SCRUM-324 pictures, unchanged; Pokémon = 15 pictures from
+// the owner's licensed image files (`pokemon-cards/`).
+describe('card sets (SCRUM-386)', () => {
+  const CLASSIC = [
+    'bear',
+    'pirate',
+    'lollipop',
+    'boat',
+    'plane',
+    'apple',
+    'fish',
+    'ball',
+    'house',
+    'tree',
+    'star',
+    'flower',
+    'car',
+    'umbrella',
+    'butterfly',
+  ];
+  const POKEMON = [
+    'pikachu',
+    'charmander',
+    'squirtle',
+    'bulbasaur',
+    'jigglypuff',
+    'gengar',
+    'snorlax',
+    'eevee',
+    'dragonite',
+    'togepi',
+    'magikarp',
+    'poliwag',
+    'oddish',
+    'caterpie',
+    'diglett',
+  ];
+
+  it('two sets, 15 different pictures each, no picture in both; Classic keeps its order', () => {
+    expect(PEXESO_SETS).toEqual(['classic', 'pokemon']);
+    expect(SET_PICTURES.classic).toEqual(CLASSIC);
+    expect(SET_PICTURES.classic).toBe(PEXESO_PICTURES);
+    expect(SET_PICTURES.pokemon).toEqual(POKEMON);
+    expect(SET_PICTURES.pokemon).toBe(POKEMON_PICTURES);
+    for (const set of PEXESO_SETS) expect(new Set(SET_PICTURES[set]).size, set).toBe(15);
+    expect(new Set([...SET_PICTURES.classic, ...SET_PICTURES.pokemon]).size).toBe(30);
+  });
+
+  it('isPexesoSet accepts only the two set ids', () => {
+    expect(isPexesoSet('classic')).toBe(true);
+    expect(isPexesoSet('pokemon')).toBe(true);
+    for (const x of ['Classic', 'Pokemon', 'pokémon', '', 'gold', 'toString', '__proto__', null])
+      expect(isPexesoSet(x), String(x)).toBe(false);
+    for (const x of [undefined, 0, 1, true, {}, ['classic']]) expect(isPexesoSet(x)).toBe(false);
+  });
+
+  it('a seeded deal: 6 / 10 / 15 different pictures, each twice, only from the chosen set', () => {
+    for (const set of PEXESO_SETS) {
+      for (const seed of [1, 2, 386]) {
+        const rng = seeded(seed);
+        for (const pairs of [6, 10, 15] as const) {
+          const game = newGame(pairs, rng, set);
+          expect(game.cards).toHaveLength(pairs * 2);
+          const counts = new Map<string, number>();
+          for (const c of game.cards) counts.set(c, (counts.get(c) ?? 0) + 1);
+          expect(counts.size).toBe(pairs);
+          expect([...counts.values()].every((n) => n === 2)).toBe(true);
+          for (const c of counts.keys()) expect(SET_PICTURES[set], `${set} ${c}`).toContain(c);
+          expect(game.free).toBe(FREE_MISSES[pairs]);
+        }
+      }
+    }
+  });
+
+  it('Classic deals stay identical to main (3ed28e4) for the same rng; the default is Classic', () => {
+    // Expected cards printed by main's newGame(pairs, seeded(386)) before card sets existed.
+    const MAIN: Record<6 | 10 | 15, string[]> = {
+      6: 'boat butterfly star car bear bear car umbrella umbrella star butterfly boat'.split(' '),
+      10: 'boat lollipop house umbrella fish car butterfly lollipop tree bear star boat umbrella house tree car bear butterfly fish star'.split(
+        ' ',
+      ),
+      15: 'star plane fish apple tree ball lollipop boat tree bear flower plane ball house umbrella car flower umbrella car lollipop butterfly star bear house pirate boat apple fish pirate butterfly'.split(
+        ' ',
+      ),
+    };
+    for (const pairs of [6, 10, 15] as const) {
+      expect(newGame(pairs, seeded(386)).cards, `default ${pairs}`).toEqual(MAIN[pairs]);
+      expect(newGame(pairs, seeded(386), 'classic').cards, `classic ${pairs}`).toEqual(MAIN[pairs]);
+    }
+    // An unknown set (old or damaged message) deals Classic.
+    expect(newGame(6, seeded(386), 'gold' as PexesoSet).cards).toEqual(MAIN[6]);
+  });
+
+  it('the same rng lays out both sets the same way (picture n of one set = picture n of the other)', () => {
+    for (const seed of [3, 4, 5]) {
+      for (const pairs of [6, 10, 15] as const) {
+        const classic = newGame(pairs, seeded(seed), 'classic').cards;
+        const pokemon = newGame(pairs, seeded(seed), 'pokemon').cards;
+        const asPokemon = classic.map((c) => POKEMON_PICTURES[PEXESO_PICTURES.indexOf(c as never)]);
+        expect(pokemon).toEqual(asPokemon);
+      }
+    }
+  });
+
+  it('points are the same for both sets on the same seeded play (AC 8)', () => {
+    type Step = { tap: number } | 'close';
+    /** A child with a patchy memory: sometimes picks a seen partner, sometimes forgets. */
+    const play = (start: PexesoGame, rng: () => number): Step[] => {
+      const steps: Step[] = [];
+      let g = start;
+      while (!isFinished(g)) {
+        if (g.closing && rng() < 0.5) {
+          steps.push('close');
+          g = closeMiss(g);
+          continue;
+        }
+        const free = g.cards.map((_, i) => i).filter((i) => !g.found[i] && !g.open.includes(i));
+        let pick = free[Math.floor(rng() * free.length)];
+        if (g.open.length === 1 && !g.closing) {
+          const first = g.open[0];
+          const partner = g.cards.findIndex((c, i) => i !== first && c === g.cards[first]);
+          if (g.seen[partner] && rng() < 0.6) pick = partner;
+        }
+        steps.push({ tap: pick });
+        g = tapCard(g, pick);
+      }
+      return steps;
+    };
+    const replay = (start: PexesoGame, steps: Step[]) => {
+      const trace: unknown[] = [];
+      let g = start;
+      for (const step of steps) {
+        g = step === 'close' ? closeMiss(g) : tapCard(g, step.tap);
+        const { firstTry, index, attempts, done, feedback } = asProgress(g);
+        trace.push([
+          g.turns,
+          g.foundPairs,
+          g.forgotten,
+          g.lucky,
+          gamePoints(g),
+          heartsLeft(g),
+          g.open,
+          g.closing,
+          g.last?.kind ?? null,
+          firstTry,
+          index,
+          attempts,
+          done,
+          feedback,
+        ]);
+      }
+      return { trace, end: g };
+    };
+    let lostPoints = 0;
+    for (const seed of [11, 12, 13, 14, 15]) {
+      for (const pairs of [6, 10, 15] as const) {
+        const classic = newGame(pairs, seeded(seed), 'classic');
+        const pokemon = newGame(pairs, seeded(seed), 'pokemon');
+        const steps = play(classic, seeded(seed * 1000 + pairs));
+        const a = replay(classic, steps);
+        const b = replay(pokemon, steps);
+        expect(b.trace, `seed ${seed} pairs ${pairs}`).toEqual(a.trace);
+        expect(isFinished(b.end)).toBe(true);
+        expect(gamePoints(b.end)).toBe(gamePoints(a.end));
+        if (gamePoints(a.end) < pairs) lostPoints++;
+      }
+    }
+    // The plays really cost points sometimes (so the comparison covers the forgotten rule).
+    expect(lostPoints).toBeGreaterThan(0);
   });
 });

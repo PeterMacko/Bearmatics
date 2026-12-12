@@ -3,9 +3,12 @@
 // with another version gets `{ t: 'version' }` and is closed (previews share one rooms Worker,
 // so old and new app versions must never meet in a room). The heartbeat is the plain text
 // "hb" -> "hb-ok" (answered by Cloudflare without waking the room), not a JSON message.
+// Protocol 3 (SCRUM-391): the creator's card set (`set`, SCRUM-386) is part of the create
+// address and of every state message; the server deals that set's pictures.
+import { isPexesoSet, type PexesoSet } from '../src/logic/pexeso';
 
 /** Bump on every incompatible change of the messages or the game rules. */
-export const ROOMS_PROTOCOL_VERSION = 2;
+export const ROOMS_PROTOCOL_VERSION = 3;
 
 /** Room codes: exactly 4 digits 0000-9999. */
 export const ROOM_CODE_RE = /^[0-9]{4}$/;
@@ -61,16 +64,21 @@ export const CLOSE = {
   bad: 4007,
 } as const;
 
-/** `?op=create&size=6` or `?op=join&code=1234` (also used to come back to one's own seat). */
+/**
+ * `?op=create&size=6&set=classic` or `?op=join&code=1234` (also used to come back to one's own
+ * seat). Joining needs no set: the room has the creator's.
+ */
 export type ConnectParams =
-  | Readonly<{ op: 'create'; size: RoomSize; tab: string }>
+  | Readonly<{ op: 'create'; size: RoomSize; set: PexesoSet; tab: string }>
   | Readonly<{ op: 'join'; code: string; tab: string }>;
 
 /** Query string for the WebSocket address `/ws?...` (includes the protocol version). */
 export function connectQuery(p: ConnectParams): string {
   const q = new URLSearchParams({ v: String(ROOMS_PROTOCOL_VERSION), op: p.op, tab: p.tab });
-  if (p.op === 'create') q.set('size', String(p.size));
-  else q.set('code', p.code);
+  if (p.op === 'create') {
+    q.set('size', String(p.size));
+    q.set('set', p.set);
+  } else q.set('code', p.code);
   return q.toString();
 }
 
@@ -82,7 +90,11 @@ export function parseConnectQuery(search: URLSearchParams): ConnectParams | 'ver
   const op = search.get('op');
   if (op === 'create') {
     const size = Number(search.get('size'));
-    return isRoomSize(size) && search.get('size') === String(size) ? { op, size, tab } : 'bad';
+    if (!isRoomSize(size) || search.get('size') !== String(size)) return 'bad';
+    // Exactly one `set`, exactly one of PEXESO_SETS (missing, unknown or `Classic` = bad).
+    const sets = search.getAll('set');
+    const set = sets[0];
+    return sets.length === 1 && isPexesoSet(set) ? { op, size, set, tab } : 'bad';
   }
   if (op === 'join') {
     const code = search.get('code') ?? '';
@@ -151,6 +163,8 @@ export type FriendStatus = 'none' | 'here' | 'away' | 'left';
 export type RoomSnapshot = Readonly<{
   code: string;
   size: RoomSize;
+  /** The room's card set (the creator chose it; both seats show its faces and backs). */
+  set: PexesoSet;
   phase: RoomPhase;
   /** Your seat. Seat 1 created the room. */
   you: Seat;
@@ -211,7 +225,10 @@ export type TerminalReason = (typeof TERMINAL_MESSAGES)[number];
 export const encode = (m: Record<string, unknown> & { t: string }): string =>
   JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, ...m });
 
-/** Parse a server message on the client; `version` when the server speaks another version. */
+/**
+ * Parse a server message on the client; `version` when the server speaks another version, null
+ * for junk (also a state message without a valid card set).
+ */
 export function parseServerMessage(raw: unknown): ServerMessage | 'version' | null {
   if (typeof raw !== 'string') return null;
   let m: unknown;
@@ -225,5 +242,10 @@ export function parseServerMessage(raw: unknown): ServerMessage | 'version' | nu
   const o = m as ServerMessage;
   if (o.t === 'version') return 'version';
   if (o.v !== ROOMS_PROTOCOL_VERSION) return 'version';
+  if (o.t === 'state') {
+    const snap: unknown = (o as { s?: unknown }).s;
+    if (typeof snap !== 'object' || snap === null) return null;
+    if (!isPexesoSet((snap as { set?: unknown }).set)) return null;
+  }
   return o;
 }

@@ -18,6 +18,7 @@ import {
   type RoomSnapshot,
   type TerminalReason,
 } from '../../shared/roomsProtocol';
+import type { PexesoSet } from '../logic/pexeso';
 
 export const HEARTBEAT_MS = 4000;
 export const SILENCE_MS = 9000;
@@ -85,8 +86,11 @@ export type RoomClientOptions = Readonly<{
 }>;
 
 export type RoomClient = {
-  /** Start a new room with 6/10/15 pictures; the code arrives in the first `state`. */
-  create(size: RoomSize): void;
+  /**
+   * Start a new room with 6/10/15 pictures of the card set `set`; the code arrives in the first
+   * `state`.
+   */
+  create(size: RoomSize, set: PexesoSet): void;
   /** Join a friend's room (or come back to one's own seat after a reload). */
   join(code: string): void;
   flip(index: number): void;
@@ -361,7 +365,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   };
 
   return {
-    create: (size) => start({ op: 'create', size, tab: opts.tab }),
+    create: (size, set) => start({ op: 'create', size, set, tab: opts.tab }),
     join: (code) => start({ op: 'join', code, tab: opts.tab }),
     flip: (i) => send({ t: 'flip', i }),
     playAgain: () => send({ t: 'again' }),

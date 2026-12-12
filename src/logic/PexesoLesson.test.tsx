@@ -93,7 +93,7 @@ describe('menu (AC 1)', () => {
       [8, 15],
     ] as const) {
       start(level);
-      expect(pexeso.newGame).toHaveBeenLastCalledWith(pairs, Math.random);
+      expect(pexeso.newGame).toHaveBeenLastCalledWith(pairs, Math.random, 'classic');
       expect(cards()).toHaveLength(pairs * 2);
       expect(document.querySelector('.level-pill')).toHaveTextContent(`Level ${level}`);
       fireEvent.click(button('Choose level'));

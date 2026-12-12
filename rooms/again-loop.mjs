@@ -2,6 +2,9 @@
 // game" with the app's real client module, and log every message on failure.
 // Usage: node rooms/again-loop.mjs <rooms base url> <games> [size] [paceMs] [out.json]
 //   paceMs: pause before each flip (0 = as fast as the echo allows, like probe.mjs)
+// Protocol 3 (SCRUM-391): every create sends a card set; the games take the sets in turn
+// (ROOM_SET=<set> plays only that one) and a game fails when a seat sees another set (after the
+// join and after Play again).
 // Env PROBE_ORIGIN (default http://localhost:5173), LOOP_GAP_MS (pause between games),
 // SEND_GAP_MS (least time between two game messages of one player, default 60 like probe.mjs;
 // 0 = unpaced, which goes over the server's 20 messages per second per socket on long streaks).
@@ -22,7 +25,14 @@ const SEND_GAP = +(process.env.SEND_GAP_MS ?? 60);
 const ORIGIN = process.env.PROBE_ORIGIN ?? 'http://localhost:5173';
 
 const bundled = await build({
-  entryPoints: [join(root, 'src/rooms/roomClient.ts')],
+  stdin: {
+    contents: [
+      "export { createRoomClient } from './src/rooms/roomClient.ts';",
+      "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
+    ].join('\n'),
+    resolveDir: root,
+    loader: 'ts',
+  },
   bundle: true,
   format: 'esm',
   platform: 'neutral',
@@ -30,7 +40,11 @@ const bundled = await build({
 });
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'rooms-loop-'));
 writeFileSync(join(dir, 'client.mjs'), bundled.outputFiles[0].text);
-const { createRoomClient } = await import(pathToFileURL(join(dir, 'client.mjs')).href);
+const { createRoomClient, PEXESO_SETS } = await import(pathToFileURL(join(dir, 'client.mjs')).href);
+if (process.env.ROOM_SET && !PEXESO_SETS.includes(process.env.ROOM_SET))
+  throw new Error(`ROOM_SET must be one of ${PEXESO_SETS.join(', ')}`);
+/** The card set of game g. */
+const setOf = (g) => process.env.ROOM_SET ?? PEXESO_SETS[g % PEXESO_SETS.length];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t00 = performance.now();
@@ -134,9 +148,15 @@ const failures = [];
 for (let g = 0; g < GAMES; g++) {
   const A = player('A');
   const B = player('B');
-  const r = { g, stage: 'create' };
+  const r = { g, stage: 'create', set: setOf(g) };
+  /** Both seats show the game's card set. */
+  const sameSet = (when) => {
+    const seen = [A.c.state?.set, B.c.state?.set];
+    if (seen[0] !== r.set || seen[1] !== r.set)
+      throw new Error(`set ${when}: A ${seen[0]}, B ${seen[1]}, wanted ${r.set}`);
+  };
   try {
-    A.c.create(SIZE);
+    A.c.create(SIZE, r.set);
     const w = await A.waitFor((e) => isState(e) && e.phase === 'waiting', 10000);
     void w;
     r.code = A.c.state.code;
@@ -144,6 +164,8 @@ for (let g = 0; g < GAMES; g++) {
     B.c.join(r.code);
     await B.waitFor((e) => isState(e) && e.phase === 'playing', 10000);
     await A.waitFor((e) => isState(e) && e.phase === 'playing', 10000);
+    r.stage = 'set';
+    sameSet('after join');
     r.stage = 'first-flip';
     const st0 = A.c.state;
     await flip(A, B, st0.turn === 1 ? A : B, 0);
@@ -158,6 +180,8 @@ for (let g = 0; g < GAMES; g++) {
     await Promise.all([A.act(() => A.c.playAgain()), B.act(() => B.c.playAgain())]);
     await A.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nA);
     await B.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nB);
+    r.stage = 'set-2';
+    sameSet('after Play again');
     r.stage = 'first-flip-2';
     const st1 = A.c.state;
     await flip(A, B, st1.turn === 1 ? A : B, 1);
@@ -187,6 +211,7 @@ const summary = {
   base,
   games: GAMES,
   size: SIZE,
+  sets: [...new Set(results.map((r) => r.set))],
   paceMs: PACE,
   sendGapMs: SEND_GAP,
   ok: results.length - fails.length,

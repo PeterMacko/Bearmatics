@@ -1,6 +1,12 @@
 // SCRUM-368: the 2-player room rules (pure), with fake time and a seeded board.
 import { describe, expect, it } from 'vitest';
-import { PEXESO_CLOSE_MS } from '../src/logic/pexeso';
+import {
+  newGame,
+  PEXESO_CLOSE_MS,
+  PEXESO_SETS,
+  SET_PICTURES,
+  type PexesoSet,
+} from '../src/logic/pexeso';
 import {
   ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
@@ -48,9 +54,9 @@ const must = (s: Step): RoomState => {
   return s.state;
 };
 
-/** A started game: seat 1 created (size), seat 2 joined; both connected. */
-function started(size: 6 | 10 | 15 = 6, seed = 1): RoomState {
-  let s = createRoom('1234', size, A, T0);
+/** A started game: seat 1 created (size, card set), seat 2 joined; both connected. */
+function started(size: 6 | 10 | 15 = 6, seed = 1, set: PexesoSet = 'classic'): RoomState {
+  let s = createRoom('1234', size, set, A, T0);
   s = must(connect(s, 1, A, T0, seeded(seed)));
   s = must(connect(s, 2, B, T0 + 1000, seeded(seed)));
   return s;
@@ -83,9 +89,20 @@ function miss(s: RoomState, seat: Seat, now: number): RoomState {
   return must(tick(s, now + ROOM_CLOSE_MS));
 }
 
+/** A finished 6-picture game: seat 1 takes `seat1Pairs` pairs, misses, seat 2 takes the rest. */
+function finish(seed: number, seat1Pairs: number, set: PexesoSet = 'classic'): RoomState {
+  let s = started(6, seed, set);
+  const pairs = pairsOf(s);
+  for (const [a, b] of pairs.slice(0, seat1Pairs))
+    s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
+  s = miss(s, 1, T0);
+  for (const [a, b] of pairs.slice(seat1Pairs)) s = must(flip(must(flip(s, 2, a, T0)), 2, b, T0));
+  return s;
+}
+
 describe('room: create and join', () => {
   it('starts waiting with seat 1 only; no board until seat 2 joins', () => {
-    const s = must(connect(createRoom('0042', 10, A, T0), 1, A, T0, seeded()));
+    const s = must(connect(createRoom('0042', 10, 'classic', A, T0), 1, A, T0, seeded()));
     expect(s.phase).toBe('waiting');
     expect(s.game).toBeNull();
     const view = snapshot(s, 1);
@@ -111,7 +128,7 @@ describe('room: create and join', () => {
   });
 
   it('admits: own seat back (reload), seat 2 while waiting, otherwise full / no-game', () => {
-    const waiting = createRoom('1234', 6, A, T0);
+    const waiting = createRoom('1234', 6, 'classic', A, T0);
     expect(admit(null, A, T0)).toEqual({ kind: 'no-game' });
     expect(admit(waiting, A, T0)).toEqual({ kind: 'seat', seat: 1 });
     expect(admit(waiting, B, T0)).toEqual({ kind: 'seat', seat: 2 });
@@ -122,7 +139,7 @@ describe('room: create and join', () => {
   });
 
   it('a code is joinable for 10 minutes only (creator connected)', () => {
-    const waiting = must(connect(createRoom('1234', 6, A, T0), 1, A, T0, seeded()));
+    const waiting = must(connect(createRoom('1234', 6, 'classic', A, T0), 1, A, T0, seeded()));
     expect(admit(waiting, B, T0 + ROOM_WAIT_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(waiting, B, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
     expect(nextDeadline(waiting)).toBe(T0 + ROOM_WAIT_MS);
@@ -132,7 +149,7 @@ describe('room: create and join', () => {
   it('SCRUM-371: a creator who never connected loses the code after 60 s', () => {
     expect(ROOM_ABANDONED_MS).toBe(60_000);
     // never connected (the create socket was never opened)
-    const never = createRoom('1234', 6, A, T0);
+    const never = createRoom('1234', 6, 'classic', A, T0);
     expect(nextDeadline(never)).toBe(T0 + ROOM_ABANDONED_MS);
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS)).toEqual({ kind: 'expired' });
@@ -142,7 +159,7 @@ describe('room: create and join', () => {
   });
 
   it("SCRUM-371 re-review #2: the creator's phone sleeps: the code stays the full 10 min", () => {
-    const waiting = must(connect(createRoom('1234', 6, A, T0), 1, A, T0, seeded()));
+    const waiting = must(connect(createRoom('1234', 6, 'classic', A, T0), 1, A, T0, seeded()));
     // the phone locks 30 s after the code was shown: its socket closes
     const asleep = must(disconnect(waiting, 1, T0 + 30_000));
     expect(nextDeadline(asleep)).toBe(T0 + ROOM_WAIT_MS);
@@ -194,7 +211,8 @@ describe('room: turns (AC3)', () => {
       expect(snapshot(s, you).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 2 });
       expect(snapshot(s, you).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 2 });
     }
-    expect(ROOMS_PROTOCOL_VERSION).toBe(2);
+    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set
+    expect(ROOMS_PROTOCOL_VERSION).toBe(3);
   });
 
   it('a miss: both cards stay open 1.5 s, then close and the turn passes', () => {
@@ -243,7 +261,7 @@ describe('room: turns (AC3)', () => {
   });
 
   it('ignores taps before the game starts and after it ends', () => {
-    const waiting = createRoom('1234', 6, A, T0);
+    const waiting = createRoom('1234', 6, 'classic', A, T0);
     expect(flip(waiting, 1, 0, T0).changed).toBe(false);
     let s = started();
     for (const [a, b] of pairsOf(s)) s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
@@ -294,16 +312,6 @@ describe('room: scores, end, draw, play again', () => {
     expect(winner([7, 8])).toBe(2);
   });
 
-  function finish(seed: number, seat1Pairs: number): RoomState {
-    let s = started(6, seed);
-    const pairs = pairsOf(s);
-    for (const [a, b] of pairs.slice(0, seat1Pairs))
-      s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
-    s = miss(s, 1, T0);
-    for (const [a, b] of pairs.slice(seat1Pairs)) s = must(flip(must(flip(s, 2, a, T0)), 2, b, T0));
-    return s;
-  }
-
   it('play again needs both; new shuffled board of the same size, scores reset', () => {
     let s = finish(3, 4);
     const oldCards = s.game!.cards;
@@ -344,6 +352,84 @@ describe('room: scores, end, draw, play again', () => {
   });
 });
 
+describe('SCRUM-391: the card set of the room (protocol 3)', () => {
+  /** Each picture of the deal twice, `size` different ones, all from `set`. */
+  function expectDealOf(s: RoomState, set: PexesoSet, size: number) {
+    const cards = s.game!.cards;
+    expect(cards).toHaveLength(size * 2);
+    const kinds = new Set(cards);
+    expect(kinds.size).toBe(size);
+    for (const p of kinds) {
+      expect(SET_PICTURES[set]).toContain(p);
+      expect(cards.filter((c) => c === p)).toHaveLength(2);
+    }
+  }
+
+  it('the creator chooses the set; the server deals only its pictures (6, 10, 15), both seats are told the set', () => {
+    for (const set of PEXESO_SETS)
+      for (const size of [6, 10, 15] as const)
+        for (const seed of [1, 7, 42]) {
+          const waiting = createRoom('1234', size, set, A, T0);
+          expect(waiting.set).toBe(set);
+          expect(snapshot(waiting, 1).set).toBe(set);
+          const s = started(size, seed, set);
+          expect(s.set).toBe(set);
+          expectDealOf(s, set, size);
+          expect(snapshot(s, 1).set).toBe(set);
+          expect(snapshot(s, 2).set).toBe(set);
+        }
+  });
+
+  it('the two sets share no picture (a deal of one never shows the other)', () => {
+    const [one, two] = PEXESO_SETS.map((set) => SET_PICTURES[set]);
+    expect(one.filter((p) => two.includes(p))).toEqual([]);
+  });
+
+  it('a Classic room deals as before (the same cards as newGame without a set)', () => {
+    for (const size of [6, 10, 15] as const)
+      expect(started(size, 5).game!.cards).toEqual(newGame(size, seeded(5)).cards);
+  });
+
+  it('Play again keeps the set: a new board of the same set and size', () => {
+    for (const set of PEXESO_SETS) {
+      let s = finish(3, 4, set);
+      s = must(playAgain(must(playAgain(s, 1, seeded(11))), 2, seeded(11)));
+      expect(s.phase).toBe('playing');
+      expect(s.set).toBe(set);
+      expectDealOf(s, set, 6);
+      expect(snapshot(s, 2).set).toBe(set);
+    }
+  });
+
+  it('the set survives storage (JSON) and every later step (flip, away, back, tick)', () => {
+    const set = PEXESO_SETS[1];
+    let s = structuredClone(started(6, 2, set)) as RoomState;
+    s = miss(s, 1, T0 + 2000);
+    s = must(disconnect(s, 2, T0 + 3000));
+    s = must(connect(s, 2, B, T0 + 4000, seeded()));
+    expect(s.set).toBe(set);
+    expect(snapshot(s, 1).set).toBe(set);
+  });
+
+  it('a room stored before protocol 3 (no set) is Classic: snapshots say classic, Play again deals Classic', () => {
+    const { set: _omit, ...stored } = finish(3, 4);
+    const old = stored as RoomState;
+    expect('set' in old).toBe(false);
+    expect(snapshot(old, 1).set).toBe('classic');
+    expect(snapshot(old, 2).set).toBe('classic');
+    const s = must(playAgain(must(playAgain(old, 1, seeded(9))), 2, seeded(9)));
+    expectDealOf(s, 'classic', 6);
+    expect(snapshot(s, 1).set).toBe('classic');
+    // an old waiting room joined after the deploy: a Classic board
+    const { set: _w, ...waiting } = createRoom('1234', 10, 'classic', A, T0);
+    const joined = must(connect(waiting as RoomState, 2, B, T0 + 1000, seeded(4)));
+    expectDealOf(joined, 'classic', 10);
+    // a damaged value reads as Classic too
+    const damaged = { ...finish(3, 4), set: 'Pokemon' } as unknown as RoomState;
+    expect(snapshot(damaged, 1).set).toBe('classic');
+  });
+});
+
 describe('room: leave, away, back (fake time)', () => {
   it('leave: the other gets friend-left and the game is closed', () => {
     const r = leave(started(), 2, T0 + 5000);
@@ -355,7 +441,7 @@ describe('room: leave, away, back (fake time)', () => {
   });
 
   it('seat 1 leaving a waiting room deletes it', () => {
-    expect(leave(createRoom('1234', 6, A, T0), 1, T0).state).toBeNull();
+    expect(leave(createRoom('1234', 6, 'classic', A, T0), 1, T0).state).toBeNull();
   });
 
   it('disconnect without leave: friend-away, then friend-back on reconnect with the same seat', () => {
@@ -420,7 +506,7 @@ describe('room: expiry and privacy (AC8)', () => {
     expect(admit(s, A, T0 + ROOM_MAX_AGE_MS)).toEqual({ kind: 'expired' });
   });
 
-  it('stores only board, turn, scores, phase, times and the two tab ids', () => {
+  it('stores only board, card set, turn, scores, phase, times and the two tab ids', () => {
     const s = started();
     expect(Object.keys(s).sort()).toEqual(
       [
@@ -436,6 +522,7 @@ describe('room: expiry and privacy (AC8)', () => {
         'phase',
         'present',
         'scores',
+        'set',
         'size',
         'tabs',
         'turn',

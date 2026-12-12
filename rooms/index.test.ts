@@ -10,6 +10,7 @@ import {
   ROOM_WAIT_MS,
   WAITING_ROOMS_PER_CLIENT,
 } from '../shared/roomsProtocol';
+import { PEXESO_SETS, SET_PICTURES } from '../src/logic/pexeso';
 import { TAP_GAP_MS } from '../src/tapGuard';
 
 vi.mock('cloudflare:workers', () => ({
@@ -222,7 +223,7 @@ describe('S1: wrong-join limiter holds against parallel joins', () => {
 
   it('right codes do not use up the budget (refunded)', async () => {
     const w = await load();
-    const created = await w.call(`op=create&size=6&tab=${tab()}`);
+    const created = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
     const code = (created.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
     for (let k = 0; k < 30; k++) {
       // a full room (seat 2 taken after the first) is a real room, not a guess
@@ -237,7 +238,7 @@ describe('S1: wrong-join limiter holds against parallel joins', () => {
 describe('S8: the internal result header never reaches the browser', () => {
   it('join and create answers carry no x-room-result', async () => {
     const w = await load();
-    const created = await w.call(`op=create&size=6&tab=${tab()}`);
+    const created = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
     expect(created.status).toBe(101);
     expect(created.headers.get('x-room-result')).toBeNull();
     const wrong = await w.call(`op=join&code=0001&tab=${tab()}`);
@@ -252,7 +253,7 @@ const codeOf = (r: FakeResponse) =>
 
 /** Start a game and leave its waiting room right away (Start, Back): frees the waiting place. */
 async function createAndLeave(w: Awaited<ReturnType<typeof load>>, ip?: string) {
-  const r = await w.call(`op=create&size=6&tab=${tab()}`, ip);
+  const r = await w.call(`op=create&size=6&set=classic&tab=${tab()}`, ip);
   if (firstMsg(r) !== 'state') return firstMsg(r);
   const { room, ctx } = w.rooms.get(codeOf(r))!;
   await room.webSocketMessage(ctx.sockets.at(-1) as never, JSON.stringify({ v, t: 'leave' }));
@@ -266,14 +267,14 @@ describe('S3: room creation is limited', () => {
     for (let k = 0; k < 32; k++) res.push(await createAndLeave(w));
     expect(res.slice(0, 30)).toEqual(Array(30).fill('state'));
     expect(res.slice(30)).toEqual(['slow-down', 'slow-down']);
-    const other = await w.call(`op=create&size=6&tab=${tab()}`, '198.51.100.9');
+    const other = await w.call(`op=create&size=6&set=classic&tab=${tab()}`, '198.51.100.9');
     expect(firstMsg(other)).toBe('state');
   });
 
   it('parallel creates cannot get past the limits either (10 waiting rooms at a time)', async () => {
     const w = await load();
     const res = await Promise.all(
-      Array.from({ length: 30 }, () => w.call(`op=create&size=6&tab=${tab()}`)),
+      Array.from({ length: 30 }, () => w.call(`op=create&size=6&set=classic&tab=${tab()}`)),
     );
     expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(10);
   });
@@ -284,9 +285,9 @@ describe('S3: room creation is limited', () => {
     const cryptoSpy = vi
       .spyOn(crypto, 'getRandomValues')
       .mockImplementation(((a: Uint32Array) => a.fill(Math.floor(0.42425 * 2 ** 32))) as never); // always code 4242
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('state');
     const before = w.roomCalls();
-    const second = await w.call(`op=create&size=6&tab=${tab()}`);
+    const second = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
     expect(firstMsg(second)).toBe('bad');
     expect(w.roomCalls() - before).toBeLessThanOrEqual(8);
     spy.mockRestore();
@@ -297,7 +298,7 @@ describe('S3: room creation is limited', () => {
 /** A room with both seats connected; returns the server-side sockets. */
 async function startedRoom() {
   const w = await load();
-  const a = await w.call(`op=create&size=6&tab=${tab()}`);
+  const a = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
   const code = (a.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
   const b = await w.call(`op=join&code=${code}&tab=${tab()}`);
   expect(firstMsg(b)).toBe('state');
@@ -376,7 +377,7 @@ describe("re-review #2: the creator's phone sleeps while the code is shown", () 
     vi.setSystemTime(1_800_000_000_000);
     const w = await load();
     const creator = tab();
-    const a = await w.call(`op=create&size=6&tab=${creator}`);
+    const a = await w.call(`op=create&size=6&set=classic&tab=${creator}`);
     const code = codeOf(a);
     const { room, ctx } = w.rooms.get(code)!;
     const [s1] = ctx.sockets;
@@ -401,7 +402,7 @@ describe("re-review #2: the creator's phone sleeps while the code is shown", () 
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_800_000_000_000);
     const w = await load();
-    const a = await w.call(`op=create&size=6&tab=${tab()}`);
+    const a = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
     const code = codeOf(a);
     const { room, ctx } = w.rooms.get(code)!;
     ctx.sockets[0].readyState = 3;
@@ -419,28 +420,30 @@ describe('re-review #1: at most 10 waiting rooms per client at a time', () => {
     const w = await load();
     const codes = [];
     for (let k = 0; k < WAITING_ROOMS_PER_CLIENT; k++) {
-      const r = await w.call(`op=create&size=6&tab=${tab()}`);
+      const r = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
       expect(firstMsg(r)).toBe('state');
       codes.push(codeOf(r));
     }
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`, '198.51.100.9'))).toBe('state');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('slow-down');
+    expect(
+      firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`, '198.51.100.9')),
+    ).toBe('state');
     // a friend joins the first one: its place is free
     expect(firstMsg(await w.call(`op=join&code=${codes[0]}&tab=${tab()}`, '192.0.2.5'))).toBe(
       'state',
     );
-    const fourth = await w.call(`op=create&size=6&tab=${tab()}`);
+    const fourth = await w.call(`op=create&size=6&set=classic&tab=${tab()}`);
     expect(firstMsg(fourth)).toBe('state');
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('slow-down');
     // the creator of the second one goes Back (leave): free again
     const { room, ctx } = w.rooms.get(codes[1])!;
     await room.webSocketMessage(ctx.sockets[0] as never, JSON.stringify({ v, t: 'leave' }));
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('state');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('slow-down');
     // 10 min later the unjoined rooms have expired: all places free
     vi.setSystemTime(1_800_000_000_000 + ROOM_WAIT_MS + 1000);
     for (let k = 0; k < WAITING_ROOMS_PER_CLIENT; k++) {
-      expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+      expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('state');
     }
   });
 
@@ -448,10 +451,11 @@ describe('re-review #1: at most 10 waiting rooms per client at a time', () => {
     const w = await load();
     const creators = Array.from({ length: WAITING_ROOMS_PER_CLIENT }, tab);
     const codes = [];
-    for (const t of creators) codes.push(codeOf(await w.call(`op=create&size=6&tab=${t}`)));
+    for (const t of creators)
+      codes.push(codeOf(await w.call(`op=create&size=6&set=classic&tab=${t}`)));
     const back = await w.call(`op=join&code=${codes[0]}&tab=${creators[0]}`);
     expect(back.webSocket!.got[0]).toMatchObject({ s: { phase: 'waiting', you: 1 } });
-    expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('slow-down');
+    expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('slow-down');
   });
 
   it('a create that failed (codes taken, room error) does not hold a place or a create', async () => {
@@ -463,11 +467,11 @@ describe('re-review #1: at most 10 waiting rooms per client at a time', () => {
       },
     });
     for (let k = 0; k < 5; k++) {
-      await expect(w.call(`op=create&size=6&tab=${tab()}`)).rejects.toThrow();
+      await expect(w.call(`op=create&size=6&set=classic&tab=${tab()}`)).rejects.toThrow();
     }
     w.env.ROOM.get = get;
     for (let k = 0; k < 3; k++) {
-      expect(firstMsg(await w.call(`op=create&size=6&tab=${tab()}`))).toBe('state');
+      expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('state');
     }
   });
 });
@@ -518,7 +522,9 @@ describe('re-review #5: only real wrong codes count', () => {
 describe('SCRUM-368 crfix3: local no-limits switch (parallel Playwright workers share 127.0.0.1)', () => {
   const LOOP = '127.0.0.1';
   const creates = (w: Awaited<ReturnType<typeof load>>, ip: string, n = 40) =>
-    Promise.all(Array.from({ length: n }, () => w.call(`op=create&size=6&tab=${tab()}`, ip)));
+    Promise.all(
+      Array.from({ length: n }, () => w.call(`op=create&size=6&set=classic&tab=${tab()}`, ip)),
+    );
 
   it('preview + ROOMS_LOCAL_NO_LIMITS=1 + loopback: no waiting cap, no create or wrong-join limit', async () => {
     const w = await load();
@@ -567,7 +573,7 @@ describe('SCRUM-368 crfix3: local no-limits switch (parallel Playwright workers 
         { length: 30 },
         () =>
           w.mod.default.fetch(
-            new Request(`https://rooms.test/ws?v=${v}&op=create&size=6&tab=${tab()}`, {
+            new Request(`https://rooms.test/ws?v=${v}&op=create&size=6&set=classic&tab=${tab()}`, {
               headers: {
                 Upgrade: 'websocket',
                 Origin: 'https://bearmatics.pro22.workers.dev',
@@ -589,7 +595,7 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
   /** A started room of `size` pictures; returns the server-side sockets. */
   async function room(size: 6 | 15) {
     const w = await load();
-    const a = await w.call(`op=create&size=${size}&tab=${tab()}`);
+    const a = await w.call(`op=create&size=${size}&set=classic&tab=${tab()}`);
     const b = await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`);
     expect(firstMsg(b)).toBe('state');
     const { room, ctx } = w.rooms.get(codeOf(a))!;
@@ -665,5 +671,103 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
     vi.setSystemTime(Date.now() + 1000);
     await r.msg(by, { t: 'flip', i: g.cards.findIndex((_, k) => !done.has(k)) });
     expect(by.sent.length).toBe(before + 1);
+  });
+});
+
+describe('SCRUM-391: protocol 3, the card set in create and in every state message', () => {
+  type Inner = { state: { set?: string; game: { cards: readonly string[] } | null } };
+  const stateOf = (r: FakeResponse) =>
+    r.webSocket!.got.find((m) => m.t === 'state') as unknown as { s: { set: string } };
+
+  it('the creator picks the set: both seats get it in every state; the board is only its pictures', async () => {
+    for (const set of PEXESO_SETS) {
+      const w = await load();
+      const a = await w.call(`op=create&size=10&set=${set}&tab=${tab()}`);
+      expect(firstMsg(a)).toBe('state');
+      expect(stateOf(a).s.set).toBe(set);
+      const b = await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`);
+      expect(firstMsg(b)).toBe('state');
+      const { room, ctx } = w.rooms.get(codeOf(a))!;
+      const inner = room as unknown as Inner;
+      expect(inner.state.set).toBe(set);
+      const cards = inner.state.game!.cards;
+      expect(cards).toHaveLength(20);
+      for (const p of cards) expect(SET_PICTURES[set]).toContain(p);
+      // what each seat's socket received since: every state carries the set
+      for (const ws of ctx.sockets) {
+        const states = ws.sent.map((m) => JSON.parse(m)).filter((m) => m.t === 'state');
+        expect(states.length).toBeGreaterThan(0);
+        for (const m of states) expect(m.s.set).toBe(set);
+      }
+      // stored with the room
+      expect((ctx.storage.data.get('s') as { set: string }).set).toBe(set);
+    }
+  });
+
+  it('a create without a known set is refused as bad before any room is touched (and does not count)', async () => {
+    const w = await load();
+    for (const bad of [
+      '',
+      '&set=',
+      '&set=Classic',
+      `&set=${PEXESO_SETS[1].toUpperCase()}`,
+      '&set=animals',
+      '&set=classic&set=classic',
+    ]) {
+      const r = await w.call(`op=create&size=6${bad}&tab=${tab()}`);
+      expect(firstMsg(r), bad).toBe('bad');
+      expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.bad);
+    }
+    expect(w.roomCalls()).toBe(0);
+    // none of them took a waiting place or a create of this minute
+    for (let k = 0; k < WAITING_ROOMS_PER_CLIENT; k++)
+      expect(firstMsg(await w.call(`op=create&size=6&set=classic&tab=${tab()}`))).toBe('state');
+  });
+
+  it('an app of protocol 2 gets the version answer ("update"), for create and join', async () => {
+    const w = await load();
+    for (const query of [`op=create&size=6&tab=${tab()}`, `op=join&code=1234&tab=${tab()}`]) {
+      const r = (await w.mod.default.fetch(
+        new Request(`https://rooms.test/ws?v=2&${query}`, {
+          headers: { Upgrade: 'websocket', Origin: 'http://localhost:5173' },
+        }),
+        w.env as never,
+      )) as unknown as FakeResponse;
+      expect(firstMsg(r)).toBe('version');
+      expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.version);
+    }
+    expect(w.roomCalls()).toBe(0);
+  });
+
+  // SCRUM-386 review: checks what the title says (both seats); Play again of such a room is in
+  // room.test.ts (pure deal).
+  it('a room stored before the deploy (no set) is Classic for both seats when they come back', async () => {
+    const w = await load();
+    const creator = tab();
+    const joiner = tab();
+    const a = await w.call(`op=create&size=6&set=${PEXESO_SETS[1]}&tab=${creator}`);
+    const code = codeOf(a);
+    const b = await w.call(`op=join&code=${code}&tab=${joiner}`);
+    expect(firstMsg(b)).toBe('state');
+    // The stored room as protocol 2 wrote it (no set), loaded by a fresh object after a deploy.
+    const stored = structuredClone(w.rooms.get(code)!.ctx.storage.data.get('s')) as Record<
+      string,
+      unknown
+    >;
+    delete stored.set;
+    stored.game = {
+      ...(stored.game as object),
+      cards: SET_PICTURES.classic.slice(0, 6).flatMap((p) => [p, p]),
+    };
+    const ctx = w.rooms.get(code)!.ctx;
+    ctx.storage.data.set('s', stored);
+    ctx.sockets.length = 0;
+    const room = new w.mod.Room(ctx as never, w.env as never);
+    w.rooms.set(code, { ctx, room });
+    await ctx.ready;
+    const back = await w.call(`op=join&code=${code}&tab=${creator}`);
+    expect(stateOf(back).s).toMatchObject({ you: 1, set: 'classic' });
+    const backB = await w.call(`op=join&code=${code}&tab=${joiner}`);
+    expect(stateOf(backB).s).toMatchObject({ you: 2, set: 'classic' });
   });
 });

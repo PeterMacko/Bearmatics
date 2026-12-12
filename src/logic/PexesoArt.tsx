@@ -1,8 +1,11 @@
 // SCRUM-324: the 15 Pexeso card pictures and the card back. One picture per card, drawn on a
 // 64x64 grid. Shapes AND colours differ (fair to colour-blind children); the first five reuse
 // the Small maths motifs (PictureGroup). Original local vectors, no assets or network requests.
+// SCRUM-386: Pokémon ids and the Pokémon card back come from PokemonArt.tsx (licensed files or
+// neutral placeholders); this file only delegates to it.
 import { PictureMotif, type PictureTheme } from '../PictureGroup';
-import type { PexesoPicture } from './pexeso';
+import { isPokemonPicture, type PexesoPicture, type PexesoSet } from './pexeso';
+import { PokemonBack, PokemonFace } from './PokemonArt';
 
 const MOTIFS: Partial<Record<PexesoPicture, PictureTheme>> = {
   bear: 'bears',
@@ -25,6 +28,7 @@ const svgProps = {
 
 /** The face of a card (decorative: the card button carries the name). */
 export function PexesoFace({ picture }: { picture: PexesoPicture }) {
+  if (isPokemonPicture(picture)) return <PokemonFace picture={picture} />;
   const motif = MOTIFS[picture];
   if (motif) return <PictureMotif theme={motif} />;
   return (
@@ -140,8 +144,12 @@ export function PexesoFace({ picture }: { picture: PexesoPicture }) {
   );
 }
 
-/** The back of every card: a yellow bear paw on blue (decorative). */
-export function PexesoBack() {
+/**
+ * The back of every card of a set (decorative). Classic: a yellow bear paw on blue; other sets:
+ * their own back from their art file.
+ */
+export function PexesoBack({ set = 'classic' }: { set?: PexesoSet }) {
+  if (set === 'pokemon') return <PokemonBack />;
   return (
     <svg {...svgProps} stroke="none">
       <path

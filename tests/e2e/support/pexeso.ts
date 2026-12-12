@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { mockAccount, mockLessonApi, mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
@@ -103,3 +103,26 @@ export const signedIn = (page: Page) =>
 
 /** Signed out: the server answers 401 for the account. */
 export const signedOut = (page: Page) => mockSignedOut(page, '401');
+
+/**
+ * SCRUM-386 review: what a finger at the centre of `point` hits: the hit element's tag and
+ * whether it lies in the same `owner` (the card button, the tile's label, the help card) as
+ * `point`. A hit `img` would open the browser's image menu on a long press (save, share, search
+ * the picture), which can take a child out of the app.
+ */
+export const hitAtCentre = (point: Locator, owner: string) =>
+  point.evaluate((el, owner) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      tag: hit?.tagName.toLowerCase() ?? 'nothing',
+      inOwner: !!hit && !!el.closest(owner) && hit.closest(owner) === el.closest(owner),
+    };
+  }, owner);
+
+/** A finger at the centre of `point` hits no image, but its `owner` (or something in it). */
+export async function expectNoImageHit(point: Locator, owner: string, where: string) {
+  const hit = await hitAtCentre(point, owner);
+  expect(hit.tag, where).not.toBe('img');
+  expect(hit.inOwner, `${where}: ${hit.tag} outside ${owner}`).toBe(true);
+}
