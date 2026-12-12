@@ -3,7 +3,9 @@
 Same voice and format as the English words (build_words.py, whose functions this script reuses):
 kokoro-onnx, bf_emma, lang en-gb, speed 0.9, silence trim at -45 dB, loudnorm I=-16:TP=-1.5:LRA=11,
 mono 24 kHz 64 kbps MP3. Synthesized speech only: no clips or sounds from the games or cartoons.
-The ids come from POKEMON_PICTURES in src/logic/pexeso.ts (one source of truth).
+The ids come from POKEMON_PICTURES in src/logic/pexeso.ts (one source of truth). Every take is
+cleaned the same way: Kokoro's short voiced lead-in before a lone word ("a-Togepi") is cut at the
+consonant gap, then the onset-hiss rule of fix_onset.py and, for s-names, the lead-in rule of fix_s.py.
 
 Usage (Kokoro model files next to build_words.py, as for the words; runs offline):
   python scripts/build_pokemon_names.py
@@ -76,7 +78,18 @@ PHONEMES = {
     "diglett": "dˈɪɡlət",  # DIG-lət
 }
 # The input each app file uses (text, or PH + phonemes); an id missing here = the plain name.
-SPELLINGS: dict[str, str] = {}
+# Picked from the --variants checks (Whisper, onset, loudness) and closeness to the target;
+# Peter approves every name by ear.
+SPELLINGS: dict[str, str] = {
+    "pikachu": "Peekachoo",
+    "squirtle": PH + PHONEMES["squirtle"],  # same sound as plain, which lands at -17.1 LUFS
+    "jigglypuff": "Jiggly-puff",
+    "gengar": PH + PHONEMES["gengar"],
+    "eevee": "Eevee!",
+    "togepi": PH + PHONEMES["togepi"],
+    "oddish": "Oddish.",
+    "caterpie": "Caterpee",
+}
 # Onset class overrides for fix_onset's rule (j is an affricate: keep its short burst).
 ONSET = {"jigglypuff": "stop"}
 
@@ -135,8 +148,39 @@ def trim_s_lead(audio: np.ndarray) -> tuple[np.ndarray, int]:
         return audio, 0
     if sum(1 for i in range(run) if lo[i] > 0.5 and db[i] > -35) < 2:
         return audio, 0
-    start = max(0, run - 1) * hiss.FRAME
+    # fix_s keeps one frame before the hiss; skip it when it is still the voiced lead-in.
+    first = run - 1 if run > 0 and lo[run - 1] <= 0.5 else run
+    start = first * hiss.FRAME
     return bw.fade_in(audio[start:], 0.006), start * 1000 // hiss.RATE
+
+
+def cut_lead_in(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
+    """Kokoro's short voiced lead-in before a lone name (heard by Whisper as "A togepi", "The
+    Poliwag", "It's Charmander"): a voiced hump of at most 80 ms in the first 250 ms, then a
+    consonant gap of 20-160 ms (closure or burst/frication), then the stressed vowel (80 ms above
+    -25 dB) at least 3 dB louder than the hump. Every target name is stressed on its first syllable,
+    so a short weaker hump before it is not part of the name. Cut at the quietest frame of the gap.
+    s-names are left to fix_s's rule; a vowel start (Eevee, Oddish) has no gap to cut at."""
+    if pid.startswith(("s", "a", "e", "i", "o", "u")):
+        return audio, 0
+    db, hi, lo = fix_s.classes(audio)
+    n = len(db)
+    s0 = next((i for i in range(min(n, 25)) if db[i] > -30 and lo[i] > 0.5), None)
+    if s0 is None:
+        return audio, 0
+    e = next((i for i in range(s0 + 1, n) if db[i] < -25 or hi[i] > 0.4), n)
+    if not 2 <= e - s0 <= 8:  # a long first vowel is the name's own stressed syllable
+        return audio, 0
+    v = next((i for i in range(e + 2, min(n - 8, e + 17))
+              if all(db[i + k] > -25 and hi[i + k] < 0.4 for k in range(8))), None)
+    if v is None or db[v:v + 8].max() < db[s0:e].max() + 3:
+        return audio, 0
+    gap = range(e, v)
+    quietest = min(gap, key=lambda i: db[i])
+    # A closure (silence) in the gap: cut there. Lead-in vowel straight into aspiration ("a-tToh"):
+    # cut where the noise starts, so no voiced tail of the lead-in stays.
+    cut = quietest if db[quietest] < -30 else next((i for i in gap if hi[i] > 0.4), quietest)
+    return bw.fade_in(audio[cut * hiss.FRAME:], 0.005), cut * 10
 
 
 def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
@@ -146,11 +190,12 @@ def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
                                      is_phonemes=is_ph)
     assert rate == bw.RATE
     audio = bw.trim_silence(np.asarray(samples, np.float32))
+    audio, lead_ms = cut_lead_in(audio, pid)
     audio, onset_ms = trim_onset(audio, pid)
     s_ms = 0
     if pid.startswith("s"):
         audio, s_ms = trim_s_lead(audio)
-    return audio, {"onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms}
+    return audio, {"lead_in_cut_ms": lead_ms, "onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms}
 
 
 def lufs(path: Path) -> float:
@@ -166,23 +211,23 @@ def initial_burst_db(a: np.ndarray, pid: str) -> float | None:
     if not pid.startswith(("p", "t", "k", "c")) or pid.startswith("ch"):
         return None
     db, hi, lo = fix_s.classes(a)
-    first_voiced = int(np.argmax((db > -40) & (lo > 0.35)))
-    burst = [db[i] for i in range(first_voiced) if hi[i] > 0.3]
+    first_voiced = int(np.argmax((db > -30) & (lo > 0.5)))  # not the quiet closure murmur
+    burst = [db[i] for i in range(first_voiced) if lo[i] <= 0.5]
     return round(float(max(burst)), 1) if burst else -99.0
 
 
 def trailing(a: np.ndarray, phonemes: str) -> dict | None:
-    """After a final stop/fricative: a voiced hump within 10 dB of the peak after a dip of more than
-    40 dB ("Diglett-a"). None when the name ends in a vowel or l (no final release to check)."""
+    """A trailing vowel after the final stop/fricative ("Diglett-a"): the last loud voiced frame
+    (within 10 dB of the peak) comes after a dip of more than 40 dB and no burst/frication follows
+    it, so the final consonant was not the end. None when the name ends in a vowel or l."""
     if phonemes.rstrip(" .!?ˈˌː")[-1:] not in set("ptkbdɡsʃf"):
         return None
-    db, _, lo = fix_s.classes(a)
-    loud = np.where(db > -10)[0]
-    for i in range(int(loud[0]) + 1, len(db)):
-        if db[i] < -40:
-            later = [j for j in range(i + 1, len(db)) if db[j] > -10 and lo[j] > 0.35]
-            if later:
-                return {"dip_ms": i * 10, "hump_ms": later[0] * 10, "end_ms": len(db) * 10}
+    db, hi, _ = fix_s.classes(a)
+    last = max(i for i in range(len(db)) if db[i] > -10 and hi[i] < 0.4)
+    dips = [i for i in range(max(0, last - 55), last) if db[i] < -40]
+    noise_after = any(hi[j] > 0.3 and db[j] > -45 for j in range(last + 1, len(db)))
+    if dips and not noise_after:
+        return {"dip_ms": dips[-1] * 10, "hump_ms": last * 10, "end_ms": len(db) * 10}
     return None
 
 
@@ -234,7 +279,7 @@ class Checker:
             flags.append("duration")
         if abs(row["lufs"] + 16) > 1:
             flags.append("loudness")
-        if hiss_frames >= 3:
+        if hiss_frames * 10 > fix_onset.KEEP_MS[ONSET.get(pid, fix_onset.onset_class(pid))] + 10:
             flags.append("onset hiss")
         if row["burst_db"] is not None and row["burst_db"] < -40:
             flags.append("weak first stop")
