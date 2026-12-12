@@ -1,8 +1,8 @@
 // Logic: the bear path, patterns and Pexeso.
 
 // SCRUM-386: the Pokémon card names are their official names, the same in both languages
-// (screen readers read them as the card's name).
-const pokemonNames = {
+// (screen readers read them as the card's name). SCRUM-399: English levels 4-5 show the same names.
+export const pokemonNames = {
   pikachu: 'Pikachu',
   charmander: 'Charmander',
   squirtle: 'Squirtle',
