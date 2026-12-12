@@ -14,7 +14,7 @@ const COURSES = [
   { slug: 'small-maths', name: { en: 'Small maths', sk: 'Malá matematika' }, levels: 3 },
   { slug: 'maths', name: { en: 'Maths', sk: 'Matematika' }, levels: 7 },
   { slug: 'logic', name: { en: 'Logic', sk: 'Logika' }, levels: 8 },
-  { slug: 'english', name: { en: 'English', sk: 'Angličtina' }, levels: 3 },
+  { slug: 'english', name: { en: 'English', sk: 'Angličtina' }, levels: 5 }, // SCRUM-395: + 4-5
   { slug: 'word-search', name: { en: 'Word search', sk: 'Osemsmerovka' }, levels: 3 },
 ] as const;
 const LEVEL = { en: 'Level', sk: 'Úroveň' };

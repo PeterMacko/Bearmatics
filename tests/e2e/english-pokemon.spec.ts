@@ -1,0 +1,449 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { POKEMON_PICTURES } from '../../src/logic/pexeso';
+import { pokemonNames } from '../../src/i18n/logic';
+import { DEVICE, type Device } from './support/devices';
+import { mockApi } from './support/mockApi';
+
+// SCRUM-399: English levels 4-5 "Pokémon names" (AC1-AC3, AC6). The name files come from another
+// branch (SCRUM-395 audio), so name plays are answered with an existing word file here.
+
+type Lang = 'en' | 'sk';
+const COPY = {
+  en: {
+    course: 'English',
+    level: 'Level',
+    start: 'Let’s listen',
+    picture: 'Which Pokémon is this?',
+  },
+  sk: {
+    course: 'Angličtina',
+    level: 'Úroveň',
+    start: 'Poďme počúvať',
+    picture: 'Ktorý Pokémon je to?',
+  },
+} as const;
+const TITLES = {
+  en: { 4: 'Pokémon names: 2 names', 5: 'Pokémon names: 4 names' },
+  sk: { 4: 'Mená Pokémonov: 2 mená', 5: 'Mená Pokémonov: 4 mená' },
+} as const;
+const WORD_FILE = readFileSync('public/audio/words/seven.mp3');
+const NAMES = POKEMON_PICTURES.map((id) => pokemonNames[id]);
+
+/** Every defined device (Peter's test scope, SCRUM-71) plus the foldable with browser bars. */
+const DEVICES: Device[] = [
+  DEVICE.phone,
+  DEVICE.phone360,
+  DEVICE.smallPhone,
+  DEVICE.phoneLandscape,
+  DEVICE.smallPhoneLandscape,
+  DEVICE.tablet,
+  DEVICE.tabletLandscape,
+  DEVICE.foldable,
+  DEVICE.foldableBrowserBar,
+  DEVICE.foldableVivaldi,
+  DEVICE.wideShort,
+  DEVICE.wideShortSmall,
+  DEVICE.desktop,
+];
+
+/**
+ * A page on `device`: plays are recorded (`window.played`, paths) and the name and word files are
+ * answered with a word file, or fail when `failing()` says so.
+ */
+async function lessonPage(browser: Browser, device: Device, signedIn = false) {
+  const context = await browser.newContext({
+    viewport: { width: device.width, height: device.height },
+    hasTouch: device.touch,
+  });
+  await context.addInitScript(() => {
+    const w = window as unknown as { played: string[] };
+    w.played = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      w.played.push(new URL(this.src).pathname);
+      return play.call(this);
+    };
+  });
+  const page = await context.newPage();
+  if (signedIn)
+    await mockApi(page, {
+      nickname: 'Abcdefghijkl',
+      points: 1234,
+      streak: 5,
+      frozen: false,
+      today: true,
+    });
+  const state = { fail: false };
+  await page.route('**/audio/**/*.mp3', (route) =>
+    state.fail && route.request().resourceType() === 'media'
+      ? route.abort()
+      : route.fulfill({ body: WORD_FILE, contentType: 'audio/mpeg' }),
+  );
+  return { page, state };
+}
+
+const played = (page: Page) =>
+  page.evaluate(() => (window as unknown as { played: string[] }).played);
+
+/** Opens `/lang/english/level` and starts a lesson (5 questions when `five`). */
+async function start(page: Page, lang: Lang, level: 1 | 4 | 5, five = false) {
+  await page.goto(`/${lang}/english/${level}`);
+  await expect(
+    page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${level} ·`) }),
+  ).toBeChecked();
+  if (five) {
+    await page.locator('.session-options label').first().click();
+    await expect(page.locator('.session-options input').first()).toBeChecked();
+  }
+  await page.getByRole('button', { name: COPY[lang].start }).click();
+  await expect(page.locator('.word-option').first()).toBeVisible();
+}
+
+const target = (page: Page) => page.locator('.names-picture').getAttribute('data-picture');
+const ids = (page: Page) =>
+  page
+    .locator('.name-options .word-option')
+    .evaluateAll((els) => els.map((b) => b.getAttribute('data-name')));
+
+/** Layout numbers of the lesson on screen (AC6): page scroll, box/text overlaps, sizes, lines. */
+function measure(page: Page) {
+  return page.evaluate(() => {
+    const de = document.documentElement;
+    const shown = (el: Element | null): el is HTMLElement => {
+      if (!el) return false;
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return (
+        s.display !== 'none' &&
+        s.visibility !== 'hidden' &&
+        r.width > 1 &&
+        r.height > 1 &&
+        !s.clipPath.includes('inset(50%)')
+      );
+    };
+    type Item = { name: string; r: DOMRect };
+    const boxes: Item[] = [];
+    const texts: Item[] = [];
+    const box = (el: Element | null, name: string) =>
+      shown(el) && boxes.push({ name, r: el.getBoundingClientRect() });
+    const text = (el: Element | null, name: string) => {
+      if (!shown(el)) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const r of range.getClientRects())
+        if (r.width > 0.5 && r.height > 0.5) texts.push({ name, r });
+    };
+    box(document.querySelector('.names-picture'), 'picture');
+    box(document.querySelector('.speaker-button'), 'speaker');
+    box(document.querySelector('.companion .bear'), 'bear');
+    document.querySelectorAll('.word-option').forEach((b, i) => box(b, `button${i}`));
+    box(document.querySelector('.answer-actions .answer-button'), 'check');
+    document
+      .querySelectorAll('.app-bar > :not(.app-bar-end), .app-bar-end > *')
+      .forEach((b, i) => box(b, `bar${i}`));
+    text(document.querySelector('.exercise-position'), 'position');
+    text(document.querySelector('.feedback'), 'feedback');
+    text(document.querySelector('.practice h2'), 'heading');
+    const hit = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const overlaps: string[] = [];
+    const all = [...boxes, ...texts];
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++)
+        if (all[i].name !== all[j].name && hit(all[i].r, all[j].r))
+          overlaps.push(`${all[i].name}/${all[j].name}`);
+    const buttons = [...document.querySelectorAll<HTMLElement>('.word-option')];
+    const check = document.querySelector('.answer-actions .answer-button')!.getBoundingClientRect();
+    const picture = document.querySelector('.names-picture')?.getBoundingClientRect();
+    return {
+      scroll: de.scrollHeight - de.clientHeight,
+      sideScroll: de.scrollWidth - de.clientWidth,
+      overlaps: [...new Set(overlaps)],
+      smallest: Math.min(...buttons.map((b) => Math.min(b.offsetWidth, b.offsetHeight))),
+      oneLine: buttons.every((b) => {
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size <= 1;
+      }),
+      checkInView: check.top + scrollY >= 0 && check.bottom + scrollY <= de.clientHeight + 0.5,
+      picture: picture ? Math.round(Math.min(picture.width, picture.height)) : 0,
+    };
+  });
+}
+type Layout = Awaited<ReturnType<typeof measure>>;
+
+/** What is wrong with a names lesson's layout, compared with level 1 at the same device. */
+function problems(layout: Layout, level1Scroll: number, { bigText = false } = {}) {
+  const out: string[] = [];
+  if (layout.scroll > level1Scroll)
+    out.push(`page scroll ${layout.scroll} > level 1 ${level1Scroll}`);
+  if (layout.sideScroll > 0) out.push(`side scroll ${layout.sideScroll}`);
+  // At 200% text the position line's taller line box touches the parts above and below it by
+  // 1-3 px on level 1 too (Firefox); boxes must still never overlap.
+  const overlaps = bigText
+    ? layout.overlaps.filter((o) => !o.includes('position'))
+    : layout.overlaps;
+  if (overlaps.length) out.push(`overlaps ${overlaps.join(', ')}`);
+  if (layout.smallest < 48) out.push(`button ${layout.smallest} px`);
+  // Long words may wrap at 200% text, as on levels 1-2.
+  if (!bigText && !layout.oneLine) out.push('a name wraps');
+  if (!bigText && !layout.checkInView) out.push('Check below the fold');
+  return out;
+}
+
+const settle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200))),
+      ),
+  );
+
+/** Level 1's page scroll at this device: the reference (levels 1-3 are unchanged). */
+async function level1Scroll(browser: Browser, device: Device, lang: Lang, big = false) {
+  const { page } = await lessonPage(browser, device);
+  await start(page, lang, 1);
+  if (big) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await settle(page);
+  const { scroll } = await measure(page);
+  await page.context().close();
+  return scroll;
+}
+
+test.describe('AC1 menu and addresses', () => {
+  for (const lang of ['en', 'sk'] as const)
+    test(`the English menu shows levels 4 and 5 (${lang}); their addresses open them`, async ({
+      page,
+    }) => {
+      await page.goto(`/${lang}/english`);
+      for (const level of [4, 5] as const)
+        await expect(
+          page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${level} ·`) }),
+        ).toHaveAccessibleName(new RegExp(TITLES[lang][level]));
+      await page.goto(`/${lang}/english/${lang === 'sk' ? 4 : 5}`);
+      await expect(
+        page.getByRole('radio', {
+          name: new RegExp(`^${COPY[lang].level} ${lang === 'sk' ? 4 : 5} ·`),
+        }),
+      ).toBeChecked();
+      await page.goto(`/${lang}/english/6`);
+      await expect.poll(() => page.evaluate(() => location.pathname)).toBe(`/${lang}/english`);
+    });
+});
+
+test.describe('AC2 name buttons', () => {
+  for (const level of [4, 5] as const)
+    test(`level ${level}: every question shows ${level === 4 ? 2 : 4} different names, one is the Pokémon shown`, async ({
+      browser,
+    }) => {
+      const { page } = await lessonPage(browser, DEVICE.phone);
+      await start(page, 'en', level, true);
+      for (let i = 0; i < 5; i++) {
+        const shown = await target(page);
+        const names = await ids(page);
+        expect(names).toHaveLength(level === 4 ? 2 : 4);
+        expect(new Set(names).size).toBe(names.length);
+        expect(names).toContain(shown);
+        for (const id of names) expect(POKEMON_PICTURES).toContain(id);
+        await page.locator(`.word-option[data-name="${shown}"]`).click();
+        await page.locator('.answer-button').click();
+        await page.locator('.answer-button').click(); // Next / See how you did
+      }
+      await expect(page.locator('.summary')).toBeVisible();
+      await page.context().close();
+    });
+});
+
+test.describe('AC3 sound and answers', () => {
+  test('nothing plays on Start; a tapped name plays its own file; Next is quiet', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.phone);
+    await start(page, 'en', 5);
+    expect(await played(page)).toEqual([]);
+    const [first, second] = await ids(page);
+    await page.locator(`.word-option[data-name="${first}"]`).click();
+    await page.locator(`.word-option[data-name="${second}"]`).click();
+    expect(await played(page)).toEqual([
+      `/audio/pokemon/${first}.mp3`,
+      `/audio/pokemon/${second}.mp3`,
+    ]);
+    await expect(page.locator(`.word-option[data-name="${second}"]`)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.locator(`.word-option[data-name="${await target(page)}"]`).click();
+    await page.locator('.answer-button').click();
+    const before = (await played(page)).length;
+    await page.locator('.answer-button').click(); // Next word
+    await expect(page.locator('.exercise-position')).toContainText('2');
+    expect(await played(page)).toHaveLength(before);
+    await page.context().close();
+  });
+
+  test('a failed play shows the could-not-play line; Try again plays the name again', async ({
+    browser,
+  }) => {
+    const { page, state } = await lessonPage(browser, DEVICE.smallPhone);
+    await start(page, 'en', 5);
+    state.fail = true;
+    const [, tapped] = await ids(page);
+    await page.locator(`.word-option[data-name="${tapped}"]`).click();
+    await expect(page.getByRole('alert')).toContainText('The word could not play.');
+    state.fail = false;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect((await played(page)).slice(-2)).toEqual([
+      `/audio/pokemon/${tapped}.mp3`,
+      `/audio/pokemon/${tapped}.mp3`,
+    ]);
+    await page.context().close();
+  });
+
+  test('a wrong name can be tried again; the right one then counts', async ({ browser }) => {
+    const { page } = await lessonPage(browser, DEVICE.phone);
+    await start(page, 'en', 4);
+    const shown = await target(page);
+    const wrong = (await ids(page)).find((id) => id !== shown)!;
+    await page.locator(`.word-option[data-name="${wrong}"]`).click();
+    await page.locator('.answer-button').click();
+    await expect(page.locator(`.word-option[data-name="${wrong}"]`)).toHaveAttribute(
+      'data-state',
+      'incorrect',
+    );
+    await expect(page.getByRole('status')).toContainText('Not quite');
+    await page.locator(`.word-option[data-name="${shown}"]`).click();
+    await page.locator('.answer-button').click();
+    await expect(page.locator(`.word-option[data-name="${shown}"]`)).toHaveAttribute(
+      'data-state',
+      'correct',
+    );
+    await page.context().close();
+  });
+});
+
+test.describe('AC6 picture and layout', () => {
+  test('the picture is named neutrally; no Pokémon name outside the name buttons', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.phone);
+    for (const lang of ['en', 'sk'] as const) {
+      await start(page, lang, 5);
+      await expect(page.getByRole('img', { name: COPY[lang].picture, exact: true })).toBeVisible();
+      // Text and accessible names of everything but the name buttons' group say no name.
+      const withoutGroup = await page.evaluate(() => {
+        const main = document.querySelector('main')!.cloneNode(true) as HTMLElement;
+        main.querySelector('.name-options')?.remove();
+        return [
+          main.textContent,
+          ...[...main.querySelectorAll('*')].flatMap((el) => [
+            el.getAttribute('aria-label'),
+            el.getAttribute('alt'),
+            el.getAttribute('title'),
+          ]),
+        ].join(' ');
+      });
+      for (const name of NAMES) expect(withoutGroup).not.toContain(name);
+    }
+    await page.context().close();
+  });
+
+  for (const device of DEVICES)
+    test(`fits ${device.name} ${device.width}x${device.height}: no new scroll, no overlap, names on one line (EN/SK, failed play)`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      for (const lang of ['en', 'sk'] as const) {
+        const reference = await level1Scroll(browser, device, lang);
+        for (const level of [4, 5] as const) {
+          const { page, state } = await lessonPage(browser, device);
+          await start(page, lang, level);
+          await settle(page);
+          const layout = await measure(page);
+          expect(problems(layout, reference), `${lang} L${level} start`).toEqual([]);
+          // Targets of the layout proposal: the picture is the main element.
+          if (device === DEVICE.phoneLandscape) expect(layout.picture).toBeGreaterThanOrEqual(150);
+          if (device === DEVICE.smallPhoneLandscape)
+            expect(layout.picture).toBeGreaterThanOrEqual(120);
+          // The failed-play line with Try again (after a tap on a name).
+          state.fail = true;
+          await page.locator('.word-option').nth(1).click();
+          await expect(page.getByRole('alert')).toBeVisible();
+          await settle(page);
+          expect(problems(await measure(page), reference), `${lang} L${level} failed play`).toEqual(
+            [],
+          );
+          await page.context().close();
+        }
+      }
+    });
+
+  for (const device of [DEVICE.smallPhone, DEVICE.wideShort])
+    test(`signed in with a 12-character nickname, ${device.name}: no new scroll or overlap`, async ({
+      browser,
+    }) => {
+      const reference = await (async () => {
+        const { page } = await lessonPage(browser, device, true);
+        await start(page, 'sk', 1);
+        await settle(page);
+        const { scroll } = await measure(page);
+        await page.context().close();
+        return scroll;
+      })();
+      for (const level of [4, 5] as const) {
+        const { page } = await lessonPage(browser, device, true);
+        await start(page, 'sk', level);
+        await expect(page.locator('.app-bar')).toContainText('Abcdefghijkl');
+        await settle(page);
+        expect(problems(await measure(page), reference), `L${level}`).toEqual([]);
+        await page.context().close();
+      }
+    });
+
+  for (const device of [DEVICE.smallPhone, DEVICE.phone, DEVICE.wideShort])
+    test(`200% text at ${device.name}: no more scroll than level 1, boxes never overlap`, async ({
+      browser,
+    }) => {
+      test.setTimeout(90_000);
+      for (const lang of ['en', 'sk'] as const) {
+        const reference = await level1Scroll(browser, device, lang, true);
+        const { page } = await lessonPage(browser, device);
+        await start(page, lang, 5);
+        await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+        await settle(page);
+        expect(problems(await measure(page), reference, { bigText: true }), lang).toEqual([]);
+        await page.context().close();
+      }
+    });
+
+  // Negative controls: each layout check above fails on an injected defect (CSS with !important).
+  test('the layout checks catch an overlap, extra scroll, small buttons and a wrapped name', async ({
+    browser,
+  }) => {
+    const device = DEVICE.smallPhone;
+    const reference = await level1Scroll(browser, device, 'en');
+    const cases: [string, string, RegExp][] = [
+      ['.names-picture { top: 150px !important; }', 'overlap', /overlaps .*picture/],
+      ['.names-practice form { padding-bottom: 160px !important; }', 'scroll', /page scroll/],
+      [
+        '.name-options { width: 100px !important; min-width: 0 !important; }',
+        'small buttons',
+        /button \d+ px/,
+      ],
+      ['.name-options .word-option { font-size: 40px !important; }', 'wrap', /a name wraps/],
+    ];
+    for (const [css, what, expected] of cases) {
+      const { page } = await lessonPage(browser, device);
+      await start(page, 'en', 5);
+      await settle(page);
+      expect(problems(await measure(page), reference), `clean before ${what}`).toEqual([]);
+      await page.addStyleTag({ content: css });
+      await settle(page);
+      expect(problems(await measure(page), reference).join(' | '), what).toMatch(expected);
+      await page.context().close();
+    }
+  });
+});
