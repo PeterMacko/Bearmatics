@@ -1,0 +1,230 @@
+// SCRUM-399: English levels 4-5 "Pokémon names" through the whole app (menu, lesson, review,
+// summary). The name files come from another branch, so play() is mocked here.
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import App from '../App';
+import { POKEMON_PICTURES } from '../logic/pexeso';
+import { button } from '../testing/ui';
+import { pokemonName } from './pokemonNames';
+
+let played: string[] = [];
+let failPlay = false;
+
+beforeEach(() => {
+  played = [];
+  failPlay = false;
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    played.push(new URL(this.src).pathname);
+    return failPlay ? Promise.reject(new Error('blocked')) : Promise.resolve();
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+const nameButtons = () => [...document.querySelectorAll<HTMLButtonElement>('.name-options button')];
+const nameButton = (id: string) => nameButtons().find((b) => b.dataset.name === id)!;
+const picture = () => screen.getByRole('img', { name: 'Which Pokémon is this?' });
+/** The Pokémon shown (tests only: the picture's data attribute, never its accessible name). */
+const target = () => picture().dataset.picture!;
+
+async function startNames(level: 4 | 5, size = '5 exercises') {
+  render(<App />);
+  fireEvent.click(button('English'));
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level} `) }));
+  fireEvent.click(screen.getByRole('radio', { name: size }));
+  await act(async () => fireEvent.click(button(/Let’s listen/)));
+}
+
+async function answer(id: string) {
+  await act(async () => fireEvent.click(nameButton(id)));
+  await act(async () => fireEvent.click(button('Check answer')));
+}
+
+test('menu: English levels 4 and 5 with their names in both languages', () => {
+  render(<App />);
+  fireEvent.click(button('English'));
+  expect(screen.getByRole('radio', { name: /^Level 4 / }).closest('label')).toHaveTextContent(
+    'Pokémon names: 2 names',
+  );
+  expect(screen.getByRole('radio', { name: /^Level 5 / }).closest('label')).toHaveTextContent(
+    'Pokémon names: 4 names',
+  );
+});
+
+test('menu in Slovak: the same levels with their Slovak names', () => {
+  render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
+  fireEvent.click(button('Angličtina'));
+  expect(screen.getByRole('radio', { name: /^Úroveň 4 / }).closest('label')).toHaveTextContent(
+    'Mená Pokémonov: 2 mená',
+  );
+  expect(screen.getByRole('radio', { name: /^Úroveň 5 / }).closest('label')).toHaveTextContent(
+    'Mená Pokémonov: 4 mená',
+  );
+});
+
+test('level 4: a picture, 2 name buttons (one is the Pokémon shown), nothing plays on Start', async () => {
+  await startNames(4);
+  expect(played).toEqual([]);
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Choose the right name');
+  expect(screen.getByText('Level 4')).toBeInTheDocument();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('max', '5');
+  expect(screen.getByRole('group', { name: 'Names' })).toBe(
+    document.querySelector('.name-options'),
+  );
+  expect(nameButtons()).toHaveLength(2);
+  expect(nameButtons().map((b) => b.dataset.name)).toContain(target());
+  for (const b of nameButtons())
+    expect(b).toHaveTextContent(pokemonName(b.dataset.name as 'eevee'));
+  // No speaker: the target's name is heard only from its own button.
+  expect(screen.queryByRole('button', { name: 'Play the word again' })).toBeNull();
+});
+
+test('level 5: 4 different name buttons on every question, the Pokémon shown among them', async () => {
+  await startNames(5);
+  for (let i = 1; i <= 5; i++) {
+    const ids = nameButtons().map((b) => b.dataset.name);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids).toContain(target());
+    await answer(target());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+  }
+  expect(document.querySelector('.summary')).not.toBeNull();
+});
+
+test('nothing but the name buttons says which Pokémon it is (accessible names and text)', async () => {
+  await startNames(5);
+  const names = POKEMON_PICTURES.map((id) => new RegExp(pokemonName(id), 'i'));
+  const grid = document.querySelector('.name-options')!;
+  expect(picture()).toHaveAccessibleName('Which Pokémon is this?');
+  for (const el of document.body.querySelectorAll('*')) {
+    if (grid.contains(el)) continue;
+    const ownText = [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+      .join(' ');
+    const labels = ['aria-label', 'alt', 'title', 'aria-description']
+      .map((a) => el.getAttribute(a) ?? '')
+      .join(' ');
+    for (const name of names) {
+      expect(ownText).not.toMatch(name);
+      expect(labels).not.toMatch(name);
+    }
+  }
+});
+
+test('tapping a name plays its file and selects it; one at a time; the playing button lights', async () => {
+  await startNames(5);
+  const [first, second] = nameButtons();
+  await act(async () => fireEvent.click(first));
+  expect(played).toEqual([`/audio/pokemon/${first.dataset.name}.mp3`]);
+  expect(first).toHaveAttribute('aria-pressed', 'true');
+  expect(first).toHaveAttribute('data-playing', 'true');
+  await act(async () => fireEvent.click(second));
+  expect(played.at(-1)).toBe(`/audio/pokemon/${second.dataset.name}.mp3`);
+  expect(first).toHaveAttribute('aria-pressed', 'false');
+  expect(first).toHaveAttribute('data-playing', 'false');
+  expect(second).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Peter: names ignore the feedback-sound mute (like English words)', async () => {
+  await startNames(4);
+  fireEvent.click(button('Settings'));
+  await act(async () => fireEvent.click(document.querySelector('.sound-toggle')!));
+  expect(document.querySelector('.sound-toggle')).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(button('Close settings'));
+  await act(async () => fireEvent.click(nameButtons()[0]));
+  expect(played).toEqual([`/audio/pokemon/${nameButtons()[0].dataset.name}.mp3`]);
+});
+
+test('a failed play shows the could-not-play line; Try again replays the last tapped name', async () => {
+  await startNames(5);
+  failPlay = true;
+  const [, tapped] = nameButtons();
+  await act(async () => fireEvent.click(tapped));
+  expect(screen.getByRole('alert')).toHaveTextContent('The word could not play.');
+  failPlay = false;
+  await act(async () => fireEvent.click(button('Try again')));
+  expect(played).toEqual([
+    `/audio/pokemon/${tapped.dataset.name}.mp3`,
+    `/audio/pokemon/${tapped.dataset.name}.mp3`,
+  ]);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('Check without a name asks to choose first and is not a mistake', async () => {
+  await startNames(4);
+  await act(async () => fireEvent.click(button('Check answer')));
+  expect(screen.getByRole('status')).toHaveTextContent('Choose a name first.');
+  await answer(target());
+  expect(screen.getByRole('status')).toHaveTextContent('That’s it! Nicely done.');
+});
+
+test('wrong answer: try again; the Pokémon returns in review; first tries only; nothing plays on Next or review', async () => {
+  await startNames(5);
+  const missed = target();
+  const wrong = nameButtons().find((b) => b.dataset.name !== missed)!;
+  await answer(wrong.dataset.name!);
+  expect(screen.getByRole('status')).toHaveTextContent('Not quite. Have another try');
+  expect(wrong).toHaveAttribute('data-state', 'incorrect');
+  await answer(missed);
+  expect(button(/Next word/)).toHaveFocus();
+  const taps = played.length;
+  for (let i = 2; i <= 5; i++) {
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: /Next word|Review tricky ones/ })),
+    );
+    // A new question starts quiet and focuses its first name button.
+    expect(played).toHaveLength(taps + (i - 2));
+    expect(nameButtons()[0]).toHaveFocus();
+    await answer(target());
+  }
+  await act(async () => fireEvent.click(button(/Review tricky ones/)));
+  expect(played).toHaveLength(taps + 4);
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+    'Let’s listen to these again',
+  );
+  expect(target()).toBe(missed);
+  await answer(missed);
+  await act(async () => fireEvent.click(button(/See how you did/)));
+  expect(screen.getByText('4 / 5')).toBeInTheDocument();
+  expect(screen.getByText('5 words completed')).toBeInTheDocument();
+  expect(screen.getByText('Your English course')).toBeInTheDocument();
+});
+
+test('Back with a chosen name asks before leaving; leaving returns to the English home', async () => {
+  await startNames(4);
+  await act(async () => fireEvent.click(nameButtons()[0]));
+  fireEvent.click(button('Choose level'));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  fireEvent.click(button('Choose a new trail'));
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Which level shall we try?');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
+test('Play again: a new names lesson of the same level at its first question, quiet', async () => {
+  await startNames(4);
+  while (!document.querySelector('.summary')) {
+    await answer(target());
+    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+  }
+  const before = played.length;
+  await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
+  expect(screen.getByText('Word 1 of 5')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Choose the right name');
+  expect(nameButtons()).toHaveLength(2);
+  expect(played).toHaveLength(before);
+});
+
+test('levels 1-2 keep their speaker and word files (names do not change the word URLs)', async () => {
+  render(<App />);
+  fireEvent.click(button('English'));
+  fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+  await act(async () => fireEvent.click(button(/Let’s listen/)));
+  expect(played).toHaveLength(1);
+  expect(played[0]).toMatch(/^\/audio\/words\/[a-z]+\.mp3$/);
+  expect(button('Play the word again')).toBeInTheDocument();
+  expect(document.querySelector('.names-picture')).toBeNull();
+});

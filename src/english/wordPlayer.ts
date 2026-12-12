@@ -18,6 +18,11 @@ function wordUrl(word: string): string {
   return `${import.meta.env.BASE_URL}audio/words/${audioFile(word)}.mp3`;
 }
 
+/** SCRUM-399: the spoken name of a Pokémon (English levels 4-5), by its picture id. */
+export function pokemonNameUrl(id: string): string {
+  return `${import.meta.env.BASE_URL}audio/pokemon/${id}.mp3`;
+}
+
 /**
  * Plays recorded English words. One shared element: a new word stops the one playing, so
  * words never overlap. Words ignore the feedback-sound mute (they are the exercise itself).
@@ -46,12 +51,15 @@ export class WordPlayer {
     return audio;
   }
 
-  /** Must run from a tap/click or after the Start tap so the browser allows playback. */
-  async play(word: string): Promise<boolean> {
+  /**
+   * Must run from a tap/click or after the Start tap so the browser allows playback. `url`: the
+   * clip's file when it is not the English word file (SCRUM-399 Pokémon names).
+   */
+  async play(word: string, url: string = wordUrl(word)): Promise<boolean> {
     const revision = ++this.revision;
     const audio = this.element();
     audio.pause();
-    audio.src = wordUrl(word);
+    audio.src = url;
     audio.currentTime = 0;
     this.emit(word, false);
     const finished = () => {
@@ -92,11 +100,11 @@ export class WordPlayer {
     this.emit(null, false);
   }
 
-  /** Warm the browser cache for the next words without playing them. */
-  preload(words: readonly string[]): void {
+  /** Warm the browser cache for the next words without playing them (`urlOf`: as in play). */
+  preload(words: readonly string[], urlOf: (word: string) => string = wordUrl): void {
     if (typeof document === 'undefined') return;
     for (const word of words) {
-      const href = wordUrl(word);
+      const href = urlOf(word);
       if (document.head.querySelector(`link[data-word-preload="${href}"]`)) continue;
       const link = document.createElement('link');
       link.rel = 'prefetch';
@@ -121,7 +129,7 @@ export function useWordPlayer(factory?: () => AudioLike) {
     playing: null,
     failed: false,
   });
-  const lastWord = useRef<string | null>(null);
+  const lastWord = useRef<{ word: string; url?: string } | null>(null);
   useEffect(() => {
     const unsubscribe = player.subscribe(setState);
     return () => {
@@ -129,17 +137,21 @@ export function useWordPlayer(factory?: () => AudioLike) {
       player.dispose();
     };
   }, [player]);
-  const play = (word: string) => {
-    lastWord.current = word;
-    return player.play(word);
+  const play = (word: string, url?: string) => {
+    lastWord.current = { word, url };
+    return player.play(word, url);
   };
   return {
     playing: state.playing,
     failed: state.failed,
     play,
-    retry: () => (lastWord.current ? player.play(lastWord.current) : Promise.resolve(false)),
+    retry: () =>
+      lastWord.current
+        ? player.play(lastWord.current.word, lastWord.current.url)
+        : Promise.resolve(false),
     stop: () => player.stop(),
-    preload: (words: readonly string[]) => player.preload(words),
+    preload: (words: readonly string[], urlOf?: (word: string) => string) =>
+      player.preload(words, urlOf),
   };
 }
 
@@ -152,9 +164,10 @@ export function useWordPlayer(factory?: () => AudioLike) {
 export function useWordSound() {
   const [source, setSource] = useState<PlaySource | null>(null);
   const words = useWordPlayer();
-  const play = (from: PlaySource, word: string) => {
+  /** `url`: the clip when it is not the English word file (SCRUM-399 Pokémon names). */
+  const play = (from: PlaySource, word: string, url?: string) => {
     setSource(from);
-    void words.play(word);
+    void words.play(word, url);
   };
   return {
     ...words,

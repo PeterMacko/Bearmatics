@@ -29,7 +29,7 @@ describe('screen addresses (SCRUM-380)', () => {
       small: [1, 2, 3],
       math: [1, 2, 3, 4, 5, 6, 7],
       logic: [1, 2, 3, 4, 5, 6, 7, 8],
-      english: [1, 2, 3],
+      english: [1, 2, 3, 4, 5],
       wordsearch: [1, 2, 3],
     });
   });
@@ -81,7 +81,7 @@ describe('screen addresses (SCRUM-380)', () => {
     ['/en/logic/99/play', '/en/logic'],
     ['/en/small-maths/4', '/en/small-maths'],
     ['/en/maths/8', '/en/maths'],
-    ['/sk/english/4', '/sk/english'],
+    ['/sk/english/6', '/sk/english'],
     ['/sk/word-search/4', '/sk/word-search'],
     ['/en/logic/', '/en/logic'],
     ['/en/logic/6/', '/en/logic/6'],

@@ -34,7 +34,7 @@ describe('multiplier rows (SCRUM-202)', () => {
     const easy = [
       ['small', [1, 2]],
       ['math', [1, 2, 3]],
-      ['english', [1, 2]],
+      ['english', [1, 2, 4]], // SCRUM-395: English 4 = Pokémon names, 2 names
     ] as const;
     for (const [course, levels] of easy)
       for (const level of levels)
@@ -51,17 +51,18 @@ describe('multiplier rows (SCRUM-202)', () => {
       ['math', 6],
       ['math', 7],
       ['english', 3],
+      ['english', 5], // SCRUM-395: Pokémon names, 4 names
     ] as const)
       expect(
         [1, 2, 3, 4, 5, 6, 50].map((play) => multiplierFor(course, level, play)),
         `${course} ${level}`,
       ).toEqual([1.5, 1, 1, 1, 1, 1, 1]);
-    expect(MULTIPLIER_ROWS).toHaveLength(11);
+    expect(MULTIPLIER_ROWS).toHaveLength(14);
   });
   it('levels outside the table stay x1', () => {
     expect(multiplierFor('small', 4, 9)).toBe(1);
     expect(multiplierFor('math', 8, 1)).toBe(1);
-    expect(multiplierFor('english', 4, 1)).toBe(1);
+    expect(multiplierFor('english', 6, 1)).toBe(1);
   });
   // SCRUM-324: Pexeso (Logic 6-8) gets the repeat penalty, counted per level; Logic 1-5 stay
   // x1 and there is no first-play bonus.

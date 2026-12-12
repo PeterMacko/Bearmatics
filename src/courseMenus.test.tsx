@@ -51,7 +51,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         startType: 'button',
         levelName: 'english-level',
         sizeName: 'english-size',
-        levels: 3,
+        levels: 5, // SCRUM-395: + Pokémon names 4-5
         withoutSize: false,
       },
       wordsearch: {
@@ -78,7 +78,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
       })),
     );
     expect(COURSE_MENU.english(t).levels).toEqual(
-      [1, 2, 3].map((n) => ({ value: n, shown: n, title: t.englishLevels[n as 1] })),
+      [1, 2, 3, 4, 5].map((n) => ({ value: n, shown: n, title: t.englishLevels[n as 1] })),
     );
     expect(COURSE_MENU.wordsearch(t).levels).toEqual(
       [1, 2, 3].map((n) => ({
@@ -121,7 +121,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
       if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[n] };
       return { course: t.searchCourse, level: t.searchLevels[n] };
     };
-    expect(LEVEL_AGES).toHaveLength(24);
+    expect(LEVEL_AGES).toHaveLength(26); // SCRUM-395: + English 4-5
     for (const row of LEVEL_AGES)
       expect(levelNames(t, row.course, row.shown)).toEqual(old(row.course, row.shown));
   });

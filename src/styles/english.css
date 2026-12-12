@@ -478,3 +478,27 @@
 .write-wrong {
   font-weight: 700;
 }
+
+/* SCRUM-399: Pokémon names (English levels 4-5). The picture is the main element; the name
+   buttons are the square word buttons of levels 1-2 (2 = one row of two). The image file is the
+   SCRUM-386 one (PokemonArt.tsx); a long press never opens the browser's image menu. */
+.names-picture {
+  display: grid;
+  place-items: center;
+  width: var(--names-picture, clamp(120px, 28vh, 260px));
+  aspect-ratio: 1;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.names-picture > img,
+.names-picture > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+.name-options[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

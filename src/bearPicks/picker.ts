@@ -10,7 +10,7 @@ import type { SearchLevel } from '../wordsearch/grid';
 
 /**
  * One game = one course level as shown in that course's menu: Small maths 1-3 (its menu
- * numbers, see SMALL_MATH_LEVELS), Maths 1-7 (= engine levels), Logic 1-8, English 1-3, Word
+ * numbers, see SMALL_MATH_LEVELS), Maths 1-7 (= engine levels), Logic 1-8, English 1-5, Word
  * search 1-3.
  */
 export type Game =

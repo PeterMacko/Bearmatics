@@ -12,9 +12,10 @@ const fitsAge = (g: Game, age: number) =>
   );
 
 describe('games per age (SCRUM-308 table)', () => {
-  // SCRUM-324: + Logic 6-8 (Pexeso) at every age.
-  it('pins the pool sizes 14 / 16 / 17 / 17 / 14 and age 9 = maths 4, logic 4, english 3, word search 3', () => {
-    expect(AGES.map((age) => gamesForAge(age).length)).toEqual([14, 16, 17, 17, 14]);
+  // SCRUM-324: + Logic 6-8 (Pexeso) at every age. SCRUM-395: English 4 (ages 5-7) and English 5
+  // (5-8): ages 5-7 get +2, age 8 +1, age 9 none (14+2, 16+2, 17+2, 17+1, 14).
+  it('pins the pool sizes 16 / 18 / 19 / 18 / 14 and age 9 = maths 4, logic 4, english 3, word search 3', () => {
+    expect(AGES.map((age) => gamesForAge(age).length)).toEqual([16, 18, 19, 18, 14]);
     expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
     const per = (age: number) => {
       const out: Partial<Record<PointsCourse, number>> = {};
@@ -22,6 +23,18 @@ describe('games per age (SCRUM-308 table)', () => {
       return out;
     };
     expect(per(9)).toEqual({ math: 4, logic: 4, english: 3, wordsearch: 3 });
+    // SCRUM-395: Bear picks offers the Pokémon names levels only at their ages.
+    const english = (age: number) =>
+      gamesForAge(age)
+        .filter((g) => g.course === 'english')
+        .map((g) => g.shown);
+    expect(AGES.map(english)).toEqual([
+      [1, 2, 4, 5],
+      [1, 2, 4, 5],
+      [1, 2, 4, 5],
+      [1, 2, 3, 5],
+      [1, 2, 3],
+    ]);
   });
 });
 
