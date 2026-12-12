@@ -2,7 +2,7 @@ import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course, type MenuLevel
 import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
 import type { Copy } from './i18n';
 import { LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
-import { isPexesoLevel } from './logic/pexeso';
+import { isPexesoLevel, type PexesoSet } from './logic/pexeso';
 import type { Level } from './math/engine';
 import { SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
 
@@ -43,6 +43,18 @@ export type MenuState<L extends number> = {
   onLevelChange(level: L): void;
   onSizeChange: (size: number) => void;
   onStart: () => void;
+  /**
+   * SCRUM-390: the Pexeso card set (Logic only). On levels without a count the menu shows the
+   * Cards choice in the count's place; `onOpen` runs each time the menu opens.
+   */
+  cardSets?: CardSetsState;
+};
+
+/** The Cards choice of a level menu: the chosen set, a change, and the menu opening. */
+export type CardSetsState = {
+  value: PexesoSet;
+  onChange: (set: PexesoSet) => void;
+  onOpen: () => void;
 };
 
 /** A course's menu state from its level and count states and its start. */

@@ -11,6 +11,7 @@ export default function CardSetChoice({
   name,
   value,
   className,
+  compact,
   onChange,
 }: {
   t: Copy;
@@ -20,10 +21,17 @@ export default function CardSetChoice({
   value: PexesoSet;
   /** Added after `card-sets`. */
   className?: string;
+  /**
+   * SCRUM-390: low tiles (a 40 px back beside the name, tile 48 px high), as tall as the 5/10/20
+   * row whose place the choice takes in the Logic menu.
+   */
+  compact?: boolean;
   onChange: (set: PexesoSet) => void;
 }) {
   return (
-    <fieldset className={`card-sets${className ? ` ${className}` : ''}`}>
+    <fieldset
+      className={`card-sets${compact ? ' card-sets-compact' : ''}${className ? ` ${className}` : ''}`}
+    >
       <legend>{t.pexeso.cardSets}</legend>
       {PEXESO_SETS.map((set) => (
         <label key={set} className="card-set" data-set={set}>

@@ -293,6 +293,40 @@
   outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
+/* SCRUM-390: the low tiles (a 40 px back beside the name, 48 px high) and the legend spacing of
+   the 5/10/20 row, so the choice is as tall as that row. In the Logic menu LevelMenu lays it
+   exactly over the invisible 5/10/20 fieldset (useCardSetSlot), so nothing moves. */
+.card-sets-compact {
+  --card: 40px;
+  align-content: flex-start;
+}
+.card-sets-compact legend {
+  margin-bottom: 10px;
+}
+.card-sets-compact .card-set {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: var(--target);
+  padding: 3px 8px 3px 3px;
+}
+.card-sets-compact .card-set-name {
+  text-align: start;
+}
+.menu-controls:has(> .card-sets) {
+  position: relative;
+}
+.menu-controls > .card-sets {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+@media (min-width: 480px) and (max-height: 500px) {
+  .menu-shell .card-sets-compact legend {
+    margin-bottom: 6px;
+  }
+}
 .pexeso-help-note {
   font-weight: 700;
 }

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import { fill, type Copy } from '../i18n';
+import { readCardSet } from './cardSet';
 import PexesoHelpDialog from './PexesoHelpDialog';
 import PexesoView from './PexesoView';
 import {
@@ -17,7 +18,9 @@ import {
   tapCard,
   type PexesoGame,
   type PexesoLevel,
+  type PexesoSet,
 } from './pexeso';
+import { preloadSetArt } from './PokemonArt';
 
 /**
  * The game (engine state; `latest()` for tap handlers), the level shown, the 1.5 s close timer
@@ -27,6 +30,8 @@ export function usePexesoState() {
   const [game, setGameState] = useState<PexesoGame | null>(null);
   const gameRef = useRef<PexesoGame | null>(null);
   const [level, setLevel] = useState<PexesoLevel>(6);
+  // SCRUM-390: the card set of the game on screen (fixed for the game and its Play again).
+  const [cardSet, setCardSet] = useState<PexesoSet>('classic');
   const timer = useRef(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpRef = useRef<HTMLButtonElement>(null);
@@ -71,6 +76,8 @@ export function usePexesoState() {
     closeLater,
     level,
     setLevel,
+    cardSet,
+    setCardSet,
     helpOpen,
     setHelpOpen,
     helpRef,
@@ -101,11 +108,15 @@ export function usePexesoLesson(
   },
 ) {
   const { game, latest, setGame, clearTimer, closeLater, level, setLevel } = state;
+  const { cardSet, setCardSet } = state;
   const { helpOpen, setHelpOpen, helpRef } = state;
   const { activateSound, presentation, freshRun, beginRun, hideDemo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  /** A new shuffled board; its lesson size is the pair count. */
-  const start = (shown: PexesoLevel, bearPicks: boolean) => {
+  /**
+   * A new shuffled board of the card set `set` (SCRUM-390; without one: the set remembered on
+   * this device); its lesson size is the pair count. The set never reaches the lesson's saving.
+   */
+  const start = (shown: PexesoLevel, bearPicks: boolean, set: PexesoSet = readCardSet()) => {
     const pairs = PEXESO_PAIRS[shown];
     clearTimer();
     freshRun();
@@ -113,7 +124,12 @@ export function usePexesoLesson(
     hideDemo();
     setHelpOpen(false);
     setLevel(shown);
-    setGame(newGame(pairs, Math.random));
+    setCardSet(set);
+    const next = newGame(pairs, Math.random, set);
+    // A set drawn from image files: its dealt pictures and back start loading now, so a card
+    // does not show its picture late when it turns.
+    preloadSetArt(set, next.cards);
+    setGame(next);
   };
   const tap = (index: number) => {
     const before = latest();
@@ -158,13 +174,14 @@ export function usePexesoLesson(
             </>
           ),
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
-          onAgain: () => start(level, false),
+          onAgain: () => start(level, false, cardSet),
           practice: () => (
             <PexesoView
               key={presentation}
               t={t}
               level={level}
               game={game}
+              cardSet={cardSet}
               signedIn={signedIn}
               headingRef={headingRef}
               helpRef={helpRef}
@@ -182,6 +199,7 @@ export function usePexesoLesson(
   const help = helpOpen && game && (
     <PexesoHelpDialog
       t={t}
+      cardSet={cardSet}
       signedIn={signedIn}
       signedOut={signedOut}
       helpRef={helpRef}

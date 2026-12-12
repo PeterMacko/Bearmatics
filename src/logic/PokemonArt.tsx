@@ -4,7 +4,13 @@
 // Pokémon or the Poké Ball. Until a file is there, the card shows a neutral placeholder: a number
 // 1-15 on its own colour (numbers differ in shape, so colour-blind children can still match
 // them), and a purple card back with dots and a star.
-import { POKEMON_PICTURES, type PokemonPicture } from './pexeso';
+import {
+  isPokemonPicture,
+  POKEMON_PICTURES,
+  type PexesoPicture,
+  type PexesoSet,
+  type PokemonPicture,
+} from './pexeso';
 
 /** The bundled art files: path relative to this file -> the bundled asset's URL. */
 export type CardArtFiles = Readonly<Record<string, string>>;
@@ -29,6 +35,33 @@ export function cardArtUrl(files: CardArtFiles, id: PokemonArtId): string | null
     if (url) return url;
   }
   return null;
+}
+
+// The images being preloaded for the board on screen (held so they are not dropped mid-load).
+let preloading: HTMLImageElement[] = [];
+const loadImage = (url: string) => {
+  const image = new Image();
+  image.src = url;
+  preloading.push(image);
+};
+
+/**
+ * SCRUM-390: a new board starts loading its art files at once (each dealt picture once, then the
+ * set's back), so a card's picture does not appear late when it turns on a slow connection. Sets
+ * without files (Classic, placeholders) load nothing. Returns the URLs it loads.
+ */
+export function preloadSetArt(
+  set: PexesoSet,
+  pictures: readonly PexesoPicture[],
+  files: CardArtFiles = CARD_FILES,
+  load: (url: string) => void = loadImage,
+): string[] {
+  if (set !== 'pokemon') return [];
+  const ids: PokemonArtId[] = [...new Set(pictures.filter(isPokemonPicture)), 'back'];
+  const urls = ids.map((id) => cardArtUrl(files, id)).filter((url): url is string => url !== null);
+  preloading = [];
+  for (const url of urls) load(url);
+  return urls;
 }
 
 const svgProps = {

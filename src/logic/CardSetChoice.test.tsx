@@ -97,4 +97,16 @@ describe('Cards choice (SCRUM-386)', () => {
     for (const radio of screen.getAllByRole('radio'))
       expect(radio.getAttribute('name')).toBe('duo-cards');
   });
+
+  it('compact (SCRUM-390): the low tiles’ class; same group, radios and names', () => {
+    const { container } = render(
+      <CardSetChoice t={copy.sk} name="c" value="classic" compact onChange={() => undefined} />,
+    );
+    expect(container.querySelector('fieldset')).toHaveClass('card-sets', 'card-sets-compact');
+    expect(screen.getByRole('group', { name: copy.sk.pexeso.cardSets })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    show('en');
+    expect(container.querySelector('fieldset')).toHaveClass('card-sets-compact');
+    expect(document.querySelectorAll('.card-sets-compact')).toHaveLength(1);
+  });
 });

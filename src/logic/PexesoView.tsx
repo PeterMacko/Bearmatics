@@ -3,7 +3,7 @@ import { fill, type Copy } from '../i18n';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import PracticeHeader from '../lesson/PracticeHeader';
 import { PexesoBack, PexesoFace } from './PexesoArt';
-import { gamePoints, heartsLeft, type PexesoGame } from './pexeso';
+import { gamePoints, heartsLeft, type PexesoGame, type PexesoSet } from './pexeso';
 import usePexesoFit from './usePexesoFit';
 
 const counted = (forms: readonly string[], n: number) =>
@@ -42,6 +42,7 @@ export default function PexesoView({
   t,
   level,
   game,
+  cardSet = 'classic',
   signedIn,
   headingRef,
   helpRef,
@@ -53,6 +54,8 @@ export default function PexesoView({
   /** The level as shown in the Logic menu (6, 7 or 8). */
   level: number;
   game: PexesoGame;
+  /** SCRUM-390: the game's card set (its faces come with the game; this draws its back). */
+  cardSet?: PexesoSet;
   /** Points chip and hearts only for signed-in players (no points promise signed out). */
   signedIn: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -170,8 +173,14 @@ export default function PexesoView({
                     event.preventDefault();
                 }}
               >
-                <span className="pexeso-face" key={up ? 'up' : 'down'}>
-                  {up ? <PexesoFace picture={picture} /> : <PexesoBack />}
+                {/* SCRUM-390: the set and (face up only) the picture, for tests whatever the art. */}
+                <span
+                  className="pexeso-face"
+                  key={up ? 'up' : 'down'}
+                  data-set={cardSet}
+                  data-picture={up ? picture : undefined}
+                >
+                  {up ? <PexesoFace picture={picture} /> : <PexesoBack set={cardSet} />}
                 </span>
               </button>
             );

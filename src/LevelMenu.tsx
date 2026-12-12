@@ -1,6 +1,8 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
+import CardSetChoice from './logic/CardSetChoice';
+import { useCardSetSlot } from './logic/useCardSetSlot';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
 import type { CourseMenu, MenuState } from './courseMenus';
@@ -29,6 +31,7 @@ export default function LevelMenu<L extends number>({
   headingRef,
   nextMultiplier,
   withoutSize,
+  cardSets,
 }: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
@@ -43,6 +46,14 @@ export default function LevelMenu<L extends number>({
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
     null,
   );
+  const withoutCount = !!withoutSize?.(level);
+  // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box).
+  const cardChoice = withoutCount && cardSets;
+  const controlsRef = useCardSetSlot(!!cardChoice);
+  // The menu shows the set remembered on this device each time it opens (a menu mounts anew on
+  // every opening; `onOpen` is stable).
+  const openCardSets = cardSets?.onOpen;
+  useEffect(() => openCardSets?.(), [openCardSets]);
   return (
     <section className={className}>
       <MenuHeading {...heading} headingRef={headingRef} />
@@ -103,10 +114,10 @@ export default function LevelMenu<L extends number>({
           );
         })}
       </fieldset>
-      <div className="menu-controls">
+      <div className="menu-controls" ref={controlsRef}>
         {/* SCRUM-324: levels without a count (Pexeso) keep the fieldset's room, invisible and
             out of reach, so the menu does not reflow and Start does not move when a level is
-            chosen. */}
+            chosen. SCRUM-390: the Cards choice is laid over that room. */}
         <SizeChoice
           t={t}
           name={sizeName}
@@ -114,6 +125,15 @@ export default function LevelMenu<L extends number>({
           off={withoutSize?.(level)}
           onChange={onSizeChange}
         />
+        {cardChoice && (
+          <CardSetChoice
+            t={t}
+            name="pexeso-cards"
+            value={cardChoice.value}
+            compact
+            onChange={cardChoice.onChange}
+          />
+        )}
         <button
           type={startType}
           className="primary start-button"
