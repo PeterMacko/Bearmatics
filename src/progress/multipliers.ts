@@ -1,6 +1,6 @@
 // SCRUM-202: daily points multipliers per level. Playing the same easy level again and again
 // on one day gives fewer points; the first play of the day of the harder levels (Maths 4-7,
-// level 3 of Small maths and English) gives more. The rows below are the whole configuration
+// level 3 of Small maths, English 3 and 5) gives more. The rows below are the whole configuration
 // (code only, no settings screen).
 import type { Course } from '../courses';
 
@@ -42,10 +42,12 @@ export const MULTIPLIER_ROWS: readonly MultiplierRow[] = [
   ...repeated('small', 1, 2),
   ...repeated('math', 1, 3),
   ...repeated('english', 1, 2),
+  ...repeated('english', 4, 4), // SCRUM-395 Pokémon names: 2 names
   ...repeated('logic', 6, 8), // SCRUM-324 Pexeso (Matching pairs); Logic 1-5 stay x1
   bonus('small', 3, 3),
   bonus('math', 4, 7),
   bonus('english', 3, 3),
+  bonus('english', 5, 5), // SCRUM-395 Pokémon names: 4 names
 ];
 
 /**

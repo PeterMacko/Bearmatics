@@ -21,9 +21,9 @@ const menu = Object.entries(MENU_LEVELS).flatMap(([course, levels]) =>
   levels.map((shown) => ({ course: course as PointsCourse, shown })),
 );
 
-// SCRUM-324: 24 with Logic 6-8 (Pexeso).
-test('all 24 menu levels have exactly one age row, from <= to, both within 5-9', () => {
-  expect(menu).toHaveLength(24);
+// SCRUM-324: 24 with Logic 6-8 (Pexeso); SCRUM-395: 26 with English 4-5 (Pokémon names).
+test('all 26 menu levels have exactly one age row, from <= to, both within 5-9', () => {
+  expect(menu).toHaveLength(26);
   for (const { course, shown } of menu) {
     const rows = LEVEL_AGES.filter((r) => r.course === course && r.shown === shown);
     expect(rows, `${course} ${shown}`).toHaveLength(1);
@@ -37,7 +37,7 @@ test('all 24 menu levels have exactly one age row, from <= to, both within 5-9',
   expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
 });
 
-test('the table is the approved one (Jira SCRUM-308; SCRUM-324 adds Logic 6-8 at 5-9)', () => {
+test('the table is the approved one (Jira SCRUM-308; SCRUM-324 adds Logic 6-8 at 5-9; SCRUM-395 English 4 at 5-7, 5 at 5-8)', () => {
   const text = LEVEL_AGES.map((r) => `${r.course} ${r.shown}: ${r.from}-${r.to}`);
   expect(text).toEqual([
     'small 1: 5-6',
@@ -61,26 +61,33 @@ test('the table is the approved one (Jira SCRUM-308; SCRUM-324 adds Logic 6-8 at
     'english 1: 5-9',
     'english 2: 5-9',
     'english 3: 8-9',
+    'english 4: 5-7',
+    'english 5: 5-8',
     'wordsearch 1: 5-9',
     'wordsearch 2: 7-9',
     'wordsearch 3: 8-9',
   ]);
 });
 
-test('games per age: 5 -> 14, 6 -> 16, 7 -> 17, 8 -> 17, 9 -> 14 (SCRUM-324: +3 Pexeso each)', () => {
+// SCRUM-395: English 4 (5-7) adds one game at ages 5, 6, 7; English 5 (5-8) one at 5, 6, 7, 8:
+// 14+2, 16+2, 17+2, 17+1, 14+0.
+test('games per age: 5 -> 16, 6 -> 18, 7 -> 19, 8 -> 18, 9 -> 14 (SCRUM-324: +3 Pexeso each; SCRUM-395: + English 4-5)', () => {
   const perAge = Object.fromEntries(
     [5, 6, 7, 8, 9].map((age) => [
       age,
       LEVEL_AGES.filter((r) => r.from <= age && age <= r.to).length,
     ]),
   );
-  expect(perAge).toEqual({ 5: 14, 6: 16, 7: 17, 8: 17, 9: 14 });
+  expect(perAge).toEqual({ 5: 16, 6: 18, 7: 19, 8: 18, 9: 14 });
 });
 
 test('ageRange looks a level up by course and level as shown', () => {
   expect(ageRange('math', 4)).toEqual({ from: 7, to: 9 });
   expect(ageRange('small', 1)).toEqual({ from: 5, to: 6 });
   expect(ageRange('english', 3)).toEqual({ from: 8, to: 9 });
+  expect(ageRange('english', 4)).toEqual({ from: 5, to: 7 });
+  expect(ageRange('english', 5)).toEqual({ from: 5, to: 8 });
+  expect(ageRange('english', 6)).toBeUndefined();
   expect(ageRange('math', 8)).toBeUndefined();
   expect(ageRange('logic', 0)).toBeUndefined();
   expect(ageRange('logic', 8)).toEqual({ from: 5, to: 9 });

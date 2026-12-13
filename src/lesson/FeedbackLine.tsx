@@ -19,6 +19,8 @@ export default function FeedbackLine({
   playError?: {
     t: Copy;
     onRetry: () => void;
+    /** The failure text when it is not a word's (the Pokémon names say "name"). */
+    message?: string;
     keepKeyboard?: (event: PointerEvent | MouseEvent) => void;
   } | null;
 }) {
@@ -32,7 +34,7 @@ export default function FeedbackLine({
   if (playError)
     return (
       <p className="feedback play-error" role="alert">
-        <span>{playError.t.wordFailed}</span>{' '}
+        <span>{playError.message ?? playError.t.wordFailed}</span>{' '}
         <button
           ref={retry}
           type="button"

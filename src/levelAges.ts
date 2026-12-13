@@ -25,7 +25,7 @@ const row = (course: PointsCourse, shown: number, from: number, to: number): Age
   to,
 });
 
-/** The approved table (Jira SCRUM-308): one row per menu level, 24 rows (SCRUM-324: Logic 6-8). */
+/** The approved table (Jira SCRUM-308): one row per menu level, 26 rows (SCRUM-324: Logic 6-8; SCRUM-395: English 4-5). */
 export const LEVEL_AGES: readonly AgeRow[] = [
   row('small', 1, 5, 6), // Count the pictures
   row('small', 2, 5, 7), // Take away
@@ -48,6 +48,8 @@ export const LEVEL_AGES: readonly AgeRow[] = [
   row('english', 1, 5, 9), // Listen and choose
   row('english', 2, 5, 9), // Listen and choose: similar-sounding words
   row('english', 3, 8, 9), // Listen and write
+  row('english', 4, 5, 7), // Pokémon names: 2 names (SCRUM-395)
+  row('english', 5, 5, 8), // Pokémon names: 4 names
   row('wordsearch', 1, 5, 9), // Find the words
   row('wordsearch', 2, 7, 9), // Listen and find
   row('wordsearch', 3, 8, 9), // All directions

@@ -23,7 +23,9 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // Phones (compact layout) up to 340 px; tablets and desktops may use up to 440 px.
       const max = cols === 4 ? 560 : inCompactLesson(el) ? 340 : 440;
-      const min = cols === 4 ? 4 * 6.5 * rem + 3 * gap : 2 * 6.5 * rem + gap;
+      // Smallest square 6.5rem (CSS `--word-square-min` in rem may lower it: SCRUM-399 names).
+      const square0 = (parseFloat(style.getPropertyValue('--word-square-min')) || 6.5) * rem;
+      const min = cols === 4 ? 4 * square0 + 3 * gap : 2 * square0 + gap;
       el.style.width = `${max}px`;
       el.style.minWidth = '0';
       const form = el.closest('form');
@@ -31,7 +33,11 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       // correctly.
       const overflow = pageOverflow([el, ...(form ? Array.from(form.children) : [])]);
       let width = Math.min(max, el.getBoundingClientRect().width);
-      width -= overflow * (cols === 4 ? 4 : 1);
+      // Height falls by rows/cols of the width: a 2x2 block 1:1, one row of 4 four times slower,
+      // one row of 2 (SCRUM-399 Pokémon names level 4) twice slower.
+      // (`data-count`: the buttons when not 4.)
+      const count = Number(el.dataset.count) || 4;
+      width -= overflow * (cols / Math.max(1, Math.ceil(count / cols)));
       width = Math.floor(Math.max(Math.min(min, el.parentElement?.clientWidth ?? min), width));
       el.style.width = `${width}px`;
       // Never past the right edge (8px margin): on short landscape phones the height can allow
@@ -46,9 +52,11 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
       form?.style.setProperty('--word-block', `${width}px`);
       const square = (width - (cols - 1) * gap) / cols;
       // First guess from the square, then measure the widest of the four words on one line
-      // and shrink the font until it fits the button's inner width. Never below 1rem, so
-      // enlarged text still grows (very long words may then wrap at 200% text).
-      let font = Math.max(rem, Math.min(1.75 * rem, square / 6));
+      // and shrink the font until it fits the button's inner width. Never below 1rem (CSS
+      // `--word-font-min` in rem may lower it: SCRUM-399 Pokémon names), so enlarged text still
+      // grows (very long words may then wrap at 200% text).
+      const floor = rem * (parseFloat(style.getPropertyValue('--word-font-min')) || 1);
+      let font = Math.max(floor, Math.min(1.75 * rem, square / 6));
       el.style.setProperty('--word-font', `${font}px`);
       const buttons = Array.from(el.querySelectorAll<HTMLElement>(LAYOUT.wordButton));
       if (buttons.length) {
@@ -65,7 +73,7 @@ export default function useWordGrid(key: unknown, refit?: unknown) {
           }),
         );
         if (widest > inner - 2 && widest > 0) {
-          font = Math.max(rem, Math.floor(font * ((inner - 2) / widest) * 10) / 10);
+          font = Math.max(floor, Math.floor(font * ((inner - 2) / widest) * 10) / 10);
           el.style.setProperty('--word-font', `${font}px`);
         }
       }

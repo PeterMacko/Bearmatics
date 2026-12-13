@@ -5,6 +5,7 @@ import { PrivacyList } from '../account/PrivacyList';
 import { aboutCopy, SHOT_SIZE, type Shot } from './aboutCopy';
 import { aboutHref, appHref } from './aboutRoute';
 import './about.css';
+import { ENGLISH_LEVELS } from '../english/levels';
 
 const LANGUAGES: { value: Language; name: string; short: string }[] = [
   { value: 'sk', name: 'Slovenčina', short: 'SK' },
@@ -206,7 +207,7 @@ export default function AboutPage({ language }: { language: Language }) {
             <li>
               <strong>{t.englishCourse}</strong>, {a.englishLead}:
               <ul>
-                {([1, 2, 3] as const).map((value) => (
+                {ENGLISH_LEVELS.map((value) => (
                   <li key={value}>
                     {t.level} {value}: {t.englishLevels[value]}
                   </li>

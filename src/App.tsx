@@ -17,6 +17,7 @@ import { useWordSound } from './english/wordPlayer';
 import { useEnglishCourse } from './english/useEnglishCourse';
 import { useListenState } from './english/useListenLesson';
 import { useWriteState } from './english/useWriteLesson';
+import { useNamesState } from './english/useNamesLesson';
 import { useFeedbackAudio } from './useFeedbackAudio';
 import { useMathsLesson, useMathsState } from './math/useMathsLesson';
 import { useLogicCourse } from './logic/useLogicCourse';
@@ -53,6 +54,7 @@ const GAMES = [
   'maths',
   'listen',
   'write',
+  'names',
   'bearPath',
   'patterns',
   'search',
@@ -97,6 +99,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
   const writeState = useWriteState();
+  // SCRUM-399: English levels 4-5, Pokémon names.
+  const namesState = useNamesState();
   // The word sound of the three word games (its player effect stays App's second).
   const words = useWordSound();
   // SCRUM-262: the Logic games' state (the course and its lessons: useLogicCourse below).
@@ -114,6 +118,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     maths: mathsState,
     listen: listenState,
     write: writeState,
+    names: namesState,
     bearPath: bearPathState,
     patterns: patternState,
     search: searchState,
@@ -263,10 +268,10 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   });
   // English listen focus and preload, then write focus: they run here, where they ran in App.
   const english = useEnglishCourse(
-    { listen: listenState, write: writeState },
+    { listen: listenState, write: writeState, names: namesState },
     { t, words, nextRef, lessonRun },
   );
-  const { listen, write } = english;
+  const { listen, write, names } = english;
   // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
   const logic = useLogicCourse(
     { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
@@ -294,7 +299,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
-  const lessons = { maths, listen, write, bearPath, patterns, search, pexeso, duo };
+  const lessons = { maths, listen, write, names, bearPath, patterns, search, pexeso, duo };
   const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).

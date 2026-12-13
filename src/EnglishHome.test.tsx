@@ -5,7 +5,7 @@ import { button, heading } from './testing/ui';
 
 const openEnglish = () => fireEvent.click(button('English'));
 
-test('English home shows three levels, 5/10/20 and focuses its heading', () => {
+test('English home shows five levels (SCRUM-399: + Pokémon names 4-5), 5/10/20 and focuses its heading', () => {
   render(<App />);
   openEnglish();
   expect(heading()).toHaveTextContent('Which level shall we try?');
@@ -16,10 +16,12 @@ test('English home shows three levels, 5/10/20 and focuses its heading', () => {
       'Level 1 · Listen and choose',
       'Level 2 · Listen and choose: similar-sounding words',
       'Level 3 · Listen and write',
+      'Level 4 · Pokémon names: 2 names',
+      'Level 5 · Pokémon names: 4 names',
     ],
   );
   expect(levels[0]).toBeChecked();
-  // All three levels are playable now.
+  // All levels are playable now.
   expect(screen.queryByText(/coming soon/i)).toBeNull();
   for (const n of [5, 10, 20])
     expect(screen.getByRole('radio', { name: `${n} exercises` })).toBeInTheDocument();
