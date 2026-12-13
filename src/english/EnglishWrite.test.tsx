@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openTopic } from '../testing/openMathematics';
 import App from '../App';
 import { button } from '../testing/ui';
 
@@ -22,7 +23,7 @@ const input = () => screen.getByRole('textbox', { name: /Write the word you hear
 
 async function startWriting(size = '5 exercises') {
   render(<App />);
-  fireEvent.click(button('English'));
+  openTopic('words', 'en');
   fireEvent.click(screen.getByRole('radio', { name: /^Level 3 / }));
   fireEvent.click(screen.getByRole('radio', { name: size }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));
@@ -111,7 +112,7 @@ test('grey accepts "gray"; Slovak texts', async () => {
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(button('Angličtina'));
+  openTopic('words', 'sk');
   fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 3 / }));
   await act(async () => fireEvent.click(button(/Poďme počúvať/)));
   const field = screen.getByRole('textbox', { name: 'Napíš slovo, ktoré počuješ' });

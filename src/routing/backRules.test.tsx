@@ -57,7 +57,7 @@ const startMaths = () => {
   openMathematics();
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   click('Let’s count');
-  expect(where()).toBe('/en/maths/1/play');
+  expect(where()).toBe('/en/maths/add-subtract/1/play');
 };
 
 describe('browser Back in a lesson', () => {
@@ -66,21 +66,21 @@ describe('browser Back in a lesson', () => {
     startMaths();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
     const length = window.history.length;
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
     // The same dialog as the app's Back: focus on its first button (Keep practising).
     expect(button('Keep practising')).toHaveFocus();
     click('Keep practising');
     expect(leaveDialog()).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('7');
-    expect(where()).toBe('/en/maths/1/play');
+    expect(where()).toBe('/en/maths/add-subtract/1/play');
     expect(window.history.length).toBe(length);
     // Leave: the level menu, as the app's Leave (back on the menu's own entry).
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     click('Choose a new trail');
-    await settled('/en/maths');
+    await settled('/en/maths/add-subtract');
     expect(button('Let’s count')).toBeInTheDocument();
-    expect(entry().key).toBe('course:math');
+    expect(entry().key).toBe('topic:add-subtract');
   });
 
   it('QA383-01: with the leave question up (app’s Back), Back and Forward keep it open', async () => {
@@ -93,11 +93,11 @@ describe('browser Back in a lesson', () => {
     const length = window.history.length;
     const push = vi.spyOn(window.history, 'pushState');
     button('Choose a new trail').focus();
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
     expect(button('Choose a new trail')).toHaveFocus();
     expect(entry()).toEqual(own);
-    await browser(1, '/en/maths/1/play');
+    await browser(1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
     expect(entry()).toEqual(own);
     expect(push).not.toHaveBeenCalled();
@@ -112,16 +112,21 @@ describe('browser Back in a lesson', () => {
     render(<App />);
     startMaths();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
     expect(button('Keep practising')).toHaveFocus();
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
     expect(button('Keep practising')).toHaveFocus();
-    expect(entry().key).toBe('lesson:math');
+    expect(entry().key).toBe('lesson:add-subtract');
     click('Choose a new trail');
-    await settled('/en/maths');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
+    await settled('/en/maths/add-subtract');
+    expect(entry()).toEqual({
+      bearmatics: 1,
+      key: 'topic:add-subtract',
+      prevKey: 'subject:maths',
+      depth: 2,
+    });
   });
 
   it('from the summary goes to the level menu (no question); Forward shows the menu again', async () => {
@@ -134,51 +139,65 @@ describe('browser Back in a lesson', () => {
     }
     expect(document.querySelector('.summary')).not.toBeNull();
     const length = window.history.length;
-    await browser(-1, '/en/maths');
+    await browser(-1, '/en/maths/add-subtract');
     expect(leaveDialog()).toBeNull();
     expect(document.querySelector('.summary')).toBeNull();
     expect(heading()).toHaveFocus();
     // Forward into the ended lesson: its level menu with that level chosen, address fixed in
     // place (no lesson starts by itself, no new entry).
     fireEvent.click(screen.getByRole('radio', { name: /Level 3/ }));
-    await browser(1, '/en/maths');
+    await browser(1, '/en/maths/add-subtract');
     expect(screen.getByRole('radio', { name: /Level 1/ })).toBeChecked();
     expect(button('Let’s count')).toBeInTheDocument();
     expect(window.history.length).toBe(length);
-    expect(entry().key).toBe('course:math');
+    expect(entry().key).toBe('topic:add-subtract');
   });
 });
 
 describe('QA383-02: Back and Forward over an ended lesson, then the app’s Back', () => {
-  it('from a menu reached from Home: the app’s Back goes back to the one Home entry', async () => {
+  it('from a menu reached from Home: the app’s Back goes back to the one subject and Home entries', async () => {
     render(<App />);
     startMaths();
+    await browser(-1, '/en/maths/add-subtract');
     await browser(-1, '/en/maths');
     await browser(-1, '/en/');
     await browser(1, '/en/maths');
-    await browser(1, '/en/maths');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
+    await browser(1, '/en/maths/add-subtract');
+    await browser(1, '/en/maths/add-subtract');
+    expect(entry()).toEqual({
+      bearmatics: 1,
+      key: 'topic:add-subtract',
+      prevKey: 'subject:maths',
+      depth: 2,
+    });
     const length = window.history.length;
+    click('Back');
+    await settled('/en/maths');
     click('Back to courses');
     await settled('/en/');
     expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: null, depth: 0 });
     expect(window.history.length).toBe(length);
   });
 
-  it('from a menu opened from a link: the same as a plain app’s Back (Home on top of it)', async () => {
-    window.history.replaceState(null, '', '/en/maths/3');
-    render(<App startRoute={parse('/en/maths/3')} />);
-    await settled('/en/maths/3');
+  it('from a menu opened from a link: the same as a plain app’s Back (its subject on top of it)', async () => {
+    window.history.replaceState(null, '', '/en/maths/add-subtract/3');
+    render(<App startRoute={parse('/en/maths/add-subtract/3')} />);
+    await settled('/en/maths/add-subtract/3');
     click('Let’s count');
-    await settled('/en/maths/3/play');
-    await browser(-1, '/en/maths/3');
-    await browser(1, '/en/maths/3');
-    click('Back to courses');
-    await settled('/en/');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: 'course:math', depth: 1 });
-    // Browser Back: the menu it came from, not a second Home.
-    await browser(-1, '/en/maths/3');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: null, depth: 0 });
+    await settled('/en/maths/add-subtract/3/play');
+    await browser(-1, '/en/maths/add-subtract/3');
+    await browser(1, '/en/maths/add-subtract/3');
+    click('Back');
+    await settled('/en/maths');
+    expect(entry()).toEqual({
+      bearmatics: 1,
+      key: 'subject:maths',
+      prevKey: 'topic:add-subtract',
+      depth: 1,
+    });
+    // Browser Back: the menu it came from, not a second subject screen.
+    await browser(-1, '/en/maths/add-subtract/3');
+    expect(entry()).toEqual({ bearmatics: 1, key: 'topic:add-subtract', prevKey: null, depth: 0 });
   });
 });
 
@@ -186,12 +205,14 @@ describe('browser Back with a window open', () => {
   it('closes only Settings, focus back on the gear; the next Back changes the screen', async () => {
     render(<App />);
     click('Logic');
+    click(/^Honey hunt/);
     click('Settings');
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
-    await browser(-1, '/en/logic');
+    await browser(-1, '/en/logic/honey-hunt');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(button('Settings')).toHaveFocus();
-    expect(screen.getByRole('heading', { name: 'Which puzzle shall we try?' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Honey hunt' })).toBeVisible();
+    await browser(-1, '/en/logic');
     await browser(-1, '/en/');
     expect(button('Logic')).toBeInTheDocument();
   });
@@ -202,7 +223,7 @@ describe('browser Back with a window open', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '9' } });
     click('Show a hint');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('9');
   });
@@ -210,13 +231,14 @@ describe('browser Back with a window open', () => {
   it('closes the level-age popup and keeps the menu', async () => {
     render(<App />);
     click('Logic');
-    const badge = document.querySelector<HTMLElement>('.level-option.level-3 .level-age')!;
+    click(/^Honey hunt/);
+    const badge = document.querySelector<HTMLElement>('.level-option.level-2 .level-age')!;
     fireEvent.pointerDown(badge);
     fireEvent.click(badge);
     expect(document.querySelector('.level-age-popup')).not.toBeNull();
-    await browser(-1, '/en/logic/3');
+    await browser(-1, '/en/logic/honey-hunt/2');
     expect(document.querySelector('.level-age-popup')).toBeNull();
-    expect(screen.getByRole('radio', { name: /Level 3/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked();
   });
 });
 
@@ -351,10 +373,10 @@ describe('code review fixes', () => {
     render(<App />);
     click('Logic');
     click('Settings');
-    expect(entry()).toMatchObject({ key: 'course:logic', depth: 2 });
+    expect(entry()).toMatchObject({ key: 'subject:logic', depth: 2 });
     click('Close settings');
     await settled('/en/logic');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 });
+    expect(entry()).toEqual({ bearmatics: 1, key: 'subject:logic', prevKey: 'home', depth: 1 });
   });
 
   it('M1: the leave question from the app’s Back has its own entry; Leave leaves no stray entry', async () => {
@@ -362,10 +384,19 @@ describe('code review fixes', () => {
     startMaths();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '7' } });
     click('Choose level');
-    expect(entry()).toMatchObject({ key: 'lesson:math', depth: 3, window: expect.any(Number) });
+    expect(entry()).toMatchObject({
+      key: 'lesson:add-subtract',
+      depth: 4,
+      window: expect.any(Number),
+    });
     click('Choose a new trail');
-    await settled('/en/maths');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:math', prevKey: 'home', depth: 1 });
+    await settled('/en/maths/add-subtract');
+    expect(entry()).toEqual({
+      bearmatics: 1,
+      key: 'topic:add-subtract',
+      prevKey: 'subject:maths',
+      depth: 2,
+    });
   });
 
   it('M2: Back in a lesson with work goes back to the same entry (no push); Forward stays', async () => {
@@ -375,15 +406,15 @@ describe('code review fixes', () => {
     window.history.replaceState({ ...window.history.state, mark: 1 }, '');
     const length = window.history.length;
     const push = vi.spyOn(window.history, 'pushState');
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
-    expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
+    expect(entry()).toMatchObject({ key: 'lesson:add-subtract', mark: 1 });
     // The leave question opened by a browser Back has no entry of its own.
     expect(push).not.toHaveBeenCalled();
     // QA383-01: Back again keeps the question up, on the same entry.
-    await browser(-1, '/en/maths/1/play');
+    await browser(-1, '/en/maths/add-subtract/1/play');
     expect(leaveDialog()).toBeInTheDocument();
-    expect(entry()).toMatchObject({ key: 'lesson:math', mark: 1 });
+    expect(entry()).toMatchObject({ key: 'lesson:add-subtract', mark: 1 });
     expect(push).not.toHaveBeenCalled();
     expect(window.history.length).toBe(length);
   });
@@ -395,18 +426,28 @@ describe('code review fixes', () => {
       '/en/',
     );
     window.history.pushState(
-      { bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 },
+      { bearmatics: 1, key: 'subject:logic', prevKey: 'home', depth: 1 },
       '',
       '/en/logic',
     );
     window.history.pushState(
-      { bearmatics: 1, key: 'lesson:logic', prevKey: 'course:logic', depth: 2 },
+      { bearmatics: 1, key: 'topic:honey-hunt', prevKey: 'subject:logic', depth: 2 },
       '',
-      '/en/logic/2/play',
+      '/en/logic/honey-hunt',
     );
-    render(<App startRoute={parse('/en/logic/2/play')} />);
-    await settled('/en/logic/2');
-    expect(entry()).toEqual({ bearmatics: 1, key: 'course:logic', prevKey: 'home', depth: 1 });
+    window.history.pushState(
+      { bearmatics: 1, key: 'lesson:honey-hunt', prevKey: 'topic:honey-hunt', depth: 3 },
+      '',
+      '/en/logic/honey-hunt/2/play',
+    );
+    render(<App startRoute={parse('/en/logic/honey-hunt/2/play')} />);
+    await settled('/en/logic/honey-hunt/2');
+    expect(entry()).toEqual({
+      bearmatics: 1,
+      key: 'topic:honey-hunt',
+      prevKey: 'subject:logic',
+      depth: 2,
+    });
     expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked();
   });
 
@@ -468,12 +509,12 @@ describe('code review fixes', () => {
   });
 
   it('a level from an address stays in it only until its menu is left', async () => {
-    window.history.replaceState(null, '', '/en/logic/1');
-    render(<App startRoute={parse('/en/logic/1')} />);
-    expect(where()).toBe('/en/logic/1');
-    click('Back to courses');
-    await settled('/en/');
-    click('Logic');
+    window.history.replaceState(null, '', '/en/logic/honey-hunt/1');
+    render(<App startRoute={parse('/en/logic/honey-hunt/1')} />);
+    expect(where()).toBe('/en/logic/honey-hunt/1');
+    click('Back');
     await settled('/en/logic');
+    click(/^Honey hunt/);
+    await settled('/en/logic/honey-hunt');
   });
 });

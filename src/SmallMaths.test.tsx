@@ -7,24 +7,19 @@ import { button, heading } from './testing/ui';
 
 // SCRUM-141: Small maths holds the old level 0 (count the pictures), shown as Level 1.
 
-test('course choice offers Small maths, Logic, Maths, English and Word search in this order', () => {
+test('the Maths subject offers Small maths, Add & subtract and Multiply & divide in this order', () => {
   render(<App />);
-  const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
-  // SCRUM-368: "Games for two" (not a course) follows the five courses.
-  expect(titles).toEqual([
-    'Small maths',
-    'Logic',
-    'Maths',
-    'English',
-    'Word search',
-    'Games for two',
-  ]);
+  fireEvent.click(button('Maths'));
+  const titles = [...document.querySelectorAll('.course-title')].map(
+    (e) => e.firstChild!.textContent,
+  );
+  expect(titles).toEqual(['Small maths', 'Add & subtract', 'Multiply & divide']);
 });
 
 test('Small maths menu: Levels 1-3 (SCRUM-156, SCRUM-164), Level 1 first, default size 10, own heading', () => {
   const { container } = render(<App />);
   openSmallMaths();
-  expect(heading()).toHaveTextContent('What shall we count?');
+  expect(heading()).toHaveTextContent('Small maths');
   expect(document.activeElement).toBe(heading());
   expect(container.querySelectorAll('input[name="level"]')).toHaveLength(3);
   const level = screen.getByRole('radio', { name: /^Level 1 · Count the pictures/ });
@@ -56,22 +51,25 @@ test('Maths practice keeps its level numbers and no pictures', () => {
   expect(container.querySelector('.picture-equation')).toBeNull();
 });
 
-test('each maths course keeps its own count; Back returns to the course choice', () => {
+test('each maths topic keeps its own count; Back returns to the Maths subject, then Home', () => {
   render(<App />);
   openSmallMaths();
   fireEvent.click(screen.getByRole('radio', { name: '20 exercises' }));
+  fireEvent.click(button('Back'));
+  expect(heading()).toHaveTextContent('What shall we try?');
   fireEvent.click(button('Back to courses'));
   expect(heading()).toHaveTextContent('What shall we learn today?');
   openMathematics();
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+  fireEvent.click(button('Back'));
   fireEvent.click(button('Back to courses'));
   openSmallMaths();
   expect(screen.getByRole('radio', { name: '20 exercises' })).toBeChecked();
   // Leaving a Small maths lesson returns to the Small maths menu.
   fireEvent.click(button('Let’s count'));
   fireEvent.click(button('Choose level'));
-  expect(heading()).toHaveTextContent('What shall we count?');
+  expect(heading()).toHaveTextContent('Small maths');
 });
 
 test('Small maths in Slovak', () => {
@@ -80,7 +78,7 @@ test('Small maths in Slovak', () => {
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
   openSmallMaths();
-  expect(heading()).toHaveTextContent('Čo budeme počítať?');
+  expect(heading()).toHaveTextContent('Malá matematika');
   expect(screen.getByRole('radio', { name: /^Úroveň 1 · Počítame obrázky/ })).toBeChecked();
 });
 

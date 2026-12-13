@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openTopic } from './course';
 import { type Device } from './devices';
 import { answerFor, fillAnswer } from './maths';
 import { mockAccount, mockLessonApi } from './mockApi';
@@ -61,8 +62,8 @@ export async function pickFive(page: Page) {
   await expect(page.locator('.session-options input').first()).toBeChecked();
 }
 
-export async function startMaths(page: Page, lang: ButtonLang) {
-  await page.getByRole('button', { name: BUTTON_COPY[lang].maths, exact: true }).click();
+export async function startMaths(page: Page, _lang: ButtonLang) {
+  await openTopic(page, 'add-subtract');
   await pickFive(page);
   await page.locator('.start-button').click();
   await expect(page.locator('.equation')).toBeVisible();
@@ -70,7 +71,7 @@ export async function startMaths(page: Page, lang: ButtonLang) {
 
 /** Starts an English lesson: the Level 3 write lesson, or the word-choice lesson. */
 export async function startEnglish(page: Page, lang: ButtonLang, write: boolean) {
-  await page.getByRole('button', { name: BUTTON_COPY[lang].english, exact: true }).click();
+  await openTopic(page, 'words');
   if (write) await page.getByRole('radio', { name: /^(Level|Úroveň) 3 / }).click();
   await page.locator('.start-button').click();
   await expect(page.locator(write ? '.write-input' : '.word-option').first()).toBeVisible();

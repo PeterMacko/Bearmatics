@@ -1,6 +1,7 @@
 /* SCRUM-262: Logic course, level 1 "Bear goes to the honey". Part of index.css; keep the import
    order (last, so these rules win ties). The board size (--cell) comes from useBoardFit. */
-.course-logic .course-icon svg {
+.course-logic .course-icon svg,
+.topic-honey-hunt .course-icon svg {
   border-radius: 14px;
 }
 .logic-practice {

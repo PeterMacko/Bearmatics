@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { solveAll } from './support/bearPicks';
 import { answerFor } from './support/maths';
 import { mockApi } from './support/mockApi';
@@ -206,11 +207,11 @@ test('a lesson in the mode: count used, Next game / Stop on the summary, double 
   await expect(heading(page)).toHaveText('What shall we learn today?');
   await expect(heading(page)).toBeFocused();
   // QA321-06: a tap on a card right after leaving is the rest of the double tap: ignored.
-  await page.getByRole('button', { name: 'Small maths' }).click();
+  await page.getByRole('button', { name: 'Maths', exact: true }).click();
   await expect(heading(page)).toHaveText('What shall we learn today?');
   await page.waitForTimeout(SETTLE_WAIT_MS);
   // Normal menus keep their own count (10), untouched by the mode's choice.
-  await page.getByRole('button', { name: 'Small maths' }).click();
+  await openTopic(page, 'small-maths');
   await expect(page.getByRole('radio', { name: '10 exercises' })).toBeChecked();
 });
 
@@ -231,11 +232,11 @@ test('SCRUM-324 AC10: a Pexeso pick has no exercise count, keeps the remembered 
   await expect(heading(page)).toHaveText('The bear picked this game');
   await expect(heading(page)).toBeFocused();
   // A game with a count: the remembered 20 is chosen.
-  expect(await game(page)).toBe('Pokémon names|Level 2 · Pokémon names: 4 names');
+  expect(await game(page)).toBe('Pokémon names|Level 2 · 4 names');
   await expect(page.getByRole('radio', { name: '20 exercises' })).toBeChecked();
   await expect(page.getByRole('radio')).toHaveCount(3);
   await page.getByRole('button', { name: 'Choose another' }).press('Enter');
-  expect(await game(page)).toBe('Matching pairs|Level 2 · Matching pairs');
+  expect(await game(page)).toBe('Matching pairs|Level 2 · 10 pictures');
   // No exercise count: no radio for screen readers or the keyboard, and Tab goes from the
   // heading straight to Play.
   await expect(page.getByRole('radio')).toHaveCount(0);
@@ -462,7 +463,7 @@ test.describe('QA321-01/04: double taps on Stop and Choose another (touch)', () 
     // A deliberate tap later opens the card as before.
     await page.waitForTimeout(SETTLE_WAIT_MS);
     await page.touchscreen.tap(card.x, card.y);
-    await expect(heading(page)).toHaveText('Where shall we explore?');
+    await expect(heading(page)).toHaveText('What shall we try?');
   });
 });
 

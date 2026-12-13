@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { mockApi, mockSignedOut } from './support/mockApi';
 import { startPexeso } from './support/pexeso';
 import { mockProfileApi, openProfile, stubRandom } from './support/profile';
@@ -31,7 +32,7 @@ async function fresh(browser: Browser, address = '/en/') {
 /** Starts a Maths level 1 lesson from the Maths menu and types an answer (work, not checked). */
 async function mathsWithWork(page: Page) {
   await page.getByRole('button', { name: 'Let’s count' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
   await page.getByRole('textbox').fill('7');
 }
 
@@ -57,10 +58,10 @@ async function backStays(page: Page, stays: string) {
 test('lesson with work: Back asks the leave question; Stay keeps the answer and address; Leave goes to the menu', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths');
+  const page = await fresh(browser, '/en/maths/add-subtract');
   await mathsWithWork(page);
   await page.getByRole('textbox').focus();
-  await backStays(page, '/en/maths/1/play');
+  await backStays(page, '/en/maths/add-subtract/1/play');
   await expect(leaveDialog(page)).toBeVisible();
   // The same dialog, copy and focus as the app's Back.
   await expect(leaveDialog(page)).toContainText('Your progress in this session will be lost.');
@@ -68,17 +69,17 @@ test('lesson with work: Back asks the leave question; Stay keeps the answer and 
   await page.getByRole('button', { name: 'Keep practising' }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveValue('7');
-  expect(await path(page)).toBe('/en/maths/1/play');
+  expect(await path(page)).toBe('/en/maths/add-subtract/1/play');
   // Leave question up + Back again: the question stays up (QA383-01).
-  await backStays(page, '/en/maths/1/play');
+  await backStays(page, '/en/maths/add-subtract/1/play');
   await expect(leaveDialog(page)).toBeVisible();
-  await backStays(page, '/en/maths/1/play');
+  await backStays(page, '/en/maths/add-subtract/1/play');
   await expect(leaveDialog(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Keep practising' })).toBeFocused();
   await expect(page.getByRole('textbox')).toHaveValue('7');
   // Then Leave: the level menu, like the app's Leave.
   await page.getByRole('button', { name: 'Choose a new trail' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expect(page.getByRole('button', { name: 'Let’s count' })).toBeVisible();
   await expect(page.locator('main h2').first()).toBeFocused();
   await expect.poll(async () => (await entry(page))?.depth).toBe(0);
@@ -87,10 +88,10 @@ test('lesson with work: Back asks the leave question; Stay keeps the answer and 
 test('lesson with work at 200% text: the leave question after Back fits and works', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths');
+  const page = await fresh(browser, '/en/maths/add-subtract');
   await page.addStyleTag({ content: 'html{font-size:200% !important}' });
   await mathsWithWork(page);
-  await backStays(page, '/en/maths/1/play');
+  await backStays(page, '/en/maths/add-subtract/1/play');
   const dialog = leaveDialog(page);
   await expect(dialog).toBeVisible();
   // Whole inside the window, across and down: the heading and both buttons.
@@ -164,30 +165,28 @@ test('Settings open: Back closes only Settings (focus on the gear); the next Bac
   browser,
 }) => {
   const page = await fresh(browser);
-  await page
-    .getByRole('button', { name: /^Logic/ })
-    .first()
-    .click();
-  await expect.poll(() => path(page)).toBe('/en/logic');
+  await openTopic(page, 'honey-hunt');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt');
   await page.locator('.settings-button').click();
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
-  await backStays(page, '/en/logic');
+  await backStays(page, '/en/logic/honey-hunt');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.settings-button')).toBeFocused();
   await expect(page.locator('.logic-home, main h2').first()).toBeVisible();
+  // SCRUM-403: the topic menu's previous screen is its subject.
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/');
+  await expect.poll(() => path(page)).toBe('/en/logic');
   await expect(page.locator('main h2').first()).toBeFocused();
 });
 
 test('hint open in a lesson: Back closes the hint, the lesson and its answer stay', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths');
+  const page = await fresh(browser, '/en/maths/add-subtract');
   await mathsWithWork(page);
   await page.getByRole('button', { name: 'Show a hint' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await backStays(page, '/en/maths/1/play');
+  await backStays(page, '/en/maths/add-subtract/1/play');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveValue('7');
   await expect(page.getByRole('button', { name: 'Show a hint' })).toBeFocused();
@@ -198,7 +197,7 @@ test('Pexeso help open: Back closes the help, the board stays', async ({ browser
   await startPexeso(page, 6);
   await page.getByRole('button', { name: 'How to play' }).click();
   await expect(page.getByRole('dialog', { name: 'Matching pairs' })).toBeVisible();
-  await backStays(page, '/en/logic/6/play');
+  await backStays(page, '/en/memory/matching-pairs/1/play');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.pexeso-card').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused();
@@ -214,11 +213,11 @@ test('leaderboard open: Back closes it and keeps the menu', async ({ page }) => 
     leaderboard: { rows: [], gapBefore: 0 },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await openTopic(page, 'add-subtract');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await page.getByRole('button', { name: /^Leaderboard,/ }).click();
   await expect(page.getByRole('dialog', { name: 'Leaderboard' })).toBeVisible();
-  await backStays(page, '/en/maths');
+  await backStays(page, '/en/maths/add-subtract');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Leaderboard,/ })).toBeFocused();
 });
@@ -287,23 +286,22 @@ test('sign out: Back from sign-in goes Home, never to the profile', async ({ pag
 test('About link: the page leaves for About; Back returns and addresses work again', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/logic');
+  const page = await fresh(browser, '/en/logic/honey-hunt');
   await page.locator('.settings-button').click();
   await page.getByRole('link', { name: 'About Bearmatics' }).click();
   await expect.poll(() => path(page)).toBe('/about/en');
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/logic');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt');
   await expect(page.locator('main h2').first()).toBeVisible();
   // A page restored from the browser's cache still shows Settings open: close it.
   if (await page.getByRole('dialog', { name: 'Settings' }).count())
     await page.getByRole('button', { name: 'Close settings' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/en/logic');
   await page.getByRole('button', { name: 'Back to courses' }).click();
   await expect.poll(() => path(page)).toBe('/en/');
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await page
-    .getByRole('button', { name: /^Maths/ })
-    .first()
-    .click();
+  await page.getByRole('button', { name: 'Maths', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
 });

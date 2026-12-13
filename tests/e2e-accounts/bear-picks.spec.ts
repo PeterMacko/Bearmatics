@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openTopic } from '../e2e/support/course';
 import { createAccount, hideFromLeaderboard, uniqueName } from '../e2e/support/account';
 import { badge as barBadge } from '../e2e/support/bar';
 import { solveAll } from '../e2e/support/bearPicks';
@@ -70,12 +71,12 @@ test('signed in: Add & subtract top level in the mode gives 5 × 1.5 × 1.5 = 12
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByRole('heading', { name: 'What shall we learn today?' })).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS); // taps right after Stop are its rest (QA321-01)
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect(page.locator(`.level-option.level-${level} .next-play`)).toHaveCount(0);
   const other = level === 5 ? 4 : 5;
   await expect(page.locator(`.level-option.level-${other} .next-play`)).toHaveText('★');
   // Back in the mode, the same game now shows no table sign, only the x1.5.
-  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await backHome(page);
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await until(page, new RegExp(`^Add & subtract\\|Level ${level} `));

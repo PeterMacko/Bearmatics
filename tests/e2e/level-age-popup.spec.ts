@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { backHome, openTopic, type Topic } from './support/course';
 import { AGES, MENUS } from './support/levelAges';
 
 // SCRUM-308 round 2 (Peter: "small popup when user click on years that say recommended for
@@ -60,14 +61,13 @@ const pageScroll = (page: Page) =>
     side: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }));
 
-async function openMenu(page: Page, menu: string) {
-  await page.locator(`.course-option.course-${menu}`).click();
+async function openMenu(page: Page, menu: Topic) {
+  await openTopic(page, menu);
   await page.locator('section.selection .level-option').first().waitFor();
   await page.waitForTimeout(250);
 }
 async function backToCourses(page: Page) {
-  await page.locator('.back-button').click();
-  await page.locator('.course-option').first().waitFor();
+  await backHome(page);
 }
 
 /** Taps (touch) or clicks (mouse) a row's age badge; the negative control then clips the popup. */
@@ -130,36 +130,38 @@ for (const [width, height, touch] of [
 ] as const)
   test.describe(`${touch ? 'touch' : 'mouse'} ${width}x${height}`, () => {
     test.use({ hasTouch: touch, viewport: { width, height } });
-    test(`the age badge of every level opens its popup and chooses the level (EN/SK, ${touch ? 'tap' : 'click'})`, async ({
-      page,
-    }) => {
-      test.setTimeout(150_000);
-      for (const lang of ['en', 'sk']) {
-        await page.goto(`/?lang=${lang}`);
-        await page.locator('.course-option').first().waitFor();
-        for (const menu of MENUS) {
-          await openMenu(page, menu);
-          const rows = page.locator('section.selection .level-option');
-          for (let i = 0; i < AGES[menu].length; i++) {
-            const row = rows.nth(i);
-            await row.scrollIntoViewIfNeeded();
-            const before = await pageScroll(page);
-            await tapBadge(page, row, touch);
-            const at = `${lang} ${menu} ${i + 1}`;
-            await expectShown(page, row, popupText(lang, AGES[menu][i]), at);
-            // The tap does not scroll the page; a touch tap does not toggle it closed again.
-            expect(await pageScroll(page), `${at} page scroll`).toEqual(before);
-            if (i === 0) {
-              await page.waitForTimeout(400);
-              await expect(page.locator('.level-age-popup'), at).toHaveCount(1);
+    // SCRUM-403: one test per language (9 topic menus each), short under full-suite load.
+    for (const lang of ['en', 'sk'] as const)
+      test(`the age badge of every level opens its popup and chooses the level (${lang}, ${touch ? 'tap' : 'click'})`, async ({
+        page,
+      }) => {
+        test.setTimeout(150_000);
+        {
+          await page.goto(`/?lang=${lang}`);
+          await page.locator('.course-option').first().waitFor();
+          for (const menu of MENUS) {
+            await openMenu(page, menu);
+            const rows = page.locator('section.selection .level-option');
+            for (let i = 0; i < AGES[menu].length; i++) {
+              const row = rows.nth(i);
+              await row.scrollIntoViewIfNeeded();
+              const before = await pageScroll(page);
+              await tapBadge(page, row, touch);
+              const at = `${lang} ${menu} ${i + 1}`;
+              await expectShown(page, row, popupText(lang, AGES[menu][i]), at);
+              // The tap does not scroll the page; a touch tap does not toggle it closed again.
+              expect(await pageScroll(page), `${at} page scroll`).toEqual(before);
+              if (i === 0) {
+                await page.waitForTimeout(400);
+                await expect(page.locator('.level-age-popup'), at).toHaveCount(1);
+              }
+              await closeWithEscape(page);
+              await expect(row.locator('input'), `${at}: still chosen`).toBeChecked();
             }
-            await closeWithEscape(page);
-            await expect(row.locator('input'), `${at}: still chosen`).toBeChecked();
+            await backToCourses(page);
           }
-          await backToCourses(page);
         }
-      }
-    });
+      });
   });
 
 test.describe('closing', () => {
@@ -169,7 +171,7 @@ test.describe('closing', () => {
   }) => {
     test.setTimeout(60_000);
     await page.goto('/?lang=en');
-    await openMenu(page, 'math');
+    await openMenu(page, 'add-subtract');
     const row = (n: number) => page.locator(`section.selection .level-option.level-${n}`);
     const popup = page.locator('.level-age-popup');
     // A tap elsewhere (the heading).
@@ -200,12 +202,14 @@ test.describe('closing', () => {
     expect(Date.now() - opened).toBeLessThan(4500);
     await expect(row(4).locator('input')).toBeChecked();
     // Back to the courses.
-    await tapBadge(page, row(6), true);
+    await tapBadge(page, row(5), true);
     await page.locator('.back-button').tap();
-    await page.locator('.course-option').first().waitFor();
+    await page.locator('.subject-choice').waitFor();
     await expect(popup).toHaveCount(0);
+    await page.locator('.back-button').tap();
+    await page.locator('.course-choice').waitFor();
     // Start (keyboard Enter on Start, so no tap closes it first).
-    await openMenu(page, 'math');
+    await openMenu(page, 'add-subtract');
     await tapBadge(page, row(3), true);
     await page.locator('section.selection .start-button').focus();
     await expect(popup).toHaveCount(1);
@@ -216,7 +220,7 @@ test.describe('closing', () => {
 
   test('the tap area reaches beyond the small pill (left and below it)', async ({ page }) => {
     await page.goto('/?lang=sk');
-    await openMenu(page, 'english');
+    await openMenu(page, 'words');
     const row = page.locator('.level-option.level-2');
     const b = (await row.locator('.level-age').boundingBox())!;
     // 10 px left of the pill and 10 px below it: still the badge (its invisible tap area).
@@ -230,7 +234,7 @@ test.describe('closing', () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/?lang=sk');
-    await openMenu(page, 'math');
+    await openMenu(page, 'add-subtract');
     const list = page.locator('section.selection .level-options');
     expect(await list.evaluate((l) => l.scrollHeight - l.clientHeight)).toBeGreaterThan(100);
     await tapBadge(page, page.locator('.level-option.level-2'), true);
@@ -249,7 +253,7 @@ test('reduced motion: the popup appears without a fade', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=en');
-  await openMenu(page, 'logic');
+  await openMenu(page, 'honey-hunt');
   await tapBadge(page, page.locator('.level-option.level-1'), false);
   expect(
     await page.locator('.level-age-popup').evaluate((p) => getComputedStyle(p).animationName),
@@ -297,39 +301,41 @@ for (const [width, height, zoom] of [
 ] as const)
   test.describe(`edges ${width}x${height}${zoom === 2 ? ' 200% text' : ''}`, () => {
     test.use({ hasTouch: true, viewport: { width, height } });
-    test(`the popup of the top-right, the cut-off and the last row is fully visible (EN/SK, 5 menus)`, async ({
-      page,
-    }) => {
-      test.setTimeout(150_000);
-      let cutRows = 0;
-      for (const lang of ['en', 'sk']) {
-        await page.goto(`/?lang=${lang}`);
-        await page.locator('.course-option').first().waitFor();
-        if (zoom === 2) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
-        for (const menu of MENUS) {
-          await openMenu(page, menu);
-          const rows = page.locator('section.selection .level-option');
-          const { topRight, cut, last } = await edgeRows(page);
-          const tries: [string, number][] = [['top-right', topRight]];
-          if (cut >= 0) tries.push(['cut-off', cut]);
-          tries.push(['last', last]);
-          for (const [kind, i] of tries) {
-            const row = rows.nth(i);
-            if (kind === 'last') {
-              await row.evaluate((r) => r.scrollIntoView({ block: 'end' }));
-              await page.waitForTimeout(150);
-            } else if (kind === 'cut-off') cutRows++;
-            const before = await pageScroll(page);
-            await tapBadge(page, row, true);
-            const at = `${lang} ${width}x${height}@${zoom} ${menu} ${kind} row ${i + 1}`;
-            await expectShown(page, row, popupText(lang, AGES[menu][i]), at);
-            expect(await pageScroll(page), `${at} page scroll`).toEqual(before);
-            await closeWithEscape(page);
+    // SCRUM-403: one test per language (9 topic menus each), short under full-suite load.
+    for (const lang of ['en', 'sk'] as const)
+      test(`the popup of the top-right, the cut-off and the last row is fully visible (${lang}, 9 topic menus)`, async ({
+        page,
+      }) => {
+        test.setTimeout(150_000);
+        let cutRows = 0;
+        {
+          await page.goto(`/?lang=${lang}`);
+          await page.locator('.course-option').first().waitFor();
+          if (zoom === 2) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+          for (const menu of MENUS) {
+            await openMenu(page, menu);
+            const rows = page.locator('section.selection .level-option');
+            const { topRight, cut, last } = await edgeRows(page);
+            const tries: [string, number][] = [['top-right', topRight]];
+            if (cut >= 0) tries.push(['cut-off', cut]);
+            tries.push(['last', last]);
+            for (const [kind, i] of tries) {
+              const row = rows.nth(i);
+              if (kind === 'last') {
+                await row.evaluate((r) => r.scrollIntoView({ block: 'end' }));
+                await page.waitForTimeout(150);
+              } else if (kind === 'cut-off') cutRows++;
+              const before = await pageScroll(page);
+              await tapBadge(page, row, true);
+              const at = `${lang} ${width}x${height}@${zoom} ${menu} ${kind} row ${i + 1}`;
+              await expectShown(page, row, popupText(lang, AGES[menu][i]), at);
+              expect(await pageScroll(page), `${at} page scroll`).toEqual(before);
+              await closeWithEscape(page);
+            }
+            await backToCourses(page);
           }
-          await backToCourses(page);
         }
-      }
-      // The list scrolls at 320x568 (Maths, Logic, ...): the cut-off case really ran.
-      if (width === 320 && zoom === 1) expect(cutRows).toBeGreaterThan(0);
-    });
+        // The list scrolls at 320x568 (Maths, Logic, ...): the cut-off case really ran.
+        if (width === 320 && zoom === 1) expect(cutRows).toBeGreaterThan(0);
+      });
   });

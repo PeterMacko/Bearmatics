@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { mockApi, mockSignedOut } from './support/mockApi';
 import { mockProfileApi } from './support/profile';
 import { SETTLE_WAIT_MS } from './support/timing';
@@ -83,7 +84,7 @@ test('M1: fresh tab on the profile, Dress your bear: Back closes it; the next Ba
 test('M1: a window closed by its own button leaves no entry: Back then leaves at once', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/logic');
+  const page = await fresh(browser, '/en/logic/honey-hunt');
   await page.locator('.settings-button').click();
   await page.getByRole('button', { name: 'Close settings' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -91,40 +92,40 @@ test('M1: a window closed by its own button leaves no entry: Back then leaves at
   await page.goForward(); // its old entry is stepped over, the window stays closed
   await expect.poll(async () => (await entry(page))?.window).toBeUndefined();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await leavesTheApp(page, '/en/logic');
+  await leavesTheApp(page, '/en/logic/honey-hunt');
 });
 
 test('M1: level-age popup on a fresh menu: Back closes it; Start from under it leaves no window entry', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/logic');
-  const badge = page.locator('.level-option.level-3 .level-age');
+  const page = await fresh(browser, '/en/logic/honey-hunt');
+  const badge = page.locator('.level-option.level-2 .level-age');
   await badge.click();
   await expect(page.locator('.level-age-popup')).toBeVisible();
   await page.goBack();
   await expect(page.locator('.level-age-popup')).toHaveCount(0);
-  await expect.poll(() => path(page)).toBe('/en/logic/3');
-  await expect(page.getByRole('radio', { name: /Level 3/ })).toBeChecked();
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/2');
+  await expect(page.getByRole('radio', { name: /Level 2/ })).toBeChecked();
   // Open it again, then start the lesson: the lesson's entry sits right on the menu's.
   await page.waitForTimeout(SETTLE_WAIT_MS); // the tap guard after the popup closed
   await badge.click();
   await expect(page.locator('.level-age-popup')).toBeVisible();
   await page.getByRole('button', { name: 'Let’s plan' }).click();
-  await expect.poll(() => path(page)).toBe('/en/logic/3/play');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/2/play');
   await expect
     .poll(async () => {
       const e = await entry(page);
       return [e?.key, e?.depth, e?.window];
     })
-    .toEqual(['lesson:logic', 1, undefined]);
+    .toEqual(['lesson:honey-hunt', 1, undefined]);
 });
 
 test('M2: Back in a lesson with work undoes the move (same entry, no new one); Stay and Back again keep it', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths');
+  const page = await fresh(browser, '/en/maths/add-subtract');
   await page.getByRole('button', { name: 'Let’s count' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
   await page.getByRole('textbox').fill('7');
   await markEntry(page);
   const length = await page.evaluate(() => history.length);
@@ -132,7 +133,7 @@ test('M2: Back in a lesson with work undoes the move (same entry, no new one); S
   await expect(leaveDialog(page)).toBeVisible();
   // Back on the lesson's own entry (not a copy pushed on top of the menu).
   await expect.poll(async () => (await entry(page))?.mark).toBe(1);
-  expect(await path(page)).toBe('/en/maths/1/play');
+  expect(await path(page)).toBe('/en/maths/add-subtract/1/play');
   expect(await page.evaluate(() => history.length)).toBe(length);
   // The leave question up + Back again: it stays up, again on the same entry (QA383-01).
   await page.goBack();
@@ -142,13 +143,13 @@ test('M2: Back in a lesson with work undoes the move (same entry, no new one); S
   expect(await page.evaluate(() => history.length)).toBe(length);
   // Then Leave: the same end as the app's Leave (the menu's own entry, the first one).
   await page.getByRole('button', { name: 'Choose a new trail' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expect
     .poll(async () => {
       const e = await entry(page);
       return [e?.key, e?.depth];
     })
-    .toEqual(['course:math', 0]);
+    .toEqual(['topic:add-subtract', 0]);
   await expect(page.locator('main h2').first()).toBeFocused();
 });
 
@@ -156,29 +157,24 @@ test('M2: Back with Settings open over a menu returns to the menu’s own entry'
   browser,
 }) => {
   const page = await fresh(browser, '/en/');
-  await page
-    .getByRole('button', { name: /^Logic/ })
-    .first()
-    .click();
-  await expect.poll(() => path(page)).toBe('/en/logic');
+  await openTopic(page, 'honey-hunt');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt');
   await markEntry(page);
   await page.locator('.settings-button').click();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(async () => (await entry(page))?.mark).toBe(1);
+  // SCRUM-403: the menu's previous entry is its subject screen.
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/');
+  await expect.poll(() => path(page)).toBe('/en/logic');
 });
 
 test('L1: a reload in a lesson leaves one entry for its menu', async ({ browser }) => {
   const page = await fresh(browser, '/en/');
-  await page
-    .getByRole('button', { name: /^Logic/ })
-    .first()
-    .click();
-  await expect.poll(() => path(page)).toBe('/en/logic');
+  await openTopic(page, 'honey-hunt');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt');
   await page.getByRole('button', { name: 'Let’s plan' }).click();
-  await expect.poll(() => path(page)).toBe('/en/logic/1/play');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/1/play');
   await page.reload();
   await expect(page.getByRole('button', { name: 'Let’s plan' })).toBeVisible();
   await expect
@@ -186,7 +182,10 @@ test('L1: a reload in a lesson leaves one entry for its menu', async ({ browser 
       const e = await entry(page);
       return [e?.key, e?.depth];
     })
-    .toEqual(['course:logic', 1]);
+    .toEqual(['topic:honey-hunt', 2]);
+  // SCRUM-403: Back walks the subject screen, then Home.
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/en/logic');
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/en/');
   await expect(page.getByRole('heading', { name: 'What shall we learn today?' })).toBeVisible();
@@ -238,7 +237,7 @@ async function startFromScrolled(page: Page) {
   await page.evaluate((to) => window.scrollTo(0, to), y);
   await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(y);
   await page.getByRole('button', { name: 'Let’s plan' }).click();
-  await expect.poll(() => path(page)).toBe('/en/logic/1/play');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/1/play');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
   return page.evaluate(() => Math.round(window.scrollY));
 }
@@ -248,17 +247,17 @@ test('L6: a Back/Forward that keeps the screen leaves the next lesson start as w
 }) => {
   const size = { width: 320, height: 400 };
   // As main: the menu, scrolled, then the lesson starts.
-  const plain = await fresh(browser, '/en/logic', { viewport: size });
+  const plain = await fresh(browser, '/en/logic/honey-hunt', { viewport: size });
   const expected = await startFromScrolled(plain);
   // The same after Back from a lesson without work and Forward into that ended lesson (the
   // menu stays, nothing changes on screen).
-  const page = await fresh(browser, '/en/logic', { viewport: size });
+  const page = await fresh(browser, '/en/logic/honey-hunt', { viewport: size });
   await page.getByRole('button', { name: 'Let’s plan' }).click();
-  await expect.poll(() => path(page)).toBe('/en/logic/1/play');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/1/play');
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Let’s plan' })).toBeVisible();
   await page.goForward();
-  await expect.poll(() => path(page)).toBe('/en/logic');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt');
   await expect(page.getByRole('button', { name: 'Let’s plan' })).toBeVisible();
   await page.waitForTimeout(SETTLE_WAIT_MS); // the menu's tap guard after the screen change
   expect(await startFromScrolled(page)).toBe(expected);
@@ -278,11 +277,11 @@ test('leaderboard on a fresh menu address: Back closes it, the next Back leaves'
     today: true,
     leaderboard: { rows: [], gapBefore: 0 },
   });
-  await page.goto('/en/maths');
+  await page.goto('/en/maths/add-subtract');
   await page.getByRole('button', { name: /^Leaderboard,/ }).click();
   await expect(page.getByRole('dialog', { name: 'Leaderboard' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Leaderboard,/ })).toBeFocused();
-  await leavesTheApp(page, '/en/maths');
+  await leavesTheApp(page, '/en/maths/add-subtract');
 });

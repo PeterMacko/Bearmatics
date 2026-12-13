@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openMathematics, openSmallMaths } from './support/course';
+import { backHome, openMathematics, openSmallMaths } from './support/course';
 import { writeFile } from 'node:fs/promises';
 import { setLanguage } from './support/language';
 import { pageScrollWidth } from './support/layout';
@@ -26,7 +26,8 @@ for (const [width, height] of [
       if (lang === 'sk') {
         await setLanguage(page, 'Slovenčina');
       }
-      await expect(page.locator('.level-option')).toHaveCount(7);
+      // SCRUM-403: Add & subtract has today's Maths levels 1-5.
+      await expect(page.locator('.level-option')).toHaveCount(5);
       for (const card of await page.locator('.level-option').all()) {
         await card.scrollIntoViewIfNeeded();
         await expect(card).toBeInViewport();
@@ -34,7 +35,7 @@ for (const [width, height] of [
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
       // SCRUM-141: the picture level is Small maths Level 1.
-      await page.getByRole('button', { name: /^(Back to courses|Späť na kurzy)$/ }).click();
+      await backHome(page);
       await openSmallMaths(page);
       await page.locator('input[name=level][value="0"]').check();
       await page.locator('.start-button').click();

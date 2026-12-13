@@ -5,8 +5,10 @@ test('idle menu wink renders one curved eye without moving content', async ({ pa
   test.setTimeout(75000);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 754, height: 655 });
-  await page.goto('/');
-  await openMathematics(page);
+  // SCRUM-403: opened by its address (the menu's idle time starts with the screen, as a tap
+  // through Home and the Maths subject would leave part of it on the subject screen).
+  await page.goto('/en/maths/add-subtract');
+  await page.locator('.selection .start-button').waitFor();
   const before = await page.locator('.bear').evaluate((bear) => {
     const { x, y, width, height } = bear.getBoundingClientRect();
     return { x, y, width, height };

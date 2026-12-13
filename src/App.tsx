@@ -11,9 +11,12 @@ import type { LessonKind } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { COURSE_MENU, type MenuState } from './courseMenus';
+import { type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import { courseGame } from './menuTree';
+import { courseGame, subjectOf, type Topic } from './menuTree';
+import { topicCourse, topicMenu, topicShown, topicValue, type MenuPlace } from './topicMenus';
+import SubjectChoice from './SubjectChoice';
+import { ShownLevelContext } from './lesson/PracticeHeader';
 import type { Level } from './math/engine';
 import type { LogicMenuLevel } from './logic/levels';
 import type { EnglishLevel } from './english/levels';
@@ -76,8 +79,14 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const [language, setLanguage] = useState<Language>(start.language);
   // Maths and Small maths (the lesson itself: useMathsLesson below).
   const mathsState = useMathsState();
-  // Course screen state: null is the course choice. Nothing is stored between visits.
-  const [course, setCourse] = useState<Course | null>(null);
+  // SCRUM-403: the menu place: Home (null), a subject's screen or a topic's level menu. A topic's
+  // games run in its course (the course's menu state and lesson). Nothing is stored between visits.
+  const [place, setPlace] = useState<MenuPlace>(null);
+  const topic = place && 'topic' in place ? place.topic : null;
+  const subject = place && 'subject' in place ? place.subject : null;
+  const course: Course | null = topic && topicCourse(topic);
+  // A Home card tap opened the subject screen: its double tap must not open a topic card.
+  const [subjectSettle, setSubjectSettle] = useState<number | null>(null);
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another
   // (its inputs run on taps only).
   const picks = useBearPicks({
@@ -157,20 +166,21 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     !active && !accountScreen && !pick && !duoState.menuScreen,
     language,
     mathsState.level,
-    course ?? 'choice',
+    topic ? `topic:${topic}` : subject ? `subject:${subject}` : 'choice',
   );
   const menuHeadingRef = useRef<HTMLHeadingElement>(null);
   // SCRUM-249: the dress screen open over an account form; Back closes it.
   const [closeSubView, setCloseSubView] = useState<(() => void) | null>(null);
   const onSubView = useCallback((close: (() => void) | null) => setCloseSubView(() => close), []);
-  const navigate = (next: Course | null) => {
+  const navigate = (next: MenuPlace) => {
     screenFocus.focusNext(true);
-    setCourse(next);
+    setSubjectSettle(null);
+    setPlace(next);
   };
   // Every screen change: the new screen at the top, focus on its heading (not on first load).
   const screenFocus = useScreenFocus(
     menuHeadingRef,
-    [course, accountScreen, !!active, pick?.screen, pick?.shownAt],
+    [topic ?? subject, accountScreen, !!active, pick?.screen, pick?.shownAt],
     { shownAt: duoState.shownAt, kind: duoState.screen?.kind },
   );
   useAccountLoad(accountState);
@@ -338,7 +348,12 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     account: { screen: accountScreen, closeSubView, privacyFrom, open: openAccount },
     duoBack: duoState.menuScreen ? duoState.back : null,
     picksStop: pick ? picks.stop : null,
-    toCourses: course ? () => navigate(null) : null,
+    // SCRUM-403: a topic's menu goes back to its subject, a subject to Home.
+    menuBack: topic
+      ? { label: t.account.back, onClick: () => navigate({ subject: subjectOf(topic) }) }
+      : subject
+        ? { label: t.backToCourses, onClick: () => navigate(null) }
+        : null,
   });
 
   const summaryPoints =
@@ -369,7 +384,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
       <SummaryStreak t={t.points} before={streakAtStart.current} streak={streak} />
     ) : null;
 
-  // Every course menu: the course's registry entry, its state and the next-play multipliers.
+  // Every course's menu state (a topic's menu shows its course's state for the topic's levels).
   const menus: Record<Course, MenuState<number>> = {
     small: maths.smallMenu,
     logic: logic.menu,
@@ -377,14 +392,33 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     math: maths.menu,
     english: english.menu,
   };
+  /** The level a topic's menu shows as chosen (its course's level; the first when another's). */
+  const topicLevel = (shownTopic: Topic) =>
+    topicShown(shownTopic, menus[topicCourse(shownTopic)].level) ?? 1;
+  /**
+   * Opens a topic's level menu with `level` chosen (an address), else with its course's level
+   * when it is one of this topic's, else its first level.
+   */
+  const openTopic = (next: Topic, level?: number) => {
+    const menu = menus[topicCourse(next)];
+    const keep = level === undefined && topicShown(next, menu.level) !== undefined;
+    const value = keep ? undefined : topicValue(next, level ?? 1);
+    if (value !== undefined && value !== menu.level) menu.onLevelChange(value);
+    setSubjectSettle(null);
+    setPlace({ topic: next });
+  };
   // SCRUM-377: the screen's web address, browser Back/Forward and the page title.
   const { accountPending } = useScreenRoutes({
     start,
     language,
     t,
-    course,
-    setCourse,
-    menus,
+    place,
+    setPlace: (next) => {
+      setSubjectSettle(null);
+      setPlace(next);
+    },
+    openTopic,
+    topicLevel,
     lesson: { on: !!onScreen, duo: onScreen === 'duo' },
     picks,
     duo: duoState,
@@ -411,7 +445,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
         label={t.appBar}
         back={back}
         inert={modalOpen}
-        layoutKey={`${language}:${course}:${pick?.screen}:${accountScreen}:${!!active}:${account?.nickname}:${duoState.screen?.kind}`}
+        layoutKey={`${language}:${topic ?? subject}:${pick?.screen}:${accountScreen}:${!!active}:${account?.nickname}:${duoState.screen?.kind}`}
       >
         {account && points !== null && shownFrame && (
           <BadgeButton
@@ -489,7 +523,11 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               againNote={lessonKind.againNote}
             />
           ) : (
-            lessonKind.practice()
+            <ShownLevelContext.Provider
+              value={picks.game ? picks.game.shown : topic ? topicLevel(topic) : undefined}
+            >
+              {lessonKind.practice()}
+            </ShownLevelContext.Provider>
           )
         ) : accountScreen ? (
           <AccountScreens
@@ -528,8 +566,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               // (its Back shows the Logic menu).
               const level = levelOfSize(duoState.size);
               duoState.end();
-              setCourse('logic');
-              logic.menu.onLevelChange(level);
+              openTopic('matching-pairs', topicShown('matching-pairs', level));
               pexeso.start(level, false);
             }}
             onMenu={duoState.toGames}
@@ -562,19 +599,34 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               onAge={picks.chooseAge}
             />
           )
-        ) : course ? (
+        ) : topic && course ? (
           <LevelMenu
             t={t}
-            {...COURSE_MENU[course](t)}
+            topic={topic}
+            {...topicMenu(t, topic)}
             headingRef={menuHeadingRef}
             nextMultiplier={nextMultiplier}
             {...menus[course]}
+          />
+        ) : subject ? (
+          <SubjectChoice
+            t={t}
+            subject={subject}
+            headingRef={menuHeadingRef}
+            settleSince={subjectSettle}
+            onChoose={(next) => {
+              screenFocus.focusNext(true);
+              openTopic(next);
+            }}
           />
         ) : (
           <CourseChoice
             t={t}
             headingRef={menuHeadingRef}
-            onChoose={navigate}
+            onChoose={(next) => {
+              navigate({ subject: next });
+              setSubjectSettle(performance.now());
+            }}
             onBearPicks={picks.open}
             onGamesForTwo={duoState.openGames}
             settleSince={picks.settleAt}

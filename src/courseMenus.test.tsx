@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { COURSE_MENU, courseCards, levelNames } from './courseMenus';
+import { COURSE_MENU } from './courseMenus';
 import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { copy } from './i18n';
-import { ALL_GAMES } from './menuTree';
 
 // SCRUM-335 RF-13: the course registry behind the five level menus, the course choice cards and
 // Bear picks' game names.
@@ -96,34 +95,6 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     expect(COURSE_MENU.math(t).levels.map((l) => l.value)).toEqual(MATH_LEVELS.map((l) => l.value));
     expect(COURSE_MENU.logic(t).withoutSize!(6)).toBe(true);
     expect(COURSE_MENU.logic(t).withoutSize!(5)).toBe(false);
-  });
-
-  test('course cards in their order', () => {
-    expect(courseCards(t)).toEqual([
-      { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
-      { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
-      { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
-      { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
-      { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
-    ]);
-  });
-
-  test('levelNames of every Bear picks game = the names Bear picks wrote by hand before', () => {
-    // The old gameNames (BearPicksScreens.tsx on 37b3638).
-    const old = (course: string, shown: number) => {
-      const n = shown as 1;
-      if (course === 'small') {
-        const value = SMALL_MATH_LEVELS.find((l) => l.shown === shown)?.value ?? 0;
-        return { course: t.smallCourse, level: t.levels[value] };
-      }
-      if (course === 'math') return { course: t.mathCourse, level: t.levels[n] };
-      if (course === 'logic') return { course: t.logicCourse, level: t.logicLevels[n] };
-      if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[n] };
-      return { course: t.searchCourse, level: t.searchLevels[n] };
-    };
-    expect(ALL_GAMES).toHaveLength(26); // SCRUM-395: + English 4-5
-    for (const g of ALL_GAMES)
-      expect(levelNames(t, g.course, g.courseLevel)).toEqual(old(g.course, g.courseLevel));
   });
 });
 

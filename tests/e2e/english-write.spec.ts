@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { DEVICE, type Device } from './support/devices';
 import { setLanguage } from './support/language';
 
@@ -41,7 +42,7 @@ async function startWriting(page: Page, slovak = false) {
   if (slovak) {
     await setLanguage(page, 'Slovenčina', { gear: 'name', close: 'button' });
   }
-  await page.getByRole('button', { name: slovak ? 'Angličtina' : 'English', exact: true }).click();
+  await openTopic(page, 'words');
   await page.getByRole('radio', { name: slovak ? /^Úroveň 3 / : /^Level 3 / }).click();
   await page.getByRole('button', { name: slovak ? /Poďme počúvať/ : /Let’s listen/ }).click();
 }
@@ -316,7 +317,7 @@ for (const mode of ['Android', 'iPhone'] as const) {
       };
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await openTopic(page, 'words');
     await page.getByRole('radio', { name: /^Level 3 / }).click();
     await page.getByRole('radio', { name: '5 exercises' }).click();
     await page.getByRole('button', { name: /Let’s listen/ }).click();

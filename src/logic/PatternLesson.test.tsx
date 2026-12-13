@@ -10,6 +10,7 @@ import { DEMO_MS, STILL_DEMO_MS } from '../lesson/PictureDemo';
 import * as patterns from './patterns';
 import type { PatternItem, PatternRow } from './patterns';
 import { openLogic } from '../testing/openCourse';
+import { openTopic } from '../testing/openMathematics';
 
 // SCRUM-299 / SCRUM-302: Logic Levels 3-5 "What comes next?" in the app.
 
@@ -76,7 +77,7 @@ afterEach(() => {
 /** Picks a level and 5 exercises and starts (the demo, if it plays, keeps running). */
 function start(level = 3, lang: 'en' | 'sk' = 'en') {
   const word = lang === 'sk' ? 'Úroveň' : 'Level';
-  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${word} ${level} ·`) }));
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${word} ${level - 2} ·`) }));
   fireEvent.click(
     screen.getByRole('radio', { name: lang === 'sk' ? '5 príkladov' : '5 exercises' }),
   );
@@ -86,33 +87,29 @@ const seen = () => localStorage.setItem(DEMO_KEYS.patterns, '1');
 const back = () => fireEvent.click(button('Choose level'));
 
 describe('menu', () => {
-  test('Slovak: Levels 3-5 after the bear levels with their detail lines, then Pexeso 6-8', () => {
-    openLogic('sk');
+  // SCRUM-403: the pattern levels (Logic 3-5) are the topic "What comes next?" (levels 1-3; the
+  // first renamed "Striedanie"), Pexeso moved to Memory → Matching pairs.
+  test('Slovak: the What comes next? menu shows the pattern levels 1-3 with their detail lines', () => {
+    openLogic('sk', 'what-comes-next');
     expect(
       screen
         .getAllByRole('radio', { name: /^Úroveň / })
         .map((r) => r.closest('label')!.textContent),
     ).toEqual([
-      expect.stringMatching(/^1.*Medveď ide po med/),
-      expect.stringMatching(/^2.*Okolo kameňov/),
-      expect.stringMatching(/^3.*Čo príde ďalej\?.*Dva obrázky sa striedajú: vyber ďalší/),
-      expect.stringMatching(/^4.*Čo chýba\?.*Nájdi obrázok, ktorý patrí do medzery/),
-      expect.stringMatching(/^5.*Rastie a otáča sa.*Viac, menej alebo otáčanie šípky: vyber ďalší/),
-      // SCRUM-324: Pexeso as Levels 6-8.
-      expect.stringMatching(/^6.*Pexeso.*6 obrázkov: otoč dve karty a nájdi dvojice/),
-      expect.stringMatching(/^7.*Pexeso.*10 obrázkov: otoč dve karty a nájdi dvojice/),
-      expect.stringMatching(/^8.*Pexeso.*15 obrázkov: otoč dve karty a nájdi dvojice/),
+      expect.stringMatching(/^1.*Striedanie.*Dva obrázky sa striedajú: vyber ďalší/),
+      expect.stringMatching(/^2.*Čo chýba\?.*Nájdi obrázok, ktorý patrí do medzery/),
+      expect.stringMatching(/^3.*Rastie a otáča sa.*Viac, menej alebo otáčanie šípky: vyber ďalší/),
     ]);
   });
 
   test('each level starts its own lesson size from the generator', () => {
     rows = (level) => ({ ...ROW3, level: level as 3 | 4 | 5 });
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     for (const level of [3, 4, 5]) {
       start(level);
       expect(patterns.generatePatternSession).toHaveBeenLastCalledWith(level, 5);
-      expect(document.querySelector('.level-pill')).toHaveTextContent(`Level ${level}`);
+      expect(document.querySelector('.level-pill')).toHaveTextContent(`Level ${level - 2}`);
       back();
     }
   });
@@ -121,7 +118,7 @@ describe('menu', () => {
 // W3a follow-up 8: patterns have no unsent work, only progress (the other five games have this test).
 test('leave: Back from a fresh lesson leaves at once; after a choice it asks first', () => {
   seen();
-  openLogic();
+  openLogic('en', 'what-comes-next');
   start();
   back();
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -135,7 +132,7 @@ test('leave: Back from a fresh lesson leaves at once; after a choice it asks fir
 describe('answering', () => {
   test('the row reads its pictures and "question mark"; choices are named, never "right"', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
       'Which picture comes next?',
@@ -151,7 +148,7 @@ describe('answering', () => {
 
   test('wrong: red mark, gentle sad bear, retry; all choices stay tappable; right fills the "?"', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     pick('Bear');
     expect(choice('Bear')).toHaveAttribute('data-state', 'incorrect');
@@ -175,7 +172,7 @@ describe('answering', () => {
 
   test('a double tap is one answer; taps after the right one do nothing', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     pick('Bear');
     pick('Bear', 2); // the second click of a double tap
@@ -195,7 +192,7 @@ describe('answering', () => {
 
   test('a wrong tap right before the right one (same batch) still solves the row', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     act(() => {
       fireEvent.click(choice('Lollipop'), { detail: 1 });
@@ -207,7 +204,7 @@ describe('answering', () => {
 
   test('first try, review round and summary: 4 of 5 on the first try', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     pick('Bear');
     pick('Pirate');
@@ -229,7 +226,7 @@ describe('answering', () => {
   test('Level 5: counted names ("4 bears") and arrow names; Slovak counted nouns', () => {
     seen();
     rows = (level) => (level === 5 ? ROW5 : ROW3);
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start(5);
     expect(row()).toHaveAccessibleName('2 bears, 3 bears, 4 bears, question mark');
     expect(choice('6 bears')).toBeInTheDocument();
@@ -245,7 +242,7 @@ describe('answering', () => {
   test('Slovak texts: row, choices, feedback', () => {
     seen();
     rows = () => ROW5;
-    openLogic('sk');
+    openLogic('sk', 'what-comes-next');
     start(5, 'sk');
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
       'Ktorý obrázok príde ďalej?',
@@ -263,8 +260,8 @@ test('sounds: retry cue on a wrong tap, correct cue on the right one; Mute stops
   vi.spyOn(FeedbackAudio.prototype, 'setEnabled').mockResolvedValue(true);
   const play = vi.spyOn(FeedbackAudio.prototype, 'play').mockReturnValue(true);
   seen();
-  openLogic();
-  fireEvent.click(screen.getByRole('radio', { name: /^Level 3 ·/ }));
+  openLogic('en', 'what-comes-next');
+  fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
   await act(async () => tap('Let’s plan'));
   const cues = () => play.mock.calls.map(([cue]) => cue).filter((cue) => cue !== 'step');
   expect(cues()).toEqual([]); // nothing plays before an answer
@@ -284,7 +281,7 @@ test('sounds: retry cue on a wrong tap, correct cue on the right one; Mute stops
 
 describe('demo once per device (shared helper, own key)', () => {
   test('fresh device: the demo plays on the first pattern lesson, then never again (any level)', () => {
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start(4);
     expect(demo()).not.toBeNull();
     expect(screen.getByRole('img', { name: /^Demo: a finger taps/ })).toBeInTheDocument();
@@ -306,7 +303,7 @@ describe('demo once per device (shared helper, own key)', () => {
   });
 
   test('leaving mid-demo is not "seen"', () => {
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     advance(DEMO_MS - 200);
     back();
@@ -318,12 +315,15 @@ describe('demo once per device (shared helper, own key)', () => {
 
   test('the bear demo flag does not skip the pattern demo, and the other way round', () => {
     localStorage.setItem('bearmatics-logic-demo-seen', '1');
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start(3);
     expect(demo()).not.toBeNull();
     advance(DEMO_MS + 10);
     back();
     localStorage.removeItem('bearmatics-logic-demo-seen');
+    // SCRUM-403: the bear levels are the topic Honey hunt (Back → Logic → Honey hunt).
+    fireEvent.click(button('Back'));
+    fireEvent.click(button(/^Honey hunt/));
     fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
     tap('Let’s plan');
     expect(document.querySelector('.logic-demo')).not.toBeNull();
@@ -331,7 +331,7 @@ describe('demo once per device (shared helper, own key)', () => {
 
   test('Show me replays the demo any time; choices are hidden meanwhile', () => {
     seen();
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     expect(demo()).toBeNull();
     tap('Show me');
@@ -359,7 +359,7 @@ describe('demo once per device (shared helper, own key)', () => {
       key: () => null,
       length: 0,
     });
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     expect(demo()).not.toBeNull();
     advance(DEMO_MS + 10);
@@ -382,7 +382,7 @@ describe('demo once per device (shared helper, own key)', () => {
           removeListener: () => {},
         }) as unknown as MediaQueryList,
     );
-    openLogic();
+    openLogic('en', 'what-comes-next');
     start();
     expect(document.querySelectorAll('.pattern-demo-still .pattern-demo-frame')).toHaveLength(3);
     advance(DEMO_MS + 10);
@@ -430,7 +430,7 @@ describe('points', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
     );
-    fireEvent.click(button('Logic'));
+    openTopic('what-comes-next');
     start(4);
     for (let i = 0; i < 5; i++) {
       if (i === 2) pick('Bear');
@@ -453,7 +453,7 @@ describe('points', () => {
 test('Play again: a new pattern lesson of the same level at its first exercise', () => {
   rows = (level) => ({ ...ROW3, level }) as PatternRow;
   seen();
-  openLogic();
+  openLogic('en', 'what-comes-next');
   start(4);
   for (let i = 0; i < 5; i++) {
     pick('Pirate');
@@ -462,7 +462,7 @@ test('Play again: a new pattern lesson of the same level at its first exercise',
   tap('Play again');
   expect(patterns.generatePatternSession).toHaveBeenCalledTimes(2);
   expect(patterns.generatePatternSession).toHaveBeenLastCalledWith(4, 5);
-  expect(document.querySelector('.level-pill')).toHaveTextContent('Level 4');
+  expect(document.querySelector('.level-pill')).toHaveTextContent('Level 2');
   expect(screen.getByText('Exercise 1 of 5')).toBeInTheDocument();
   expect(row()).not.toBeNull();
 });

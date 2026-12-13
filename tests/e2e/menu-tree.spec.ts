@@ -1,0 +1,588 @@
+import { expect, test, type Page } from '@playwright/test';
+import { backHome, openSubject, openTopic, type Subject, type Topic } from './support/course';
+import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
+import { setLanguage } from './support/language';
+import { mockApi } from './support/mockApi';
+
+// SCRUM-403 (SCRUM-408): the menu tree. Home → 4 subjects → their topics → each topic's level
+// menu (levels from 1) → today's games. Chromium + Firefox. The Matching pairs board and the
+// Pokémon names lesson are only measured here, never photographed.
+
+const SUBJECTS = {
+  en: ['Maths', 'Logic', 'Memory', 'English'],
+  sk: ['Matematika', 'Logika', 'Pamäť', 'Angličtina'],
+};
+const TOPICS: Record<Subject, { id: Topic; en: string; sk: string; levels: [string, string][] }[]> =
+  {
+    maths: [
+      {
+        id: 'small-maths',
+        en: 'Small maths',
+        sk: 'Malá matematika',
+        levels: [
+          ['Count the pictures', ''],
+          ['Take away', ''],
+          ['Up to 12', 'Sčítame do 12'],
+        ],
+      },
+      {
+        id: 'add-subtract',
+        en: 'Add & subtract',
+        sk: 'Sčítanie a odčítanie',
+        levels: [
+          ['Hello, addition!', 'Ahoj, sčítanie!'],
+          ['First steps', ''],
+          ['Find the result', 'Hľadáme výsledok'],
+          ['Find the missing number', 'Hľadáme chýbajúce číslo'],
+          ['Big number adventure', ''],
+        ],
+      },
+      {
+        id: 'multiply-divide',
+        en: 'Multiply & divide',
+        sk: 'Násobenie a delenie',
+        levels: [
+          ['Equal groups', ''],
+          ['Multiply & share', 'Násobíme a delíme'],
+        ],
+      },
+    ],
+    logic: [
+      {
+        id: 'honey-hunt',
+        en: 'Honey hunt',
+        sk: 'Cesta k medu',
+        levels: [
+          ['Bear goes to the honey', ''],
+          ['Around the stones', ''],
+        ],
+      },
+      {
+        id: 'what-comes-next',
+        en: 'What comes next?',
+        sk: 'Čo príde ďalej?',
+        levels: [
+          ['Taking turns', 'Striedanie'],
+          ['What is missing?', 'Čo chýba?'],
+          ['Growing and turning', 'Rastie a otáča sa'],
+        ],
+      },
+      {
+        id: 'word-search',
+        en: 'Word search',
+        sk: 'Osemsmerovka',
+        levels: [
+          ['', ''],
+          ['', ''],
+          ['', ''],
+        ],
+      },
+    ],
+    memory: [
+      {
+        id: 'matching-pairs',
+        en: 'Matching pairs',
+        sk: 'Pexeso',
+        levels: [
+          ['6 pictures', '6 obrázkov'],
+          ['10 pictures', '10 obrázkov'],
+          ['15 pictures', '15 obrázkov'],
+        ],
+      },
+      {
+        id: 'pokemon-names',
+        en: 'Pokémon names',
+        sk: 'Mená Pokémonov',
+        levels: [
+          ['2 names', '2 mená'],
+          ['4 names', '4 mená'],
+        ],
+      },
+    ],
+    english: [
+      {
+        id: 'words',
+        en: 'Words',
+        sk: 'Slovíčka',
+        levels: [
+          ['Listen and choose', ''],
+          ['Listen and choose: similar-sounding words', ''],
+          ['Listen and write', ''],
+        ],
+      },
+    ],
+  };
+const SUBJECT_IDS = Object.keys(TOPICS) as Subject[];
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('bearmatics-logic-demo-seen', '1');
+    localStorage.setItem('bearmatics-pattern-demo-seen', '1');
+  });
+  await page.route('**/api/**', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"account":null,"available":false}' }),
+  );
+});
+
+const cardNames = (page: Page) =>
+  page
+    .locator('.course-options .course-title')
+    .evaluateAll((titles) => titles.map((t) => t.firstChild!.textContent));
+
+test.describe('AC1-AC2: Home, subjects, topics, levels', () => {
+  for (const lang of ['en', 'sk'] as const) {
+    test(`Home order (${lang})`, async ({ page }) => {
+      await page.goto(`/${lang}/`);
+      await expect(page.locator('.bear-picks-button')).toBeVisible();
+      expect(await cardNames(page)).toEqual([
+        ...SUBJECTS[lang],
+        lang === 'en' ? 'Games for two' : 'Hry pre dvoch',
+      ]);
+      // Bear picks comes first in the DOM (and keyboard) order.
+      const order = await page
+        .locator('.workspace button')
+        .evaluateAll((b) => b.map((e) => e.getAttribute('aria-labelledby')));
+      expect(order.slice(0, 6)).toEqual([
+        'bear-picks-title',
+        'subject-maths-title',
+        'subject-logic-title',
+        'subject-memory-title',
+        'subject-english-title',
+        'course-duo-title',
+      ]);
+    });
+    // One test per subject keeps each short under full-suite load (macs4-runner.md).
+    for (const subject of SUBJECT_IDS)
+      test(`${subject}: its topics and each topic's levels (${lang})`, async ({ page }) => {
+        await page.goto(`/${lang}/`);
+        await openSubject(page, subject);
+        expect(await cardNames(page)).toEqual(TOPICS[subject].map((t) => t[lang]));
+        for (const topic of TOPICS[subject]) {
+          await page.goto(`/${lang}/${subject}`);
+          const card = page.locator(`.topic-${topic.id}`);
+          await card.focus();
+          await card.press('Enter');
+          await expect(page.locator('.menu-heading h2')).toHaveText(topic[lang]);
+          await expect(page.locator('.menu-heading .eyebrow')).toHaveText(
+            SUBJECTS[lang][SUBJECT_IDS.indexOf(subject)],
+          );
+          const titles = await page
+            .locator('.selection .level-option .level-title')
+            .allTextContents();
+          const word = lang === 'en' ? 'Level' : 'Úroveň';
+          expect(titles.map((x) => x.split(' · ')[0])).toEqual(
+            topic.levels.map((_, i) => `${word} ${i + 1}`),
+          );
+          topic.levels.forEach(([en, sk], i) => {
+            const name = lang === 'en' ? en : sk;
+            if (name) expect(titles[i]).toBe(`${word} ${i + 1} · ${name}`);
+          });
+        }
+      });
+  }
+});
+
+// Level names: EN = the table; SK checked where given ('' = numbering only).
+
+/** What today's specs use to tell the lesson kind and its engine level. */
+type Game = { topic: Topic; level: number; check: (page: Page) => Promise<void> };
+const pill = (page: Page, level: number) =>
+  expect(page.locator('.level-pill')).toHaveText(new RegExp(`Level ${level}\\b`));
+const operators = async (page: Page, allowed: RegExp) => {
+  const ops = await page.locator('.equation .operator, .practice .operator').allTextContents();
+  expect(ops.length).toBeGreaterThan(0);
+  for (const op of ops) if (op.trim() !== '=') expect(op.trim()).toMatch(allowed);
+};
+const GAMES: Record<Subject, Game[]> = {
+  maths: [
+    {
+      topic: 'small-maths',
+      level: 1,
+      check: (p) => expect(p.locator('.practice--pictures')).toBeVisible(),
+    },
+    ...[2, 3].map((level) => ({
+      topic: 'small-maths' as const,
+      level,
+      check: async (p: Page) => {
+        await expect(p.locator('section.practice')).toBeVisible();
+        await operators(p, /^[+−-]$/);
+      },
+    })),
+    ...[1, 2, 3, 4, 5].map((level) => ({
+      topic: 'add-subtract' as const,
+      level,
+      check: (p: Page) => operators(p, /^[+−-]$/),
+    })),
+    ...[1, 2].map((level) => ({
+      topic: 'multiply-divide' as const,
+      level,
+      check: (p: Page) => operators(p, level === 1 ? /^×$/ : /^[×÷]$/),
+    })),
+  ],
+  logic: [
+    ...[1, 2].map((level) => ({
+      topic: 'honey-hunt' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.logic-practice')).toHaveAttribute(
+          'data-arrows',
+          level === 1 ? '4' : '6',
+        ),
+    })),
+    ...[1, 2, 3].map((level) => ({
+      topic: 'what-comes-next' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.pattern-practice')).toHaveAttribute('data-level', String(level + 2)),
+    })),
+    ...[1, 2, 3].map((level) => ({
+      topic: 'word-search' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.wordsearch-practice')).toHaveAttribute('data-level', String(level)),
+    })),
+  ],
+  memory: [
+    ...[1, 2, 3].map((level) => ({
+      topic: 'matching-pairs' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.pexeso-practice')).toHaveAttribute(
+          'data-pairs',
+          ['6', '10', '15'][level - 1],
+        ),
+    })),
+    ...[1, 2].map((level) => ({
+      topic: 'pokemon-names' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.names-practice .name-options')).toHaveAttribute(
+          'data-count',
+          level === 1 ? '2' : '4',
+        ),
+    })),
+  ],
+  english: [1, 2, 3].map((level) => ({
+    topic: 'words' as const,
+    level,
+    check: async (p: Page) => {
+      await expect(p.locator('.english-practice:not(.names-practice)')).toBeVisible();
+      if (level === 3) await expect(p.getByRole('textbox')).toBeVisible();
+      else await expect(p.locator('.english-practice .word-option').first()).toBeVisible();
+    },
+  })),
+};
+
+test.describe('AC3: every game starts from its new place into the right engine', () => {
+  for (const subject of SUBJECT_IDS)
+    test(`${subject}: ${GAMES[subject].length} games`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.route('**/audio/**', (r) => r.fulfill({ status: 204 }));
+      for (const game of GAMES[subject]) {
+        const where = `${game.topic} ${game.level}`;
+        await page.goto('/en/');
+        await openTopic(page, game.topic);
+        await page.locator(`.selection .level-option.level-${game.level}`).click();
+        const counts = page.locator('.selection .session-options:not(.session-options-off) label');
+        const cards = page.locator('.selection .card-sets');
+        if (game.topic === 'matching-pairs') {
+          // Cards choice on all 3 levels, no exercise-count choice (today's Logic 6-8).
+          await expect(cards, where).toBeVisible();
+          await expect(counts, where).toHaveCount(0);
+        } else {
+          await expect(cards, where).toHaveCount(0);
+          await expect(counts, where).toHaveCount(3);
+          await counts.first().click();
+        }
+        await page.locator('.selection .start-button').click();
+        await pill(page, game.level);
+        await game.check(page);
+        if (game.topic !== 'matching-pairs')
+          await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
+            'max',
+            '5',
+          );
+        expect(new URL(page.url()).pathname, where).toBe(
+          `/en/${subject}/${game.topic}/${game.level}/play`,
+        );
+      }
+    });
+});
+
+test.describe('AC6: addresses, titles, Back/Forward, reload, wrong addresses', () => {
+  test('taps write the addresses and titles; app Back walks topic → subject → Home', async ({
+    page,
+  }) => {
+    await page.goto('/en/');
+    await openSubject(page, 'logic');
+    await expect(page).toHaveURL(/\/en\/logic$/);
+    await expect(page).toHaveTitle('Logic – Bearmatics');
+    const card = page.locator('.topic-word-search');
+    await card.focus();
+    await card.press('Enter');
+    await expect(page).toHaveURL(/\/en\/logic\/word-search$/);
+    await expect(page).toHaveTitle('Word search – Bearmatics');
+    await page.locator('.selection .level-option.level-2').click();
+    await expect(page).toHaveURL(/\/en\/logic\/word-search\/2$/);
+    await expect(page).toHaveTitle('Word search, level 2 – Bearmatics');
+    await page.reload();
+    await expect(page.locator('.selection input[value="2"]')).toBeChecked();
+    await expect(page).toHaveTitle('Word search, level 2 – Bearmatics');
+    // App Back: subject, then Home; headings focused, page at the top.
+    await page.locator('.app-bar .back-button').click();
+    await expect(page).toHaveURL(/\/en\/logic$/);
+    await expect(page.locator('.menu-heading h2')).toBeFocused();
+    await page.locator('.app-bar .back-button').click();
+    await expect(page).toHaveURL(/\/en\/$/);
+    await expect(page.locator('.menu-heading h2')).toBeFocused();
+    // Slovak: the same address words, Slovak titles.
+    await setLanguage(page, 'Slovenčina');
+    await expect(page).toHaveURL(/\/sk\/$/);
+    await openTopic(page, 'pokemon-names');
+    await expect(page).toHaveURL(/\/sk\/memory\/pokemon-names$/);
+    await expect(page).toHaveTitle('Mená Pokémonov – Bearmatics');
+    await page.locator('.selection .level-option.level-2').click();
+    await expect(page).toHaveTitle('Mená Pokémonov, úroveň 2 – Bearmatics');
+    await page.goto('/sk/memory');
+    await expect(page).toHaveTitle('Pamäť – Bearmatics');
+  });
+
+  test('browser Back and Forward walk the tree; a lesson goes back to its topic menu', async ({
+    page,
+  }) => {
+    await page.goto('/en/');
+    await openTopic(page, 'add-subtract');
+    await page.locator('.selection .level-option.level-3').click();
+    await page.locator('.selection .session-options label').first().click();
+    await page.locator('.selection .start-button').click();
+    await expect(page).toHaveURL(/\/en\/maths\/add-subtract\/3\/play$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/maths\/add-subtract\/3$/);
+    await expect(page.locator('.selection input[value="3"]')).toBeChecked();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/maths$/);
+    await expect(page.locator('.topic-add-subtract')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/$/);
+    await expect(page.locator('.subject-maths')).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/en\/maths$/);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/en\/maths\/add-subtract\/3$/);
+    await expect(page.locator('.selection input[value="3"]')).toBeChecked();
+    await backHome(page);
+    await expect(page).toHaveURL(/\/en\/$/);
+  });
+
+  for (const [address, path, heading] of [
+    ['/en/logic/6', '/en/logic', 'What shall we try?'],
+    ['/en/word-search', '/en/', 'What shall we learn today?'],
+    ['/en/small-maths', '/en/', 'What shall we learn today?'],
+    ['/en/maths/honey-hunt', '/en/maths', 'What shall we try?'],
+    ['/sk/memory/pokemon-names/3', '/sk/memory/pokemon-names', 'Mená Pokémonov'],
+    ['/en/memory/matching-pairs/3/play', '/en/memory/matching-pairs/3', 'Matching pairs'],
+  ])
+    test(`wrong or lesson address ${address} → ${path} (fixed in place)`, async ({ page }) => {
+      await page.goto(address);
+      await expect(page.locator('.menu-heading h2')).toHaveText(heading);
+      await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+      // Fixed in place: Back leaves the app's entries (about:blank), not to the wrong address.
+      expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(2);
+    });
+});
+
+// ---- AC7: targets, names, icons, fit ----
+
+const MENU_SCREENS = [
+  '',
+  'maths',
+  'logic',
+  'memory',
+  'english',
+  'maths/add-subtract',
+  'memory/matching-pairs',
+];
+
+/** Layout problems of the menu screen shown (empty = fine). Real element positions. */
+async function fitProblems(page: Page, zoomed: boolean) {
+  return page.evaluate((zoomed) => {
+    const out: string[] = [];
+    const doc = document.documentElement;
+    const ws = document.querySelector<HTMLElement>('.workspace')!;
+    const subject = !!ws.querySelector('.subject-choice');
+    const home = !!ws.querySelector('.course-choice');
+    if (doc.scrollWidth > doc.clientWidth)
+      out.push(`horizontal scroll ${doc.scrollWidth - doc.clientWidth}`);
+    if (!zoomed) {
+      if (ws.dataset.menuMode === 'flow') out.push('flow at 100% text');
+      const scroll = doc.scrollHeight - doc.clientHeight;
+      if (scroll > 0) out.push(`page scroll ${scroll}`);
+      if (subject) {
+        // Whole inside the list, the workspace and the window (no clipped or hidden card).
+        const list = ws.querySelector('.level-options')!.getBoundingClientRect();
+        const box = ws.getBoundingClientRect();
+        const bottom = Math.min(list.bottom, box.bottom, window.innerHeight);
+        for (const c of ws.querySelectorAll('.level-option')) {
+          const r = c.getBoundingClientRect();
+          if (r.top < list.top - 1 || r.bottom > bottom + 1) out.push('topic card cut off');
+        }
+      }
+    }
+    const targets = [
+      ...ws.querySelectorAll<HTMLElement>('.level-option, .course-option, .bear-picks-button'),
+    ];
+    for (const t of targets) {
+      const r = t.getBoundingClientRect();
+      if (Math.min(r.width, r.height) < 48) out.push(`target ${Math.round(r.height)} px`);
+    }
+    if (subject || home)
+      for (const t of ws.querySelectorAll('.course-title')) {
+        const name = t.firstChild!;
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        const lines = () => new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        const tag = t.querySelector<HTMLElement>('.course-tag');
+        if (!tag) continue;
+        const withTag = lines();
+        tag.style.setProperty('display', 'none', 'important');
+        const without = lines();
+        tag.style.removeProperty('display');
+        if (withTag > without) out.push(`tag wraps ${name.textContent}`);
+      }
+    return out;
+  }, zoomed);
+}
+
+/** At 200% text: every card can be brought into view and is not covered there. */
+async function unreachable(page: Page) {
+  const cards = page.locator('.workspace .level-option');
+  const out: string[] = [];
+  for (let i = 0; i < (await cards.count()); i++) {
+    const card = cards.nth(i);
+    await card.evaluate((c) => c.scrollIntoView({ block: 'center' }));
+    const hit = await card.evaluate((c) => {
+      const r = c.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + Math.min(r.height / 2, 20);
+      if (y < 0 || y > window.innerHeight || x < 0 || x > window.innerWidth) return false;
+      const at = document.elementFromPoint(x, y);
+      return !!at && c.contains(at);
+    });
+    if (!hit) out.push(`card ${i + 1}`);
+  }
+  return out;
+}
+
+const DEVICES = ALL_DEVICES.filter((d) => d.name !== 'phone 369');
+
+test.describe('AC7: accessible names, icons, targets', () => {
+  for (const lang of ['en', 'sk'] as const)
+    test(`names equal the visible names, icons decorative (${lang})`, async ({ page }) => {
+      for (const screen of MENU_SCREENS.slice(0, 5)) {
+        await page.goto(`/${lang}/${screen}`);
+        await page.locator('.course-options').waitFor();
+        const names = await cardNames(page);
+        for (const name of names)
+          await expect(page.getByRole('button', { name: name!, exact: true })).toHaveCount(1);
+        for (const svg of await page.locator('.course-icon svg').all())
+          await expect(svg).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.locator('.course-tag[aria-hidden="true"]')).toHaveCount(
+          screen ? names.length : 0,
+        );
+      }
+    });
+});
+
+const fitOn = (d: Device, signedIn: boolean, lang: 'en' | 'sk') =>
+  test(`fit ${d.name} ${d.width}x${d.height} ${lang}${signedIn ? ' signed in' : ''}`, async ({
+    page,
+  }) => {
+    if (signedIn)
+      await mockApi(page, {
+        nickname: 'Abcdefghijkl',
+        points: 1234,
+        streak: 12,
+        frozen: false,
+        today: true,
+      });
+    await page.setViewportSize({ width: d.width, height: d.height });
+    const problems: string[] = [];
+    for (const screen of MENU_SCREENS) {
+      await page.goto(`/${lang}/${screen}`);
+      await page.locator('.menu-heading h2').waitFor();
+      if (signedIn) await page.locator('.account-button.signed-in').waitFor();
+      await page.waitForTimeout(80);
+      for (const p of await fitProblems(page, false)) problems.push(`${lang}/${screen}: ${p}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+test.describe('AC7: fit at the defined devices (EN/SK)', () => {
+  for (const lang of ['en', 'sk'] as const) {
+    for (const d of DEVICES) fitOn(d, false, lang);
+    for (const d of [DEVICE.smallPhone, DEVICE.phoneLandscape, DEVICE.wideShort])
+      fitOn(d, true, lang);
+  }
+});
+
+test.describe('AC7: 200% text keeps the scroll fallback', () => {
+  for (const lang of ['en', 'sk'] as const)
+    for (const d of [DEVICE.smallPhone, DEVICE.phone, DEVICE.phoneLandscape, DEVICE.wideShort])
+      test(`200% ${d.name} ${lang}`, async ({ page }) => {
+        await page.setViewportSize({ width: d.width, height: d.height });
+        const problems: string[] = [];
+        for (const screen of MENU_SCREENS) {
+          await page.goto(`/${lang}/${screen}`);
+          await page.locator('.menu-heading h2').waitFor();
+          await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+          await page.waitForTimeout(80);
+          for (const p of [...(await fitProblems(page, true)), ...(await unreachable(page))])
+            problems.push(`${lang}/${screen}: ${p}`);
+        }
+        expect(problems).toEqual([]);
+      });
+});
+
+test.describe('negative controls: each layout check fails on a broken layout', () => {
+  test('page scroll / flow, cut topic cards, small targets, a wrapping tag, unreachable cards', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: DEVICE.phone.width, height: DEVICE.phone.height });
+    const broken = async (address: string, css: string, zoomed = false) => {
+      await page.goto(address);
+      await page.locator('.menu-heading h2').waitFor();
+      await page.addStyleTag({ content: css });
+      await page.waitForTimeout(150);
+      return [...(await fitProblems(page, zoomed)), ...(zoomed ? await unreachable(page) : [])];
+    };
+    expect(await broken('/en/', '.workspace { min-height: 1600px !important }')).toContainEqual(
+      expect.stringMatching(/page scroll|flow/),
+    );
+    expect(
+      await broken('/en/memory', '.subject-choice .level-option { min-height: 600px !important }'),
+    ).toContainEqual(expect.stringMatching(/cut off|page scroll|flow/));
+    expect(
+      await broken(
+        '/en/maths/add-subtract',
+        '.level-option { min-height: 0 !important; height: 30px !important; padding: 0 !important }',
+      ),
+    ).toContainEqual(expect.stringMatching(/^target /));
+    expect(
+      await broken(
+        '/en/maths',
+        '.course-title { display: flex !important } .course-tag { flex: 0 0 75% !important }',
+      ),
+    ).toContainEqual(expect.stringMatching(/^tag wraps /));
+    await page.setViewportSize({
+      width: DEVICE.smallPhone.width,
+      height: DEVICE.smallPhone.height,
+    });
+    expect(
+      await broken(
+        '/en/maths/add-subtract',
+        'html { font-size: 200% !important } html, body, .workspace, .level-options { overflow: clip !important; max-height: 100vh !important }',
+        true,
+      ),
+    ).toContainEqual(expect.stringMatching(/^card /));
+  });
+});

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openTopic } from './support/course';
 import { copy } from '../../src/i18n';
 import { CARD_SET_KEY } from '../../src/logic/cardSet';
 import { CLASSIC_ART_MAIN } from '../../src/logic/classicArtMain.fixture';
@@ -18,16 +19,15 @@ const OTHER = PEXESO_SETS.find((s) => s !== 'classic')!;
 const PAIRS = { 6: 6, 7: 10, 8: 15 } as const;
 const t = (sk: boolean) => (sk ? copy.sk : copy.en);
 
-async function openLogic(page: Page, sk = false) {
-  await page
-    .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
-    .first()
-    .click();
+/** SCRUM-403: Memory → Matching pairs (today's Logic 6-8 as its levels 1-3). */
+// The page's language is already set; `sk` is kept for the callers.
+async function openLogic(page: Page, _sk = false) {
+  await openTopic(page, 'matching-pairs');
   await expect(page.locator('.logic-home .level-option').first()).toBeVisible();
 }
-/** Chooses a Logic level by its row (a label), like a child's tap. */
+/** Chooses a level by its row (a label), like a child's tap: today's Logic 6-8 = rows 1-3. */
 async function chooseLevel(page: Page, level: number) {
-  await page.locator(`.logic-home .level-${level}`).click();
+  await page.locator(`.logic-home .level-${level - 5}`).click();
   await expect(page.locator(`input[name="logic-level"][value="${level}"]`)).toBeChecked();
 }
 /** A reload: the address keeps the Logic menu open (SCRUM-377), which reads the set anew. */
@@ -256,7 +256,7 @@ test('Bear picks: its Pexeso plays the remembered set, with no Cards choice on i
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(page.locator('.pick-game-course')).toHaveText('Matching pairs');
-  await expect(page.locator('.pick-game-level')).toHaveText('Level 2 · Matching pairs');
+  await expect(page.locator('.pick-game-level')).toHaveText('Level 2 · 10 pictures');
   await expect(page.locator('.card-sets')).toHaveCount(0);
   await expect(page.getByRole('group', { name: copy.en.pexeso.cardSets })).toHaveCount(0);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
@@ -269,15 +269,15 @@ for (const sk of [false, true])
     page,
   }) => {
     await page.goto(sk ? '/?lang=sk' : '/');
-    await openLogic(page, sk);
     const p = t(sk).pexeso;
     const focusedName = () =>
       page.evaluate(() => {
         const e = document.activeElement as HTMLInputElement | null;
         return e?.matches('input') ? `${e.name}=${e.value}` : 'start';
       });
-    // Another level: level radio -> count radio -> Start (as before).
-    await chooseLevel(page, 2);
+    // Another level (SCRUM-403: Honey hunt 2, a Logic topic): level radio -> count radio -> Start.
+    await openTopic(page, 'honey-hunt');
+    await page.locator('.logic-home .level-2').click();
     await page.locator('input[name="logic-level"][value="2"]').focus();
     const before = [];
     for (let i = 0; i < 2; i++) {
@@ -285,6 +285,8 @@ for (const sk of [false, true])
       before.push((await focusedName()).split('=')[0]);
     }
     expect(before).toEqual(['logic-size', 'start']);
+    await backHome(page);
+    await openLogic(page, sk);
     // A Pexeso level: the Cards group takes the count's place in the order, nothing else.
     await chooseLevel(page, 6);
     await page.locator('input[name="logic-level"][value="6"]').focus();
@@ -379,17 +381,19 @@ for (const [width, height] of [
         await page.goto(sk ? '/?lang=sk' : '/');
         if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
         await openLogic(page, sk);
-        await chooseLevel(page, 2);
+        // SCRUM-403: every Matching pairs level has the Cards choice: levels 2 and 3 instead of
+        // a Logic level without it.
+        await chooseLevel(page, 7);
         // The menu layout hook measures a frame later: wait until it settled.
         await page.waitForTimeout(300);
         const other = await menuBoxes(page);
         await chooseLevel(page, 6);
         await page.waitForTimeout(300);
         const pexeso = await menuBoxes(page);
-        await chooseLevel(page, 3);
+        await chooseLevel(page, 8);
         await page.waitForTimeout(300);
         const back = await menuBoxes(page);
-        expect(other.cards, where).toBe(false);
+        expect(other.cards, where).toBe(true); // SCRUM-403: all Matching pairs levels have it
         expect(pexeso.cards, where).toBe(true);
         expect(pexeso.fixed, where).toEqual(other.fixed);
         expect(back.fixed, where).toEqual(other.fixed);

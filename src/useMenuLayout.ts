@@ -64,9 +64,11 @@ export function useMenuLayout(active: boolean, language: string, level: number, 
       // Short window: if the list could not show two whole levels, give it more room
       // with a compact heading (smaller title, intro hidden). Page scrolling is the
       // last resort, when even one level does not fit. The course choice (SCRUM-262: four
-      // courses) compacts as soon as any course card would be cut off.
+      // courses) and the subject screens (SCRUM-403: their topic cards) compact as soon as any
+      // card would be cut off.
       const allCards = () => list.scrollHeight <= list.clientHeight + 1 && contentInside();
-      if (view === 'choice' ? !allCards() : !fits(2)) {
+      const cardList = view === 'choice' || view.startsWith('subject:');
+      if (cardList ? !allCards() : !fits(2)) {
         menu.dataset.menuCompact = '';
         if (!fits(1)) {
           // Last try before page flow (QA271-02): tighter padding in Start and the exercise

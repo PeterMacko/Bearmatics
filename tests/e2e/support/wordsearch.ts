@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openTopic } from './course';
 import { setLanguage } from './language';
 
 // SCRUM-241: Word search helpers. The grid's words are found by scanning the letters for the
@@ -94,7 +95,7 @@ export async function startSearch(
 ) {
   await page.goto('/');
   if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-  await page.locator('.course-wordsearch').click();
+  await openTopic(page, 'word-search');
   await expect(page.locator('.wordsearch-home')).toBeVisible();
   // Tap the visible cards and pills (Firefox can report the 1 px radios as covered).
   await page

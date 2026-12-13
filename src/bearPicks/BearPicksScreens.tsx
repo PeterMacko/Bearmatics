@@ -1,8 +1,7 @@
 import type { SessionSize } from '../../shared/lessonSizes';
 import type { MouseEvent, RefObject } from 'react';
-import { COURSE_ICONS } from '../CourseIcons';
-import { levelNames } from '../courseMenus';
-import { courseGame } from '../menuTree';
+import { TOPIC_ICONS } from '../CourseIcons';
+import { topicLevelName } from '../topicMenus';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import { ignoreSettlingTap } from '../tapGuard';
@@ -109,20 +108,18 @@ export function PickNextScreen({
   showSizes?: boolean;
 }) {
   const c = t.bearPicks;
-  // SCRUM-403: the topic's name and its level number; the level's name, the icon and the class
-  // still come from today's course (helper 2 of SCRUM-403 swaps in the topic icons).
-  const at = courseGame(game.topic, game.shown)!;
-  const levelName = levelNames(t, at.course, at.shown).level;
+  // SCRUM-403: the topic's picture, name, level number and level name (with the tree's renames).
+  const levelName = topicLevelName(t, game.topic, game.shown);
   const { ages, sign } = levelTags(game, multiplier);
-  const CourseIcon = COURSE_ICONS[at.course];
+  const TopicIcon = TOPIC_ICONS[game.topic];
   return (
     <section className="selection pick-screen pick-next">
       <MenuHeading eyebrow={c.eyebrow} title={c.nextTitle} headingRef={headingRef} />
       <div className="pick-panel">
         {/* Announced again when Choose another shows a new game. */}
-        <div className={`pick-game course-${at.course}`} aria-live="polite" aria-atomic="true">
+        <div className={`pick-game topic-${game.topic}`} aria-live="polite" aria-atomic="true">
           <span className="course-icon pick-game-icon">
-            <CourseIcon />
+            <TopicIcon />
           </span>
           <span className="pick-game-text">
             <span className="pick-game-course">{t.tree.topics[game.topic].name}</span>

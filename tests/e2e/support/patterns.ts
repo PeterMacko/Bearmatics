@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openTopic } from './course';
 import { setLanguage } from './language';
 
 /** SCRUM-299: Logic Levels 3-5 ("What comes next?") helpers for browser specs and probes. */
@@ -22,9 +23,10 @@ export async function startPatternLesson(
 ) {
   if (goto) await page.goto('/');
   if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-  if (!(await page.locator('.logic-home').isVisible())) await page.locator('.course-logic').click();
+  // SCRUM-403: the pattern levels (Logic 3-5) are What comes next? 1-3.
+  if (!(await page.locator('.logic-home').isVisible())) await openTopic(page, 'what-comes-next');
   await expect(page.locator('.logic-home')).toBeVisible();
-  await page.locator(`.logic-home .level-${level}`).click();
+  await page.locator(`.logic-home .level-${level - 2}`).click();
   const sizes = { 5: 0, 10: 1, 20: 2 } as const;
   await page.locator('.logic-home .session-options label').nth(sizes[size]).click();
   await page.locator('.logic-home .start-button').click();
