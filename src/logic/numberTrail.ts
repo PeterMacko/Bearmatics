@@ -291,8 +291,10 @@ export function generateTrail(level: TrailLevel, random: () => number = Math.ran
 // ---------------------------------------------------------------------------------------------
 // Show me (solver)
 
-/** Node budget of one Show me search (all prefixes together; ~30 ms on a slow phone). */
+/** Budget of one Show me search (all prefixes together): search nodes and milliseconds,
+ *  whichever runs out first (20,000 nodes take ~20 ms in desktop Node, more on a slow phone). */
 export const SHOW_ME_NODE_BUDGET = 20_000;
+export const SHOW_ME_TIME_BUDGET_MS = 30;
 
 type Board = {
   size: number;
@@ -360,7 +362,7 @@ function restOk(board: Board, used: Uint8Array, cur: number, left: number): bool
   return reached === left;
 }
 
-type Budget = { nodes: number; limit: number };
+type Budget = { nodes: number; limit: number; deadline: number };
 
 /**
  * Depth-first completion of `path` (already legal) to a full valid line. Returns the squares to
@@ -378,7 +380,10 @@ function complete(
   let outOfBudget = false;
   const dfs = (next: number): boolean => {
     if (path.length === total) return true;
-    if (++budget.nodes > budget.limit) {
+    if (
+      ++budget.nodes > budget.limit ||
+      ((budget.nodes & 255) === 0 && performance.now() > budget.deadline)
+    ) {
       outOfBudget = true;
       return false;
     }
@@ -438,7 +443,11 @@ export function solveTrail(
   }
   const cur = path[path.length - 1];
   if (!restOk(board, used, cur, board.total - path.length)) return null;
-  const rest = complete(board, path, used, next, { nodes: 0, limit: maxNodes });
+  const rest = complete(board, path, used, next, {
+    nodes: 0,
+    limit: maxNodes,
+    deadline: Infinity,
+  });
   return Array.isArray(rest) ? [...path, ...rest] : null;
 }
 
@@ -447,6 +456,7 @@ export function showMeSearch(
   puzzle: TrailPuzzle,
   line: readonly number[],
   maxNodes = SHOW_ME_NODE_BUDGET,
+  maxMs = SHOW_ME_TIME_BUDGET_MS,
 ): { keep: number; next: number | null; budgetHit: boolean } {
   const board = boardOf(puzzle);
   const { solution } = puzzle;
@@ -463,7 +473,7 @@ export function showMeSearch(
     if (board.numberOf[s] !== 0) next++;
     reachedAt.push(next);
   }
-  const budget: Budget = { nodes: 0, limit: maxNodes };
+  const budget: Budget = { nodes: 0, limit: maxNodes, deadline: performance.now() + maxMs };
   let budgetHit = false;
   for (let keep = path.length; keep > matched; keep--) {
     const prefix = path.slice(0, keep);
