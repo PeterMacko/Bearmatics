@@ -258,3 +258,45 @@ describe('opening an address', () => {
     expect(radio(/^Level 3 /)).toBeChecked();
   });
 });
+
+// SCRUM-408 (code review M1): a tab open across the deploy still holds entries the old version
+// wrote (course menus: `/en/logic/6` with key `course:logic`, ...). Browser Back onto one shows
+// the nearest valid screen and fixes the entry in place, so Back walks on to Home.
+describe('history entries written by the old version (course menus)', () => {
+  it.each([
+    ['/en/logic/6', 'course:logic', '/en/logic', 'subject:logic', 'What shall we try?'],
+    ['/en/maths/3', 'course:math', '/en/maths', 'subject:maths', 'What shall we try?'],
+    ['/en/small-maths', 'course:small', '/en/', 'home', 'What shall we learn today?'],
+    ['/en/word-search/2', 'course:wordsearch', '/en/', 'home', 'What shall we learn today?'],
+  ])(
+    'Back onto %s (%s) shows %s in place, then Back reaches Home',
+    async (old, key, shown, now, title) => {
+      window.history.replaceState(
+        { bearmatics: 1, key: 'home', prevKey: null, depth: 0 },
+        '',
+        '/en/',
+      );
+      window.history.pushState({ bearmatics: 1, key, prevKey: 'home', depth: 1 }, '', old);
+      window.history.pushState(
+        { bearmatics: 1, key: 'bear-picks', prevKey: key, depth: 2 },
+        '',
+        '/en/bear-picks',
+      );
+      const length = window.history.length;
+      // The tab reloads on Bear picks with the new version.
+      render(<App startRoute={parse('/en/bear-picks')} />);
+      expect(where()).toBe('/en/bear-picks');
+      act(() => window.history.go(-1));
+      await waitFor(() => expect(window.history.state).toMatchObject({ key: now, depth: 1 }));
+      expect(where()).toBe(shown);
+      expect(heading()).toHaveTextContent(title);
+      // Fixed in place: no entry added (an added one wiped Forward and caught every later Back).
+      expect(window.history.length).toBe(length);
+      act(() => window.history.go(-1));
+      await waitFor(() => expect(window.history.state).toMatchObject({ key: 'home', depth: 0 }));
+      expect(where()).toBe('/en/');
+      expect(heading()).toHaveTextContent('What shall we learn today?');
+      expect(window.history.length).toBe(length);
+    },
+  );
+});
