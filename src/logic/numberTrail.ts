@@ -276,7 +276,194 @@ export function generateTrail(level: TrailLevel, random: () => number = Math.ran
 }
 
 // ---------------------------------------------------------------------------------------------
-// Show me
+// Show me (solver)
+
+/** Node budget of one Show me search (all prefixes together; ~30 ms on a slow phone). */
+export const SHOW_ME_NODE_BUDGET = 20_000;
+
+type Board = {
+  size: number;
+  total: number;
+  /** Side-by-side squares without a wall between them. */
+  adj: readonly (readonly number[])[];
+  /** 0 = no number, else the number (1..N). */
+  numberOf: Uint8Array;
+  end: number;
+  numbers: number;
+};
+
+const boards = new WeakMap<TrailPuzzle, Board>();
+function boardOf(puzzle: TrailPuzzle): Board {
+  let board = boards.get(puzzle);
+  if (!board) {
+    const { size, clues } = puzzle;
+    const total = size * size;
+    const numberOf = new Uint8Array(total);
+    clues.forEach((s, k) => (numberOf[s] = k + 1));
+    const adj = Array.from({ length: total }, (_, s) =>
+      gridNeighbours(size, s).filter((t) => !hasWall(puzzle, s, t)),
+    );
+    board = { size, total, adj, numberOf, end: clues[clues.length - 1], numbers: clues.length };
+    boards.set(puzzle, board);
+  }
+  return board;
+}
+
+/**
+ * Cheap necessary checks that the line ending on `cur` (with `left` empty squares) can still be
+ * finished: the end number is still empty, the empty squares stay reachable from `cur`, every
+ * empty square except the end has two ways in (one for the end), and the square colours of the
+ * grid still allow an alternating rest that finishes on the end number.
+ */
+function restOk(board: Board, used: Uint8Array, cur: number, left: number): boolean {
+  if (left === 0) return true;
+  const { size, total, adj, end } = board;
+  if (used[end]) return false;
+  const colour = (s: number) => (Math.floor(s / size) + (s % size)) & 1;
+  if (colour(end) !== (colour(cur) ^ (left & 1))) return false;
+  let opposite = 0;
+  for (let s = 0; s < total; s++) {
+    if (used[s]) continue;
+    if (colour(s) !== colour(cur)) opposite++;
+    let degree = 0;
+    for (const t of adj[s]) if (!used[t] || t === cur) degree++;
+    if (degree < (s === end ? 1 : 2)) return false;
+  }
+  if (opposite !== Math.ceil(left / 2)) return false;
+  const seen = new Uint8Array(total);
+  const stack = [cur];
+  seen[cur] = 1;
+  let reached = 0;
+  while (stack.length > 0) {
+    const s = stack.pop() as number;
+    for (const t of adj[s]) {
+      if (!used[t] && !seen[t]) {
+        seen[t] = 1;
+        reached++;
+        stack.push(t);
+      }
+    }
+  }
+  return reached === left;
+}
+
+type Budget = { nodes: number; limit: number };
+
+/**
+ * Depth-first completion of `path` (already legal) to a full valid line. Returns the squares to
+ * add, null when there is none, or 'budget' when the node budget ran out first.
+ */
+function complete(
+  board: Board,
+  path: number[],
+  used: Uint8Array,
+  nextNumber: number,
+  budget: Budget,
+): number[] | null | 'budget' {
+  const { total, adj, numberOf, numbers } = board;
+  const start = path.length;
+  let outOfBudget = false;
+  const dfs = (next: number): boolean => {
+    if (path.length === total) return true;
+    if (++budget.nodes > budget.limit) {
+      outOfBudget = true;
+      return false;
+    }
+    const cur = path[path.length - 1];
+    const left = total - path.length; // empty squares before this step
+    const moves: { t: number; onward: number }[] = [];
+    for (const t of adj[cur]) {
+      if (used[t]) continue;
+      const k = numberOf[t];
+      if (k !== 0 && (k !== next || (k === numbers && left !== 1))) continue;
+      let onward = 0;
+      for (const u of adj[t]) if (!used[u]) onward++;
+      moves.push({ t, onward });
+    }
+    moves.sort((x, y) => x.onward - y.onward); // Warnsdorff: tight squares first
+    for (const { t } of moves) {
+      used[t] = 1;
+      path.push(t);
+      if (restOk(board, used, t, left - 1) && dfs(numberOf[t] === 0 ? next : next + 1)) {
+        return true;
+      }
+      path.pop();
+      used[t] = 0;
+      if (outOfBudget) return false;
+    }
+    return false;
+  };
+  if (dfs(nextNumber)) return path.splice(start);
+  return outOfBudget ? 'budget' : null;
+}
+
+/** The longest start of `line` that follows the rules (at least the "1" square). */
+function legalPrefix(puzzle: TrailPuzzle, line: readonly number[]): number[] {
+  const path = [puzzle.clues[0]];
+  if (line.length === 0 || line[0] !== puzzle.clues[0]) return path;
+  for (let i = 1; i < line.length && canStep(puzzle, path, line[i]); i++) path.push(line[i]);
+  return path;
+}
+
+/**
+ * A full valid line that starts with `line` (which must follow the rules), or null when there is
+ * none or the node budget runs out. For tests and checks; the screen uses showMe.
+ */
+export function solveTrail(
+  puzzle: TrailPuzzle,
+  line: readonly number[],
+  maxNodes = 5_000_000,
+): number[] | null {
+  const board = boardOf(puzzle);
+  const path = legalPrefix(puzzle, line);
+  if (line.length > 0 && (line[0] !== puzzle.clues[0] || path.length !== line.length)) return null;
+  const used = new Uint8Array(board.total);
+  let next = 1;
+  for (const s of path) {
+    used[s] = 1;
+    if (board.numberOf[s] !== 0) next++;
+  }
+  const cur = path[path.length - 1];
+  if (!restOk(board, used, cur, board.total - path.length)) return null;
+  const rest = complete(board, path, used, next, { nodes: 0, limit: maxNodes });
+  return Array.isArray(rest) ? [...path, ...rest] : null;
+}
+
+/** showMe plus whether the node budget ran out (then the generated line was the fallback). */
+export function showMeSearch(
+  puzzle: TrailPuzzle,
+  line: readonly number[],
+  maxNodes = SHOW_ME_NODE_BUDGET,
+): { keep: number; next: number | null; budgetHit: boolean } {
+  const board = boardOf(puzzle);
+  const { solution } = puzzle;
+  const path = legalPrefix(puzzle, line);
+  if (path.length === board.total) return { keep: path.length, next: null, budgetHit: false };
+  // Any start of the generated line can be finished along it: only longer prefixes need a search.
+  let matched = 1;
+  while (matched < path.length && path[matched] === solution[matched]) matched++;
+  const used = new Uint8Array(board.total);
+  const reachedAt: number[] = []; // numbers reached after each prefix length
+  let next = 1;
+  for (const s of path) {
+    used[s] = 1;
+    if (board.numberOf[s] !== 0) next++;
+    reachedAt.push(next);
+  }
+  const budget: Budget = { nodes: 0, limit: maxNodes };
+  let budgetHit = false;
+  for (let keep = path.length; keep > matched; keep--) {
+    const prefix = path.slice(0, keep);
+    const cur = prefix[keep - 1];
+    if (!budgetHit && restOk(board, used, cur, board.total - keep)) {
+      const rest = complete(board, prefix, used, reachedAt[keep - 1], budget);
+      if (Array.isArray(rest)) return { keep, next: rest[0], budgetHit };
+      if (rest === 'budget') budgetHit = true;
+    }
+    used[cur] = 0; // shorten by one square
+  }
+  return { keep: matched, next: solution[matched], budgetHit };
+}
 
 /** Show me: keep = how many squares of `line` stay (>= 1: the "1" square always stays),
  *  next = the square to glow (a step from line[keep-1] that still leads to a full board);
@@ -285,9 +472,6 @@ export function showMe(
   puzzle: TrailPuzzle,
   line: readonly number[],
 ): { keep: number; next: number | null } {
-  // Provisional (step 1): keep the part that matches the generated line.
-  const path = lineOf(puzzle, line);
-  let keep = 1;
-  while (keep < path.length && path[keep] === puzzle.solution[keep]) keep++;
-  return { keep, next: keep < puzzle.solution.length ? puzzle.solution[keep] : null };
+  const { keep, next } = showMeSearch(puzzle, line);
+  return { keep, next };
 }
