@@ -12,7 +12,6 @@ import { button, flush, heading } from '../testing/ui';
 
 // SCRUM-241/245: the Word search course in the app (menu, lesson, scoring, sounds, SR mode).
 
-const exact = (name: string) => screen.getByRole('button', { name, exact: true } as never);
 let played: string[] = [];
 let feedback: ReturnType<typeof vi.fn>;
 let lesson: readonly Puzzle[] = [];

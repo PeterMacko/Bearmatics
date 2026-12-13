@@ -10,7 +10,9 @@ import { button, heading } from './testing/ui';
 test('the Maths subject offers Small maths, Add & subtract and Multiply & divide in this order', () => {
   render(<App />);
   fireEvent.click(button('Maths'));
-  const titles = [...document.querySelectorAll('.course-title')].map((e) => e.firstChild!.textContent);
+  const titles = [...document.querySelectorAll('.course-title')].map(
+    (e) => e.firstChild!.textContent,
+  );
   expect(titles).toEqual(['Small maths', 'Add & subtract', 'Multiply & divide']);
 });
 

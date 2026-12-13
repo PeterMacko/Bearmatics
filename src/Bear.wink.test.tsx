@@ -149,7 +149,7 @@ test('repeat onsets stay 30.24 seconds apart through menu rerenders', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Slovenčina' }));
   fireEvent.keyDown(document, { key: 'Escape' });
-  fireEvent.click(container.querySelector('input[name=level][value="7"]')!);
+  fireEvent.click(container.querySelector('input[name=level][value="5"]')!);
   fireEvent.click(container.querySelectorAll('input[name=size]')[2]);
   advance(14999);
   expect(bear()).not.toHaveAttribute('data-winking');

@@ -110,8 +110,9 @@ test('topic age ranges are the from–to of their levels', () => {
   for (const subject of SUBJECTS) {
     openSubject(subject, 'en');
     for (const card of document.querySelectorAll('.course-options .course-option'))
-      ages[card.firstElementChild!.nextElementSibling!.firstElementChild!.firstChild!.textContent!] =
-        card.querySelector('.course-tag')!.textContent!;
+      ages[
+        card.firstElementChild!.nextElementSibling!.firstElementChild!.firstChild!.textContent!
+      ] = card.querySelector('.course-tag')!.textContent!;
     fireEvent.click(button('Back to courses'));
   }
   expect(ages).toEqual({

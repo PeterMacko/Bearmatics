@@ -13,7 +13,10 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
   test('every topic menu shows exactly its levels, numbered from 1, with its course’s values', () => {
     for (const topic of TOPICS) {
       const menu = topicMenu(t, topic);
-      expect(menu.levels.map((l) => l.shown), topic).toEqual([...topicLevels(topic)]);
+      expect(
+        menu.levels.map((l) => l.shown),
+        topic,
+      ).toEqual([...topicLevels(topic)]);
       for (const level of menu.levels) {
         expect(topicValue(topic, level.shown), topic).toBe(level.value);
         expect(topicShown(topic, level.value), topic).toBe(level.shown);
@@ -57,8 +60,10 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
 });
 
 test('the renamed names verbatim', () => {
-  const names = (language: 'en' | 'sk', topic: 'what-comes-next' | 'matching-pairs' | 'pokemon-names') =>
-    topicMenu(copy[language], topic).levels.map((l) => `${l.title}|${l.detail ?? ''}`);
+  const names = (
+    language: 'en' | 'sk',
+    topic: 'what-comes-next' | 'matching-pairs' | 'pokemon-names',
+  ) => topicMenu(copy[language], topic).levels.map((l) => `${l.title}|${l.detail ?? ''}`);
   expect(names('en', 'what-comes-next')[0]).toBe(
     'Taking turns|Two pictures take turns: pick the next one',
   );

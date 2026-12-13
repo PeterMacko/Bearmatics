@@ -170,12 +170,12 @@ describe('599 ms after appearing a tap is ignored, at 601 ms it counts', () => {
     };
     const { rerender } = render(<CourseChoice {...props} settleSince={1000} />);
     after(ms);
-    tap(document.querySelector('.course-math')!);
+    tap(document.querySelector('.subject-maths')!);
     expect(onChoose).toHaveBeenCalledTimes(ms > 600 ? 1 : 0);
     onChoose.mockClear();
     rerender(<CourseChoice {...props} settleSince={null} />);
     now = 1000;
-    tap(document.querySelector('.course-math')!);
+    tap(document.querySelector('.subject-maths')!);
     expect(onChoose).toHaveBeenCalledTimes(1);
   });
 });

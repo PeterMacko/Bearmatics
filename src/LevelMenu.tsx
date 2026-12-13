@@ -34,7 +34,7 @@ export default function LevelMenu<L extends number>({
   nextMultiplier,
   withoutSize,
   cardSets,
-}: CourseMenu<L> &
+}: Omit<CourseMenu<L>, 'course'> &
   MenuState<L> & {
     t: Copy;
     /** SCRUM-403: the topic whose levels these are (ages, signs). */

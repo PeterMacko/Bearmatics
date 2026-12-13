@@ -300,7 +300,7 @@ describe('the mode chain', () => {
     expect(heading()).toHaveTextContent('What shall we learn today?');
     // The keyboard is never held back; a later tap opens the card as usual.
     fireEvent.click(card(), { detail: 0 });
-    expect(heading()).toHaveTextContent('Where shall we explore?');
+    expect(heading()).toHaveTextContent('What shall we try?');
     tap('Back to courses');
     settle();
     open();
@@ -312,7 +312,7 @@ describe('the mode chain', () => {
     expect(heading()).toHaveTextContent('What shall we learn today?');
     settle();
     tap(/^Maths/);
-    expect(heading()).toHaveTextContent('Where shall we explore?');
+    expect(heading()).toHaveTextContent('What shall we try?');
   });
 
   it('Next game never repeats the game just played (also with repeated rounds)', () => {
@@ -350,6 +350,7 @@ describe('the mode chain', () => {
     settle();
     // The Maths menu still has its own count (10), untouched by the mode's 20.
     tap('Maths');
+    fireEvent.click(button(/^Add & subtract/), { detail: 0 });
     expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   });
 });
@@ -500,8 +501,9 @@ describe('Pexeso in Bear picks a game', () => {
     localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 6, size: 20 }));
     render(<App />);
     open();
-    // SCRUM-403: the topic and its level number; the level's name is still today's (helper 2).
-    expect(shownGame()).toBe('Matching pairs|Level 2 · Matching pairs');
+    // SCRUM-403: the topic, its level number and the renamed level name.
+    expect(shownGame()).toBe('Matching pairs|Level 2 · 10 pictures');
+    expect(document.querySelector('.pick-game')).toHaveClass('topic-matching-pairs');
     // The count keeps its room (invisible, aria-hidden, inert): the buttons do not move.
     expect(document.querySelector('.pick-sizes')).toHaveClass('session-options-off');
     expect(document.querySelector('.pick-sizes')).toHaveAttribute('aria-hidden', 'true');
@@ -510,7 +512,7 @@ describe('Pexeso in Bear picks a game', () => {
     tap('Play');
     const board = screen.getByRole('group', { name: 'Cards' });
     expect(within(board).getAllByRole('button')).toHaveLength(20);
-    expect(document.querySelector('.level-pill')).toHaveTextContent('Level 7');
+    expect(document.querySelector('.level-pill')).toHaveTextContent('Level 2'); // SCRUM-403: the topic's level number
     expect(stored()).toEqual({ age: 6, size: 20 });
     // Back to the mode: another (non-Pexeso) game shows the remembered count again.
     vi.mocked(picker.pickGame).mockReturnValue({ topic: 'add-subtract', shown: 4 });
