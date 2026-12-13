@@ -86,9 +86,8 @@ export default function LevelMenu<L extends number>({
               className={`level-option level-${shown}`}
               key={value}
               onClickCapture={(e) => {
-                // Before the radio's change and the badge (both come from this click). The
-                // radio's own click (keyboard, or the one the label passes on) is not a tap.
-                if (e.target === e.currentTarget.querySelector('input')) return;
+                // Before the radio's change and the badge (both come from this click; Chromium
+                // sends the second click of a double click to the radio itself).
                 ignoredClick.current = tooSoon(e) ? e.nativeEvent : null;
                 if (ignoredClick.current) e.preventDefault();
               }}

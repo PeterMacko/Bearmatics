@@ -104,8 +104,11 @@ test('a double tap on a topic card chooses no level and starts nothing in its me
   fireEvent.click(button('Let’s count'), { detail: 1 });
   expect(heading()).toHaveTextContent('Add & subtract');
   expect(document.querySelector('.viewport-progress')).toBeNull();
-  // Keyboard activation (detail 0) always works.
-  fireEvent.click(row, { detail: 0 });
+  // Chromium sends the second click of a double click to the radio itself.
+  fireEvent.click(level(3), { detail: 2 });
+  expect(level(1)).toBeChecked();
+  // Keyboard activation (Space on the radio: click detail 0) always works.
+  fireEvent.click(level(3), { detail: 0 });
   expect(level(3)).toBeChecked();
   // After the settle time a deliberate tap works.
   now += 700;

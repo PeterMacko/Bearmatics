@@ -3,6 +3,7 @@ import { backHome, openSubject, openTopic, type Subject, type Topic } from './su
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
 import { setLanguage } from './support/language';
 import { mockApi } from './support/mockApi';
+import { SETTLE_WAIT_MS } from './support/timing';
 
 // SCRUM-403 (SCRUM-408): the menu tree. Home → 4 subjects → their topics → each topic's level
 // menu (levels from 1) → today's games. Chromium + Firefox. The Matching pairs board and the
@@ -307,6 +308,142 @@ test.describe('AC3: every game starts from its new place into the right engine',
         );
       }
     });
+});
+
+// ---- SCRUM-408 (code review M3, L2): real pointer taps, as a child uses the menus ----
+
+/** The centre of an element in the viewport. */
+async function centreOf(page: Page, selector: string) {
+  const box = (await page.locator(selector).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Negative control (run with TAP_NEGATIVE=1): a guard that swallows every pointer tap on the
+ * menu cards and level rows; the tap tests below must then fail.
+ */
+async function negativeControl(page: Page) {
+  if (!process.env.TAP_NEGATIVE) return;
+  await page.addInitScript(() =>
+    document.addEventListener(
+      'click',
+      (e) => {
+        const target = e.target as Element;
+        if (e.detail > 0 && target.closest('.course-option, .level-option')) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      },
+      true,
+    ),
+  );
+}
+
+test.describe('pointer taps open the next screen (M3)', () => {
+  test.use({ hasTouch: true });
+  for (const subject of SUBJECT_IDS)
+    test(`touch taps: Home → ${subject} → each topic → a level`, async ({ page }) => {
+      await negativeControl(page);
+      await page.setViewportSize({ width: DEVICE.phone.width, height: DEVICE.phone.height });
+      for (const topic of TOPICS[subject]) {
+        await page.goto('/en/');
+        const s = await centreOf(page, `.subject-${subject}`);
+        await page.touchscreen.tap(s.x, s.y);
+        await expect(page.locator('.subject-choice'), topic.id).toBeVisible();
+        // Taps after the settle time (> 600 ms) are deliberate and work.
+        await page.waitForTimeout(SETTLE_WAIT_MS);
+        const c = await centreOf(page, `.topic-${topic.id}`);
+        await page.touchscreen.tap(c.x, c.y);
+        await expect(page.locator('.menu-heading h2'), topic.id).toHaveText(topic.en);
+        await page.waitForTimeout(SETTLE_WAIT_MS);
+        const l = await centreOf(page, '.selection .level-option.level-2');
+        await page.touchscreen.tap(l.x, l.y);
+        await expect(
+          page.locator('.selection .level-option.level-2 input'),
+          topic.id,
+        ).toBeChecked();
+        await expect(page).toHaveURL(new RegExp(`/en/${subject}/${topic.id}/2$`));
+      }
+    });
+});
+
+test.describe('a double tap on a topic card chooses nothing in its menu (L2)', () => {
+  test('trusted double click on a subject card: the topic card under the finger stays shut', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: DEVICE.phone.width, height: DEVICE.phone.height });
+    await page.goto('/en/');
+    const s = await centreOf(page, '.subject-logic');
+    await page.mouse.move(s.x, s.y);
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(page.locator('.subject-choice')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('.subject-choice')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/en/logic');
+  });
+  test('trusted double click: the second click lands on a level row of the new menu', async ({
+    page,
+  }) => {
+    await negativeControl(page);
+    await page.setViewportSize({ width: DEVICE.phone.width, height: DEVICE.phone.height });
+    // Find a topic card whose centre lies over a level row (not level 1) or Start in its menu.
+    let found: { topic: Topic; subject: Subject; at: string } | null = null;
+    for (const subject of SUBJECT_IDS)
+      for (const topic of TOPICS[subject]) {
+        if (found) break;
+        await page.goto(`/en/${subject}`);
+        const c = await centreOf(page, `.topic-${topic.id}`);
+        await page.goto(`/en/${subject}/${topic.id}`);
+        await page.locator('.selection .start-button').waitFor();
+        await page.waitForTimeout(150);
+        const at = await page.evaluate(
+          ({ x, y }) => {
+            const el = document.elementFromPoint(x, y);
+            const row = el?.closest('.level-option');
+            if (row && !row.classList.contains('level-1')) return `row ${row.className}`;
+            if (el?.closest('.start-button')) return 'start';
+            return null;
+          },
+          { x: c.x, y: c.y },
+        );
+        if (at) found = { topic: topic.id, subject, at };
+      }
+    expect(found, 'a topic card over a level row or Start').not.toBeNull();
+    const { topic, subject, at } = found!;
+    await page.goto(`/en/${subject}`);
+    await page.waitForTimeout(SETTLE_WAIT_MS);
+    const c = await centreOf(page, `.topic-${topic}`);
+    const details: number[] = [];
+    await page.exposeFunction('recordDetail', (d: number) => details.push(d));
+    await page.evaluate(() =>
+      document.addEventListener(
+        'click',
+        (e) => (window as unknown as { recordDetail: (d: number) => void }).recordDetail(e.detail),
+        true,
+      ),
+    );
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(page.locator('.menu-heading h2')).toHaveText(
+      TOPICS[subject].find((t) => t.id === topic)!.en,
+    );
+    await page.waitForTimeout(300);
+    expect(details.slice(0, 2), `${topic}: clicks (second over ${at})`).toEqual([1, 2]);
+    // Nothing chosen, nothing started: level 1 still chosen, the menu's own address.
+    await expect(page.locator('.selection .level-option.level-1 input')).toBeChecked();
+    await expect(page.locator('.viewport-progress')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe(`/en/${subject}/${topic}`);
+    // A deliberate tap after the settle time chooses as usual.
+    await page.waitForTimeout(SETTLE_WAIT_MS);
+    await page.locator('.selection .level-option.level-2').click();
+    await expect(page.locator('.selection .level-option.level-2 input')).toBeChecked();
+  });
 });
 
 test.describe('AC6: addresses, titles, Back/Forward, reload, wrong addresses', () => {
