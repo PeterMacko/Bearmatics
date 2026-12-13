@@ -279,15 +279,6 @@ function NameTagIcon() {
   );
 }
 
-/** The course pictures (the lessons' courses). */
-export const COURSE_ICONS = {
-  small: SmallMathIcon,
-  logic: LogicIcon,
-  math: MathIcon,
-  english: EnglishIcon,
-  wordsearch: WordSearchIcon,
-};
-
 /** SCRUM-403: the subjects' pictures on Home. */
 export const SUBJECT_ICONS: Record<Subject, () => ReactElement> = {
   maths: MathIcon,
