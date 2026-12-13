@@ -25,9 +25,14 @@ export const SUBJECT_OF: Record<Topic, Subject> = {
   words: 'english',
 };
 
-/** Home → a subject's screen (a tap on its card). */
+/**
+ * Home → a subject's screen. The card is pressed with the keyboard (Enter): Home ignores pointer
+ * taps right after a screen change (the rest of a double tap, QA321-06), e.g. just after Back.
+ */
 export async function openSubject(page: Page, subject: Subject) {
-  await page.locator(`.subject-${subject}`).click();
+  const card = page.locator(`.subject-${subject}`);
+  await card.focus();
+  await card.press('Enter');
   await expect(page.locator('.subject-choice')).toBeVisible();
 }
 

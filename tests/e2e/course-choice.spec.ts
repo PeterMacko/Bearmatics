@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openTopic } from './support/course';
+import { backHome, openSubject, openTopic, type Subject } from './support/course';
 import { COURSE_CHOICE_DEVICES } from './support/devices';
 import { setLanguage } from './support/language';
 
@@ -13,10 +13,12 @@ const COPY = {
     courses: 'What shall we learn today?',
     math: 'Maths',
     english: 'English',
-    mathHeading: 'Where shall we explore?',
-    englishHeading: 'Which level shall we try?',
+    // SCRUM-403: the subject screens' title; the topic menus are titled with the topic.
+    subjectHeading: 'What shall we try?',
+    mathHeading: 'Add & subtract',
+    englishHeading: 'Words',
     search: 'Word search',
-    searchHeading: 'Which word search shall we try?',
+    searchHeading: 'Word search',
     back: 'Back to courses',
     level3: /^Level 3 /,
   },
@@ -24,10 +26,11 @@ const COPY = {
     courses: 'Čo sa dnes naučíme?',
     math: 'Matematika',
     english: 'Angličtina',
-    mathHeading: 'Kam sa vyberieme?',
-    englishHeading: 'Ktorú úroveň skúsime?',
+    subjectHeading: 'Čo skúsime?',
+    mathHeading: 'Sčítanie a odčítanie',
+    englishHeading: 'Slovíčka',
     search: 'Osemsmerovka',
-    searchHeading: 'Ktorú osemsmerovku skúsime?',
+    searchHeading: 'Osemsmerovka',
     back: 'Späť na kurzy',
     level3: /^Úroveň 3 /,
   },
@@ -121,27 +124,65 @@ for (const size of SIZES)
       if (lang === 'sk') await setLanguage(page, 'Slovenčina', { gear: 'name', close: 'button' });
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.courses);
       await checkLayout(page);
-      await page.getByRole('button', { name: c.math, exact: true }).click();
+      await openTopic(page, 'add-subtract');
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.mathHeading);
       await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
       await checkLayout(page);
-      await page.getByRole('button', { name: c.back }).click();
+      await backHome(page);
       await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
-      await page.getByRole('button', { name: c.english, exact: true }).click();
+      await openTopic(page, 'words');
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.englishHeading);
       await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
       await checkLayout(page);
       // All three English levels are playable: with level 3 selected the menu still fits.
       await page.getByRole('radio', { name: c.level3 }).click();
       await checkLayout(page);
-      // SCRUM-241: the Word search menu (three levels) fits the same way.
-      await page.getByRole('button', { name: c.back }).click();
-      await page.getByRole('button', { name: c.search, exact: true }).click();
+      await context.close();
+    });
+
+// SCRUM-241: the Word search menu (three levels) fits the same way (own test: short under load).
+for (const size of SIZES)
+  for (const lang of ['en', 'sk'] as const)
+    test(`word search menu fits ${size.name} ${size.width}x${size.height} ${lang}`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width: size.width, height: size.height },
+        hasTouch: size.touch,
+      });
+      const page = await context.newPage();
+      const c = COPY[lang];
+      await page.goto(`/${lang}/`);
+      await openTopic(page, 'word-search');
       await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.searchHeading);
       await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
       await checkLayout(page);
       await page.getByRole('radio', { name: c.level3 }).click();
       await checkLayout(page);
+      await context.close();
+    });
+
+// SCRUM-403: every subject screen fits the same way (own test per device: short under load).
+for (const size of SIZES)
+  for (const lang of ['en', 'sk'] as const)
+    test(`subject screens fit ${size.name} ${size.width}x${size.height} ${lang}`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width: size.width, height: size.height },
+        hasTouch: size.touch,
+      });
+      const page = await context.newPage();
+      const c = COPY[lang];
+      await page.goto(`/${lang}/`);
+      for (const subject of ['maths', 'logic', 'memory', 'english'] as Subject[]) {
+        await openSubject(page, subject);
+        await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.subjectHeading);
+        await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
+        await checkLayout(page);
+        await page.getByRole('button', { name: c.back }).click();
+        await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.courses);
+      }
       await context.close();
     });
 
@@ -157,16 +198,20 @@ test('keyboard opens each course, Back returns, and focus is visible on cards', 
   // SCRUM-309: "Bear picks a game" above the cards comes first.
   await expect(page.getByRole('button', { name: 'Bear picks a game' })).toBeFocused();
   await page.keyboard.press('Tab');
-  // SCRUM-141: Small maths comes first, then (SCRUM-262) Logic, then Maths.
-  await expect(page.getByRole('button', { name: 'Small maths', exact: true })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Logic', exact: true })).toBeFocused();
-  await page.keyboard.press('Tab');
+  // SCRUM-403: the subjects Maths, Logic, Memory, English.
   const math = page.getByRole('button', { name: 'Maths', exact: true });
   await expect(math).toBeFocused();
   expect(await math.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe('none');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Where shall we explore?' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'What shall we try?' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Small maths', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const topic = page.getByRole('button', { name: 'Add & subtract', exact: true });
+  await expect(topic).toBeFocused();
+  expect(await topic.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe('none');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Add & subtract' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('radio', { name: /^Level 1 / })).toBeFocused();
   // SCRUM-133: the app bar comes before the screen, in visual order: Back, Sign in, Settings.
@@ -175,13 +220,22 @@ test('keyboard opens each course, Back returns, and focus is visible on cards', 
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('heading', { name: 'What shall we try?' })).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('button', { name: 'Back to courses' })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.getByRole('heading', { name: 'What shall we learn today?' })).toBeFocused();
-  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Logic', exact: true })).toBeFocused();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'English', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Which level shall we try?' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Words', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Words' })).toBeFocused();
   const start = page.getByRole('button', { name: /Let’s listen/ });
   await start.focus();
   await page.keyboard.press('Enter');
@@ -201,7 +255,7 @@ test('touch taps open Maths and practice still starts from its menu', async ({ b
   await page.getByRole('button', { name: 'Let’s count' }).tap();
   await expect(page.locator('.practice')).toBeVisible();
   await page.getByRole('button', { name: 'Choose level' }).tap();
-  await expect(page.getByRole('heading', { name: 'Where shall we explore?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Add & subtract' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /^Level 2 / })).toBeChecked();
   await context.close();
 });
@@ -217,10 +271,9 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[6]])
     const page = await context.newPage();
     await page.goto('/');
     await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-    for (const course of ['Small maths', 'Maths', 'English', 'Word search', null]) {
-      if (course) {
-        await page.getByRole('button', { name: course, exact: true }).click();
-      }
+    // SCRUM-403: today's menus are topic menus.
+    for (const course of ['small-maths', 'add-subtract', 'words', 'word-search', null] as const) {
+      if (course) await openTopic(page, course);
       await checkLayout(page);
       // SCRUM-36 rule: fixed heading/controls stay fully visible, otherwise the page scrolls.
       const fit = await page.evaluate(() => {
@@ -237,7 +290,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[6]])
       });
       if (fit.mode === 'contained') expect(fit.fixedVisible).toBe(true);
       else expect(fit).toMatchObject({ mode: 'flow', pageScrolls: true });
-      if (course) await page.getByRole('button', { name: 'Back to courses' }).click();
+      if (course) await backHome(page);
     }
     await context.close();
   });
@@ -252,15 +305,20 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     const workspace = page.locator('.workspace');
-    for (const course of ['Maths', 'English']) {
-      await page.getByRole('button', { name: course, exact: true }).click();
-      await expect(workspace).toHaveAttribute('data-menu-compact', '');
+    for (const course of ['add-subtract', 'words'] as const) {
+      await openTopic(page, course);
       await expect(workspace).toHaveAttribute('data-menu-mode', 'contained');
-      await expect(page.locator('.menu-heading .intro')).toBeHidden();
-      const h2 = await page
-        .locator('.menu-heading h2')
-        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-      expect(h2).toBeLessThanOrEqual(24);
+      // SCRUM-403: a topic menu has at most 5 levels (Maths had 7, English 5): where all its levels
+      // fit beside the full heading (733x500) the heading stays full; at 844x390 it compacts.
+      const compact = (await workspace.getAttribute('data-menu-compact')) !== null;
+      if (width === 844) expect(compact, course).toBe(true);
+      if (compact) {
+        await expect(page.locator('.menu-heading .intro')).toBeHidden();
+        const h2 = await page
+          .locator('.menu-heading h2')
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        expect(h2).toBeLessThanOrEqual(24);
+      } else await expect(page.locator('.menu-heading .intro')).toBeInViewport({ ratio: 1 });
       // The level list either scrolls inside itself or shows every level in full.
       const list = page.locator('.level-options');
       expect(
@@ -283,6 +341,6 @@ for (const [width, height] of [
         );
       expect(new Set(sizes).size).toBe(1);
       await expect(page.locator('.start-button')).toBeInViewport({ ratio: 1 });
-      await page.getByRole('button', { name: 'Back to courses' }).click();
+      await backHome(page);
     }
   });
