@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTopic } from './support/course';
+import { backHome, openTopic } from './support/course';
 import { DEVICE, type Device } from './support/devices';
 import { checkMenus } from './support/levelAges';
 
@@ -52,7 +52,7 @@ test('screen readers hear the age after the level name (EN/SK), exact names', as
   await expect(page.getByRole('radio', { name: /^Level 4 / })).toHaveAccessibleName(
     'Level 4 · Find the missing number Add & subtract up to 20: missing first or second number Ages 7 to 9',
   );
-  await page.locator('.back-button').click();
+  await backHome(page);
   await openTopic(page, 'words');
   await expect(page.getByRole('radio', { name: /^Level 2 / })).toHaveAccessibleName(
     'Level 2 · Listen and choose: similar-sounding words Ages 5 to 9',
