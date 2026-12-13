@@ -5,18 +5,19 @@ import CardSetChoice from './logic/CardSetChoice';
 import { useCardSetSlot } from './logic/useCardSetSlot';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
-import { topicGame, type TopicGame } from './menuTree';
+import type { Topic, TopicGame } from './menuTree';
 import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
 
 /**
- * Level menu of a course: level choice, exercise count and the start button.
- * Radio names and the start button's `type` differ per course (kept for tests and the DOM).
+ * Level menu of a topic (SCRUM-403; its levels come from its course's menu, src/topicMenus.ts):
+ * level choice, exercise count and the start button. Radio names and the start button's `type`
+ * differ per course (kept for tests and the DOM).
  */
 export default function LevelMenu<L extends number>({
   t,
-  course,
+  topic,
   className = 'selection',
   heading,
   levels,
@@ -36,6 +37,8 @@ export default function LevelMenu<L extends number>({
 }: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
+    /** SCRUM-403: the topic whose levels these are (ages, signs). */
+    topic: Topic;
     headingRef: RefObject<HTMLHeadingElement | null>;
     /**
      * SCRUM-202: the multiplier the next play of a game gets, signed in only. A small sign shows
@@ -62,9 +65,9 @@ export default function LevelMenu<L extends number>({
       <fieldset className="level-options">
         <legend className="sr-only">{t.level}</legend>
         {levels.map(({ value, shown, title, detail }) => {
-          // SCRUM-403: the menus are still per course; ages and signs go by the tree's game.
-          const game = topicGame(course, shown);
-          const next = game && nextMultiplier?.(game);
+          // SCRUM-403: one topic's menu; ages and signs go by the tree's game.
+          const game: TopicGame = { topic, shown };
+          const next = nextMultiplier?.(game);
           const { ages, sign } = levelTags(game, next);
           return (
             <label className={`level-option level-${shown}`} key={value}>

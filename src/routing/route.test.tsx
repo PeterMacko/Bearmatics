@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Course } from '../courses';
 import { copy, type Language } from '../i18n';
+import { SUBJECTS, TOPICS, subjectOf, topicLevels } from '../menuTree';
 import {
-  COURSE_LEVELS,
-  COURSE_SLUGS,
   format,
   isLessonKey,
   keptSearch,
@@ -14,7 +12,6 @@ import {
   type Route,
 } from './route';
 
-const COURSES = Object.keys(COURSE_SLUGS) as Course[];
 const LANGS: Language[] = ['en', 'sk'];
 
 /** Where an address leads: the path of its route. */
@@ -23,15 +20,22 @@ const lands = (address: string) => {
   return format(parse(url.pathname, url.search));
 };
 
-describe('screen addresses (SCRUM-380)', () => {
-  it('knows every level each course menu shows on main', () => {
-    expect(COURSE_LEVELS).toEqual({
-      small: [1, 2, 3],
-      math: [1, 2, 3, 4, 5, 6, 7],
-      logic: [1, 2, 3, 4, 5, 6, 7, 8],
-      english: [1, 2, 3, 4, 5],
-      wordsearch: [1, 2, 3],
-    });
+describe('screen addresses (SCRUM-380, SCRUM-403 menu tree)', () => {
+  it('the address words are the tree ids (subjects maths, logic, memory, english)', () => {
+    expect(SUBJECTS).toEqual(['maths', 'logic', 'memory', 'english']);
+    expect(
+      TOPICS.map((topic) => `${subjectOf(topic)}/${topic}:${topicLevels(topic).length}`),
+    ).toEqual([
+      'maths/small-maths:3',
+      'maths/add-subtract:5',
+      'maths/multiply-divide:2',
+      'logic/honey-hunt:2',
+      'logic/what-comes-next:3',
+      'logic/word-search:3',
+      'memory/matching-pairs:3',
+      'memory/pokemon-names:2',
+      'english/words:3',
+    ]);
   });
 
   const fixed: [string, Route][] = [
@@ -51,43 +55,64 @@ describe('screen addresses (SCRUM-380)', () => {
     expect(format(route)).toBe(path);
   });
 
-  for (const language of LANGS)
-    for (const course of COURSES) {
-      const slug = COURSE_SLUGS[course];
-      it(`${language} ${course}: the menu, every level and every lesson round-trip`, () => {
-        const menu = `/${language}/${slug}`;
-        expect(parse(menu)).toEqual({ language, screen: { name: 'course', course } });
+  for (const language of LANGS) {
+    for (const subject of SUBJECTS)
+      it(`${language} ${subject}: the subject screen round-trips`, () => {
+        const path = `/${language}/${subject}`;
+        expect(parse(path)).toEqual({ language, screen: { name: 'subject', subject } });
+        expect(format(parse(path))).toBe(path);
+      });
+    for (const topic of TOPICS)
+      it(`${language} ${topic}: the menu, every level and every lesson round-trip`, () => {
+        const menu = `/${language}/${subjectOf(topic)}/${topic}`;
+        expect(parse(menu)).toEqual({ language, screen: { name: 'topic', topic } });
         expect(format(parse(menu))).toBe(menu);
-        for (const level of COURSE_LEVELS[course]) {
+        for (const level of topicLevels(topic)) {
           const chosen = `${menu}/${level}`;
-          expect(parse(chosen)).toEqual({ language, screen: { name: 'course', course, level } });
+          expect(parse(chosen)).toEqual({ language, screen: { name: 'topic', topic, level } });
           expect(format(parse(chosen))).toBe(chosen);
           const play = `${chosen}/play`;
-          expect(parse(play)).toEqual({ language, screen: { name: 'lesson', course, level } });
+          expect(parse(play)).toEqual({ language, screen: { name: 'lesson', topic, level } });
           expect(format(parse(play))).toBe(play);
           // A lesson address opens the level menu with that level chosen.
           expect(format(openable(parse(play)))).toBe(chosen);
         }
       });
-    }
+  }
 
   it.each([
-    ['/en/logic/99', '/en/logic'],
-    ['/en/logic/0', '/en/logic'],
-    ['/en/logic/9', '/en/logic'],
-    ['/en/logic/06', '/en/logic'],
-    ['/en/logic/-1', '/en/logic'],
-    ['/en/logic/six', '/en/logic'],
-    ['/en/logic/99/play', '/en/logic'],
-    ['/en/small-maths/4', '/en/small-maths'],
-    ['/en/maths/8', '/en/maths'],
-    ['/sk/english/6', '/sk/english'],
-    ['/sk/word-search/4', '/sk/word-search'],
+    // SCRUM-403: the old course addresses lead to the nearest valid screen.
+    ['/en/logic/6', '/en/logic'],
+    ['/en/logic/6/play', '/en/logic'],
+    ['/en/maths/7', '/en/maths'],
+    ['/sk/english/4', '/sk/english'],
+    ['/en/word-search', '/en/'],
+    ['/en/word-search/2', '/en/'],
+    ['/en/small-maths', '/en/'],
+    ['/sk/small-maths/3/play', '/sk/'],
+    // A topic under another subject, an unknown topic or level.
+    ['/en/maths/honey-hunt', '/en/maths'],
+    ['/en/logic/matching-pairs/2', '/en/logic'],
+    ['/en/english/pokemon-names', '/en/english'],
+    ['/en/memory/words', '/en/memory'],
+    ['/en/logic/chess', '/en/logic'],
+    ['/sk/memory/pokemon-names/3', '/sk/memory/pokemon-names'],
+    ['/en/logic/honey-hunt/3', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/0', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/02', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/-1', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/two', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/9/play', '/en/logic/honey-hunt'],
+    ['/en/maths/multiply-divide/3', '/en/maths/multiply-divide'],
+    ['/sk/english/words/4', '/sk/english/words'],
+    // Slashes and extra parts.
     ['/en/logic/', '/en/logic'],
-    ['/en/logic/6/', '/en/logic/6'],
-    ['/en/logic/6/play/', '/en/logic/6/play'],
-    ['/en/logic/6/extra', '/en/logic/6'],
-    ['/en/logic/6/play/extra', '/en/logic/6'],
+    ['/en/logic/honey-hunt/', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/2/', '/en/logic/honey-hunt/2'],
+    ['/en/logic/honey-hunt/2/play/', '/en/logic/honey-hunt/2/play'],
+    ['/en/logic/honey-hunt/2/extra', '/en/logic/honey-hunt/2'],
+    ['/en/logic/honey-hunt/2/play/extra', '/en/logic/honey-hunt/2'],
+    ['/en/logic//honey-hunt', '/en/logic'],
     ['/en/bear-picks/', '/en/bear-picks'],
     ['/en/bear-picks/extra', '/en/bear-picks'],
     ['/en/bear-picks/play/extra', '/en/bear-picks'],
@@ -97,11 +122,12 @@ describe('screen addresses (SCRUM-380)', () => {
     ['/en/games-for-two/pexeso/1234', '/en/games-for-two/pexeso'],
     ['/en/chess', '/en/'],
     ['/en/Logic', '/en/'],
+    ['/en/logic/Honey-hunt', '/en/logic'],
     ['/sk/xyz/1', '/sk/'],
     ['/en//logic', '/en/'],
     ['/xyz', '/en/'],
     ['/de/', '/en/'],
-    ['/de/logic/6', '/en/'],
+    ['/de/logic/honey-hunt', '/en/'],
     ['/EN/logic', '/en/'],
     ['/', '/en/'],
     ['/en', '/en/'],
@@ -116,7 +142,7 @@ describe('screen addresses (SCRUM-380)', () => {
     ['/?lang=en', '/en/'],
     ['/?lang=de', '/en/'],
     ['/?lang=SK', '/en/'],
-    ['/en/logic/6?lang=sk', '/sk/logic/6'],
+    ['/en/logic/honey-hunt/2?lang=sk', '/sk/logic/honey-hunt/2'],
     ['/sk/?lang=en', '/en/'],
   ])('%s keeps the About page start language working: %s', (address, path) => {
     expect(lands(address)).toBe(path);
@@ -141,24 +167,29 @@ describe('screen addresses (SCRUM-380)', () => {
 
   it('keys the screen without language or menu level', () => {
     const key = (path: string) => screenKey(parse(path));
-    expect(key('/en/logic')).toBe(key('/sk/logic/6'));
-    expect(key('/en/logic/6/play')).toBe(key('/sk/logic/3/play'));
-    expect(key('/en/logic/6')).not.toBe(key('/en/logic/6/play'));
+    expect(key('/en/logic/honey-hunt')).toBe(key('/sk/logic/honey-hunt/2'));
+    expect(key('/en/logic/honey-hunt/2/play')).toBe(key('/sk/logic/honey-hunt/1/play'));
+    expect(key('/en/logic/honey-hunt/2')).not.toBe(key('/en/logic/honey-hunt/2/play'));
+    expect(key('/en/logic/honey-hunt')).not.toBe(key('/en/logic/what-comes-next'));
+    expect(key('/en/logic')).toBe(key('/sk/logic'));
     expect(key('/en/logic')).not.toBe(key('/en/maths'));
+    expect(key('/en/logic')).not.toBe(key('/en/logic/honey-hunt'));
     expect(key('/en/games-for-two')).not.toBe(key('/en/games-for-two/pexeso'));
-    expect(isLessonKey(key('/en/logic/6/play'))).toBe(true);
+    expect(isLessonKey(key('/en/logic/honey-hunt/2/play'))).toBe(true);
     expect(isLessonKey(key('/en/bear-picks/play'))).toBe(true);
     expect(isLessonKey(key('/en/bear-picks'))).toBe(false);
+    expect(isLessonKey(key('/en/logic'))).toBe(false);
     expect(isLessonKey(null)).toBe(false);
   });
 
   it('opens Bear picks for its lesson address', () => {
     expect(format(openable(parse('/sk/bear-picks/play')))).toBe('/sk/bear-picks');
-    expect(openable(parse('/en/logic/6'))).toEqual(parse('/en/logic/6'));
+    expect(openable(parse('/en/logic/honey-hunt/2'))).toEqual(parse('/en/logic/honey-hunt/2'));
+    expect(openable(parse('/en/logic'))).toEqual(parse('/en/logic'));
   });
 
   it('never puts anything but screen names, levels and the language in an address', () => {
-    const allowed = new Set([
+    const allowed = new Set<string>([
       'en',
       'sk',
       'play',
@@ -169,14 +200,16 @@ describe('screen addresses (SCRUM-380)', () => {
       'privacy',
       'games-for-two',
       'pexeso',
-      ...Object.values(COURSE_SLUGS),
+      ...SUBJECTS,
+      ...TOPICS,
     ]);
     const routes: Route[] = LANGS.flatMap((language) => [
       ...fixed.map(([, route]) => ({ ...route, language })),
-      ...COURSES.flatMap((course) =>
-        COURSE_LEVELS[course].flatMap((level) => [
-          { language, screen: { name: 'course', course, level } } as const,
-          { language, screen: { name: 'lesson', course, level } } as const,
+      ...SUBJECTS.map((subject) => ({ language, screen: { name: 'subject', subject } }) as const),
+      ...TOPICS.flatMap((topic) =>
+        topicLevels(topic).flatMap((level) => [
+          { language, screen: { name: 'topic', topic, level } } as const,
+          { language, screen: { name: 'lesson', topic, level } } as const,
         ]),
       ),
     ]);
@@ -191,14 +224,22 @@ describe('page titles', () => {
   it('names each screen in the current language', () => {
     expect(t('/en/', 'en')).toBe('Bearmatics');
     expect(t('/sk/', 'sk')).toBe('Bearmatics');
-    expect(t('/en/logic/6', 'en')).toBe('Logic, level 6 – Bearmatics');
-    expect(t('/sk/logic/6', 'sk')).toBe('Logika, úroveň 6 – Bearmatics');
-    expect(t('/en/logic/6/play', 'en')).toBe('Logic, level 6 – Bearmatics');
     expect(t('/en/logic', 'en')).toBe('Logic – Bearmatics');
-    expect(t('/sk/small-maths/2', 'sk')).toBe('Malá matematika, úroveň 2 – Bearmatics');
-    expect(t('/en/maths/7', 'en')).toBe('Maths, level 7 – Bearmatics');
-    expect(t('/en/english/3', 'en')).toBe('English, level 3 – Bearmatics');
-    expect(t('/sk/word-search', 'sk')).toBe('Osemsmerovka – Bearmatics');
+    expect(t('/sk/logic', 'sk')).toBe('Logika – Bearmatics');
+    expect(t('/en/memory', 'en')).toBe('Memory – Bearmatics');
+    expect(t('/sk/memory', 'sk')).toBe('Pamäť – Bearmatics');
+    expect(t('/en/maths', 'en')).toBe('Maths – Bearmatics');
+    expect(t('/sk/english', 'sk')).toBe('Angličtina – Bearmatics');
+    expect(t('/en/logic/word-search/2', 'en')).toBe('Word search, level 2 – Bearmatics');
+    expect(t('/sk/logic/word-search/2', 'sk')).toBe('Osemsmerovka, úroveň 2 – Bearmatics');
+    expect(t('/en/logic/word-search/2/play', 'en')).toBe('Word search, level 2 – Bearmatics');
+    expect(t('/sk/logic/word-search', 'sk')).toBe('Osemsmerovka – Bearmatics');
+    expect(t('/en/logic/honey-hunt', 'en')).toBe('Honey hunt – Bearmatics');
+    expect(t('/sk/maths/small-maths/2', 'sk')).toBe('Malá matematika, úroveň 2 – Bearmatics');
+    expect(t('/en/maths/multiply-divide/2', 'en')).toBe('Multiply & divide, level 2 – Bearmatics');
+    expect(t('/en/memory/matching-pairs/3', 'en')).toBe('Matching pairs, level 3 – Bearmatics');
+    expect(t('/sk/memory/pokemon-names', 'sk')).toBe('Mená Pokémonov – Bearmatics');
+    expect(t('/en/english/words/3', 'en')).toBe('Words, level 3 – Bearmatics');
     expect(t('/en/bear-picks', 'en')).toBe('Bear picks a game – Bearmatics');
     expect(t('/sk/bear-picks/play', 'sk')).toBe('Medveď vyberie hru – Bearmatics');
     expect(t('/en/sign-in', 'en')).toBe('Sign in – Bearmatics');
@@ -211,6 +252,7 @@ describe('page titles', () => {
   });
 
   it('follows the app language, not the address language', () => {
-    expect(t('/en/logic/6', 'sk')).toBe('Logika, úroveň 6 – Bearmatics');
+    expect(t('/en/logic/honey-hunt/2', 'sk')).toBe('Cesta k medu, úroveň 2 – Bearmatics');
+    expect(t('/en/memory', 'sk')).toBe('Pamäť – Bearmatics');
   });
 });

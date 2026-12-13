@@ -1,16 +1,16 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { COURSE_ICONS, GamesForTwoIcon } from './CourseIcons';
-import { courseCards } from './courseMenus';
-import type { Course } from './courses';
+import { GamesForTwoIcon, SUBJECT_ICONS } from './CourseIcons';
 import type { Copy } from './i18n';
+import MenuCard from './MenuCard';
+import { SUBJECTS, type Subject } from './menuTree';
 import { ignoreRepeatClick, tooSoonAfter } from './tapGuard';
 import MenuHeading from './MenuHeading';
 import { watchResize } from './watchResize';
 
 /**
- * First screen: choose Small maths, Logic, Maths, English or Word search (last, SCRUM-241), then
- * "Games for two" (SCRUM-368: a card like a course's, but not a course: no levels, no points
- * course, never in Bear picks).
+ * First screen (Home): "Bear picks a game", the subjects Maths, Logic, Memory and English
+ * (SCRUM-403: each opens its topics), then "Games for two" (SCRUM-368: a card like a subject's,
+ * but no levels, no points, never in Bear picks).
  */
 export default function CourseChoice({
   t,
@@ -24,7 +24,7 @@ export default function CourseChoice({
 }: {
   t: Copy;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  onChoose: (course: Course) => void;
+  onChoose: (subject: Subject) => void;
   /** SCRUM-309: the "Bear picks a game" mode. */
   onBearPicks: () => void;
   /** SCRUM-368: the "Games for two" card (the list of 2-player games). */
@@ -60,7 +60,6 @@ export default function CourseChoice({
     measure();
     return watchResize(measure, [list], { frame: 'next' });
   }, []);
-  const courses = courseCards(t);
   return (
     <section
       ref={sectionRef}
@@ -107,63 +106,27 @@ export default function CourseChoice({
         </button>
       </div>
       <ul className="level-options course-options" aria-label={t.courses}>
-        {courses.map(({ id, title, detail }) => {
-          const Icon = COURSE_ICONS[id];
-          return (
-            <li key={id}>
-              <button
-                type="button"
-                className={`level-option course-option course-${id}`}
-                aria-labelledby={`course-${id}-title`}
-                aria-describedby={`course-${id}-detail`}
-                onClick={(event) => {
-                  if (!ignoreRepeatClick(event, tooSoon(event))) onChoose(id);
-                }}
-              >
-                <span className="course-icon">
-                  <Icon />
-                </span>
-                <span>
-                  <span id={`course-${id}-title`} className="level-title course-title">
-                    {title}
-                  </span>
-                  <span id={`course-${id}-detail`} className="level-detail">
-                    {detail}
-                  </span>
-                </span>
-                <span className="course-arrow" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        <li>
-          <button
-            type="button"
-            className="level-option course-option course-duo"
-            aria-labelledby="course-duo-title"
-            aria-describedby="course-duo-detail"
+        {SUBJECTS.map((id) => (
+          <MenuCard
+            key={id}
+            id={`subject-${id}`}
+            title={t.tree.subjects[id].name}
+            detail={t.tree.subjects[id].line}
+            Icon={SUBJECT_ICONS[id]}
             onClick={(event) => {
-              if (!ignoreRepeatClick(event, tooSoon(event))) onGamesForTwo();
+              if (!ignoreRepeatClick(event, tooSoon(event))) onChoose(id);
             }}
-          >
-            <span className="course-icon">
-              <GamesForTwoIcon />
-            </span>
-            <span>
-              <span id="course-duo-title" className="level-title course-title">
-                {t.duo.gamesTitle}
-              </span>
-              <span id="course-duo-detail" className="level-detail">
-                {t.duo.gamesDetail}
-              </span>
-            </span>
-            <span className="course-arrow" aria-hidden="true">
-              →
-            </span>
-          </button>
-        </li>
+          />
+        ))}
+        <MenuCard
+          id="course-duo"
+          title={t.duo.gamesTitle}
+          detail={t.duo.gamesDetail}
+          Icon={GamesForTwoIcon}
+          onClick={(event) => {
+            if (!ignoreRepeatClick(event, tooSoon(event))) onGamesForTwo();
+          }}
+        />
       </ul>
     </section>
   );

@@ -2,27 +2,34 @@
 // (parse, format, the screen key the history entries carry, the page title). The browser history
 // itself is useScreenHistory's; App's screens are mapped to routes in useScreenRoutes.
 //
-// Addresses are English words in both languages, language first:
-//   /en/  /sk/                                  Home
-//   /en/logic  /en/logic/6                      course menu (a level chosen)
-//   /en/logic/6/play                            a lesson and its summary
-//   /en/bear-picks  /en/bear-picks/play         Bear picks a game, its lesson
+// Addresses are English words in both languages, language first. SCRUM-403: the menu tree; the
+// subject and topic words are the `Subject` and `Topic` ids of src/menuTree.ts.
+//   /en/  /sk/                                     Home
+//   /en/logic                                      a subject (its topics)
+//   /en/logic/honey-hunt  /en/logic/honey-hunt/2   a topic's level menu (a level chosen)
+//   /en/logic/honey-hunt/2/play                    a lesson and its summary
+//   /en/bear-picks  /en/bear-picks/play            Bear picks a game, its lesson
 //   /en/sign-in /en/sign-up /en/profile /en/privacy
-//   /en/games-for-two  /en/games-for-two/pexeso (every Pexeso-with-a-friend screen)
+//   /en/games-for-two  /en/games-for-two/pexeso    (every Pexeso-with-a-friend screen)
 // An address holds only the screen, its level and the language: never anything about the child.
-import { MATH_LEVELS, SMALL_MATH_LEVELS, type Course } from '../courses';
-import { ENGLISH_LEVELS } from '../english/levels';
 import { fill, type Copy, type Language } from '../i18n';
-import { LOGIC_MENU_LEVELS } from '../logic/levels';
-import { SEARCH_LEVELS } from '../wordsearch/grid';
+import {
+  SUBJECTS,
+  subjectOf,
+  subjectTopics,
+  topicLevels,
+  type Subject,
+  type Topic,
+} from '../menuTree';
 
 export type AccountRoute = 'sign-in' | 'sign-up' | 'profile' | 'privacy';
 
-/** A screen that has an address. `level` is the number the child sees in the menu. */
+/** A screen that has an address. `level` is the number the child sees in the topic's menu. */
 export type Screen =
   | Readonly<{ name: 'home' }>
-  | Readonly<{ name: 'course'; course: Course; level?: number }>
-  | Readonly<{ name: 'lesson'; course: Course; level: number }>
+  | Readonly<{ name: 'subject'; subject: Subject }>
+  | Readonly<{ name: 'topic'; topic: Topic; level?: number }>
+  | Readonly<{ name: 'lesson'; topic: Topic; level: number }>
   | Readonly<{ name: 'bear-picks' }>
   | Readonly<{ name: 'bear-picks-play' }>
   | Readonly<{ name: AccountRoute }>
@@ -33,47 +40,33 @@ export type Route = Readonly<{ language: Language; screen: Screen }>;
 
 export const LANGUAGES: readonly Language[] = ['en', 'sk'];
 
-/** Each course's address word. */
-export const COURSE_SLUGS: Readonly<Record<Course, string>> = {
-  small: 'small-maths',
-  math: 'maths',
-  logic: 'logic',
-  english: 'english',
-  wordsearch: 'word-search',
-};
-
-/** The level numbers each course's menu shows (Small maths 1-3 are engine levels 0/8/9). */
-export const COURSE_LEVELS: Readonly<Record<Course, readonly number[]>> = {
-  small: SMALL_MATH_LEVELS.map((level) => level.shown),
-  math: MATH_LEVELS.map((level) => level.shown),
-  logic: LOGIC_MENU_LEVELS,
-  english: ENGLISH_LEVELS,
-  wordsearch: SEARCH_LEVELS,
-};
-
 const ACCOUNT_ROUTES: readonly AccountRoute[] = ['sign-in', 'sign-up', 'profile', 'privacy'];
 
-const COURSES = Object.keys(COURSE_SLUGS) as Course[];
-const courseOfSlug = (slug: string | undefined) =>
-  COURSES.find((course) => COURSE_SLUGS[course] === slug);
+const subjectOfWord = (word: string | undefined) => SUBJECTS.find((subject) => subject === word);
 
-/** A shown level of a course from an address part ("6"), or undefined when it is not one. */
-function levelOf(course: Course, part: string | undefined): number | undefined {
+/** A topic of `subject` from an address part; undefined when none (also another subject's). */
+const topicOfWord = (subject: Subject, word: string | undefined) =>
+  subjectTopics(subject).find((topic) => topic === word);
+
+/** A shown level of a topic from an address part ("2"), or undefined when it is not one. */
+function levelOf(topic: Topic, part: string | undefined): number | undefined {
   if (part === undefined || !/^[1-9][0-9]{0,2}$/.test(part)) return undefined;
   const level = Number(part);
-  return COURSE_LEVELS[course].includes(level) ? level : undefined;
+  return topicLevels(topic).includes(level) ? level : undefined;
 }
 
 /** The screen of the address parts after the language; the nearest valid one when wrong. */
 function screenOf(parts: readonly string[]): Screen {
-  const [first, second, third] = parts;
+  const [first, second, third, fourth] = parts;
   if (first === undefined) return { name: 'home' };
-  const course = courseOfSlug(first);
-  if (course) {
-    const level = levelOf(course, second);
-    if (level === undefined) return { name: 'course', course };
-    if (third === 'play' && parts.length === 3) return { name: 'lesson', course, level };
-    return { name: 'course', course, level };
+  const subject = subjectOfWord(first);
+  if (subject) {
+    const topic = topicOfWord(subject, second);
+    if (!topic) return { name: 'subject', subject };
+    const level = levelOf(topic, third);
+    if (level === undefined) return { name: 'topic', topic };
+    if (fourth === 'play' && parts.length === 4) return { name: 'lesson', topic, level };
+    return { name: 'topic', topic, level };
   }
   if (first === 'bear-picks')
     return second === 'play' && parts.length === 2
@@ -93,9 +86,10 @@ function queryLanguage(search: string): Language | null {
 
 /**
  * The route of an address. A wrong address gives the nearest valid screen (the caller then
- * fixes the address in place, see `format`): an unknown level or extra parts the course menu
- * (or the screen they start with), an unknown course or page Home, an unknown language prefix
- * English Home. Bare `/` is English Home; `?lang=sk|en` chooses the language (SCRUM-218).
+ * fixes the address in place, see `format`): an unknown level or extra parts the topic's menu
+ * (or the screen they start with), an unknown topic (or another subject's) its subject, an
+ * unknown subject or page Home, an unknown language prefix English Home. Bare `/` is English
+ * Home; `?lang=sk|en` chooses the language (SCRUM-218).
  */
 export function parse(pathname: string, search = ''): Route {
   const fromQuery = queryLanguage(search);
@@ -119,10 +113,14 @@ export function format({ language, screen }: Route): string {
   switch (screen.name) {
     case 'home':
       return base;
-    case 'course':
-      return `${base}${COURSE_SLUGS[screen.course]}${screen.level ? `/${screen.level}` : ''}`;
+    case 'subject':
+      return `${base}${screen.subject}`;
+    case 'topic': {
+      const level = screen.level ? `/${screen.level}` : '';
+      return `${base}${subjectOf(screen.topic)}/${screen.topic}${level}`;
+    }
     case 'lesson':
-      return `${base}${COURSE_SLUGS[screen.course]}/${screen.level}/play`;
+      return `${base}${subjectOf(screen.topic)}/${screen.topic}/${screen.level}/play`;
     case 'bear-picks':
       return `${base}bear-picks`;
     case 'bear-picks-play':
@@ -156,11 +154,11 @@ export function keptSearch(search: string): string {
 
 /**
  * The screen a route shows, without language and menu level: switching either replaces the
- * history entry instead of adding one. A lesson's key names its course (Play again keeps it).
+ * history entry instead of adding one. A lesson's key names its topic (Play again keeps it).
  */
 export function screenKey({ screen }: Route): string {
-  if (screen.name === 'course' || screen.name === 'lesson')
-    return `${screen.name}:${screen.course}`;
+  if (screen.name === 'topic' || screen.name === 'lesson') return `${screen.name}:${screen.topic}`;
+  if (screen.name === 'subject') return `subject:${screen.subject}`;
   return screen.name;
 }
 
@@ -175,35 +173,27 @@ export const isLessonKey = (key: string | null | undefined) =>
 export function openable(route: Route): Route {
   const { screen } = route;
   if (screen.name === 'lesson')
-    return { ...route, screen: { name: 'course', course: screen.course, level: screen.level } };
+    return { ...route, screen: { name: 'topic', topic: screen.topic, level: screen.level } };
   if (screen.name === 'bear-picks-play') return { ...route, screen: { name: 'bear-picks' } };
   return route;
 }
 
-/** Each course's name as the course choice shows it. */
-function courseName(t: Copy, course: Course): string {
-  const names: Record<Course, string> = {
-    small: t.smallCourse,
-    math: t.mathCourse,
-    logic: t.logicCourse,
-    english: t.englishCourse,
-    wordsearch: t.searchCourse,
-  };
-  return names[course];
-}
-
-/** The page title of a route in the current language ("Logic, level 6 – Bearmatics"). */
+/** The page title of a route in the current language ("Word search, level 2 – Bearmatics"). */
 export function title({ screen }: Route, t: Copy): string {
   const titles = t.routeTitles;
   const name = (() => {
     switch (screen.name) {
       case 'home':
         return null;
-      case 'course':
-      case 'lesson':
+      case 'subject':
+        return t.tree.subjects[screen.subject].name;
+      case 'topic':
+      case 'lesson': {
+        const topic = t.tree.topics[screen.topic].name;
         return screen.level
-          ? fill(titles.courseLevel, { course: courseName(t, screen.course), level: screen.level })
-          : courseName(t, screen.course);
+          ? fill(titles.courseLevel, { course: topic, level: screen.level })
+          : topic;
+      }
       case 'bear-picks':
       case 'bear-picks-play':
         return t.bearPicks.eyebrow;

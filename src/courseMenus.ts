@@ -128,21 +128,3 @@ export const COURSE_MENU = {
     sizeName: 'search-size',
   }),
 } as const satisfies Record<Course, (t: Copy) => CourseMenu<number>>;
-
-/** The course choice's cards in order: each course's name and one line about it. */
-export const courseCards = (t: Copy): { id: Course; title: string; detail: string }[] => [
-  { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
-  { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
-  { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
-  { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
-  { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
-];
-
-/** A course's name and the name of one of its levels (by the number its menu shows). */
-export function levelNames(t: Copy, course: Course, shown: number) {
-  const menu: CourseMenu<number> = COURSE_MENU[course](t);
-  return {
-    course: courseCards(t).find((card) => card.id === course)?.title ?? '',
-    level: menu.levels.find((l) => l.shown === shown)?.title ?? '',
-  };
-}
