@@ -8,14 +8,14 @@ const DAY = '2026-11-29';
 afterEach(() => localStorage.clear());
 
 test('newLesson: nothing earned, no multiplier, ID null until asked', async () => {
-  const lesson = newLesson(10, { course: 'math', level: 4 });
+  const lesson = newLesson(10, { topic: 'add-subtract', shown: 4 });
   expect(lesson).toMatchObject({
     size: 10,
     saved: false,
     signedOut: false,
     retried: false,
     earned: 0,
-    place: { course: 'math', level: 4 },
+    place: { topic: 'add-subtract', shown: 4 },
     multiplier: null,
     day: null,
     firstTry: 0,
@@ -25,25 +25,25 @@ test('newLesson: nothing earned, no multiplier, ID null until asked', async () =
 });
 
 test('fixMultiplier: first try capped at the size, the plays before it decide the multiplier', () => {
-  const first = newLesson(5, { course: 'math', level: 4 });
+  const first = newLesson(5, { topic: 'add-subtract', shown: 4 });
   fixMultiplier(first, 7, 'password:kid', DAY);
   expect(first).toMatchObject({ day: DAY, firstTry: 5, multiplier: 1.5 });
   expect(first.earned).toBe(lessonPoints(5, 1.5, false));
-  addPlay('password:kid', DAY, 'math', 4);
-  const second = newLesson(5, { course: 'math', level: 4 });
+  addPlay('password:kid', DAY, 'add-subtract', 4);
+  const second = newLesson(5, { topic: 'add-subtract', shown: 4 });
   fixMultiplier(second, 3, 'password:kid', DAY);
   expect(second).toMatchObject({ firstTry: 3, multiplier: 1, earned: lessonPoints(3, 1, false) });
   // Signed out or no place: x1; Bear picks adds its own bonus.
-  const out = newLesson(5, { course: 'math', level: 4 });
+  const out = newLesson(5, { topic: 'add-subtract', shown: 4 });
   fixMultiplier(out, 4, null, DAY);
   expect(out.multiplier).toBe(1);
-  const picks = newLesson(5, { course: 'logic', level: 2, bearPicks: true });
+  const picks = newLesson(5, { topic: 'honey-hunt', shown: 2, bearPicks: true });
   fixMultiplier(picks, 4, 'password:kid', DAY);
   expect(picks).toMatchObject({ multiplier: 1, earned: lessonPoints(4, 1, true) });
 });
 
 test('savedView: the answer as the summary shows it; a retry that was already counted', () => {
-  const lesson = newLesson(5, { course: 'logic', level: 2, bearPicks: true });
+  const lesson = newLesson(5, { topic: 'honey-hunt', shown: 2, bearPicks: true });
   fixMultiplier(lesson, 4, 'password:kid', DAY);
   const reply = { points: 50, streak: 1, frozen: false, today: true, added: 6, offer: null };
   expect(savedView(reply, lesson)).toEqual({

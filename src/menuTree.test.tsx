@@ -89,7 +89,7 @@ describe('the menu tree (SCRUM-403)', () => {
     expect(subjectTopics('english')).toEqual(['words']);
   });
 
-  test("topic ages = from-to of the topic's levels in today's age table", () => {
+  test("topic ages = from-to of the topic's levels in the age table", () => {
     const expected: Record<Topic, [number, number]> = {
       'small-maths': [5, 7],
       'add-subtract': [6, 9],
@@ -103,7 +103,7 @@ describe('the menu tree (SCRUM-403)', () => {
     };
     for (const topic of TOPICS) {
       const ranges = ALL_GAMES.filter((g) => g.topic === topic).map((g) =>
-        ageRange(g.course, g.courseLevel),
+        ageRange(g.topic, g.shown),
       );
       expect(ranges.every(Boolean)).toBe(true);
       const from = Math.min(...ranges.map((r) => r!.from));

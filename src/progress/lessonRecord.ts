@@ -2,15 +2,16 @@
 // finishes (SCRUM-202), and what the summary shows once it is saved.
 import type { FinishReply } from '../../shared/api-types';
 import type { LessonKindName } from '../../shared/lessonSizes';
-import { lessonPoints, multiplierFor, type Multiplier, type PointsCourse } from './multipliers';
+import type { TopicGame } from '../menuTree';
+import { lessonPoints, multiplierFor, type Multiplier } from './multipliers';
 import { playsToday } from './playCounts';
 import type { LessonSave } from './SummaryPoints';
 
 /**
- * Where a lesson is played: course and level as shown in its menu (SCRUM-202). `bearPicks`:
- * played in "Bear picks a game" (SCRUM-309, x1.5 on top of the table's multiplier).
+ * Where a lesson is played: topic and level as shown in its menu (SCRUM-202, SCRUM-403).
+ * `bearPicks`: played in "Bear picks a game" (SCRUM-309, x1.5 on top of the table's multiplier).
  */
-export type LessonPlace = { course: PointsCourse; level: number; bearPicks?: boolean };
+export type LessonPlace = TopicGame & { bearPicks?: boolean };
 
 // The running lesson. Its server ID is requested at Start when the player is signed in; a
 // lesson started before the account has loaded asks for it as soon as the account is known.
@@ -76,9 +77,9 @@ export function fixMultiplier(
   lesson.multiplier =
     lesson.place && playsKey
       ? multiplierFor(
-          lesson.place.course,
-          lesson.place.level,
-          playsToday(playsKey, day, lesson.place.course, lesson.place.level) + 1,
+          lesson.place.topic,
+          lesson.place.shown,
+          playsToday(playsKey, day, lesson.place.topic, lesson.place.shown) + 1,
         )
       : 1;
   lesson.earned = lessonPoints(lesson.firstTry, lesson.multiplier, !!lesson.place?.bearPicks);

@@ -309,7 +309,7 @@ describe('signed in: chip, hearts and points (AC 6-9)', () => {
     localStorage.setItem(
       PLAYS_KEY,
       JSON.stringify({
-        'password:kid': { day: slovakDay(Date.now()), counts: { 'logic:7': 2 } },
+        'password:kid': { day: slovakDay(Date.now()), counts: { 'matching-pairs:2': 2 } },
       }),
     );
     const { calls } = signedInServer();

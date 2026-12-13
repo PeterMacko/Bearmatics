@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_AGES, MAX_AGE, MIN_AGE } from '../levelAges';
-import type { PointsCourse } from '../progress/multipliers';
+import type { Course } from '../courses';
+import { ageRange, MAX_AGE, MIN_AGE } from '../levelAges';
+import { topicGame } from '../menuTree';
 import { seeded } from '../testing/seeded';
 import { gamesForAge, pickAnother, pickGame, sameGame, type Game } from './picker';
 
 const AGES = [5, 6, 7, 8, 9] as const;
 const key = (g: Game) => `${g.course}:${g.shown}`;
-const fitsAge = (g: Game, age: number) =>
-  LEVEL_AGES.some(
-    (r) => r.course === g.course && r.shown === g.shown && age >= r.from && age <= r.to,
-  );
+const fitsAge = (g: Game, age: number) => {
+  const game = topicGame(g.course, g.shown);
+  const range = game && ageRange(game.topic, game.shown);
+  return !!range && age >= range.from && age <= range.to;
+};
 
 describe('games per age (SCRUM-308 table)', () => {
   // SCRUM-324: + Logic 6-8 (Pexeso) at every age. SCRUM-395: English 4 (ages 5-7) and English 5
@@ -18,7 +20,7 @@ describe('games per age (SCRUM-308 table)', () => {
     expect(AGES.map((age) => gamesForAge(age).length)).toEqual([16, 18, 19, 18, 14]);
     expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
     const per = (age: number) => {
-      const out: Partial<Record<PointsCourse, number>> = {};
+      const out: Partial<Record<Course, number>> = {};
       for (const g of gamesForAge(age)) out[g.course] = (out[g.course] ?? 0) + 1;
       return out;
     };
@@ -27,7 +29,8 @@ describe('games per age (SCRUM-308 table)', () => {
     const english = (age: number) =>
       gamesForAge(age)
         .filter((g) => g.course === 'english')
-        .map((g) => g.shown);
+        .map((g) => g.shown)
+        .sort((a, b) => a - b);
     expect(AGES.map(english)).toEqual([
       [1, 2, 4, 5],
       [1, 2, 4, 5],
@@ -46,8 +49,8 @@ describe('10,000 picks per age (fixed seed)', () => {
       const rng = seeded(309_000 + age);
       const choose = seeded(age); // when the child presses "Choose another"
       let previous: Game | null = null; // the last played game of this run
-      const chosen: Partial<Record<PointsCourse, number>> = {};
-      const expected: Partial<Record<PointsCourse, number>> = {};
+      const chosen: Partial<Record<Course, number>> = {};
+      const expected: Partial<Record<Course, number>> = {};
       let picks = 0;
       const count = (pick: Game, exclude: (Game | null)[]) => {
         // The courses the pick could choose from (after the exclusions): 1/k each.
@@ -77,7 +80,7 @@ describe('10,000 picks per age (fixed seed)', () => {
         previous = shown;
       }
       const deviations = Object.keys(expected).map((c) => {
-        const course = c as PointsCourse;
+        const course = c as Course;
         return Math.abs(((chosen[course] ?? 0) - expected[course]!) / picks) * 100;
       });
       expect(Math.max(...deviations)).toBeLessThanOrEqual(3);
@@ -131,8 +134,8 @@ describe('excluded games are removed before the course is chosen', () => {
   });
   it('a pool of two: Choose another keeps the last game out until only it is left', () => {
     const rows = [
-      { course: 'math' as const, shown: 1, from: 5, to: 5 },
-      { course: 'math' as const, shown: 2, from: 5, to: 5 },
+      { topic: 'add-subtract' as const, shown: 1, from: 5, to: 5 },
+      { topic: 'add-subtract' as const, shown: 2, from: 5, to: 5 },
     ];
     const one: Game = { course: 'math', shown: 1 };
     const two: Game = { course: 'math', shown: 2 };

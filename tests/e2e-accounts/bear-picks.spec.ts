@@ -110,7 +110,7 @@ test('signed in, Slovak: Small maths 1 after two plays: half points × 1,5 in th
     }).format(new Date());
     localStorage.setItem(
       'bearmatics-plays',
-      JSON.stringify({ [`password:${username}`]: { day, counts: { 'small:1': 2 } } }),
+      JSON.stringify({ [`password:${username}`]: { day, counts: { 'small-maths:1': 2 } } }),
     );
   }, name);
   await page.getByRole('button', { name: 'Settings' }).click();

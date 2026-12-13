@@ -5,6 +5,7 @@ import CardSetChoice from './logic/CardSetChoice';
 import { useCardSetSlot } from './logic/useCardSetSlot';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
+import { topicGame, type TopicGame } from './menuTree';
 import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
@@ -37,10 +38,10 @@ export default function LevelMenu<L extends number>({
     t: Copy;
     headingRef: RefObject<HTMLHeadingElement | null>;
     /**
-     * SCRUM-202: the multiplier the next play of a level (as shown) gets, signed in only. A small
-     * sign shows it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
+     * SCRUM-202: the multiplier the next play of a game gets, signed in only. A small sign shows
+     * it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
      */
-    nextMultiplier?: (shown: number) => Multiplier | null;
+    nextMultiplier?: (game: TopicGame) => Multiplier | null;
   }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
@@ -61,8 +62,10 @@ export default function LevelMenu<L extends number>({
       <fieldset className="level-options">
         <legend className="sr-only">{t.level}</legend>
         {levels.map(({ value, shown, title, detail }) => {
-          const next = nextMultiplier?.(shown);
-          const { ages, sign } = levelTags(course, shown, next);
+          // SCRUM-403: the menus are still per course; ages and signs go by the tree's game.
+          const game = topicGame(course, shown);
+          const next = game && nextMultiplier?.(game);
+          const { ages, sign } = levelTags(game, next);
           return (
             <label className={`level-option level-${shown}`} key={value}>
               <input

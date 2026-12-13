@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
 import { startLessonClock } from '../lessonTime';
 import type { LessonKindName } from '../../shared/lessonSizes';
+import type { Course } from '../courses';
+import { topicGame } from '../menuTree';
 import type { LessonPlace } from '../progress/lessonRecord';
 
 export function useLessonRun({
@@ -37,14 +39,26 @@ export function useLessonRun({
     resetForNewSession();
     void activateSound();
   };
-  /** SCRUM-211: the lesson clock starts with the first exercise; the points lesson with it. */
-  const beginRun = (lessonSize: number, place: LessonPlace, bearPicks: boolean) => {
+  /**
+   * SCRUM-211: the lesson clock starts with the first exercise; the points lesson with it.
+   * SCRUM-403: the lessons still name their course and menu level; the points lesson's place is
+   * the game in the menu tree (every course level has one, menuTree.test.tsx).
+   */
+  const beginRun = (
+    lessonSize: number,
+    at: { course: Course; level: number },
+    bearPicks: boolean,
+  ) => {
     startLessonClock(lessonSize);
-    beginLesson(lessonSize, { ...place, ...(bearPicks && { bearPicks: true }) });
+    const game = topicGame(at.course, at.level);
+    const place: LessonPlace | null = game
+      ? { ...game, ...(bearPicks && { bearPicks: true }) }
+      : null;
+    beginLesson(lessonSize, place);
   };
   /**
    * SCRUM-373: a 2-player Pexeso board: the clock per pair, and its points record as a game
-   * (no level: no multipliers, not a play of Logic 6-8).
+   * (no level: no multipliers, not a play of Matching pairs).
    */
   const beginDuo = (pairs: number) => {
     startLessonClock(pairs);

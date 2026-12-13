@@ -4,6 +4,7 @@
 import { pickOne } from '../../shared/random';
 import type { EnglishLevel } from '../english/levels';
 import { LEVEL_AGES, type AgeRow } from '../levelAges';
+import { courseGame } from '../menuTree';
 import type { LogicMenuLevel } from '../logic/levels';
 import type { Level } from '../math/engine';
 import type { SearchLevel } from '../wordsearch/grid';
@@ -29,7 +30,7 @@ export function gamesForAge(age: number, rows: readonly AgeRow[] = LEVEL_AGES): 
     rows
       .filter((r) => age >= r.from && age <= r.to)
       // The table has one row per menu level (levelAges.test.tsx), so its numbers are levels.
-      .map((r) => ({ course: r.course, shown: r.shown }) as Game)
+      .map((r) => courseGame(r.topic, r.shown) as Game)
   );
 }
 

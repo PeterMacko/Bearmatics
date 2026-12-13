@@ -2,6 +2,7 @@ import type { SessionSize } from '../../shared/lessonSizes';
 import type { MouseEvent, RefObject } from 'react';
 import { COURSE_ICONS } from '../CourseIcons';
 import { levelNames } from '../courseMenus';
+import { topicGame } from '../menuTree';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import { ignoreSettlingTap } from '../tapGuard';
@@ -109,7 +110,7 @@ export function PickNextScreen({
 }) {
   const c = t.bearPicks;
   const names = levelNames(t, game.course, game.shown);
-  const { ages, sign } = levelTags(game.course, game.shown, multiplier);
+  const { ages, sign } = levelTags(topicGame(game.course, game.shown), multiplier);
   const CourseIcon = COURSE_ICONS[game.course];
   return (
     <section className="selection pick-screen pick-next">

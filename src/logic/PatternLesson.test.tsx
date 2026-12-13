@@ -396,9 +396,10 @@ describe('demo once per device (shared helper, own key)', () => {
 });
 
 describe('points', () => {
-  test('Logic Levels 3-5 have no multiplier row (x1)', () => {
-    for (const level of [3, 4, 5])
-      for (let play = 1; play <= 8; play++) expect(multiplierFor('logic', level, play)).toBe(1);
+  test('Logic Levels 3-5 (What comes next? 1-3) have no multiplier row (x1)', () => {
+    for (const level of [1, 2, 3])
+      for (let play = 1; play <= 8; play++)
+        expect(multiplierFor('what-comes-next', level, play)).toBe(1);
   });
 
   test('signed in: a pattern lesson saves its first-try points like other lessons', async () => {

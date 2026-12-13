@@ -13,6 +13,7 @@ import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU, type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
+import { topicGame } from './menuTree';
 import { useWordSound } from './english/wordPlayer';
 import { useEnglishCourse } from './english/useEnglishCourse';
 import { useListenState } from './english/useListenLesson';
@@ -535,7 +536,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               age={picks.age}
               size={picks.size}
               showSizes={!(pick.game.course === 'logic' && isPexesoLevel(pick.game.shown))}
-              multiplier={nextMultiplier({ course: pick.game.course, level: pick.game.shown })}
+              multiplier={nextMultiplier(topicGame(pick.game.course, pick.game.shown)!)}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
               onSize={picks.chooseSize}
@@ -560,7 +561,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             t={t}
             {...COURSE_MENU[course](t)}
             headingRef={menuHeadingRef}
-            nextMultiplier={(shown) => nextMultiplier({ course, level: shown })}
+            nextMultiplier={nextMultiplier}
             {...menus[course]}
           />
         ) : (

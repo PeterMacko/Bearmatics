@@ -25,11 +25,16 @@ test('signed in: age badges and multiplier signs side by side on every level men
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
-    const counts = { 'small:1': 2, 'small:2': 4, 'math:1': 2, 'math:2': 4 };
+    const counts = {
+      'small-maths:1': 2,
+      'small-maths:2': 4,
+      'add-subtract:1': 2,
+      'add-subtract:2': 4,
+    };
     localStorage.setItem(
       'bearmatics-plays',
       JSON.stringify({
-        [`password:${username}`]: { day, counts: { ...counts, 'english:1': 2, 'english:2': 4 } },
+        [`password:${username}`]: { day, counts: { ...counts, 'words:1': 2, 'words:2': 4 } },
       }),
     );
   }, user);

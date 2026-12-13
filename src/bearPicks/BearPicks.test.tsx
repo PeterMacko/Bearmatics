@@ -20,7 +20,7 @@ let now = 1000;
 // choice pick only from the other games; Pexeso in the mode has its own tests (end of file).
 const realPickGame = picker.pickGame;
 const realPickAnother = picker.pickAnother;
-const NO_PEXESO = LEVEL_AGES.filter((r) => !(r.course === 'logic' && r.shown >= 6));
+const NO_PEXESO = LEVEL_AGES.filter((r) => r.topic !== 'matching-pairs');
 const withoutPexeso = () => {
   vi.spyOn(picker, 'pickGame').mockImplementation((age, exclude, rng) =>
     realPickGame(age, exclude, rng, NO_PEXESO),

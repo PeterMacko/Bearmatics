@@ -332,7 +332,7 @@ test('review I6: Bear picks starting English 4 opens the names lesson and plays 
   // Every guard sees time passing beyond its 600 ms.
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 700));
   const realPickGame = picker.pickGame;
-  const englishFour = LEVEL_AGES.filter((r) => r.course === 'english' && r.shown === 4);
+  const englishFour = LEVEL_AGES.filter((r) => r.topic === 'pokemon-names' && r.shown === 1);
   vi.spyOn(picker, 'pickGame').mockImplementation((age, exclude, rng) =>
     realPickGame(age, exclude, rng, englishFour),
   );
@@ -346,7 +346,7 @@ test('review I6: Bear picks starting English 4 opens the names lesson and plays 
   expect(played).toEqual([]);
 });
 
-test('review I6: a signed-in level 4 lesson is recorded as english:4 in the play counts', async () => {
+test('review I6: a signed-in level 4 lesson is recorded as pokemon-names:1 in the play counts', async () => {
   const account = {
     kind: 'password',
     username: 'kid',
@@ -383,7 +383,7 @@ test('review I6: a signed-in level 4 lesson is recorded as english:4 in the play
     expect(calls.find((c) => c.path === '/api/progress/lessons/finish')).toBeDefined(),
   );
   expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)['password:kid'].counts).toEqual({
-    'english:4': 1,
+    'pokemon-names:1': 1,
   });
 });
 

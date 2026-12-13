@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { copy } from './i18n';
-import { LEVEL_AGES } from './levelAges';
+import { ageRange } from './levelAges';
+import { ALL_GAMES } from './menuTree';
 import { slovakDay } from '../shared/slovakDay';
 import { PLAYS_KEY } from './progress/playCounts';
 import { fakeServer, reply } from './testing/fakeServer';
@@ -68,8 +69,11 @@ for (const language of ['en', 'sk'] as const)
     for (const course of COURSES) {
       open(course);
       const menu = rows();
-      const table = LEVEL_AGES.filter((r) => r.course === course);
-      expect(menu.map((r) => r.shown)).toEqual(table.map((r) => r.shown));
+      const table = ALL_GAMES.filter((g) => g.course === course).map((g) => ({
+        shown: g.courseLevel,
+        ...ageRange(g.topic, g.shown)!,
+      }));
+      expect(menu.map((r) => r.shown)).toEqual(table.map((r) => r.shown).sort((a, b) => a - b));
       for (const row of menu) {
         const { from, to } = table.find((r) => r.shown === row.shown)!;
         expect(row.badge).toBe(`${from}–${to}`);
@@ -96,7 +100,7 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
     JSON.stringify({
       'password:kid': {
         day: slovakDay(Date.now()),
-        counts: { 'math:1': 2, 'math:2': 4 },
+        counts: { 'add-subtract:1': 2, 'add-subtract:2': 4 },
       },
     }),
   );

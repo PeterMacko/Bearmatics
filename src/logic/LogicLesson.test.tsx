@@ -399,7 +399,7 @@ test('leaving with planned arrows asks first; Back with nothing planned leaves a
 });
 
 test('points: Logic has no multiplier row (always x1)', () => {
-  for (let play = 1; play <= 8; play++) expect(multiplierFor('logic', 1, play)).toBe(1);
+  for (let play = 1; play <= 8; play++) expect(multiplierFor('honey-hunt', 1, play)).toBe(1);
 });
 
 test('signed in: the finished lesson saves its first-try points and shows them without a multiplier', async () => {
@@ -601,7 +601,7 @@ test('Level 2: first try, review round and summary like Level 1', () => {
 });
 
 test('Level 2 points: x1 (no multiplier row) and the play is counted as logic level 2', async () => {
-  for (let play = 1; play <= 8; play++) expect(multiplierFor('logic', 2, play)).toBe(1);
+  for (let play = 1; play <= 8; play++) expect(multiplierFor('honey-hunt', 2, play)).toBe(1);
   vi.useRealTimers();
   localStorage.clear();
   let total = 7;
@@ -651,7 +651,7 @@ test('Level 2 points: x1 (no multiplier row) and the play is counted as logic le
   const summary = document.querySelector<HTMLElement>('.summary')!;
   await waitFor(() => expect(within(summary).getByText('+5 points')).toBeInTheDocument());
   expect(summary.querySelector('.points-multiplied')).toBeNull();
-  expect(localStorage.getItem('bearmatics-plays')).toMatch(/"logic:2":1/);
+  expect(localStorage.getItem('bearmatics-plays')).toMatch(/"honey-hunt:2":1/);
 });
 
 test('Play again: a new bear path lesson at its first exercise', () => {

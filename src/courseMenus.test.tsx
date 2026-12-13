@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { COURSE_MENU, courseCards, levelNames } from './courseMenus';
 import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { copy } from './i18n';
-import { LEVEL_AGES } from './levelAges';
+import { ALL_GAMES } from './menuTree';
 
 // SCRUM-335 RF-13: the course registry behind the five level menus, the course choice cards and
 // Bear picks' game names.
@@ -121,9 +121,9 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
       if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[n] };
       return { course: t.searchCourse, level: t.searchLevels[n] };
     };
-    expect(LEVEL_AGES).toHaveLength(26); // SCRUM-395: + English 4-5
-    for (const row of LEVEL_AGES)
-      expect(levelNames(t, row.course, row.shown)).toEqual(old(row.course, row.shown));
+    expect(ALL_GAMES).toHaveLength(26); // SCRUM-395: + English 4-5
+    for (const g of ALL_GAMES)
+      expect(levelNames(t, g.course, g.courseLevel)).toEqual(old(g.course, g.courseLevel));
   });
 });
 

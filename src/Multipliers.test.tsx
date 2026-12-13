@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 test('the level menu shows the next play: star on Maths 4-7, 1/2 and 1/4, nothing at x1', async () => {
-  played({ 'math:1': 2, 'math:2': 4, 'math:3': 1 });
+  played({ 'add-subtract:1': 2, 'add-subtract:2': 4, 'add-subtract:3': 1 });
   server();
   render(<App />);
   await screen.findByRole('button', { name: 'No bear badge yet, 20 points' });
@@ -82,7 +82,7 @@ test('the level menu shows the next play: star on Maths 4-7, 1/2 and 1/4, nothin
 });
 
 test('signed out: no signs, no counts, no points', async () => {
-  played({ 'math:1': 4 });
+  played({ 'add-subtract:1': 4 });
   const calls = server(false);
   render(<App />);
   await act(async () => {});
@@ -93,12 +93,12 @@ test('signed out: no signs, no counts, no points', async () => {
   await playFive();
   expect(calls.filter((c) => c.path.startsWith('/api/progress'))).toEqual([]);
   expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)['password:kid'].counts).toEqual({
-    'math:1': 4,
+    'add-subtract:1': 4,
   });
 });
 
 test('the summary shows the calculation (EN and SK) and the menu sign moves on', async () => {
-  played({ 'math:1': 2 });
+  played({ 'add-subtract:1': 2 });
   const calls = server();
   render(<App />);
   await screen.findByRole('button', { name: 'No bear badge yet, 20 points' });

@@ -3,6 +3,7 @@ import type { LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
 import type { Offer } from './api';
 import { staticFrame } from './animation';
+import type { TopicGame } from '../menuTree';
 import type { LessonPlace } from './lessonRecord';
 import { multiplierFor, type Multiplier } from './multipliers';
 import { playsAccountKey, playsToday } from './playCounts';
@@ -67,10 +68,10 @@ export function useLessonPoints({
   );
   useOfferOpening(offer, lessonSave, setOfferOpen);
   /** SCRUM-202: the multiplier the next play of a level gets; null when signed out. */
-  const nextMultiplier = (place: LessonPlace): Multiplier | null => {
+  const nextMultiplier = (place: TopicGame): Multiplier | null => {
     if (!account) return null;
-    const plays = playsToday(playsAccountKey(account), playDayNow(), place.course, place.level);
-    return multiplierFor(place.course, place.level, plays + 1);
+    const plays = playsToday(playsAccountKey(account), playDayNow(), place.topic, place.shown);
+    return multiplierFor(place.topic, place.shown, plays + 1);
   };
   useWarmUp(warming, setWarming);
   // Before the first animation frame the bar still shows the old total (no flash of the new one).

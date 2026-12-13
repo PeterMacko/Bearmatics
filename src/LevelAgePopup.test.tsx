@@ -4,8 +4,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { copy } from './i18n';
 import LevelMenu from './LevelMenu';
-import { LEVEL_AGES } from './levelAges';
-import type { PointsCourse } from './progress/multipliers';
+import type { Course } from './courses';
+import { ageRange } from './levelAges';
+import { ALL_GAMES } from './menuTree';
 import { fakeServer, reply } from './testing/fakeServer';
 
 // SCRUM-308 round 2 (Peter: "small popup when user click on years that say recommended for
@@ -14,7 +15,13 @@ import { fakeServer, reply } from './testing/fakeServer';
 // time; it closes on a tap elsewhere, Escape, Start and by itself after 3 s, never changing the
 // chosen level.
 
-const COURSES: PointsCourse[] = ['small', 'math', 'logic', 'english', 'wordsearch'];
+const COURSES: Course[] = ['small', 'math', 'logic', 'english', 'wordsearch'];
+/** A course menu's levels (as that menu shows them) with their ages (SCRUM-403: by the tree's game). */
+const courseRows = (course: Course) =>
+  ALL_GAMES.filter((g) => g.course === course).map((g) => ({
+    shown: g.courseLevel,
+    ...ageRange(g.topic, g.shown)!,
+  }));
 const popupText = (lang: 'en' | 'sk', from: number, to: number) =>
   lang === 'en' ? `Recommended for ages ${from}–${to}` : `Odporúčané pre vek ${from}–${to} rokov`;
 
@@ -30,11 +37,11 @@ function Menu({
   lang = 'en',
   onStart = () => {},
 }: {
-  course: PointsCourse;
+  course: Course;
   lang?: 'en' | 'sk';
   onStart?: () => void;
 }) {
-  const levels = LEVEL_AGES.filter((r) => r.course === course).map((r) => ({
+  const levels = courseRows(course).map((r) => ({
     value: r.shown,
     shown: r.shown,
     title: `Game ${r.shown}`,
@@ -77,7 +84,7 @@ for (const lang of ['en', 'sk'] as const)
     let seen = 0;
     for (const course of COURSES) {
       const { unmount } = render(<Menu course={course} lang={lang} />);
-      for (const row of LEVEL_AGES.filter((r) => r.course === course)) {
+      for (const row of courseRows(course)) {
         tap(badge(row.shown));
         expect(popups().map((p) => p.textContent)).toEqual([popupText(lang, row.from, row.to)]);
         expect(popups()[0].getAttribute('aria-hidden')).toBe('true');

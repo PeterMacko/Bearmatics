@@ -169,7 +169,7 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
       }).format(new Date());
       localStorage.setItem(
         'bearmatics-plays',
-        JSON.stringify({ [`password:${user}`]: { day, counts: { 'math:1': 2 } } }),
+        JSON.stringify({ [`password:${user}`]: { day, counts: { 'add-subtract:1': 2 } } }),
       );
     }, username);
     await page.goto('/');
@@ -211,12 +211,12 @@ test('at 200% text the sign leaves the level number readable (phones, 3 courses,
       day: '2-digit',
     }).format(new Date());
     const counts = {
-      'small:1': 2,
-      'small:2': 4,
-      'math:1': 2,
-      'math:2': 4,
-      'english:1': 4,
-      'english:2': 2,
+      'small-maths:1': 2,
+      'small-maths:2': 4,
+      'add-subtract:1': 2,
+      'add-subtract:2': 4,
+      'words:1': 4,
+      'words:2': 2,
     };
     localStorage.setItem(
       'bearmatics-plays',
@@ -339,7 +339,7 @@ test('the calculation line adds no page scroll where summaries already scroll (E
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
-    const counts = { 'math:1': 2 };
+    const counts = { 'add-subtract:1': 2 };
     localStorage.setItem(
       'bearmatics-plays',
       JSON.stringify({ [`password:${user}`]: { day, counts } }),

@@ -426,7 +426,7 @@ test('signed in: the lesson is saved like other lessons, course wordsearch x1, f
     }),
   );
   expect(JSON.parse(localStorage.getItem('bearmatics-plays')!)['password:kid'].counts).toEqual({
-    'wordsearch:1': 1,
+    'word-search:1': 1,
   });
 });
 
