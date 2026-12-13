@@ -38,7 +38,10 @@ const renamed = (t: Copy, topic: Topic): Readonly<Record<number, string>> | unde
   (t.tree.levels as Partial<Record<Topic, Record<number, string>>>)[topic];
 
 /** A topic's level menu: its course's menu entry with the topic's levels and heading. */
-export function topicMenu(t: Copy, topic: Topic): CourseMenu<number> {
+export function topicMenu(
+  t: Copy,
+  topic: Topic,
+): CourseMenu<number> & { heading: { eyebrow: string; title: string; intro: string } } {
   const base: CourseMenu<number> = COURSE_MENU[topicCourse(topic)](t);
   const names = renamed(t, topic);
   const detail = topic === 'matching-pairs' ? t.tree.details['matching-pairs'] : undefined;

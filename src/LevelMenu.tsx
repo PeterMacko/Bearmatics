@@ -36,11 +36,13 @@ export default function LevelMenu<L extends number>({
   withoutSize,
   cardSets,
   settleSince = null,
-}: Omit<CourseMenu<L>, 'course'> &
+}: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
     /** SCRUM-403: the topic whose levels these are (ages, signs). */
     topic: Topic;
+    /** SCRUM-403: eyebrow = subject, title = topic, intro = the topic's line (topicMenu). */
+    heading: { eyebrow: string; title: string; intro: string };
     headingRef: RefObject<HTMLHeadingElement | null>;
     /**
      * SCRUM-202: the multiplier the next play of a game gets, signed in only. A small sign shows

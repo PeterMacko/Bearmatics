@@ -4,9 +4,6 @@ export const mathsCopy = {
     smallCourse: 'Small maths',
     smallCourseDetail: 'Count pictures: add up to 12, take away up to 6',
     diceResult: 'Result: {first} and {second}, {total}',
-    smallTrail: 'Small maths',
-    smallChoose: 'What shall we count?',
-    smallIntro: 'Count the pictures, add them up and take some away.',
     basket: {
       basket: 'Basket',
       takenOut: 'Taken out',
@@ -23,15 +20,11 @@ export const mathsCopy = {
       },
     },
     mathCourse: 'Maths',
-    mathCourseDetail: 'Count, add, subtract, multiply and share',
   },
   sk: {
     smallCourse: 'Malá matematika',
     smallCourseDetail: 'Počítaj obrázky: sčítaj do 12, odoberaj do 6',
     diceResult: 'Výsledok: {first} a {second}, {total}',
-    smallTrail: 'Malá matematika',
-    smallChoose: 'Čo budeme počítať?',
-    smallIntro: 'Počítaj obrázky, sčítaj ich a niektoré odober.',
     basket: {
       basket: 'Košík',
       takenOut: 'Vybrané',
@@ -48,6 +41,5 @@ export const mathsCopy = {
       },
     },
     mathCourse: 'Matematika',
-    mathCourseDetail: 'Počítanie, sčítanie, odčítanie, násobenie a delenie',
   },
 } as const;

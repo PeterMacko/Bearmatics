@@ -116,7 +116,8 @@ test('wrong answer: try again, word returns in review; score counts first tries 
   await act(async () => fireEvent.click(button(/See how you did/)));
   expect(screen.getByText('4 / 5')).toBeInTheDocument();
   expect(screen.getByText('5 words completed')).toBeInTheDocument();
-  expect(screen.getByText('Your English course')).toBeInTheDocument();
+  // SCRUM-408 (review M2): the summary names the topic.
+  expect(document.querySelector('.summary .eyebrow')).toHaveTextContent('Words');
 });
 
 test('muting feedback sounds does not mute the words', async () => {

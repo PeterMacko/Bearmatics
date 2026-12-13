@@ -59,7 +59,6 @@ export function useDuoLesson(
           // Leaving a running game ends it for the friend too: Back always asks first.
           hasWork: room.phase === 'playing',
           trail: d.eyebrow,
-          eyebrow: d.eyebrow,
           bear:
             room.closing || room.friend === 'away'
               ? { mood: 'thinking', reacting: room.closing }

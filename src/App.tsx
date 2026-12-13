@@ -117,11 +117,11 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     },
   });
   const { pick } = picks;
-  // English levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
+  // Words levels 1-2 (listen and choose) and level 3 (listen and write); the write state's
   // keyboard effect stays App's first effect.
   const listenState = useListenState();
   const writeState = useWriteState();
-  // SCRUM-399: English levels 4-5, Pokémon names.
+  // SCRUM-399: Pokémon names (Memory topic; English engine levels 4-5).
   const namesState = useNamesState();
   // The word sound of the three word games (its player effect stays App's second).
   const words = useWordSound();
@@ -325,6 +325,13 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
   const lessons = { maths, listen, write, names, bearPath, patterns, search, pexeso, duo };
   const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
+  // SCRUM-408 (code review M2): every game's trail (the progress bar's name and the summary's
+  // eyebrow) is its topic's name; only the 2-player game, no topic's, keeps its own.
+  const lessonTopic = picks.game?.topic ?? topic;
+  const lessonTrail =
+    onScreen === 'duo' || !lessonTopic
+      ? (lessonKind?.trail ?? '')
+      : t.tree.topics[lessonTopic].name;
 
   // The bear: from the progress, unless the game wants another face (a Pexeso miss).
   const bearRule = lessonKind?.bear;
@@ -460,7 +467,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
       {lessonKind && !lessonKind.progress.done && (
         <progress
           className="viewport-progress"
-          aria-label={lessonKind.trail}
+          aria-label={lessonTrail}
           max={lessonKind.progress.exercises.length}
           value={progressValue(lessonKind.progress)}
         />
@@ -529,7 +536,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
           lessonKind.progress.done ? (
             <SummaryView
               t={t}
-              eyebrow={lessonKind.eyebrow}
+              eyebrow={lessonTrail}
               finishedLabel={lessonKind.finishedLabel}
               total={lessonKind.progress.exercises.length}
               firstTry={lessonKind.progress.firstTry}

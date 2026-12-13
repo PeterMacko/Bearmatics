@@ -32,8 +32,9 @@ const bonus = (topic: Topic, from: number, to: number): MultiplierRow => ({
 });
 
 /**
- * The table (Jira SCRUM-202; Peter's revision: Maths levels 4-7 all get the first-play bonus
- * and are never reduced). Anything without a row is x1 (Honey hunt and What comes next?,
+ * The table (Jira SCRUM-202; Peter's revision: main's Maths levels 4-7, now Add & subtract 4-5
+ * and Multiply & divide 1-2, all get the first-play bonus and are never reduced). Anything
+ * without a row is x1 (Honey hunt and What comes next?,
  * SCRUM-262; Word search, SCRUM-241). SCRUM-324: Matching pairs gets the repeat penalty only.
  * SCRUM-403: keyed by topic + shown level, same multipliers for every game as before
  * (multipliers.test.tsx maps every old course row).

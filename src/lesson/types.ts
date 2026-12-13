@@ -25,9 +25,11 @@ export type RunningLesson = {
 export type LessonKind = RunningLesson & {
   /** Unsent work (a typed or chosen answer, a first card or letter): Back asks first. */
   hasWork: boolean;
-  /** Name of the top progress bar. */
-  trail: string;
-  eyebrow?: string;
+  /**
+   * Name of the top progress bar and the summary's eyebrow when the game is not a topic's
+   * (SCRUM-408: the 2-player game). Every topic's game uses its topic's name (App).
+   */
+  trail?: string;
   finishedLabel?: string;
   /** The bear while the game wants another face than the progress gives (a Pexeso miss). */
   bear?: { mood: BearMood; reacting: boolean };

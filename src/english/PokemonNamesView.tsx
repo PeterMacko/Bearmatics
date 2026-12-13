@@ -11,7 +11,7 @@ import useNamesPicture from './useNamesPicture';
 import useWordGrid from './useWordGrid';
 
 /**
- * SCRUM-399 Pokémon names (English levels 4-5): one large Pokémon picture, 2 or 4 name buttons
+ * SCRUM-399 Pokémon names (Memory topic; English engine levels 4-5): one large Pokémon picture, 2 or 4 name buttons
  * (one selectable at a time, each says its name) and Check. The picture's accessible name never
  * gives the answer away; feedback, Next, review and scoring follow the listen-and-choose rules.
  */

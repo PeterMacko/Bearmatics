@@ -479,7 +479,7 @@
   font-weight: 700;
 }
 
-/* SCRUM-399: Pokémon names (English levels 4-5). The picture is the main element; the name
+/* SCRUM-399: Pokémon names (Memory topic; English engine levels 4-5). The picture is the main element; the name
    buttons are the square word buttons of levels 1-2 (2 = one row of two). The image file is the
    SCRUM-386 one (PokemonArt.tsx); a long press never opens the browser's image menu. */
 .names-picture {

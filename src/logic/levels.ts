@@ -2,7 +2,7 @@ import { LOGIC_LEVELS, type LogicLevel } from './bearPath';
 import { PATTERN_LEVELS, type PatternLevel } from './patterns';
 import { PEXESO_LEVELS, type PexesoLevel } from './pexeso';
 
-/** A level of the Logic menu: bear path 1-2, patterns 3-5, Pexeso 6-8 (isPexesoLevel). */
+/** A Logic engine level: bear path 1-2 (Honey hunt), patterns 3-5 (What comes next?), Pexeso 6-8 (Matching pairs; isPexesoLevel). */
 export type LogicMenuLevel = LogicLevel | PatternLevel | PexesoLevel;
 
 /** The Logic menu's levels, in menu order. */

@@ -1,4 +1,4 @@
-/* SCRUM-324: Logic Levels 6-8 Pexeso (memory game). Part of index.css (after patterns.css).
+/* SCRUM-324: Pexeso (memory game; Matching pairs, Logic engine levels 6-8). Part of index.css (after patterns.css).
    The card size (--card) and the board shape (--cols x --rows) come from usePexesoFit; cards
    never go below 48 px (then the page may scroll). Own layout blocks (:has(.pexeso-practice)). */
 /* Levels without an exercise count (Pexeso): the count keeps its room, invisible. */

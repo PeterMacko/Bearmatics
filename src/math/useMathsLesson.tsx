@@ -204,7 +204,6 @@ export function useMathsLesson(
     ? {
         progress: session,
         hasWork: !!answer.trim(),
-        trail: t.trail,
         onAgain: start,
         practice: () =>
           current && (

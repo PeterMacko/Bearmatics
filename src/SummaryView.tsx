@@ -25,7 +25,7 @@ export default function SummaryView({
   againNote,
 }: {
   t: Copy;
-  eyebrow?: string;
+  eyebrow: string;
   finishedLabel?: string;
   total: number;
   firstTry: number;
@@ -54,7 +54,7 @@ export default function SummaryView({
 }) {
   return (
     <section className="summary">
-      <p className="eyebrow">{eyebrow ?? t.trail}</p>
+      <p className="eyebrow">{eyebrow}</p>
       <div className="completion-row">
         <span className="completion-mark" aria-hidden="true">
           ✓

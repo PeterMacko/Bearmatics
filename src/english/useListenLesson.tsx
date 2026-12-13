@@ -101,8 +101,6 @@ export function useListenLesson(
     ? {
         progress: session,
         hasWork: !!choice.trim(),
-        trail: t.englishTrail,
-        eyebrow: t.englishTrail,
         finishedLabel: t.englishFinished,
         onAgain,
         practice: () =>

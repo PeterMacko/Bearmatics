@@ -212,7 +212,8 @@ test('wrong answer: try again; the Pokémon returns in review; first tries only;
   await act(async () => fireEvent.click(button(/See how you did/)));
   expect(screen.getByText('4 / 5')).toBeInTheDocument();
   expect(screen.getByText('5 names completed')).toBeInTheDocument();
-  expect(screen.getByText('Your English course')).toBeInTheDocument();
+  // SCRUM-408 (review M2): the summary names the topic (Memory → Pokémon names).
+  expect(document.querySelector('.summary .eyebrow')).toHaveTextContent('Pokémon names');
 });
 
 test('Peter: the names lesson says "name", not "word" (position, Next, failed play, summary)', async () => {

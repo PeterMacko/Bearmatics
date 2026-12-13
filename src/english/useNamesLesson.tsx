@@ -1,4 +1,4 @@
-// SCRUM-399: English levels 4-5 "Pokémon names", as App runs it. Two hooks, as for the other
+// SCRUM-399: Pokémon names (Memory topic, levels 1-2; English engine levels 4-5), as App runs it. Two hooks, as for the other
 // games: useNamesState holds only state (its place in App is free), useNamesLesson the lesson.
 // Same session rules as listen and choose (review, first-try score, Back/leave, bear mood); the
 // difference: nothing plays by itself, a name is heard only when the child taps its button.
@@ -114,8 +114,6 @@ export function useNamesLesson(
     ? {
         progress: session,
         hasWork: !!choice,
-        trail: t.englishTrail,
-        eyebrow: t.englishTrail,
         finishedLabel: t.namesFinished,
         onAgain,
         practice: () =>

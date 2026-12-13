@@ -114,8 +114,6 @@ export function useSearchLesson(
           ...state.running,
           // A first letter tapped is unsent work (the leave question).
           hasWork: !!lesson.selected,
-          trail: t.searchTrail,
-          eyebrow: t.searchTrail,
           finishedLabel: t.searchFinished,
           onAgain: start,
           practice: () =>

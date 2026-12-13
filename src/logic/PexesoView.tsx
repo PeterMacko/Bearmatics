@@ -31,7 +31,7 @@ function cardName(t: Copy, game: PexesoGame, index: number): string {
 }
 
 /**
- * SCRUM-324: the Pexeso board (Logic Levels 6-8). The parent owns the game (engine state) and the
+ * SCRUM-324: the Pexeso board (Matching pairs; Logic engine levels 6-8). The parent owns the game (engine state) and the
  * 1.5 s close; this view draws the cards, the pairs counter, the points chip with the hearts
  * (signed in only) and the help button, and guards the card taps: the repeat click of a double
  * tap (`detail > 1`), a tap within TAP_GAP_MS.card of the last accepted card tap and taps in the first
