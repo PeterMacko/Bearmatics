@@ -245,7 +245,7 @@ function chooseWalls(
   random: () => number,
 ): Wall[] {
   const total = size * size;
-  const at = new Array<number>(total);
+  const at = Array.from<number>({ length: total });
   solution.forEach((s, i) => (at[s] = i));
   const pool: { wall: Wall; weight: number }[] = [];
   for (let a = 0; a < total; a++) {
