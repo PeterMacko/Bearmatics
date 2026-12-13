@@ -26,20 +26,24 @@ export type LessonStatus = {
 };
 
 /**
- * The lesson status of a session. `kind`: what one step is, an exercise ("Exercise 3 of 10") or
- * an English word ("Word 3 of 10", and "Next word").
+ * The lesson status of a session. `kind`: what one step is, an exercise ("Exercise 3 of 10"), an
+ * English word ("Word 3 of 10", and "Next word") or a Pokémon name ("Name 3 of 10", "Next name").
  */
 export function lessonStatus<E>(
   t: Copy,
   session: Session<E>,
-  kind: 'exercise' | 'word' = 'exercise',
+  kind: 'exercise' | 'word' | 'name' = 'exercise',
 ): LessonStatus {
-  const english = kind === 'word';
+  const unit = kind === 'name' ? t.namesUnit : kind === 'word' ? t.englishWord : t.exercise;
+  const next =
+    kind === 'name' && nextAction(session) === 'next'
+      ? t.namesNext
+      : nextLabel(t, session, kind === 'word');
   return {
-    position: positionText(t, session, english ? t.englishWord : t.exercise),
+    position: positionText(t, session, unit),
     reviewing: session.reviewing,
     solved: session.solved,
     feedback: session.feedback,
-    nextLabel: nextLabel(t, session, english),
+    nextLabel: next,
   };
 }

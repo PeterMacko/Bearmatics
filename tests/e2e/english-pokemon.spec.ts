@@ -311,7 +311,7 @@ test.describe('AC3 sound and answers', () => {
     await page.locator(`.word-option[data-name="${await target(page)}"]`).click();
     await page.locator('.answer-button').click();
     const before = (await played(page)).length;
-    await page.locator('.answer-button').click(); // Next word
+    await page.locator('.answer-button').click(); // Next name
     await expect(page.locator('.exercise-position')).toContainText('2');
     expect(await played(page)).toHaveLength(before);
     await page.context().close();
@@ -325,7 +325,7 @@ test.describe('AC3 sound and answers', () => {
     state.fail = true;
     const [, tapped] = await ids(page);
     await page.locator(`.word-option[data-name="${tapped}"]`).click();
-    await expect(page.getByRole('alert')).toContainText('The word could not play.');
+    await expect(page.getByRole('alert')).toContainText('The name could not play.');
     state.fail = false;
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -644,7 +644,7 @@ test.describe('code review fixes', () => {
     const before = await page.locator('.names-picture').screenshot();
     await page.locator(`.word-option[data-name="${first}"]`).click();
     await page.locator('.answer-button').click();
-    await page.locator('.answer-button').click(); // Next word
+    await page.locator('.answer-button').click(); // Next name
     await expect(page.locator('.names-picture')).not.toHaveAttribute('data-picture', first);
     // What the picture paints right after Next (within the 3 s delay): never the old file.
     const after = await page.locator('.names-picture').screenshot();

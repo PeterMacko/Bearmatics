@@ -116,14 +116,14 @@ export function useNamesLesson(
         hasWork: !!choice,
         trail: t.englishTrail,
         eyebrow: t.englishTrail,
-        finishedLabel: t.englishFinished,
+        finishedLabel: t.namesFinished,
         onAgain,
         practice: () =>
           question && (
             <PokemonNamesView
               t={t}
               question={question}
-              status={lessonStatus(t, session, 'word')}
+              status={lessonStatus(t, session, 'name')}
               choice={choice}
               playing={words.playing}
               playFailed={words.failed}

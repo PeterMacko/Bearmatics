@@ -37,6 +37,12 @@ export const englishCopy = {
     namesPicture: 'Which Pokémon is this?',
     namesGroup: 'Names',
     chooseName: 'Choose a name first.',
+    // Peter (2026-12-12): the names lesson counts names, not words.
+    namesUnit: 'Name',
+    namesNext: 'Next name',
+    namesReviewTitle: 'Let’s listen to these again',
+    namesFinished: 'names completed',
+    nameFailed: 'The name could not play.',
   },
   sk: {
     englishCourse: 'Angličtina',
@@ -74,5 +80,10 @@ export const englishCopy = {
     namesPicture: 'Ktorý Pokémon je to?',
     namesGroup: 'Mená',
     chooseName: 'Najprv vyber meno.',
+    namesUnit: 'Meno',
+    namesNext: 'Ďalšie meno',
+    namesReviewTitle: 'Vypočujme si tieto mená ešte raz',
+    namesFinished: 'vypočutých mien',
+    nameFailed: 'Meno sa nepodarilo prehrať.',
   },
 } as const;

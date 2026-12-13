@@ -95,7 +95,7 @@ test('level 5: 4 different name buttons on every question, the Pokémon shown am
     expect(new Set(ids).size).toBe(4);
     expect(ids).toContain(target());
     await answer(target());
-    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+    await act(async () => fireEvent.click(button(/Next name|See how you did/)));
   }
   expect(document.querySelector('.summary')).not.toBeNull();
 });
@@ -164,7 +164,7 @@ test('a failed play shows the could-not-play line; Try again replays the last ta
   failPlay = true;
   const [, tapped] = nameButtons();
   await act(async () => fireEvent.click(tapped));
-  expect(screen.getByRole('alert')).toHaveTextContent('The word could not play.');
+  expect(screen.getByRole('alert')).toHaveTextContent('The name could not play.');
   failPlay = false;
   await act(async () => fireEvent.click(button('Try again')));
   expect(played).toEqual([
@@ -190,11 +190,11 @@ test('wrong answer: try again; the Pokémon returns in review; first tries only;
   expect(screen.getByRole('status')).toHaveTextContent('Not quite. Have another try');
   expect(wrong).toHaveAttribute('data-state', 'incorrect');
   await answer(missed);
-  expect(button(/Next word/)).toHaveFocus();
+  expect(button(/Next name/)).toHaveFocus();
   const taps = played.length;
   for (let i = 2; i <= 5; i++) {
     await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: /Next word|Review tricky ones/ })),
+      fireEvent.click(screen.getByRole('button', { name: /Next name|Review tricky ones/ })),
     );
     // A new question starts quiet and focuses its first name button.
     expect(played).toHaveLength(taps + (i - 2));
@@ -210,8 +210,63 @@ test('wrong answer: try again; the Pokémon returns in review; first tries only;
   await answer(missed);
   await act(async () => fireEvent.click(button(/See how you did/)));
   expect(screen.getByText('4 / 5')).toBeInTheDocument();
-  expect(screen.getByText('5 words completed')).toBeInTheDocument();
+  expect(screen.getByText('5 names completed')).toBeInTheDocument();
   expect(screen.getByText('Your English course')).toBeInTheDocument();
+});
+
+test('Peter: the names lesson says "name", not "word" (position, Next, failed play, summary)', async () => {
+  await startNames(5);
+  expect(screen.getByText('Name 1 of 5')).toBeInTheDocument();
+  failPlay = true;
+  await act(async () => fireEvent.click(nameButtons()[0]));
+  expect(screen.getByRole('alert')).toHaveTextContent('The name could not play.');
+  failPlay = false;
+  await act(async () => fireEvent.click(button('Try again')));
+  await answer(target());
+  expect(button('Next name')).toBeInTheDocument();
+  while (!document.querySelector('.summary')) {
+    await act(async () => fireEvent.click(button(/Next name|See how you did/)));
+    if (document.querySelector('.summary')) break;
+    await answer(target());
+  }
+  expect(screen.getByText('5 names completed')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/\bwords?\b/i);
+});
+
+test('Peter, in Slovak: "meno" instead of "slovo" (position, Next, failed play, review, summary)', async () => {
+  render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
+  fireEvent.click(button('Angličtina'));
+  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 5 / }));
+  fireEvent.click(screen.getByRole('radio', { name: '5 príkladov' }));
+  await act(async () => fireEvent.click(button(/Poďme počúvať/)));
+  const skTarget = () => screen.getByRole('img', { name: 'Ktorý Pokémon je to?' }).dataset.picture!;
+  expect(screen.getByText('Meno 1 z 5')).toBeInTheDocument();
+  failPlay = true;
+  await act(async () => fireEvent.click(nameButtons()[0]));
+  expect(screen.getByRole('alert')).toHaveTextContent('Meno sa nepodarilo prehrať.');
+  failPlay = false;
+  await act(async () => fireEvent.click(button('Skúsiť znova')));
+  const missed = skTarget();
+  const wrong = nameButtons().find((b) => b.dataset.name !== missed)!.dataset.name!;
+  for (const id of [wrong, missed]) {
+    await act(async () => fireEvent.click(nameButton(id)));
+    await act(async () => fireEvent.click(button('Skontrolovať')));
+  }
+  expect(button('Ďalšie meno')).toBeInTheDocument();
+  for (let i = 2; i <= 5; i++) {
+    await act(async () => fireEvent.click(button(/Ďalšie meno/)));
+    await act(async () => fireEvent.click(nameButton(skTarget())));
+    await act(async () => fireEvent.click(button('Skontrolovať')));
+  }
+  await act(async () => fireEvent.click(button(/Precvičiť náročné príklady/)));
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+    'Vypočujme si tieto mená ešte raz',
+  );
+  await act(async () => fireEvent.click(nameButton(skTarget())));
+  await act(async () => fireEvent.click(button('Skontrolovať')));
+  await act(async () => fireEvent.click(button(/Pozrieť výsledok/)));
+  expect(screen.getByText('5 vypočutých mien')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/slov/i);
 });
 
 test('Back with a chosen name asks before leaving; leaving returns to the English home', async () => {
@@ -228,11 +283,11 @@ test('Play again: a new names lesson of the same level at its first question, qu
   await startNames(4);
   while (!document.querySelector('.summary')) {
     await answer(target());
-    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+    await act(async () => fireEvent.click(button(/Next name|See how you did/)));
   }
   const before = played.length;
   await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
-  expect(screen.getByText('Word 1 of 5')).toBeInTheDocument();
+  expect(screen.getByText('Name 1 of 5')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Choose the right name');
   expect(nameButtons()).toHaveLength(2);
   expect(played).toHaveLength(before);
@@ -249,7 +304,7 @@ test('review M1: every picture of the lesson starts loading at Start (no card ba
     const old = picture().querySelector('img');
     expect(old).not.toBeNull();
     await answer(target());
-    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+    await act(async () => fireEvent.click(button(/Next name|See how you did/)));
     // The previous Pokémon's image is gone: a still-loading picture never shows the old one.
     if (i < 5) expect(picture().querySelector('img')).not.toBe(old);
   }
@@ -265,7 +320,7 @@ test('review I4: after Start the name preloads are exactly the current and the n
     .sort();
   const first = nameButtons().map((b) => b.dataset.name);
   await answer(target());
-  await act(async () => fireEvent.click(button(/Next word/)));
+  await act(async () => fireEvent.click(button(/Next name/)));
   const second = nameButtons().map((b) => b.dataset.name);
   expect(atStart).toEqual(
     [...new Set([...first, ...second])].map((id) => `/audio/pokemon/${id}.mp3`).sort(),
@@ -322,7 +377,7 @@ test('review I6: a signed-in level 4 lesson is recorded as english:4 in the play
   );
   while (!document.querySelector('.summary')) {
     await answer(target());
-    await act(async () => fireEvent.click(button(/Next word|See how you did/)));
+    await act(async () => fireEvent.click(button(/Next name|See how you did/)));
   }
   await waitFor(() =>
     expect(calls.find((c) => c.path === '/api/progress/lessons/finish')).toBeDefined(),

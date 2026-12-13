@@ -49,7 +49,7 @@ export default function PokemonNamesView({
   return (
     <section className="practice english-practice names-practice">
       <PracticeHeader t={t} level={question.level} position={position} />
-      <h2>{reviewing ? t.englishReviewTitle : t.namesTitle}</h2>
+      <h2>{reviewing ? t.namesReviewTitle : t.namesTitle}</h2>
       <form
         noValidate
         onSubmit={(event) => {
@@ -100,7 +100,10 @@ export default function PokemonNamesView({
             );
           })}
         </div>
-        <FeedbackLine kind={feedback} playError={playFailed ? { t, onRetry: onRetryPlay } : null}>
+        <FeedbackLine
+          kind={feedback}
+          playError={playFailed ? { t, onRetry: onRetryPlay, message: t.nameFailed } : null}
+        >
           {feedback === 'ready' ? '' : feedback === 'invalid' ? t.chooseName : t[feedback]}
         </FeedbackLine>
         <AnswerActions
