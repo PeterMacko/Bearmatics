@@ -116,13 +116,15 @@ test('Bear picks lesson with work: Back asks; Leave ends on the first Home entry
   const page = await fresh(browser);
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  // A Maths game (age 9 has four), so there is a text field to type into.
+  // A Maths game (age 9 has four: Add & subtract 4-5, Multiply & divide 1-2; SCRUM-403 shows
+  // the topic), so there is a text field to type into.
+  const maths = /^(Add & subtract|Multiply & divide)$/;
   for (let i = 0; i < 200; i++) {
-    const course = await page.locator('.pick-game-course').textContent();
-    if (course === 'Maths') break;
+    const topic = await page.locator('.pick-game-course').textContent();
+    if (maths.test(topic ?? '')) break;
     await page.getByRole('button', { name: 'Choose another' }).press('Enter');
   }
-  await expect(page.locator('.pick-game-course')).toHaveText('Maths');
+  await expect(page.locator('.pick-game-course')).toHaveText(maths);
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Play' }).click();
   await expect.poll(() => path(page)).toBe('/en/bear-picks/play');

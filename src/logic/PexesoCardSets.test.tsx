@@ -312,7 +312,7 @@ describe('help window per set', () => {
 
 describe('Bear picks', () => {
   it('a Pexeso it picks plays the remembered set; no Cards choice on its screens', () => {
-    vi.spyOn(picker, 'pickGame').mockReturnValue({ course: 'logic', shown: 7 });
+    vi.spyOn(picker, 'pickGame').mockReturnValue({ topic: 'matching-pairs', shown: 2 });
     localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 6, size: 10 }));
     const deal = vi.spyOn(pexeso, 'newGame');
     render(<App />);
@@ -331,7 +331,7 @@ describe('Bear picks', () => {
   });
 
   it('nothing remembered: Classic', () => {
-    vi.spyOn(picker, 'pickGame').mockReturnValue({ course: 'logic', shown: 6 });
+    vi.spyOn(picker, 'pickGame').mockReturnValue({ topic: 'matching-pairs', shown: 1 });
     localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 6, size: 10 }));
     const deal = vi.spyOn(pexeso, 'newGame');
     render(<App />);

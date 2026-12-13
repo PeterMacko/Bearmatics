@@ -2,7 +2,7 @@ import type { SessionSize } from '../../shared/lessonSizes';
 import type { MouseEvent, RefObject } from 'react';
 import { COURSE_ICONS } from '../CourseIcons';
 import { levelNames } from '../courseMenus';
-import { topicGame } from '../menuTree';
+import { courseGame } from '../menuTree';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import { ignoreSettlingTap } from '../tapGuard';
@@ -109,20 +109,23 @@ export function PickNextScreen({
   showSizes?: boolean;
 }) {
   const c = t.bearPicks;
-  const names = levelNames(t, game.course, game.shown);
-  const { ages, sign } = levelTags(topicGame(game.course, game.shown), multiplier);
-  const CourseIcon = COURSE_ICONS[game.course];
+  // SCRUM-403: the topic's name and its level number; the level's name, the icon and the class
+  // still come from today's course (helper 2 of SCRUM-403 swaps in the topic icons).
+  const at = courseGame(game.topic, game.shown)!;
+  const levelName = levelNames(t, at.course, at.shown).level;
+  const { ages, sign } = levelTags(game, multiplier);
+  const CourseIcon = COURSE_ICONS[at.course];
   return (
     <section className="selection pick-screen pick-next">
       <MenuHeading eyebrow={c.eyebrow} title={c.nextTitle} headingRef={headingRef} />
       <div className="pick-panel">
         {/* Announced again when Choose another shows a new game. */}
-        <div className={`pick-game course-${game.course}`} aria-live="polite" aria-atomic="true">
+        <div className={`pick-game course-${at.course}`} aria-live="polite" aria-atomic="true">
           <span className="course-icon pick-game-icon">
             <CourseIcon />
           </span>
           <span className="pick-game-text">
-            <span className="pick-game-course">{names.course}</span>
+            <span className="pick-game-course">{t.tree.topics[game.topic].name}</span>
             <span className="pick-game-tags">
               {ages && (
                 <>
@@ -154,7 +157,7 @@ export function PickNextScreen({
               )}
             </span>
             <span className="pick-game-level">
-              {t.level} {game.shown} · {names.level}
+              {t.level} {game.shown} · {levelName}
             </span>
           </span>
         </div>

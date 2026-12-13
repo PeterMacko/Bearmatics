@@ -2,43 +2,28 @@
 // Pure functions; the random source is passed in (seeded in tests).
 
 import { pickOne } from '../../shared/random';
-import type { EnglishLevel } from '../english/levels';
 import { LEVEL_AGES, type AgeRow } from '../levelAges';
-import { courseGame } from '../menuTree';
-import type { LogicMenuLevel } from '../logic/levels';
-import type { Level } from '../math/engine';
-import type { SearchLevel } from '../wordsearch/grid';
+import { sameTopicGame, subjectOf, SUBJECTS, TOPICS, type TopicGame } from '../menuTree';
 
-/**
- * One game = one course level as shown in that course's menu: Small maths 1-3 (its menu
- * numbers, see SMALL_MATH_LEVELS), Maths 1-7 (= engine levels), Logic 1-8, English 1-5, Word
- * search 1-3.
- */
-export type Game =
-  | { course: 'small'; shown: number }
-  | { course: 'math'; shown: Level }
-  | { course: 'logic'; shown: LogicMenuLevel }
-  | { course: 'english'; shown: EnglishLevel }
-  | { course: 'wordsearch'; shown: SearchLevel };
+/** SCRUM-403: one game = one topic level of the menu tree (topic + level as shown there). */
+export type Game = TopicGame;
 
-export const sameGame = (a: Game | null | undefined, b: Game | null | undefined) =>
-  !!a && !!b && a.course === b.course && a.shown === b.shown;
+export const sameGame = sameTopicGame;
 
 /** Every game whose age range contains `age` (9 = "9 and older"), in table order. */
 export function gamesForAge(age: number, rows: readonly AgeRow[] = LEVEL_AGES): Game[] {
-  return (
-    rows
-      .filter((r) => age >= r.from && age <= r.to)
-      // The table has one row per menu level (levelAges.test.tsx), so its numbers are levels.
-      .map((r) => courseGame(r.topic, r.shown) as Game)
-  );
+  return rows
+    .filter((r) => age >= r.from && age <= r.to)
+    .map((r) => ({ topic: r.topic, shown: r.shown }));
 }
 
 /**
  * The next game: the pool is the age's games minus `exclude` (the last played game and the one
- * just turned down with "Choose another"). Removed BEFORE the course is chosen: a course whose
- * only game is excluded has no chance at all. Then one course with equal chance among the
- * courses left, then one of its levels with equal chance. Null only when nothing is left.
+ * just turned down with "Choose another"). Removed BEFORE anything is chosen: a topic whose only
+ * game is excluded has no chance at all (its subject's other topics share the subject's chance),
+ * and a subject with no game left has none either. Then (SCRUM-403) one subject with equal chance
+ * among the subjects left, one of its topics left with equal chance, then one of that topic's
+ * levels left with equal chance (3 rng values, in that order). Null only when nothing is left.
  */
 export function pickGame(
   age: number,
@@ -48,9 +33,13 @@ export function pickGame(
 ): Game | null {
   const pool = gamesForAge(age, rows).filter((g) => !exclude.some((x) => sameGame(g, x)));
   if (pool.length === 0) return null;
-  const courses = [...new Set(pool.map((g) => g.course))];
-  const course = pickOne(courses, rng);
-  const levels = pool.filter((g) => g.course === course);
+  // Subjects and topics in tree order, levels by number: a seeded pick does not depend on the
+  // table's row order.
+  const subjects = SUBJECTS.filter((s) => pool.some((g) => subjectOf(g.topic) === s));
+  const subject = pickOne(subjects, rng);
+  const topics = TOPICS.filter((t) => subjectOf(t) === subject && pool.some((g) => g.topic === t));
+  const topic = pickOne(topics, rng);
+  const levels = pool.filter((g) => g.topic === topic).sort((a, b) => a.shown - b.shown);
   return pickOne(levels, rng);
 }
 

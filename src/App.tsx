@@ -13,7 +13,11 @@ import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { COURSE_MENU, type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import { topicGame } from './menuTree';
+import { courseGame } from './menuTree';
+import type { Level } from './math/engine';
+import type { LogicMenuLevel } from './logic/levels';
+import type { EnglishLevel } from './english/levels';
+import type { SearchLevel } from './wordsearch/grid';
 import { useWordSound } from './english/wordPlayer';
 import { useEnglishCourse } from './english/useEnglishCourse';
 import { useListenState } from './english/useListenLesson';
@@ -28,7 +32,6 @@ import { usePexesoState } from './logic/usePexesoLesson';
 import { levelOfSize, useDuoState } from './duo/useDuoState';
 import { useDuoLesson } from './duo/useDuoLesson';
 import DuoScreens from './duo/DuoScreens';
-import { isPexesoLevel } from './logic/pexeso';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
@@ -83,16 +86,19 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     },
     endPractice: () => endPractice(),
     startGame: (game, size) => {
-      if (game.course === 'small')
+      // SCRUM-403: the tree's game opens through today's course and menu level.
+      const at = courseGame(game.topic, game.shown);
+      if (!at) return;
+      if (at.course === 'small')
         maths.start({
           size,
           small: true,
-          level: engineLevel(SMALL_MATH_LEVELS, game.shown)!,
+          level: engineLevel(SMALL_MATH_LEVELS, at.shown)!,
         });
-      else if (game.course === 'math') maths.start({ level: game.shown, size, small: false });
-      else if (game.course === 'logic') logic.start({ level: game.shown, size });
-      else if (game.course === 'english') english.start({ level: game.shown, size });
-      else search.start({ level: game.shown, size });
+      else if (at.course === 'math') maths.start({ level: at.shown as Level, size, small: false });
+      else if (at.course === 'logic') logic.start({ level: at.shown as LogicMenuLevel, size });
+      else if (at.course === 'english') english.start({ level: at.shown as EnglishLevel, size });
+      else search.start({ level: at.shown as SearchLevel, size });
     },
   });
   const { pick } = picks;
@@ -535,8 +541,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               game={pick.game}
               age={picks.age}
               size={picks.size}
-              showSizes={!(pick.game.course === 'logic' && isPexesoLevel(pick.game.shown))}
-              multiplier={nextMultiplier(topicGame(pick.game.course, pick.game.shown)!)}
+              showSizes={pick.game.topic !== 'matching-pairs'}
+              multiplier={nextMultiplier(pick.game)}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}
               onSize={picks.chooseSize}

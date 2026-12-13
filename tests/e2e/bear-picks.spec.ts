@@ -40,8 +40,10 @@ const rngAlways = (page: Page, value: number) =>
   page.addInitScript((v) => {
     Math.random = () => v;
   }, value);
-/** SCRUM-324: any game but Pexeso (Logic 6-8 have no exercise count on this screen). */
-const NOT_PEXESO = /^(?!Logic\|Level [678] )/;
+/** SCRUM-324: any game but Pexeso (Matching pairs has no exercise count on this screen). */
+const NOT_PEXESO = /^(?!Matching pairs\|)/;
+/** SCRUM-403: a Maths-engine game (the screen names the topic; age 9: Add & subtract 4-5, Multiply & divide 1-2). */
+const MATHS = /^(Add & subtract|Multiply & divide)\|/;
 
 test('age screen, next-game screen, Choose another, remembered age and count', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -106,9 +108,10 @@ test('age screen, next-game screen, Choose another, remembered age and count', a
 
 test('keyboard: Tab order, Enter and Space work at once; Slovak copy', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  // SCRUM-324: a fixed pick (Math.random always 0: the first course and level of the age's
-  // pool, Maths Level 2 at 8; Choose another then Maths Level 3), so the bear never shows a
-  // Pexeso game here, which has no exercise count to Tab to (its own test is below).
+  // SCRUM-324: a fixed pick (Math.random always 0: the first subject, topic and level of the
+  // age's pool, Add & subtract Level 2 at 8; Choose another then Add & subtract Level 3), so the
+  // bear never shows a Pexeso game here, which has no exercise count to Tab to (its own test is
+  // below).
   await rngAlways(page, 0);
   await page.goto('/?lang=sk');
   const pick = page.getByRole('button', { name: 'Medveď vyberie hru' });
@@ -161,7 +164,7 @@ test('a lesson in the mode: count used, Next game / Stop on the summary, double 
   );
   await page.goto('/');
   await openMode(page);
-  await until(page, /^Maths\|/);
+  await until(page, MATHS);
   const played = await game(page);
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.exercise-position')).toHaveText('Exercise 1 of 5');
@@ -192,7 +195,7 @@ test('a lesson in the mode: count used, Next game / Stop on the summary, double 
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await until(page, NOT_PEXESO);
   await page.locator('.pick-sizes label').nth(1).click();
-  await until(page, /^Maths\|/);
+  await until(page, MATHS);
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.exercise-position')).toHaveText('Exercise 1 of 10');
   // Leaving early (with work done): the leave question, then the course choice.
@@ -218,20 +221,27 @@ test('SCRUM-324 AC10: a Pexeso pick has no exercise count, keeps the remembered 
   await page.addInitScript(() =>
     localStorage.setItem('bearmatics-bear-picks', JSON.stringify({ age: 8, size: 20 })),
   );
-  // Math.random always 0.45: at 8 the courses are Maths, Logic, English, Word search -> Logic
-  // (index 1 of 4); its levels 2, 5, 6, 7, 8 -> Level 6 (index 2 of 5), a Pexeso. Choose
-  // another then leaves 2, 5, 7, 8 -> Level 5; once more 2, 6, 7, 8 -> Level 6 again.
-  await rngAlways(page, 0.45);
+  // SCRUM-403: Math.random always 0.55: at 8 the subjects are Maths, Logic, Memory, English ->
+  // Memory (index 2 of 4); its topics Matching pairs, Pokémon names -> Pokémon names (index 1 of
+  // 2), whose only level at 8 is 2. Choose another leaves Memory with Matching pairs 1-3 only ->
+  // Level 2 (index 1 of 3), a Pexeso.
+  await rngAlways(page, 0.55);
   await page.goto('/');
   await openMode(page);
   await expect(heading(page)).toHaveText('The bear picked this game');
   await expect(heading(page)).toBeFocused();
-  expect(await game(page)).toBe('Logic|Level 6 · Matching pairs');
+  // A game with a count: the remembered 20 is chosen.
+  expect(await game(page)).toBe('Pokémon names|Level 2 · Pokémon names: 4 names');
+  await expect(page.getByRole('radio', { name: '20 exercises' })).toBeChecked();
+  await expect(page.getByRole('radio')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Choose another' }).press('Enter');
+  expect(await game(page)).toBe('Matching pairs|Level 2 · Matching pairs');
   // No exercise count: no radio for screen readers or the keyboard, and Tab goes from the
   // heading straight to Play.
   await expect(page.getByRole('radio')).toHaveCount(0);
   await expect(page.locator('.pick-sizes')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.locator('.pick-sizes')).toHaveAttribute('inert', '');
+  await heading(page).focus();
   const names = [];
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('Tab');
@@ -239,16 +249,10 @@ test('SCRUM-324 AC10: a Pexeso pick has no exercise count, keeps the remembered 
   }
   expect(names).toEqual(['Play', 'Choose another', 'Stop', 'Change age (8)']);
   expect(await store(page)).toEqual({ age: 8, size: 20 });
-  // A game with a count: the remembered 20 is still chosen.
-  await page.getByRole('button', { name: 'Choose another' }).press('Enter');
-  expect(await game(page)).toBe('Logic|Level 5 · Growing and turning');
-  await expect(page.getByRole('radio', { name: '20 exercises' })).toBeChecked();
-  await expect(page.getByRole('radio')).toHaveCount(3);
-  // Back to the Pexeso and play it: 12 cards (6 pictures), whatever the remembered count.
-  await page.getByRole('button', { name: 'Choose another' }).press('Enter');
-  expect(await game(page)).toBe('Logic|Level 6 · Matching pairs');
+  // Play the Pexeso: 20 cards (10 pictures), whatever the remembered count.
+  await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Play' }).press('Enter');
-  await expect(page.locator('.pexeso-card')).toHaveCount(12);
+  await expect(page.locator('.pexeso-card')).toHaveCount(20);
   expect(await store(page)).toEqual({ age: 8, size: 20 });
 });
 
@@ -266,7 +270,7 @@ test('English listen: the first word plays from the Play tap', async ({ page }) 
   });
   await page.goto('/');
   await openMode(page);
-  await until(page, /^English\|Level 1 /);
+  await until(page, /^Words\|Level 1 /);
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.word-option').first()).toBeVisible();
   const played = await page.evaluate(() => (window as unknown as { played: string[] }).played);
@@ -469,7 +473,7 @@ test('QA321-01: summary Stop: a double click opens no course menu', async ({ pag
   );
   await page.goto('/');
   await openMode(page);
-  await until(page, /^Maths\|/);
+  await until(page, MATHS);
   await page.getByRole('button', { name: 'Play' }).click();
   await solveAll(page);
   await page.getByRole('button', { name: 'Stop' }).dblclick();

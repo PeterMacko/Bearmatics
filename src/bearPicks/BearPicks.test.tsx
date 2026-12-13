@@ -41,7 +41,7 @@ const settle = () => {
 };
 const tap = (name: string | RegExp) => fireEvent.click(button(name), { detail: 1 });
 const stored = () => JSON.parse(localStorage.getItem(BEAR_PICKS_KEY) ?? 'null');
-/** The game on the next-game screen: "Maths|Level 4 · Find the missing number". */
+/** The game on the next-game screen: "Add & subtract|Level 4 · Find the missing number". */
 const shownGame = () => {
   const card = document.querySelector('.pick-game')!;
   return `${card.querySelector('.pick-game-course')!.textContent}|${card.querySelector('.pick-game-level')!.textContent}`;
@@ -58,13 +58,16 @@ const open = () => {
   tap('Bear picks a game');
   settle();
 };
-/** Choose another until a Maths game is shown (age 9 has four of them). */
+/**
+ * Choose another until an Add & subtract game (the Maths course's level, shown = engine level) is
+ * shown (age 9 has two of them: 4-5). SCRUM-403: the screen names the topic.
+ */
 const untilMaths = () => {
-  for (let i = 0; i < 200 && !shownGame().startsWith('Maths|'); i++) {
+  for (let i = 0; i < 200 && !shownGame().startsWith('Add & subtract|'); i++) {
     tap('Choose another');
     settle();
   }
-  expect(shownGame()).toMatch(/^Maths\|/);
+  expect(shownGame()).toMatch(/^Add & subtract\|/);
 };
 
 describe('course choice button', () => {
@@ -489,15 +492,16 @@ describe('copy', () => {
   });
 });
 
-// SCRUM-324 (AC 10): the bear can pick Pexeso (Logic 6-8). Its count choice is hidden for that
+// SCRUM-324 (AC 10): the bear can pick Pexeso (Logic 6-8, SCRUM-403: Matching pairs 1-3). Its count choice is hidden for that
 // game, Play starts the board (lesson size = pairs) and the remembered count stays.
 describe('Pexeso in Bear picks a game', () => {
   it('no count choice for Pexeso; Play starts the board; the remembered count is unchanged', () => {
-    vi.mocked(picker.pickGame).mockReturnValue({ course: 'logic', shown: 7 });
+    vi.mocked(picker.pickGame).mockReturnValue({ topic: 'matching-pairs', shown: 2 });
     localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 6, size: 20 }));
     render(<App />);
     open();
-    expect(shownGame()).toBe('Logic|Level 7 · Matching pairs');
+    // SCRUM-403: the topic and its level number; the level's name is still today's (helper 2).
+    expect(shownGame()).toBe('Matching pairs|Level 2 · Matching pairs');
     // The count keeps its room (invisible, aria-hidden, inert): the buttons do not move.
     expect(document.querySelector('.pick-sizes')).toHaveClass('session-options-off');
     expect(document.querySelector('.pick-sizes')).toHaveAttribute('aria-hidden', 'true');
@@ -509,7 +513,7 @@ describe('Pexeso in Bear picks a game', () => {
     expect(document.querySelector('.level-pill')).toHaveTextContent('Level 7');
     expect(stored()).toEqual({ age: 6, size: 20 });
     // Back to the mode: another (non-Pexeso) game shows the remembered count again.
-    vi.mocked(picker.pickGame).mockReturnValue({ course: 'math', shown: 4 });
+    vi.mocked(picker.pickGame).mockReturnValue({ topic: 'add-subtract', shown: 4 });
     fireEvent.click(button('Back to courses'));
     settle();
     open();

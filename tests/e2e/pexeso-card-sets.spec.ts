@@ -244,22 +244,23 @@ test('Bear picks: its Pexeso plays the remembered set, with no Cards choice on i
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(
     ([key, set]) => {
-      localStorage.setItem('bearmatics-bear-picks', JSON.stringify({ age: 8, size: 20 }));
+      localStorage.setItem('bearmatics-bear-picks', JSON.stringify({ age: 9, size: 20 }));
       localStorage.setItem(key, JSON.stringify(set));
-      // At 8: Logic (index 1 of 4), then its levels 2, 5, 6, 7, 8 -> Level 6, a Pexeso
-      // (bear-picks.spec SCRUM-324 AC10).
-      Math.random = () => 0.45;
+      // SCRUM-403: at 9 Memory (index 2 of 4) has only Matching pairs, Levels 1-3 -> Level 2
+      // (index 1 of 3), a Pexeso.
+      Math.random = () => 0.55;
     },
     [CARD_SET_KEY, OTHER] as const,
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await expect(page.locator('.pick-game-level')).toHaveText('Level 6 · Matching pairs');
+  await expect(page.locator('.pick-game-course')).toHaveText('Matching pairs');
+  await expect(page.locator('.pick-game-level')).toHaveText('Level 2 · Matching pairs');
   await expect(page.locator('.card-sets')).toHaveCount(0);
   await expect(page.getByRole('group', { name: copy.en.pexeso.cardSets })).toHaveCount(0);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.pexeso-card')).toHaveCount(12);
+  await expect(page.locator('.pexeso-card')).toHaveCount(20);
   for (const face of await faces(page).all()) await expect(face).toHaveAttribute('data-set', OTHER);
 });
 

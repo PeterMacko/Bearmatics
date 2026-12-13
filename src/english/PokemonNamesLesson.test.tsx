@@ -339,7 +339,8 @@ test('review I6: Bear picks starting English 4 opens the names lesson and plays 
   localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 5, size: 5 }));
   render(<App />);
   fireEvent.click(button('Bear picks a game'), { detail: 1 });
-  expect(document.querySelector('.pick-game')).toHaveTextContent(/English.*Level 4/);
+  // SCRUM-403: the next-game screen names the topic and its level.
+  expect(document.querySelector('.pick-game')).toHaveTextContent(/Pokémon names.*Level 1 /);
   await act(async () => fireEvent.click(button('Play'), { detail: 1 }));
   expect(document.querySelector('.names-picture')).not.toBeNull();
   expect(nameButtons()).toHaveLength(2);
