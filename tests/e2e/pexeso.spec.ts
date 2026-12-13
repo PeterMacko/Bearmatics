@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openTopic } from './support/course';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
 import { startPexeso, tapCard, signedIn, signedOut } from './support/pexeso';
 
@@ -77,26 +78,23 @@ function checkFit(
 
 test.describe('menu (AC 1)', () => {
   for (const sk of [false, true])
-    test(`Logic Levels 6-8: names, detail lines, ages 5-9+, no count choice (${sk ? 'sk' : 'en'})`, async ({
+    // SCRUM-403: Memory → Matching pairs, levels 1-3 (today's Logic 6-8) renamed "6 / 10 / 15
+    // pictures" with one detail line.
+    test(`Matching pairs levels 1-3: names, detail lines, ages 5-9+, no count choice (${sk ? 'sk' : 'en'})`, async ({
       page,
     }) => {
       await signedOut(page);
       await page.goto(sk ? '/?lang=sk' : '/');
-      await page
-        .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
-        .first()
-        .click();
+      await openTopic(page, 'matching-pairs');
       const levels = page.locator('input[name="logic-level"]');
-      await expect(levels).toHaveCount(8);
+      await expect(levels).toHaveCount(3);
       for (const { level, pairs } of LEVELS) {
-        const row = page.locator(`.level-option.level-${level}`);
+        const row = page.locator(`.level-option.level-${level - 5}`);
         await expect(row.locator('.level-title')).toHaveText(
-          `${sk ? 'Úroveň' : 'Level'} ${level} · ${sk ? 'Pexeso' : 'Matching pairs'}`,
+          `${sk ? 'Úroveň' : 'Level'} ${level - 5} · ${pairs} ${sk ? 'obrázkov' : 'pictures'}`,
         );
         await expect(row.locator('.level-detail')).toHaveText(
-          sk
-            ? `${pairs} obrázkov: otoč dve karty a nájdi dvojice`
-            : `${pairs} pictures: turn two cards and find the pairs`,
+          sk ? 'Otoč dve karty a nájdi dvojice' : 'Turn two cards and find the pairs',
         );
         await expect(row.locator('.level-age')).toHaveText('5–9');
         await row.locator('input').check({ force: true });
@@ -104,6 +102,9 @@ test.describe('menu (AC 1)', () => {
         await expect(page.locator('.selection .session-options')).toBeHidden();
         await expect(page.getByRole('radio', { name: /(exercises|príkladov)$/ })).toHaveCount(0);
       }
+      // A Logic topic keeps its count choice.
+      await backHome(page);
+      await openTopic(page, 'honey-hunt');
       await page.locator('.level-option.level-2 input').check({ force: true });
       await expect(page.locator('.selection .session-options')).toBeVisible();
     });
@@ -139,7 +140,7 @@ test.describe('boards fit the defined devices (AC 2, 3)', () => {
           const leave = page.locator('.leave-dialog .secondary');
           if (await leave.isVisible()) await leave.click();
           await expect(page.locator('.logic-home')).toBeVisible();
-          await page.locator('.back-button').click();
+          await backHome(page);
         }
         await context.close();
       }
@@ -184,7 +185,8 @@ test.describe('boards fit the defined devices (AC 2, 3)', () => {
           });
           expect(barOnBoard, where).toBe(false);
           await page.locator('.back-button').click();
-          await page.locator('.back-button').click();
+          await expect(page.locator('.logic-home')).toBeVisible();
+          await backHome(page);
         }
         await context.close();
       }

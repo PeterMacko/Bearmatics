@@ -26,7 +26,8 @@ for (const [width, height] of [
       if (lang === 'sk') {
         await setLanguage(page, 'Slovenčina');
       }
-      await expect(page.locator('.level-option')).toHaveCount(7);
+      // SCRUM-403: Add & subtract has today's Maths levels 1-5.
+      await expect(page.locator('.level-option')).toHaveCount(5);
       for (const card of await page.locator('.level-option').all()) {
         await card.scrollIntoViewIfNeeded();
         await expect(card).toBeInViewport();
