@@ -310,3 +310,28 @@
     padding-block: 3px;
   }
 }
+
+/* SCRUM-403: the subject screens reuse the course choice's cards (MenuCard). A topic card's age
+   tag ("5–7") follows its name in the title line, styled like the level menus' age badge
+   (level-age.css); aria-hidden, the card's description says the ages. In flow, so a tag that
+   does not fit moves to the next line on its own and never splits the name. */
+.course-tag {
+  display: inline-block;
+  margin-inline-start: 0.45em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  font-size: calc(8px + 0.2rem);
+  line-height: 1.25;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: 0.2em;
+  background: #f3ebe4;
+  color: #6f5b55;
+}
+/* Phones: a subject's few topic cards take only the height they need (like the course choice). */
+@media (max-width: 620px) {
+  .menu-shell .workspace:not([data-menu-compact]):has(> .subject-choice) {
+    grid-template-rows: auto minmax(0, max-content) auto;
+    align-content: start;
+  }
+}
