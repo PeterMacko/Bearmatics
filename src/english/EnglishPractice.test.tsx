@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openTopic } from '../testing/openMathematics';
 import App from '../App';
 import { WordPlayer, type AudioLike } from './wordPlayer';
 import { allWords, audioFile, WORDS } from './words';
@@ -29,7 +30,7 @@ const wordButton = (word: string) =>
 
 async function startEnglish(size = '5 exercises', level?: RegExp) {
   render(<App />);
-  fireEvent.click(button('English'));
+  openTopic('words', 'en');
   if (level) fireEvent.click(screen.getByRole('radio', { name: level }));
   fireEvent.click(screen.getByRole('radio', { name: size }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));
@@ -138,7 +139,7 @@ test('Back with progress asks before leaving; leaving stops the word and returns
   pause.mockClear();
   fireEvent.click(button('Choose a new trail'));
   expect(pause).toHaveBeenCalled();
-  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Which level shall we try?');
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Words');
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 

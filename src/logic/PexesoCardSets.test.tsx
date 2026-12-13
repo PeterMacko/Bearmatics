@@ -13,6 +13,7 @@ import { aboutCopy } from '../about/aboutCopy';
 import { copy } from '../i18n';
 import { button } from '../testing/ui';
 import { openLogic } from '../testing/openCourse';
+import { openTopic } from '../testing/openMathematics';
 import { CARD_SET_KEY } from './cardSet';
 import { CLASSIC_ART_MAIN } from './classicArtMain.fixture';
 import { PexesoBack } from './PexesoArt';
@@ -101,14 +102,24 @@ const blockStorage = () =>
   });
 
 describe('Cards choice in the Logic menu', () => {
-  it('only on levels 6-8, in the count’s place; other levels and courses as before', () => {
-    openLogic();
-    for (const n of [1, 2, 3, 4, 5]) {
+  it('only on the Matching pairs levels (today’s Logic 6-8), in the count’s place; other topics as before', () => {
+    // SCRUM-403: the Logic topics (bear path, patterns) never show it.
+    openLogic('en', 'honey-hunt');
+    for (const n of [1, 2]) {
       level(n);
-      expect(cardsGroup(), `level ${n}`).toBeNull();
-      expect(document.querySelector('.card-sets'), `level ${n}`).toBeNull();
+      expect(cardsGroup(), `honey hunt ${n}`).toBeNull();
     }
-    for (const n of [6, 7, 8]) {
+    fireEvent.click(button('Back'));
+    fireEvent.click(button(/^What comes next/));
+    for (const n of [1, 2, 3]) {
+      level(n);
+      expect(cardsGroup(), `what comes next ${n}`).toBeNull();
+      expect(document.querySelector('.card-sets'), `what comes next ${n}`).toBeNull();
+    }
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back to courses'));
+    openTopic('matching-pairs');
+    for (const n of [1, 2, 3]) {
       level(n);
       const group = cardsGroup()!;
       expect(group, `level ${n}`).not.toBeNull();
@@ -124,36 +135,39 @@ describe('Cards choice in the Logic menu', () => {
       expect(group.nextElementSibling).toHaveClass('start-button');
       expect(group).toHaveClass('card-sets-compact');
     }
-    level(2);
-    expect(cardsGroup()).toBeNull();
     // Maths has no Pexeso level: never a Cards choice.
+    fireEvent.click(button('Back'));
     fireEvent.click(button('Back to courses'));
-    fireEvent.click(button(/^Maths/));
+    openTopic('add-subtract');
     expect(cardsGroup()).toBeNull();
   });
 
   it('Slovak: group "Karty", radios named by the sets', () => {
-    openLogic('sk');
-    level(7, 'Úroveň');
+    openLogic('sk', 'matching-pairs');
+    level(2, 'Úroveň');
     for (const set of PEXESO_SETS)
       expect(setRadio(set, sk).closest('fieldset')).toBe(cardsGroup(sk.cardSets));
   });
 
   it('keyboard order: the Cards radios come where the count radios were, before Start', () => {
-    openLogic();
     const order = () =>
       [...document.querySelectorAll<HTMLElement>('.selection input, .selection button')]
         .filter((e) => !e.closest('[inert]'))
         .map((e) => e.getAttribute('name') ?? 'start');
+    // SCRUM-403: a Logic topic with a count (Honey hunt: 2 levels), then Matching pairs (3).
+    openLogic('en', 'honey-hunt');
     level(2);
     expect(order()).toEqual([
-      ...Array(8).fill('logic-level'),
+      ...Array(2).fill('logic-level'),
       ...Array(3).fill('logic-size'),
       'start',
     ]);
-    level(6);
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back to courses'));
+    openTopic('matching-pairs');
+    level(1);
     expect(order()).toEqual([
-      ...Array(8).fill('logic-level'),
+      ...Array(3).fill('logic-level'),
       ...Array(PEXESO_SETS.length).fill('pexeso-cards'),
       'start',
     ]);
@@ -161,8 +175,8 @@ describe('Cards choice in the Logic menu', () => {
 
   it('shows the remembered set; a choice is remembered; the menu reads it again when it opens', () => {
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(OTHER));
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     expect(setRadio(OTHER)).toBeChecked();
     fireEvent.click(setRadio('classic'));
     expect(setRadio('classic')).toBeChecked();
@@ -170,16 +184,16 @@ describe('Cards choice in the Logic menu', () => {
     fireEvent.click(setRadio(OTHER));
     expect(stored()).toBe(JSON.stringify(OTHER));
     // Changed elsewhere (e.g. Pexeso with a friend) while the menu is closed: the menu follows.
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
     localStorage.setItem(CARD_SET_KEY, '"classic"');
-    fireEvent.click(button(/^Logic/));
+    fireEvent.click(button(/^Matching pairs/));
     expect(setRadio('classic')).toBeChecked();
   });
 
   it('a fresh device or a damaged entry shows Classic', () => {
     localStorage.setItem(CARD_SET_KEY, '"gold"');
-    openLogic();
-    level(8);
+    openLogic('en', 'matching-pairs');
+    level(3);
     expect(setRadio('classic')).toBeChecked();
   });
 });
@@ -189,11 +203,11 @@ describe('the board deals the chosen set', () => {
     '%s: Start deals 6 / 10 / 15 distinct pictures of the set, each twice, with its back',
     (set) => {
       const deal = vi.spyOn(pexeso, 'newGame');
-      openLogic();
+      openLogic('en', 'matching-pairs');
       for (const [n, pairs] of [
-        [6, 6],
-        [7, 10],
-        [8, 15],
+        [1, 6],
+        [2, 10],
+        [3, 15],
       ] as const) {
         level(n);
         fireEvent.click(setRadio(set));
@@ -219,8 +233,8 @@ describe('the board deals the chosen set', () => {
 
   it('Classic: the same deal call and the same back markup as before sets', () => {
     const deal = vi.spyOn(pexeso, 'newGame');
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     start();
     expect(deal).toHaveBeenLastCalledWith(6, Math.random, 'classic');
     const paw = backMarkup();
@@ -242,8 +256,8 @@ describe('the board deals the chosen set', () => {
       gameFromCards(twoRows(set, pairs)),
     );
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(OTHER));
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     start();
     flip(1);
     const first = SET_PICTURES[OTHER][0];
@@ -265,8 +279,8 @@ describe('the board deals the chosen set', () => {
   it('blocked storage: no error, the menu’s choice plays; Classic again when the menu reopens', () => {
     blockStorage();
     const deal = vi.spyOn(pexeso, 'newGame');
-    openLogic();
-    level(7);
+    openLogic('en', 'matching-pairs');
+    level(2);
     expect(setRadio('classic')).toBeChecked();
     fireEvent.click(setRadio(OTHER));
     expect(setRadio(OTHER)).toBeChecked();
@@ -275,9 +289,9 @@ describe('the board deals the chosen set', () => {
     expect(setsOnBoard()).toEqual(new Set([OTHER]));
     fireEvent.click(button('Choose level'));
     // Nothing could be remembered: the reopened menu reads Classic (as after a reload).
-    fireEvent.click(button('Back to courses'));
-    fireEvent.click(button(/^Logic/));
-    level(7);
+    fireEvent.click(button('Back'));
+    fireEvent.click(button(/^Matching pairs/));
+    level(2);
     expect(setRadio('classic')).toBeChecked();
   });
 });
@@ -285,8 +299,8 @@ describe('the board deals the chosen set', () => {
 describe('help window per set', () => {
   it.each(PEXESO_SETS.map((set) => [set]))('%s: the pair and the back of the set played', (set) => {
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(set));
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     start();
     fireEvent.click(button('How to play'), { detail: 1 });
     const dialog = screen.getByRole('dialog', { name: en.helpTitle });
@@ -372,8 +386,8 @@ describe('art preload (preloadSetArt)', () => {
     const preload = vi.spyOn(art, 'preloadSetArt');
     const deal = vi.spyOn(pexeso, 'newGame');
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(OTHER));
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     start();
     expect(preload).toHaveBeenLastCalledWith(OTHER, deal.mock.results.at(-1)!.value.cards);
   });

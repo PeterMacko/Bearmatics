@@ -10,6 +10,7 @@ import * as art from '../logic/PokemonArt';
 import { POKEMON_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
 import { fakeServer, reply } from '../testing/fakeServer';
+import { openTopic } from '../testing/openMathematics';
 import { button, flush } from '../testing/ui';
 import { pokemonName } from './pokemonNames';
 
@@ -37,8 +38,8 @@ const target = () => picture().dataset.picture!;
 
 async function startNames(level: 4 | 5, size = '5 exercises') {
   render(<App />);
-  fireEvent.click(button('English'));
-  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level} `) }));
+  openTopic('pokemon-names', 'en');
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level - 3} `) }));
   fireEvent.click(screen.getByRole('radio', { name: size }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));
 }
@@ -48,25 +49,25 @@ async function answer(id: string) {
   await act(async () => fireEvent.click(button('Check answer')));
 }
 
-test('menu: English levels 4 and 5 with their names in both languages', () => {
+test('menu: Pokémon names levels 1-2 (today’s English 4-5) with the renamed names', () => {
   render(<App />);
-  fireEvent.click(button('English'));
-  expect(screen.getByRole('radio', { name: /^Level 4 / }).closest('label')).toHaveTextContent(
-    'Pokémon names: 2 names',
+  openTopic('pokemon-names', 'en');
+  expect(screen.getByRole('radio', { name: /^Level 1 / }).closest('label')).toHaveTextContent(
+    'Level 1 · 2 names',
   );
-  expect(screen.getByRole('radio', { name: /^Level 5 / }).closest('label')).toHaveTextContent(
-    'Pokémon names: 4 names',
+  expect(screen.getByRole('radio', { name: /^Level 2 / }).closest('label')).toHaveTextContent(
+    'Level 2 · 4 names',
   );
 });
 
 test('menu in Slovak: the same levels with their Slovak names', () => {
   render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
-  fireEvent.click(button('Angličtina'));
-  expect(screen.getByRole('radio', { name: /^Úroveň 4 / }).closest('label')).toHaveTextContent(
-    'Mená Pokémonov: 2 mená',
+  openTopic('pokemon-names', 'sk');
+  expect(screen.getByRole('radio', { name: /^Úroveň 1 / }).closest('label')).toHaveTextContent(
+    'Úroveň 1 · 2 mená',
   );
-  expect(screen.getByRole('radio', { name: /^Úroveň 5 / }).closest('label')).toHaveTextContent(
-    'Mená Pokémonov: 4 mená',
+  expect(screen.getByRole('radio', { name: /^Úroveň 2 / }).closest('label')).toHaveTextContent(
+    'Úroveň 2 · 4 mená',
   );
 });
 
@@ -74,7 +75,7 @@ test('level 4: a picture, 2 name buttons (one is the Pokémon shown), nothing pl
   await startNames(4);
   expect(played).toEqual([]);
   expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Choose the right name');
-  expect(screen.getByText('Level 4')).toBeInTheDocument();
+  expect(screen.getByText('Level 1')).toBeInTheDocument();
   expect(screen.getByRole('progressbar')).toHaveAttribute('max', '5');
   expect(screen.getByRole('group', { name: 'Names' })).toBe(
     document.querySelector('.name-options'),
@@ -128,8 +129,8 @@ test('nothing but the name buttons says which Pokémon it is (accessible names a
 
 test('review I11: the same in Slovak', async () => {
   render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
-  fireEvent.click(button('Angličtina'));
-  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 5 / }));
+  openTopic('pokemon-names', 'sk');
+  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 2 / }));
   await act(async () => fireEvent.click(button(/Poďme počúvať/)));
   expect(screen.getByRole('img', { name: 'Ktorý Pokémon je to?' })).toBeInTheDocument();
   expectNoNameOutsideButtons();
@@ -235,8 +236,8 @@ test('Peter: the names lesson says "name", not "word" (position, Next, failed pl
 
 test('Peter, in Slovak: "meno" instead of "slovo" (position, Next, failed play, review, summary)', async () => {
   render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
-  fireEvent.click(button('Angličtina'));
-  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 5 / }));
+  openTopic('pokemon-names', 'sk');
+  fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 2 / }));
   fireEvent.click(screen.getByRole('radio', { name: '5 príkladov' }));
   await act(async () => fireEvent.click(button(/Poďme počúvať/)));
   const skTarget = () => screen.getByRole('img', { name: 'Ktorý Pokémon je to?' }).dataset.picture!;
@@ -275,7 +276,7 @@ test('Back with a chosen name asks before leaving; leaving returns to the Englis
   fireEvent.click(button('Choose level'));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   fireEvent.click(button('Choose a new trail'));
-  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Which level shall we try?');
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Pokémon names');
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
@@ -369,8 +370,8 @@ test('review I6: a signed-in level 4 lesson is recorded as pokemon-names:1 in th
   });
   render(<App />);
   await flush();
-  fireEvent.click(button('English'));
-  fireEvent.click(screen.getByRole('radio', { name: /^Level 4 / }));
+  openTopic('pokemon-names', 'en');
+  fireEvent.click(screen.getByRole('radio', { name: /^Level 1 / }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));
   await waitFor(() =>
@@ -390,7 +391,7 @@ test('review I6: a signed-in level 4 lesson is recorded as pokemon-names:1 in th
 
 test('levels 1-2 keep their speaker and word files (names do not change the word URLs)', async () => {
   render(<App />);
-  fireEvent.click(button('English'));
+  openTopic('words', 'en');
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));
   expect(played).toHaveLength(1);

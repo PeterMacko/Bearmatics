@@ -16,6 +16,7 @@ import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import { courseGame, subjectOf, type Topic } from './menuTree';
 import { topicCourse, topicMenu, topicShown, topicValue, type MenuPlace } from './topicMenus';
 import SubjectChoice from './SubjectChoice';
+import { ShownLevelContext } from './lesson/PracticeHeader';
 import type { Level } from './math/engine';
 import type { LogicMenuLevel } from './logic/levels';
 import type { EnglishLevel } from './english/levels';
@@ -522,7 +523,11 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               againNote={lessonKind.againNote}
             />
           ) : (
-            lessonKind.practice()
+            <ShownLevelContext.Provider
+              value={picks.game ? picks.game.shown : topic ? topicLevel(topic) : undefined}
+            >
+              {lessonKind.practice()}
+            </ShownLevelContext.Provider>
           )
         ) : accountScreen ? (
           <AccountScreens
