@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openTopic } from '../e2e/support/course';
+import { backHome, openTopic, type Topic } from '../e2e/support/course';
 import {
   createAccount,
   hideFromLeaderboard,
@@ -48,14 +48,22 @@ test('English: 1/2 after two plays, the calculation on the summary, the top-leve
   await page.goto('/');
   await createAccount(page, uniqueName('mul'));
   await hideFromLeaderboard(page);
+  // First plays: no sign except the star on main's Maths levels 4-7 (SCRUM-403: Add & subtract
+  // 4-5 and Multiply & divide 1-2).
+  await openTopic(page, 'multiply-divide');
+  await expect(level(page, 1).locator('.next-play')).toHaveText('★');
+  await expect(level(page, 2).locator('.next-play')).toHaveText('★');
+  await expect(radio(page, 2)).toHaveAccessibleName(
+    /^Level 2 .*Next play: one and a half times the points$/,
+  );
+  await backHome(page);
   await openTopic(page, 'add-subtract');
-  // First plays: no sign except the star on Maths levels 4-7.
   await expect(level(page, 1).locator('.next-play')).toHaveCount(0);
   await expect(level(page, 3).locator('.next-play')).toHaveCount(0);
   await expect(level(page, 4).locator('.next-play')).toHaveText('★');
-  await expect(level(page, 7).locator('.next-play')).toHaveText('★');
-  await expect(radio(page, 7)).toHaveAccessibleName(
-    /Level 7 .*Next play: one and a half times the points$/,
+  await expect(level(page, 5).locator('.next-play')).toHaveText('★');
+  await expect(radio(page, 5)).toHaveAccessibleName(
+    /^Level 5 .*Next play: one and a half times the points$/,
   );
   await playLevel(page, 1);
   await expect(page.locator('.points-added')).toHaveText('+5 points');
@@ -74,21 +82,21 @@ test('English: 1/2 after two plays, the calculation on the summary, the top-leve
   await expect(badge(page)).toHaveAccessibleName('No bear badge yet, 13 points');
   await backToLevels(page);
   // Top level: x1.5 for the first play, then the star is gone (x1, never lower).
-  await playLevel(page, 7);
+  await playLevel(page, 5);
   await expect(page.locator('.points-added')).toHaveText(
     'One and a half times the points: 5 × 1.5 = 8 points',
   );
   await expect(badge(page)).toHaveAccessibleName('No bear badge yet, 21 points');
   await backToLevels(page);
-  await expect(level(page, 7).locator('.next-play')).toHaveCount(0);
-  await expect(radio(page, 7)).not.toHaveAccessibleName(/Next play/);
-  await playLevel(page, 7);
+  await expect(level(page, 5).locator('.next-play')).toHaveCount(0);
+  await expect(radio(page, 5)).not.toHaveAccessibleName(/Next play/);
+  await playLevel(page, 5);
   await expect(page.locator('.points-added')).toHaveText('+5 points');
   // The counts stay on this device after a reload (same account, same day). SCRUM-377: the
-  // reload shows the Maths menu again (the lesson's address opens its level menu).
+  // reload shows the Add & subtract menu again (the lesson's address opens its level menu).
   await page.reload();
   await expect(level(page, 1).locator('.next-play')).toHaveText('1/2');
-  await expect(level(page, 7).locator('.next-play')).toHaveCount(0);
+  await expect(level(page, 5).locator('.next-play')).toHaveCount(0);
 });
 
 test('Slovak: star, calculation with a decimal comma, then 1/2 after two plays', async ({
@@ -102,16 +110,16 @@ test('Slovak: star, calculation with a decimal comma, then 1/2 after two plays',
   await page.getByRole('button', { name: 'Slovenčina' }).click();
   await page.getByRole('button', { name: 'Zavrieť nastavenia' }).click();
   await openTopic(page, 'add-subtract');
-  await expect(level(page, 7).locator('.next-play')).toHaveText('★');
-  await expect(radio(page, 7)).toHaveAccessibleName(
-    /^Úroveň 7 .*Ďalšia hra: jeden a pol násobok bodov$/,
+  await expect(level(page, 5).locator('.next-play')).toHaveText('★');
+  await expect(radio(page, 5)).toHaveAccessibleName(
+    /^Úroveň 5 .*Ďalšia hra: jeden a pol násobok bodov$/,
   );
-  await playLevel(page, 7);
+  await playLevel(page, 5);
   await expect(page.locator('.points-added')).toHaveText(
     'Jeden a pol násobok bodov: 5 × 1,5 = 8 bodov',
   );
   await backToLevels(page);
-  await expect(level(page, 7).locator('.next-play')).toHaveCount(0);
+  await expect(level(page, 5).locator('.next-play')).toHaveCount(0);
   await playLevel(page, 2);
   await backToLevels(page);
   await playLevel(page, 2);
@@ -144,7 +152,10 @@ test('another account on the same device keeps its own counts', async ({ page })
   await hideFromLeaderboard(page);
   await openTopic(page, 'add-subtract');
   await expect(level(page, 1).locator('.next-play')).toHaveCount(0);
-  await expect(level(page, 7).locator('.next-play')).toHaveText('★');
+  await expect(level(page, 5).locator('.next-play')).toHaveText('★');
+  await backHome(page);
+  await openTopic(page, 'multiply-divide');
+  await expect(level(page, 2).locator('.next-play')).toHaveText('★');
 });
 
 test('the summary calculation needs no page scroll on phones (EN and SK)', async ({ page }) => {
@@ -195,43 +206,48 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
   }
 });
 
-test('at 200% text the sign leaves the level number readable (phones, 3 courses, EN and SK)', async ({
-  page,
-}) => {
-  // QA204-02: the badge keeps its px size while text grows; the sign must not cover the digit.
-  const username = uniqueName('mul');
-  await page.goto('/');
-  await createAccount(page, username);
-  await hideFromLeaderboard(page);
-  // Plays saved today on this device: 1/2 and 1/4 signs in every course, star on the top level.
-  await page.evaluate((user) => {
-    const day = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Bratislava',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-    const counts = {
-      'small-maths:1': 2,
-      'small-maths:2': 4,
-      'add-subtract:1': 2,
-      'add-subtract:2': 4,
-      'words:1': 4,
-      'words:2': 2,
-    };
-    localStorage.setItem(
-      'bearmatics-plays',
-      JSON.stringify({ [`password:${user}`]: { day, counts } }),
-    );
-  }, username);
-  await page.reload();
-  await page.addStyleTag({ content: 'html{font-size:200% !important}' });
-  const courses = [
-    ['Small maths', 'Malá matematika', 3, 3],
-    ['Maths', 'Matematika', 7, 6], // 1/2, 1/4 and the stars on levels 4-7
-    ['English', 'Angličtina', 3, 4], // SCRUM-395: + the star on level 5 (level 4 has no sign at 0 plays)
-  ] as const;
-  for (const language of ['EN', 'SK'] as const) {
+// SCRUM-403: one test per language (each walks 5 topic menus at 2 phone sizes) keeps it short
+// under full-suite load.
+for (const language of ['EN', 'SK'] as const)
+  test(`at 200% text the sign leaves the level number readable (phones, 5 topics, ${language})`, async ({
+    page,
+  }) => {
+    // QA204-02: the badge keeps its px size while text grows; the sign must not cover the digit.
+    const username = uniqueName('mul');
+    await page.goto('/');
+    await createAccount(page, username);
+    await hideFromLeaderboard(page);
+    // Plays saved today on this device: 1/2 and 1/4 signs in every course, star on the top level.
+    await page.evaluate((user) => {
+      const day = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Bratislava',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+      const counts = {
+        'small-maths:1': 2,
+        'small-maths:2': 4,
+        'add-subtract:1': 2,
+        'add-subtract:2': 4,
+        'words:1': 4,
+        'words:2': 2,
+      };
+      localStorage.setItem(
+        'bearmatics-plays',
+        JSON.stringify({ [`password:${user}`]: { day, counts } }),
+      );
+    }, username);
+    await page.reload();
+    await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+    // [topic, top level (star), signs shown]; main's Maths and English menus are split in two.
+    const topics: [Topic, number, number][] = [
+      ['small-maths', 3, 3], // 1/2, 1/4, star
+      ['add-subtract', 5, 4], // 1/2, 1/4 and the stars on levels 4-5
+      ['multiply-divide', 2, 2], // the stars on levels 1-2
+      ['words', 3, 3], // 1/4, 1/2, star
+      ['pokemon-names', 2, 1], // SCRUM-395: the star on level 2 (level 1 has no sign at 0 plays)
+    ];
     if (language === 'SK') {
       await page.getByRole('button', { name: 'Settings' }).click();
       await page.getByRole('button', { name: 'Slovenčina' }).click();
@@ -242,9 +258,9 @@ test('at 200% text the sign leaves the level number readable (phones, 3 courses,
       [320, 568],
     ] as const) {
       await page.setViewportSize({ width, height });
-      for (const [en, sk, top, signCount] of courses) {
-        const where = `${language} ${width}x${height} ${en}`;
-        await page.getByRole('button', { name: language === 'EN' ? en : sk, exact: true }).click();
+      for (const [topic, top, signCount] of topics) {
+        const where = `${language} ${width}x${height} ${topic}`;
+        await openTopic(page, topic);
         await expect(page.locator('.level-options')).toBeVisible();
         await expect(page.locator('.next-play')).toHaveCount(signCount);
         await expect(level(page, top).locator('.next-play')).toHaveText('★');
@@ -310,21 +326,10 @@ test('at 200% text the sign leaves the level number readable (phones, 3 courses,
           side: 0,
           list: hidden.list,
         });
-        await page
-          .getByRole('navigation', { name: /Main controls|Hlavné ovládanie/ })
-          .getByRole('button', { name: /^(Back|Späť)$/ })
-          .click();
-        await page
-          .getByRole('navigation', { name: /Main controls|Hlavné ovládanie/ })
-          .getByRole('button', { name: /^(Back to courses|Späť na kurzy)$/ })
-          .click();
-        await expect(
-          page.getByRole('button', { name: language === 'EN' ? en : sk, exact: true }),
-        ).toBeVisible();
+        await backHome(page);
       }
     }
-  }
-});
+  });
 
 test('the calculation line adds no page scroll where summaries already scroll (EN and SK)', async ({
   page,

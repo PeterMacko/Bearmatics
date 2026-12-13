@@ -453,22 +453,41 @@ async function fitProblems(page: Page, zoomed: boolean) {
   }, zoomed);
 }
 
-/** At 200% text: every card can be brought into view and is not covered there. */
+/**
+ * At 200% text: every card can be brought into view and is not covered there. The check waits
+ * for the layout to settle (the menu hook re-measures a frame after the text grows; macs4 once
+ * hit card 1 before that, a probe never found a real overlap) and gives up after ~1.5 s.
+ */
 async function unreachable(page: Page) {
   const cards = page.locator('.workspace .level-option');
   const out: string[] = [];
   for (let i = 0; i < (await cards.count()); i++) {
     const card = cards.nth(i);
-    await card.evaluate((c) => c.scrollIntoView({ block: 'center' }));
-    const hit = await card.evaluate((c) => {
-      const r = c.getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + Math.min(r.height / 2, 20);
-      if (y < 0 || y > window.innerHeight || x < 0 || x > window.innerWidth) return false;
-      const at = document.elementFromPoint(x, y);
-      return !!at && c.contains(at);
+    const miss = await card.evaluate(async (c) => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+      let last = '';
+      let seen = '';
+      for (let tries = 0; tries < 30; tries++) {
+        c.scrollIntoView({ block: 'center' });
+        await frame();
+        await frame();
+        const r = c.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + Math.min(r.height / 2, 20);
+        const place = `${Math.round(r.top)},${Math.round(r.left)}`;
+        const inView = y >= 0 && y <= window.innerHeight && x >= 0 && x <= window.innerWidth;
+        const at = inView ? document.elementFromPoint(x, y) : null;
+        if (at && c.contains(at)) {
+          if (place === last) return null;
+        } else {
+          seen = at ? `${at.tagName.toLowerCase()}.${at.className}` : 'outside the window';
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        last = place;
+      }
+      return seen || 'still moving';
     });
-    if (!hit) out.push(`card ${i + 1}`);
+    if (miss !== null) out.push(`card ${i + 1} (${miss})`);
   }
   return out;
 }
@@ -529,6 +548,7 @@ test.describe('AC7: 200% text keeps the scroll fallback', () => {
   for (const lang of ['en', 'sk'] as const)
     for (const d of [DEVICE.smallPhone, DEVICE.phone, DEVICE.phoneLandscape, DEVICE.wideShort])
       test(`200% ${d.name} ${lang}`, async ({ page }) => {
+        test.setTimeout(60_000);
         await page.setViewportSize({ width: d.width, height: d.height });
         const problems: string[] = [];
         for (const screen of MENU_SCREENS) {
