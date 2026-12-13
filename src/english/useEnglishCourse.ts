@@ -3,7 +3,7 @@
 // 4-5, SCRUM-399). The lesson hooks are called here in App's old order (listen focus and
 // preload, then write focus), then the names lesson.
 import { useState } from 'react';
-import { menuState } from '../courseMenus';
+import { FIRST_SIZE, menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
 import type { EnglishLevel } from './levels';
 import { useListenLesson, type ListenState } from './useListenLesson';
@@ -15,7 +15,7 @@ export function useEnglishCourse(
   shared: Omit<Parameters<typeof useListenLesson>[1], 'onAgain'>,
 ) {
   const [level, setLevel] = useState<EnglishLevel>(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(FIRST_SIZE);
   /** The Start tap is the gesture that lets the first word play; `pick`: Bear picks (SCRUM-309). */
   const start = (pick?: PickStart<EnglishLevel>) => {
     const lessonLevel = pick ? pick.level : level;

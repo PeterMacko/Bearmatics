@@ -87,7 +87,7 @@ test('signed out: no signs, no counts, no points', async () => {
   expect(document.querySelector('.next-play')).toBeNull();
   expect(screen.getByRole('radio', { name: /^Level 5 / })).not.toHaveAccessibleName(/Next play/);
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Back to courses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await playFive();
   expect(calls.filter((c) => c.path.startsWith('/api/progress'))).toEqual([]);
   expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)['password:kid'].counts).toEqual({

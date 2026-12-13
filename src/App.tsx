@@ -11,7 +11,7 @@ import type { LessonKind } from './lesson/types';
 import { useLessonRun } from './lesson/useLessonRun';
 import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
-import { type MenuState } from './courseMenus';
+import { FIRST_SIZE, type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
 import { courseGame, subjectOf, type Topic } from './menuTree';
 import { topicCourse, topicMenu, topicShown, topicValue, type MenuPlace } from './topicMenus';
@@ -87,6 +87,12 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const course: Course | null = topic && topicCourse(topic);
   // A Home card tap opened the subject screen: its double tap must not open a topic card.
   const [subjectSettle, setSubjectSettle] = useState<number | null>(null);
+  // SCRUM-408 (code review L2): a topic card tap opened the level menu: its double tap must not
+  // choose a level or start.
+  const [topicSettle, setTopicSettle] = useState<number | null>(null);
+  // SCRUM-408 (code review L1): each topic's level and count, kept while the app runs (nothing
+  // stored), so sibling topics of one course (Add & subtract / Multiply & divide) keep their own.
+  const topicMemory = useRef<Partial<Record<Topic, { value: number; size: number }>>>({});
   // SCRUM-309 "Bear picks a game": random games that suit the child's age, one after another
   // (its inputs run on taps only).
   const picks = useBearPicks({
@@ -175,6 +181,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const navigate = (next: MenuPlace) => {
     screenFocus.focusNext(true);
     setSubjectSettle(null);
+    setTopicSettle(null);
     setPlace(next);
   };
   // Every screen change: the new screen at the top, focus on its heading (not on first load).
@@ -352,7 +359,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     menuBack: topic
       ? { label: t.account.back, onClick: () => navigate({ subject: subjectOf(topic) }) }
       : subject
-        ? { label: t.backToCourses, onClick: () => navigate(null) }
+        ? { label: t.account.back, onClick: () => navigate(null) }
         : null,
   });
 
@@ -395,16 +402,33 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   /** The level a topic's menu shows as chosen (its course's level; the first when another's). */
   const topicLevel = (shownTopic: Topic) =>
     topicShown(shownTopic, menus[topicCourse(shownTopic)].level) ?? 1;
+  // The topic menu on show: its level and count are that topic's to remember.
+  const shownMenu = topic ? menus[topicCourse(topic)] : null;
+  const shownValue = shownMenu?.level;
+  const shownSize = shownMenu?.size;
+  useEffect(() => {
+    if (!topic || shownValue === undefined || shownSize === undefined) return;
+    if (topicShown(topic, shownValue) !== undefined)
+      topicMemory.current[topic] = { value: shownValue, size: shownSize };
+  }, [topic, shownValue, shownSize]);
   /**
-   * Opens a topic's level menu with `level` chosen (an address), else with its course's level
-   * when it is one of this topic's, else its first level.
+   * Opens a topic's level menu with `level` chosen (an address), else with the level the topic
+   * had last time (its course's level when it is one of this topic's, else its first level), and
+   * the count it had (else the first count).
    */
   const openTopic = (next: Topic, level?: number) => {
     const menu = menus[topicCourse(next)];
-    const keep = level === undefined && topicShown(next, menu.level) !== undefined;
-    const value = keep ? undefined : topicValue(next, level ?? 1);
-    if (value !== undefined && value !== menu.level) menu.onLevelChange(value);
+    const own = topicShown(next, menu.level) !== undefined;
+    const kept = topicMemory.current[next] ??
+      (own ? { value: menu.level, size: menu.size } : null) ?? {
+        value: topicValue(next, 1)!,
+        size: FIRST_SIZE,
+      };
+    const value = (level === undefined ? undefined : topicValue(next, level)) ?? kept.value;
+    if (value !== menu.level) menu.onLevelChange(value);
+    if (kept.size !== menu.size) menu.onSizeChange(kept.size);
     setSubjectSettle(null);
+    setTopicSettle(null);
     setPlace({ topic: next });
   };
   // SCRUM-377: the screen's web address, browser Back/Forward and the page title.
@@ -415,6 +439,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     place,
     setPlace: (next) => {
       setSubjectSettle(null);
+      setTopicSettle(null);
       setPlace(next);
     },
     openTopic,
@@ -606,6 +631,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             {...topicMenu(t, topic)}
             headingRef={menuHeadingRef}
             nextMultiplier={nextMultiplier}
+            settleSince={topicSettle}
             {...menus[course]}
           />
         ) : subject ? (
@@ -614,9 +640,10 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             subject={subject}
             headingRef={menuHeadingRef}
             settleSince={subjectSettle}
-            onChoose={(next) => {
+            onChoose={(next, pointer) => {
               screenFocus.focusNext(true);
               openTopic(next);
+              if (pointer) setTopicSettle(performance.now());
             }}
           />
         ) : (

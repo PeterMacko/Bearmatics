@@ -105,7 +105,7 @@ export default function CourseChoice({
           </span>
         </button>
       </div>
-      <ul className="level-options course-options" aria-label={t.courses}>
+      <ul className="level-options course-options" aria-label={t.subjects}>
         {SUBJECTS.map((id) => (
           <MenuCard
             key={id}

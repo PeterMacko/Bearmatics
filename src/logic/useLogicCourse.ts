@@ -3,7 +3,7 @@
 // picture patterns (SCRUM-299), 6-8 Pexeso. The three lesson hooks are called here in App's old
 // order (Pexeso board focus, then the bear path, then patterns).
 import { useCallback, useState } from 'react';
-import { menuState } from '../courseMenus';
+import { FIRST_SIZE, menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
 import { readCardSet, writeCardSet } from './cardSet';
 import { isPatternLevel, type LogicMenuLevel } from './levels';
@@ -18,7 +18,7 @@ export function useLogicCourse(
     Omit<Parameters<typeof useBearPathLesson>[1], 'onAgain'>,
 ) {
   const [level, setLevel] = useState<LogicMenuLevel>(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(FIRST_SIZE);
   // SCRUM-390: the Pexeso card set shown in the menu. SCRUM-386 review: a menu that opens shows
   // the set remembered on this device, read while it renders (no first frame with an older set);
   // while it is open it shows the child's choice, which is remembered at once. The game started

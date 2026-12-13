@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
 import CardSetChoice from './logic/CardSetChoice';
@@ -9,6 +9,7 @@ import type { Topic, TopicGame } from './menuTree';
 import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
+import { tooSoonAfter } from './tapGuard';
 
 /**
  * Level menu of a topic (SCRUM-403; its levels come from its course's menu, src/topicMenus.ts):
@@ -34,6 +35,7 @@ export default function LevelMenu<L extends number>({
   nextMultiplier,
   withoutSize,
   cardSets,
+  settleSince = null,
 }: Omit<CourseMenu<L>, 'course'> &
   MenuState<L> & {
     t: Copy;
@@ -45,11 +47,21 @@ export default function LevelMenu<L extends number>({
      * it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
      */
     nextMultiplier?: (game: TopicGame) => Multiplier | null;
+    /**
+     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu. Taps within the
+     * settle time are that tap's rest (a double tap must not choose the level row or press Start
+     * now under the finger). Keyboard activation (detail 0) always works.
+     */
+    settleSince?: number | null;
   }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
     null,
   );
+  const tooSoon = (event: { detail: number }) =>
+    event.detail > 0 && settleSince != null && tooSoonAfter(settleSince);
+  // The click a level row ignored (its radio's change and its age badge come from that click).
+  const ignoredClick = useRef<Event | null>(null);
   const withoutCount = !!withoutSize?.(level);
   // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box).
   const cardChoice = withoutCount && cardSets;
@@ -70,13 +82,25 @@ export default function LevelMenu<L extends number>({
           const next = nextMultiplier?.(game);
           const { ages, sign } = levelTags(game, next);
           return (
-            <label className={`level-option level-${shown}`} key={value}>
+            <label
+              className={`level-option level-${shown}`}
+              key={value}
+              onClickCapture={(e) => {
+                // Before the radio's change and the badge (both come from this click). The
+                // radio's own click (keyboard, or the one the label passes on) is not a tap.
+                if (e.target === e.currentTarget.querySelector('input')) return;
+                ignoredClick.current = tooSoon(e) ? e.nativeEvent : null;
+                if (ignoredClick.current) e.preventDefault();
+              }}
+            >
               <input
                 type="radio"
                 name={levelName}
                 value={value}
                 checked={level === value}
-                onChange={() => onLevelChange(value)}
+                onChange={(e) => {
+                  if (e.nativeEvent !== ignoredClick.current) onLevelChange(value);
+                }}
               />
               <span className="level-number" aria-hidden="true">
                 {shown}
@@ -100,6 +124,7 @@ export default function LevelMenu<L extends number>({
                   className="level-age"
                   aria-hidden="true"
                   onClick={(e) => {
+                    if (e.nativeEvent === ignoredClick.current) return;
                     const anchor = e.currentTarget;
                     // Choose the row as a tap on it would, but focus its radio without scrolling:
                     // the label's own focus scrolls (Firefox at 200% text even jumps the page),
@@ -144,7 +169,11 @@ export default function LevelMenu<L extends number>({
         <button
           type={startType}
           className="primary start-button"
-          onClick={() => {
+          onClick={(e) => {
+            if (tooSoon(e)) {
+              e.preventDefault();
+              return;
+            }
             setPopup(null);
             onStart();
           }}

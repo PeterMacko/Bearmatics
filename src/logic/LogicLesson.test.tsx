@@ -71,7 +71,7 @@ test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, Wha
     [...document.querySelectorAll('.course-title')].map((e) => e.firstChild!.textContent),
   ).toEqual(['Honey hunt', 'What comes next?', 'Word search']);
   expect(document.querySelector('.topic-honey-hunt .course-icon svg')).not.toBeNull();
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
@@ -103,7 +103,7 @@ test('Honey hunt menu: Level 1, sizes 5/10/20 (10 first), heading focused; Back 
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we try?');
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we learn today?');
 });
 

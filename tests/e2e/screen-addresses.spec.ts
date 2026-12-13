@@ -290,7 +290,7 @@ test('Home → subject → topic → level → lesson → summary: Back/Forward 
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
-  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/en/');
   expect(await page.evaluate(() => history.length)).toBe(before);
   await page.goForward();
@@ -327,7 +327,7 @@ test('app Back on a screen opened from a link goes to its parent', async ({ brow
   await page.getByRole('button', { name: 'Späť', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/sk/memory');
   await expectAtTopWithFocus(page);
-  await page.getByRole('button', { name: 'Späť na kurzy' }).click();
+  await page.getByRole('button', { name: 'Späť', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/sk/');
   await expectAtTopWithFocus(page);
   // Pushed: browser Back returns to the subject, then the linked menu.

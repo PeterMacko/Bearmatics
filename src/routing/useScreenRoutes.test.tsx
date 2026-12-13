@@ -71,7 +71,7 @@ describe('addresses while the child taps', () => {
     click('Back');
     await waitFor(() => expect(where()).toBe('/en/logic'));
     expect(heading()).toHaveTextContent('What shall we try?');
-    click('Back to courses');
+    click('Back');
     expect(screen.getByRole('button', { name: 'Logic' })).toBeInTheDocument();
     await waitFor(() => expect(where()).toBe('/en/'));
     expect(window.history.length).toBe(length + 2);
@@ -250,7 +250,7 @@ describe('opening an address', () => {
     click('Back');
     expect(where()).toBe('/en/memory');
     expect(window.history.length).toBe(length + 1);
-    click('Back to courses');
+    click('Back');
     expect(where()).toBe('/en/');
     expect(window.history.length).toBe(length + 2);
     await browser(-1, '/en/memory');

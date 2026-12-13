@@ -81,7 +81,7 @@ for (const language of ['en', 'sk'] as const)
         seen++;
       }
       back(t.account.back);
-      back(t.backToCourses);
+      back(t.account.back);
     }
     expect(seen).toBe(26);
   });

@@ -173,7 +173,7 @@ describe('QA383-02: Back and Forward over an ended lesson, then the app’s Back
     const length = window.history.length;
     click('Back');
     await settled('/en/maths');
-    click('Back to courses');
+    click('Back');
     await settled('/en/');
     expect(entry()).toEqual({ bearmatics: 1, key: 'home', prevKey: null, depth: 0 });
     expect(window.history.length).toBe(length);
@@ -500,7 +500,7 @@ describe('code review fixes', () => {
       setTimeout(() => go(delta), 1300);
     });
     vi.spyOn(window.history, 'back').mockImplementation(() => window.history.go(-1));
-    click('Back to courses');
+    click('Back');
     await act(() => new Promise((done) => setTimeout(done, 1800)));
     await settled('/en/');
     expect(moves).toEqual([-1]);

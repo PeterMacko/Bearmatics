@@ -21,7 +21,7 @@ export default function SubjectChoice({
   t: Copy;
   subject: Subject;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  onChoose: (topic: Topic) => void;
+  onChoose: (topic: Topic, pointer: boolean) => void;
   /**
    * When a tap on a Home card opened this screen: taps within the settle time are that tap's
    * rest (a double tap must not open the topic card now under the finger). Keyboard activation
@@ -52,7 +52,7 @@ export default function SubjectChoice({
               Icon={TOPIC_ICONS[topic]}
               tag={ages && { shown: `${ages.from}–${ages.to}`, said: fill(t.levelAges, ages) }}
               onClick={(event) => {
-                if (!ignoreRepeatClick(event, tooSoon(event))) onChoose(topic);
+                if (!ignoreRepeatClick(event, tooSoon(event))) onChoose(topic, event.detail > 0);
               }}
             />
           );

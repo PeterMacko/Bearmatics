@@ -47,9 +47,9 @@ export function chooseMathsLevel(level: number, lang: Language = shownLanguage()
   );
 }
 
-/** From a topic's level menu back to Home (Back, then Back to courses). */
+/** From a topic's level menu back to Home (Back, then Back). */
 export function backHome() {
   const t = copy[shownLanguage()];
   fireEvent.click(screen.getByRole('button', { name: t.account.back }));
-  fireEvent.click(screen.getByRole('button', { name: t.backToCourses }));
+  fireEvent.click(screen.getByRole('button', { name: t.account.back }));
 }

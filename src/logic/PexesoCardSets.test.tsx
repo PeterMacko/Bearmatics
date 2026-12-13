@@ -117,7 +117,7 @@ describe('Cards choice in the Logic menu', () => {
       expect(document.querySelector('.card-sets'), `what comes next ${n}`).toBeNull();
     }
     fireEvent.click(button('Back'));
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
     openTopic('matching-pairs');
     for (const n of [1, 2, 3]) {
       level(n);
@@ -137,7 +137,7 @@ describe('Cards choice in the Logic menu', () => {
     }
     // Maths has no Pexeso level: never a Cards choice.
     fireEvent.click(button('Back'));
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
     openTopic('add-subtract');
     expect(cardsGroup()).toBeNull();
   });
@@ -163,7 +163,7 @@ describe('Cards choice in the Logic menu', () => {
       'start',
     ]);
     fireEvent.click(button('Back'));
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
     openTopic('matching-pairs');
     level(1);
     expect(order()).toEqual([

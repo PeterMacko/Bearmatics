@@ -45,9 +45,9 @@ test('Maths topics offer the seven correctly localized trails (5 + 2) with level
   expect(
     screen.getByRole('radio', { name: /Úroveň 4 · Hľadáme chýbajúce číslo/ }),
   ).toBeInTheDocument();
-  // The two topics share the Maths level state: a level of the other topic starts this one
-  // at its first level.
-  expect(screen.getByRole('radio', { name: /Úroveň 1 · / })).toBeChecked();
+  // SCRUM-408 (code review L1): each topic keeps its own level: Add & subtract comes back at
+  // level 4, chosen before Multiply & divide was opened.
+  expect(screen.getByRole('radio', { name: /Úroveň 4 · / })).toBeChecked();
   expect(screen.getByText('Sčítanie a odčítanie do 20: chýba výsledok')).toBeInTheDocument();
   expect(
     screen.getByText('Sčítanie a odčítanie do 20: chýba prvé alebo druhé číslo'),

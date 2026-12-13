@@ -58,6 +58,12 @@ export type CardSetsState = {
   onClose: () => void;
 };
 
+/**
+ * The exercise count every level menu shows first (each course's starting count; SCRUM-408: also
+ * a topic's count the first time its menu opens).
+ */
+export const FIRST_SIZE = 10;
+
 /** A course's menu state from its level and count states and its start. */
 export const menuState = <L extends number>(s: {
   level: L;

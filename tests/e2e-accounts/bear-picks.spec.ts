@@ -36,7 +36,7 @@ test('signed in: Add & subtract top level in the mode gives 5 × 1.5 × 1.5 = 12
   await createAccount(page, uniqueName('pick'), { nickname: 'Abcdefghijkl' });
   await hideFromLeaderboard(page);
   // Signed in: the course intro and the button's × 1.5 as before, no sign-in note.
-  await expect(page.locator('.course-choice .intro')).toHaveText('Pick a course to start.');
+  await expect(page.locator('.course-choice .intro')).toHaveText('Pick a subject to start.');
   await expect(page.getByRole('button', { name: 'Bear picks a game' })).toHaveAccessibleDescription(
     'Games for your age, points × 1.5',
   );

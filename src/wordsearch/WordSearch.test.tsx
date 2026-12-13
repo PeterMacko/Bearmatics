@@ -96,7 +96,7 @@ test('menu: three levels with their names, details and ages (SCRUM-308), sizes 5
   expect(screen.getByRole('radio', { name: /^Level 1 / })).toBeChecked();
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   fireEvent.click(button('Back'));
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));

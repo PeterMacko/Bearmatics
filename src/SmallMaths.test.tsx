@@ -57,13 +57,13 @@ test('each maths topic keeps its own count; Back returns to the Maths subject, t
   fireEvent.click(screen.getByRole('radio', { name: '20 exercises' }));
   fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we try?');
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we learn today?');
   openMathematics();
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   fireEvent.click(button('Back'));
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   openSmallMaths();
   expect(screen.getByRole('radio', { name: '20 exercises' })).toBeChecked();
   // Leaving a Small maths lesson returns to the Small maths menu.

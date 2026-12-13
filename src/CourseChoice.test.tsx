@@ -35,7 +35,7 @@ test('Home: Bear picks, Maths, Logic, Memory, English, Games for two and nothing
   expect(document.querySelector('.course-options .course-tag')).toBeNull();
   // SCRUM-309: "Bear picks a game" above the cards (the only other start button).
   expect(button('Bear picks a game')).toHaveAccessibleDescription('Games for your age');
-  expect(screen.getByRole('list', { name: 'Courses' })).not.toContainElement(
+  expect(screen.getByRole('list', { name: 'Subjects' })).not.toContainElement(
     button('Bear picks a game'),
   );
   // Bear picks button first in the DOM (and keyboard) order, then the cards.
@@ -66,7 +66,23 @@ test('Home in Slovak: Matematika, Logika, Pamäť, Angličtina, Hry pre dvoch', 
   expect(cardTitles()).toEqual(['Matematika', 'Logika', 'Pamäť', 'Angličtina', 'Hry pre dvoch']);
   expect(button('Pamäť')).toHaveAccessibleDescription('Nájdi dvojice, zapamätaj si mená');
   expect(button('Medveď vyberie hru')).toHaveAccessibleDescription('Hry pre tvoj vek');
-  expect(screen.getByRole('list', { name: 'Kurzy' })).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Predmety' })).toBeInTheDocument();
+  // SCRUM-408 (code review L3/L7): no "course" wording left on Home and the subject screen.
+  expect(document.querySelector('.course-choice .intro')).toHaveTextContent(
+    'Vyber si predmet a môžeme začať.',
+  );
+  fireEvent.click(button('Logika'));
+  expect(document.querySelector('.app-bar .back-button')).toHaveAccessibleName('Späť');
+});
+
+test('Home and the subject screen in English: subject wording, plain Back', () => {
+  render(<App />);
+  expect(document.querySelector('.course-choice .intro')).toHaveTextContent(
+    'Pick a subject to start.',
+  );
+  expect(screen.getByRole('list', { name: 'Subjects' })).toBeInTheDocument();
+  fireEvent.click(button('Logic'));
+  expect(document.querySelector('.app-bar .back-button')).toHaveAccessibleName('Back');
 });
 
 test.each(['en', 'sk'] as const)(
@@ -98,7 +114,7 @@ test.each(['en', 'sk'] as const)(
           `${t.tree.topics[topic].line} ${t.levelAges.replace('{from}', from).replace('{to}', to)}`,
         );
       }
-      fireEvent.click(button(t.backToCourses));
+      fireEvent.click(button(t.account.back));
       expect(heading()).toHaveTextContent(t.courseChoose);
     }
   },
@@ -113,7 +129,7 @@ test('topic age ranges are the from–to of their levels', () => {
       ages[
         card.firstElementChild!.nextElementSibling!.firstElementChild!.firstChild!.textContent!
       ] = card.querySelector('.course-tag')!.textContent!;
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
   }
   expect(ages).toEqual({
     'Small maths': '5–7',
@@ -151,7 +167,7 @@ test('Back: topic menu → subject → Home, focusing each heading; the maths le
   fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we try?');
   expect(document.activeElement).toBe(heading());
-  fireEvent.click(button('Back to courses'));
+  fireEvent.click(button('Back'));
   expect(heading()).toHaveTextContent('What shall we learn today?');
   expect(document.activeElement).toBe(heading());
   openSubject('maths', 'en');

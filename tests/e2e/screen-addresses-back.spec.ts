@@ -299,7 +299,7 @@ test('About link: the page leaves for About; Back returns and addresses work aga
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/en/logic');
-  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect.poll(() => path(page)).toBe('/en/');
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Maths', exact: true }).click();

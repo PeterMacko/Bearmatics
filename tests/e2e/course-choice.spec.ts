@@ -19,7 +19,7 @@ const COPY = {
     englishHeading: 'Words',
     search: 'Word search',
     searchHeading: 'Word search',
-    back: 'Back to courses',
+    back: 'Back',
     level3: /^Level 3 /,
   },
   sk: {
@@ -31,7 +31,7 @@ const COPY = {
     englishHeading: 'Slovíčka',
     search: 'Osemsmerovka',
     searchHeading: 'Osemsmerovka',
-    back: 'Späť na kurzy',
+    back: 'Späť',
     level3: /^Úroveň 3 /,
   },
 };
@@ -180,7 +180,7 @@ for (const size of SIZES)
         await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.subjectHeading);
         await expect(page.getByRole('heading', { level: 2 })).toBeFocused();
         await checkLayout(page);
-        await page.getByRole('button', { name: c.back }).click();
+        await page.getByRole('button', { name: c.back, exact: true }).click();
         await expect(page.getByRole('heading', { level: 2 })).toHaveText(c.courses);
       }
       await context.close();
@@ -224,7 +224,7 @@ test('keyboard opens each course, Back returns, and focus is visible on cards', 
   await page.keyboard.press('Space');
   await expect(page.getByRole('heading', { name: 'What shall we try?' })).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: 'Back to courses' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.getByRole('heading', { name: 'What shall we learn today?' })).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');

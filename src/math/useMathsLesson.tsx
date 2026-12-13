@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { menuState } from '../courseMenus';
+import { FIRST_SIZE, menuState } from '../courseMenus';
 import { MATH_LEVELS, SMALL_MATH_LEVELS, shownLevel, type Course } from '../courses';
 import HintDialog from '../HintDialog';
 import HintPanel from '../HintPanel';
@@ -39,10 +39,10 @@ import { generateSession, type Level } from './engine';
 /** The two menus' level and count, the lesson, its typed answer, the input mode, the hint window. */
 export function useMathsState() {
   const [level, setLevel] = useState<Level>(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(FIRST_SIZE);
   // Small maths (SCRUM-141) keeps its own choice while the app is open.
   const [smallLevel, setSmallLevel] = useState<Level>(SMALL_MATH_LEVELS[0].value);
-  const [smallSize, setSmallSize] = useState(10);
+  const [smallSize, setSmallSize] = useState<number>(FIRST_SIZE);
   const [session, setSession] = useState<Session | null>(null);
   // The lesson's level as shown in its course menu (Small maths or Maths).
   const [shown, setShown] = useState(1);

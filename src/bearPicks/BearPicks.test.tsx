@@ -76,7 +76,7 @@ describe('course choice button', () => {
     const pick = button('Bear picks a game');
     // No account known: no "points × 1.5" (only signed in).
     expect(pick).toHaveAccessibleDescription('Games for your age');
-    const list = screen.getByRole('list', { name: 'Courses' });
+    const list = screen.getByRole('list', { name: 'Subjects' });
     expect(pick.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The repeat click of a double tap (e.g. Stop on the screen before) does nothing.
     fireEvent.click(pick, { detail: 2 });
@@ -301,7 +301,7 @@ describe('the mode chain', () => {
     // The keyboard is never held back; a later tap opens the card as usual.
     fireEvent.click(card(), { detail: 0 });
     expect(heading()).toHaveTextContent('What shall we try?');
-    tap('Back to courses');
+    tap('Back');
     settle();
     open();
     untilMaths();
@@ -378,7 +378,7 @@ describe('signed out vs signed in (Peter: no x1.5 without points)', () => {
     localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 7, size: 5 }));
     render(<App />);
     expect(await screen.findByText(note)).toHaveClass('intro');
-    expect(screen.queryByText('Pick a course to start.')).toBeNull();
+    expect(screen.queryByText('Pick a subject to start.')).toBeNull();
     expect(button('Bear picks a game')).toHaveAccessibleDescription('Games for your age');
     open();
     expect(document.querySelector('.pick-note')).toHaveTextContent(note);
@@ -399,7 +399,7 @@ describe('signed out vs signed in (Peter: no x1.5 without points)', () => {
     expect(
       await screen.findByRole('button', { name: /^Bear badge|^No bear badge/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Pick a course to start.')).toBeInTheDocument();
+    expect(screen.getByText('Pick a subject to start.')).toBeInTheDocument();
     expect(screen.queryByText(note)).toBeNull();
     expect(button('Bear picks a game')).toHaveAccessibleDescription(
       'Games for your age, points × 1.5',

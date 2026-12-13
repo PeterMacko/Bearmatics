@@ -80,7 +80,7 @@ describe('menu (AC 1)', () => {
     expect(radios()).toHaveLength(3);
     expect(count()).not.toBeNull();
     fireEvent.click(button('Back'));
-    fireEvent.click(button('Back to courses'));
+    fireEvent.click(button('Back'));
     openTopic('matching-pairs');
     const names = ['6 pictures', '10 pictures', '15 pictures'];
     for (const level of [1, 2, 3]) {
