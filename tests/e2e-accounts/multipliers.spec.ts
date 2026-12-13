@@ -209,7 +209,7 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
 // SCRUM-403: one test per language (each walks 5 topic menus at 2 phone sizes) keeps it short
 // under full-suite load.
 for (const language of ['EN', 'SK'] as const)
-  test(`at 200% text the sign leaves the level number readable (phones, 5 topics, ${language})`, async ({
+  test(`at 200% text the sign leaves the level number readable (phones and desktop, 5 topics, ${language})`, async ({
     page,
   }) => {
     // QA204-02: the badge keeps its px size while text grows; the sign must not cover the digit.
@@ -256,6 +256,7 @@ for (const language of ['EN', 'SK'] as const)
     for (const [width, height] of [
       [390, 844],
       [320, 568],
+      [1366, 900], // SCRUM-408: short rows on wide windows too
     ] as const) {
       await page.setViewportSize({ width, height });
       for (const [topic, top, signCount] of topics) {
