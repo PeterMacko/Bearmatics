@@ -42,7 +42,7 @@ async function startWriting(page: Page, slovak = false) {
   if (slovak) {
     await setLanguage(page, 'Slovenčina', { gear: 'name', close: 'button' });
   }
-  await page.getByRole('button', { name: slovak ? 'Angličtina' : 'English', exact: true }).click();
+  await openTopic(page, 'words');
   await page.getByRole('radio', { name: slovak ? /^Úroveň 3 / : /^Level 3 / }).click();
   await page.getByRole('button', { name: slovak ? /Poďme počúvať/ : /Let’s listen/ }).click();
 }

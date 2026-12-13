@@ -1,19 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMathematics, openSmallMaths } from './support/course';
+import { openMathematics, openMathsLevel, openSmallMaths } from './support/course';
 import { switchLanguage } from './support/language';
 import { answerFor, fillAnswer } from './support/maths';
 import { expectNoHorizontalScroll } from './support/layout';
 
-// SCRUM-141: engine level 0 (count the pictures) is Small maths Level 1; Maths has levels 1-7.
+// SCRUM-141: engine level 0 (count the pictures) is Small maths Level 1. SCRUM-403: today's
+// Maths 1-5 are Add & subtract 1-5, Maths 6-7 are Multiply & divide 1-2.
 async function openCourseLevel(page: Page, level: number) {
   if (level === 0) {
     await openSmallMaths(page);
     await page.getByRole('radio', { name: /^Level 1 · Count the pictures/ }).check();
-  } else {
-    await openMathematics(page);
-    await page.getByRole('radio', { name: new RegExp(`Level ${level} ·`) }).check();
-  }
+  } else await openMathsLevel(page, level);
 }
+const topicTitle = (level: number) => {
+  const topic = level <= 5 ? 'Add & subtract' : 'Multiply & divide';
+  const shown = level <= 5 ? level : level - 5;
+  return shown === 1 ? `${topic} – Bearmatics` : `${topic}, level ${shown} – Bearmatics`;
+};
 
 for (const [level, size] of [0, 1, 2, 3, 4, 5, 6, 7].flatMap((level) =>
   [5, 10, 20].map((size) => [level, size]),
@@ -23,15 +26,9 @@ for (const [level, size] of [0, 1, 2, 3, 4, 5, 6, 7].flatMap((level) =>
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
     await openCourseLevel(page, level);
-    // SCRUM-377: the title names the course menu and the level chosen (Small maths shows engine
-    // level 0 as its Level 1; Maths Level 1 is the menu's own first level, not in the title).
-    await expect(page).toHaveTitle(
-      level === 0
-        ? 'Small maths – Bearmatics'
-        : level === 1
-          ? 'Maths – Bearmatics'
-          : `Maths, level ${level} – Bearmatics`,
-    );
+    // SCRUM-377: the title names the topic menu and the level chosen (Small maths shows engine
+    // level 0 as its Level 1; a menu's own first level is not in the title).
+    await expect(page).toHaveTitle(level === 0 ? 'Small maths – Bearmatics' : topicTitle(level));
     await page.getByRole('radio', { name: `${size} exercises`, exact: true }).check();
     await page.getByRole('button', { name: 'Let’s count' }).click();
     const originalFacts: string[] = [];
