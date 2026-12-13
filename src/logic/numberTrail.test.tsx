@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { seeded } from '../testing/seeded';
 import {
   canStep,
+  fallbackLine,
   generateTrail,
   hasWall,
   isSolved,
@@ -187,6 +188,26 @@ describe('generateTrail (quick shape checks; bulk run in numberTrail.bulk.test.t
       }
     });
   }
+  test('the snake fallback is a full line in all 16 symmetries and directions', () => {
+    for (const size of [4, 6]) {
+      const seen = new Set<string>();
+      for (let symmetry = 0; symmetry < 8; symmetry++) {
+        for (const direction of [0.25, 0.75]) {
+          const values = [(symmetry + 0.5) / 8, direction];
+          const line = fallbackLine(size, () => values.shift() as number);
+          const puzzle = {
+            ...P,
+            size: size as 4 | 6,
+            walls: [],
+            clues: [line[0], line.at(-1) as number],
+          };
+          expect(isSolved(puzzle, line)).toBe(true);
+          seen.add(line.join(','));
+        }
+      }
+      expect(seen.size).toBe(8); // snakes are symmetric in pairs: 8 different lines
+    }
+  });
   test('works with Math.random by default', () => {
     const p = generateTrail(12);
     expect(isSolved(p, p.solution)).toBe(true);

@@ -45,16 +45,24 @@ export function isNeighbour(size: number, a: number, b: number): boolean {
   return (ra === rb && Math.abs(ca - cb) === 1) || (ca === cb && Math.abs(ra - rb) === 1);
 }
 
-/** The side-by-side squares of `square` (no walls considered). */
-function gridNeighbours(size: number, square: number): number[] {
-  const r = Math.floor(square / size);
-  const c = square % size;
-  const out: number[] = [];
-  if (r > 0) out.push(square - size);
-  if (r < size - 1) out.push(square + size);
-  if (c > 0) out.push(square - 1);
-  if (c < size - 1) out.push(square + 1);
-  return out;
+/** The side-by-side squares of `square` (no walls considered); cached per board size. */
+const neighbourCache = new Map<number, readonly (readonly number[])[]>();
+function gridNeighbours(size: number, square: number): readonly number[] {
+  let lists = neighbourCache.get(size);
+  if (!lists) {
+    lists = Array.from({ length: size * size }, (_, s) => {
+      const r = Math.floor(s / size);
+      const c = s % size;
+      const out: number[] = [];
+      if (r > 0) out.push(s - size);
+      if (r < size - 1) out.push(s + size);
+      if (c > 0) out.push(s - 1);
+      if (c < size - 1) out.push(s + 1);
+      return out;
+    });
+    neighbourCache.set(size, lists);
+  }
+  return lists[square];
 }
 
 /** The number on a square (1..N) or null. */
@@ -116,7 +124,7 @@ export function isSolved(puzzle: TrailPuzzle, line: readonly number[]): boolean 
 // Generator
 
 /** Step budget of one line search before it restarts, and the restart cap. */
-const LINE_STEP_BUDGET = 4000;
+const LINE_STEP_BUDGET = 300;
 const LINE_RESTARTS = 40;
 
 const pick = (n: number, random: () => number) => Math.min(n - 1, Math.floor(random() * n));
@@ -192,8 +200,8 @@ function searchLine(size: number, random: () => number): number[] | null {
   return dfs() ? path : null;
 }
 
-/** Deterministic fallback: a snake (boustrophedon) line under a random symmetry and direction. */
-function fallbackLine(size: number, random: () => number): number[] {
+/** Deterministic fallback (exported for tests): a snake (boustrophedon) line under a random symmetry and direction. */
+export function fallbackLine(size: number, random: () => number): number[] {
   const snake: number[] = [];
   for (let r = 0; r < size; r++) {
     for (let i = 0; i < size; i++) snake.push(r * size + (r % 2 === 0 ? i : size - 1 - i));
@@ -211,13 +219,18 @@ function fallbackLine(size: number, random: () => number): number[] {
   return random() < 0.5 ? line : line.reverse();
 }
 
+/** Generator counters (for tests and reports): line-search restarts and snake fallbacks. */
+export const trailGeneratorStats = { restarts: 0, fallbacks: 0 };
+
 /** A random line through every square (bounded: restarts with a cap, then the fallback). */
 export function randomFullLine(size: number, random: () => number = Math.random): number[] {
   for (let attempt = 0; attempt < LINE_RESTARTS; attempt++) {
     const line = searchLine(size, random);
     // A random direction: the search's start is uniform, its end is not, so this adds variety.
     if (line) return random() < 0.5 ? line : line.reverse();
+    trailGeneratorStats.restarts++;
   }
+  trailGeneratorStats.fallbacks++;
   return fallbackLine(size, random);
 }
 
