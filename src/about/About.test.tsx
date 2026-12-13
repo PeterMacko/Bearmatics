@@ -2,11 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
 import { copy } from '../i18n';
-import { MATH_LEVELS, SMALL_MATH_LEVELS } from '../courses';
 import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
 import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
-import AboutPage from './AboutPage';
+import AboutPage, { treeLevelName } from './AboutPage';
 import { aboutCopy, SHOTS } from './aboutCopy';
 import { aboutHref, aboutRoute, browserLanguage } from './aboutRoute';
 
@@ -127,40 +126,38 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
-  it('names every level exactly as the app does', () => {
+  it('names every level exactly as the app does, in the menu tree (SCRUM-403)', () => {
     render(<AboutPage language={language} />);
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
-    for (const { value, shown } of [...SMALL_MATH_LEVELS, ...MATH_LEVELS])
-      expect(items).toContain(`${t.level} ${shown}: ${t.levels[value]} (${a.levelDetails[value]})`);
-    // SCRUM-395: + Pokémon names 4-5.
-    for (const value of [1, 2, 3, 4, 5] as const)
-      expect(items).toContain(`${t.level} ${value}: ${t.englishLevels[value]}`);
-    // SCRUM-262: Logic, level 1.
-    expect(items).toContain(`${t.level} 1: ${t.logicLevels[1]} (${a.logicDetail})`);
-    // SCRUM-289: Logic, level 2 (stones).
-    expect(items).toContain(`${t.level} 2: ${t.logicLevels[2]} (${a.logicDetail2})`);
-    // SCRUM-299: Logic, levels 3-5 (picture patterns).
-    expect(items).toContain(`${t.level} 3: ${t.logicLevels[3]} (${a.logicDetail3})`);
-    expect(items).toContain(`${t.level} 4: ${t.logicLevels[4]} (${a.logicDetail4})`);
-    expect(items).toContain(`${t.level} 5: ${t.logicLevels[5]} (${a.logicDetail5})`);
-    // SCRUM-324: Logic, levels 6-8 (Pexeso / Matching pairs).
-    for (const shown of [6, 7, 8] as const)
-      expect(items).toContain(
-        `${t.level} ${shown}: ${t.logicLevels[shown]} (${a.pexesoDetails[shown]})`,
-      );
-    // SCRUM-241: Word search, levels 1-3 with their About details.
-    for (const value of [1, 2, 3] as const)
-      expect(items).toContain(
-        `${t.level} ${value}: ${t.searchLevels[value]} (${a.searchDetails[value]})`,
-      );
-    for (const course of [
-      t.smallCourse,
-      t.logicCourse,
-      t.mathCourse,
-      t.englishCourse,
-      t.searchCourse,
-    ])
-      expect(screen.getByText(course, { selector: 'strong' })).toBeInTheDocument();
+    // All 26 games, numbered as their topic's level menu shows them.
+    for (const game of ALL_GAMES) {
+      const detail = (a.topicDetails[game.topic] as Partial<Record<number, string>>)[game.shown];
+      const name = treeLevelName(language, game.topic, game);
+      expect(items).toContain(`${t.level} ${game.shown}: ${name}${detail ? ` (${detail})` : ''}`);
+    }
+    // The 4 approved renames, not the old names.
+    expect(items).toContain(
+      `${t.level} 1: ${t.tree.levels['what-comes-next'][1]} (${a.topicDetails['what-comes-next'][1]})`,
+    );
+    expect(items).toContain(
+      `${t.level} 3: ${t.tree.levels['matching-pairs'][3]} (${a.topicDetails['matching-pairs'][3]})`,
+    );
+    expect(items).toContain(`${t.level} 2: ${t.tree.levels['pokemon-names'][2]}`);
+    // Small maths and the maths topics: the app's level names (engine levels 0, 8, 9, 1-7).
+    expect(items).toContain(`${t.level} 2: ${t.levels[8]} (${a.topicDetails['small-maths'][2]})`);
+    expect(items).toContain(
+      `${t.level} 2: ${t.levels[7]} (${a.topicDetails['multiply-divide'][2]})`,
+    );
+    // Subjects, then their topics, in Home / tree order.
+    const strong = [...document.querySelectorAll('.about-courses strong')].map(
+      (s) => s.textContent,
+    );
+    expect(strong).toEqual(
+      MENU_TREE.flatMap((s) => [
+        t.tree.subjects[s.id].name,
+        ...s.topics.map((topic) => t.tree.topics[topic.id].name),
+      ]),
+    );
   });
 
   it('SCRUM-289 / SCRUM-299: the privacy list says the device remembers the Logic demos were seen', () => {
@@ -418,26 +415,19 @@ describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
   it.each([
     [
       'en',
-      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game). The subjects and their topics: Maths (Small maths, Add & subtract, Multiply & divide), Logic (Honey hunt, What comes next?, Word search), Memory (Matching pairs, Pokémon names) and English (Words).',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
     ],
     [
       'sk',
-      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra). Predmety a ich témy: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie a delenie), Logika (Cesta k medu, Čo príde ďalej?, Osemsmerovka), Pamäť (Pexeso, Mená Pokémonov) a Angličtina (Slovíčka).',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
     ],
-  ] as const)('%s: the tree passage opens "How a lesson works"', (language, line) => {
+  ] as const)('%s: the path through the tree opens "How a lesson works"', (language, line) => {
     expect(aboutCopy[language].lesson[0]).toBe(line);
-    // The passage uses the app's own subject and topic names, in tree order.
-    const { subjects, topics } = copy[language].tree;
-    const names = MENU_TREE.flatMap((s) => [
-      subjects[s.id].name,
-      ...s.topics.map((t) => topics[t.id].name),
-    ]);
-    let from = 0;
-    for (const name of names) {
-      const at = line.indexOf(name, from);
-      expect(at, name).toBeGreaterThanOrEqual(0);
-      from = at + name.length;
-    }
+    render(<AboutPage language={language} />);
+    // The tree's own intro, right above the subject list.
+    expect(screen.getByText(aboutCopy[language].treeIntro).nextElementSibling).toHaveClass(
+      'about-courses',
+    );
   });
 
   it('the points line names the harder levels by topic (same rule as the multiplier table)', () => {

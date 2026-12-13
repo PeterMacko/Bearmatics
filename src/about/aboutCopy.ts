@@ -43,45 +43,56 @@ export const aboutCopy = {
     languages: 'Language / Jazyk',
     play: "Let's play",
     opensFull: '(full size, opens in a new tab)',
-    coursesTitle: 'Courses',
-    smallLead: 'with pictures for the youngest',
-    logicLead: 'think ahead, plan the way, find what comes next and find the pairs',
-    logicDetail: 'plan the way with arrows, up to 4 steps',
-    logicDetail2: 'stones stand in the way: find the free way, up to 6 steps',
-    logicDetail3: 'two pictures take turns: pick the picture that comes next',
-    logicDetail4:
-      'a row of 2 or 3 pictures with a gap at the end or inside: pick the missing picture',
-    logicDetail5:
-      'groups that grow or shrink by one, or an arrow that turns a quarter turn: pick what comes next',
-    // SCRUM-324: Levels 6-8 Pexeso (Matching pairs).
-    pexesoDetails: {
-      6: 'a memory game with 6 pictures, 12 cards: turn two cards at a time and find the pairs',
-      7: '10 pictures, 20 cards',
-      8: '15 pictures, 30 cards',
+    // SCRUM-403: the menu tree; level names come from the app (src/i18n/menuTree.ts and the
+    // course copy), details are the short explanations in brackets after each level name.
+    coursesTitle: 'Subjects and topics',
+    treeIntro:
+      'The home screen shows four subjects. Each subject has its topics, and each topic its levels:',
+    topicLeads: {
+      'small-maths': 'with pictures for the youngest',
+      words: '21 school words spoken in a British voice',
+      'pokemon-names': 'the names of 15 Pokémon',
     },
-    englishLead: '21 school words spoken in a British voice, and the names of 15 Pokémon',
-    searchLead: 'find the English school words in a grid of letters',
-    searchDetails: {
-      1: 'the words are listed below the grid; they go left to right or top to bottom',
-      2: 'listen to the words, then find them',
-      3: 'words also go backwards and diagonally',
-    },
-    levelDetails: {
-      0: 'add up to 6',
-      8: 'take pictures out of a basket, up to 6',
-      9: 'add two dice, results 7–12',
-      1: 'up to 10',
-      2: 'add and subtract up to 10',
-      3: 'up to 20',
-      4: 'up to 20',
-      5: 'up to 100',
-      6: 'multiply with 1–5',
-      7: 'multiply and divide with 1–10',
+    topicDetails: {
+      'small-maths': {
+        1: 'add up to 6',
+        2: 'take pictures out of a basket, up to 6',
+        3: 'add two dice, results 7–12',
+      },
+      'add-subtract': {
+        1: 'up to 10',
+        2: 'add and subtract up to 10',
+        3: 'up to 20',
+        4: 'up to 20',
+        5: 'up to 100',
+      },
+      'multiply-divide': { 1: 'multiply with 1–5', 2: 'multiply and divide with 1–10' },
+      'honey-hunt': {
+        1: 'plan the way with arrows, up to 4 steps',
+        2: 'stones stand in the way: find the free way, up to 6 steps',
+      },
+      'what-comes-next': {
+        1: 'two pictures take turns: pick the picture that comes next',
+        2: 'a row of 2 or 3 pictures with a gap at the end or inside: pick the missing picture',
+        3: 'groups that grow or shrink by one, or an arrow that turns a quarter turn: pick what comes next',
+      },
+      'word-search': {
+        1: 'the words are listed below the grid; they go left to right or top to bottom',
+        2: 'listen to the words, then find them',
+        3: 'words also go backwards and diagonally',
+      },
+      'matching-pairs': {
+        1: '12 cards: turn two cards at a time and find the pairs',
+        2: '20 cards',
+        3: '30 cards',
+      },
+      'pokemon-names': {},
+      words: {},
     },
     lessonTitle: 'How a lesson works',
     lesson: [
       // SCRUM-403: the menu tree (Home → subject → topic → levels).
-      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game). The subjects and their topics: Maths (Small maths, Add & subtract, Multiply & divide), Logic (Honey hunt, What comes next?, Word search), Memory (Matching pairs, Pokémon names) and English (Words).',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
       // SCRUM-308: the age badge in the level menus.
       'Every level in the level menu shows a suggested age, for example 5–7. It is only a guide: every level can always be chosen.',
       // SCRUM-309
@@ -193,43 +204,53 @@ export const aboutCopy = {
     languages: 'Language / Jazyk',
     play: 'Poď hrať',
     opensFull: '(plná veľkosť, otvorí sa na novej karte)',
-    coursesTitle: 'Kurzy',
-    smallLead: 's obrázkami pre najmenších',
-    logicLead: 'mysli dopredu, naplánuj cestu, nájdi, čo príde ďalej, a nájdi dvojice',
-    logicDetail: 'naplánuj cestu šípkami, najviac 4 kroky',
-    logicDetail2: 'v ceste stoja kamene: nájdi voľnú cestu, najviac 6 krokov',
-    logicDetail3: 'dva obrázky sa striedajú: vyber obrázok, ktorý príde ďalej',
-    logicDetail4:
-      'rad 2 alebo 3 obrázkov s medzerou na konci alebo vnútri: vyber obrázok, ktorý chýba',
-    logicDetail5:
-      'skupiny, ktoré rastú alebo sa zmenšujú o jeden, alebo šípka, ktorá sa otočí o štvrť otáčky: vyber, čo príde ďalej',
-    pexesoDetails: {
-      6: 'pexeso so 6 obrázkami, 12 kariet: otáčaj vždy dve karty a nájdi dvojice',
-      7: '10 obrázkov, 20 kariet',
-      8: '15 obrázkov, 30 kariet',
+    coursesTitle: 'Predmety a témy',
+    treeIntro:
+      'Na úvodnej obrazovke sú štyri predmety. Každý predmet má svoje témy a každá téma svoje úrovne:',
+    topicLeads: {
+      'small-maths': 's obrázkami pre najmenších',
+      words: '21 slov zo školy v britskej výslovnosti',
+      'pokemon-names': 'mená 15 Pokémonov',
     },
-    englishLead: '21 slov zo školy v britskej výslovnosti a mená 15 Pokémonov',
-    searchLead: 'nájdi anglické slová zo školy v mriežke písmen',
-    searchDetails: {
-      1: 'slová sú pod mriežkou; idú zľava doprava alebo zhora nadol',
-      2: 'vypočuj si slová a potom ich nájdi',
-      3: 'slová idú aj odzadu a šikmo',
-    },
-    levelDetails: {
-      0: 'sčítanie s obrázkami do 6',
-      8: 'vyber obrázky z košíka, do 6',
-      9: 'dve kocky, výsledok 7 až 12',
-      1: 'do 10',
-      2: 'sčítanie a odčítanie do 10',
-      3: 'do 20',
-      4: 'do 20',
-      5: 'do 100',
-      6: 'násobenie číslami 1–5',
-      7: 'násobenie a delenie číslami 1–10',
+    topicDetails: {
+      'small-maths': {
+        1: 'sčítanie s obrázkami do 6',
+        2: 'vyber obrázky z košíka, do 6',
+        3: 'dve kocky, výsledok 7 až 12',
+      },
+      'add-subtract': {
+        1: 'do 10',
+        2: 'sčítanie a odčítanie do 10',
+        3: 'do 20',
+        4: 'do 20',
+        5: 'do 100',
+      },
+      'multiply-divide': { 1: 'násobenie číslami 1–5', 2: 'násobenie a delenie číslami 1–10' },
+      'honey-hunt': {
+        1: 'naplánuj cestu šípkami, najviac 4 kroky',
+        2: 'v ceste stoja kamene: nájdi voľnú cestu, najviac 6 krokov',
+      },
+      'what-comes-next': {
+        1: 'dva obrázky sa striedajú: vyber obrázok, ktorý príde ďalej',
+        2: 'rad 2 alebo 3 obrázkov s medzerou na konci alebo vnútri: vyber obrázok, ktorý chýba',
+        3: 'skupiny, ktoré rastú alebo sa zmenšujú o jeden, alebo šípka, ktorá sa otočí o štvrť otáčky: vyber, čo príde ďalej',
+      },
+      'word-search': {
+        1: 'slová sú pod mriežkou; idú zľava doprava alebo zhora nadol',
+        2: 'vypočuj si slová a potom ich nájdi',
+        3: 'slová idú aj odzadu a šikmo',
+      },
+      'matching-pairs': {
+        1: '12 kariet: otáčaj vždy dve karty a nájdi dvojice',
+        2: '20 kariet',
+        3: '30 kariet',
+      },
+      'pokemon-names': {},
+      words: {},
     },
     lessonTitle: 'Ako prebieha lekcia',
     lesson: [
-      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra). Predmety a ich témy: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie a delenie), Logika (Cesta k medu, Čo príde ďalej?, Osemsmerovka), Pamäť (Pexeso, Mená Pokémonov) a Angličtina (Slovíčka).',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
       'Každá úroveň v ponuke úrovní ukazuje odporúčaný vek, napríklad 5–7. Je to len pomôcka: vybrať sa dá vždy každá úroveň.',
       'Alebo nech vyberie medveď: „Medveď vyberie hru“ sa raz opýta na vek dieťaťa (5, 6, 7, 8 alebo 9+) a potom ponúka jednu náhodnú hru pre tento vek za druhou, nikdy nie tú istú dvakrát po sebe. „Vyber inú“ ukáže inú hru; tam si dieťa vyberie aj 5, 10 alebo 20 príkladov. S prihlásením dávajú tieto lekcie 1,5-násobok bodov, navyše k dennému pravidlu nižšie.',
       'Odpoveď napíš číselníkom na obrazovke alebo klávesnicou. Nesprávnu odpoveď môžeš skúsiť znova.',
