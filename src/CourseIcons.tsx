@@ -226,6 +226,72 @@ function WhatNextIcon() {
   );
 }
 
+/**
+ * SCRUM-413: Number trail: a 3×3 grid of slate tiles with a winding coral line through every
+ * tile and the two number dots “1” and “2” at its ends.
+ */
+function NumberTrailIcon() {
+  const at = (i: number) => 12 + i * 20;
+  const tiles = [0, 1, 2].flatMap((row) => [0, 1, 2].map((col) => [col, row] as const));
+  // A snake through all 9 tiles: top row left to right, middle back, bottom again.
+  const line = [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [2, 1],
+    [1, 1],
+    [0, 1],
+    [0, 2],
+    [1, 2],
+    [2, 2],
+  ]
+    .map(([c, r]) => `${at(c)} ${at(r)}`)
+    .join(' L');
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      {tiles.map(([c, r]) => (
+        <rect
+          key={`${c}-${r}`}
+          x={at(c) - 9}
+          y={at(r) - 9}
+          width="18"
+          height="18"
+          rx="4"
+          fill="#4f5d86"
+        />
+      ))}
+      <path
+        d={`M${line}`}
+        fill="none"
+        stroke="#ff7f6e"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {(
+        [
+          [0, 0, '1'],
+          [2, 2, '2'],
+        ] as const
+      ).map(([c, r, n]) => (
+        <g key={n}>
+          <circle cx={at(c)} cy={at(r)} r="7" fill="#fffdf8" stroke="#ff7f6e" strokeWidth="2" />
+          <text
+            x={at(c)}
+            y={at(r) + 3.6}
+            fontSize="10"
+            fontWeight="700"
+            fill="#2e3550"
+            textAnchor="middle"
+          >
+            {n}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** SCRUM-403: Matching pairs: two pink cards, each with the same heart. */
 function MatchingPairsIcon() {
   const heart = 'M0 4.5c-3-4.6-9-2.4-9 2 0 4 5 7.4 9 10.5 4-3.1 9-6.5 9-10.5 0-4.4-6-6.6-9-2z';
@@ -295,6 +361,7 @@ export const TOPIC_ICONS: Record<Topic, () => ReactElement> = {
   'honey-hunt': LogicIcon,
   'what-comes-next': WhatNextIcon,
   'word-search': WordSearchIcon,
+  'number-trail': NumberTrailIcon,
   'matching-pairs': MatchingPairsIcon,
   'pokemon-names': NameTagIcon,
   words: EnglishIcon,

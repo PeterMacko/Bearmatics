@@ -51,6 +51,7 @@ export const menuTreeCopy = {
           name: wordsearchCopy.en.searchCourse,
           line: wordsearchCopy.en.searchCourseDetail,
         },
+        'number-trail': { name: 'Number trail', line: 'Draw one line through the numbers' },
         'matching-pairs': { name: 'Matching pairs', line: pairsEn },
         'pokemon-names': { name: 'Pokémon names', line: 'Which Pokémon is it? Tap its name' },
         words: { name: 'Words', line: 'Listen, choose and write English words' },
@@ -88,6 +89,7 @@ export const menuTreeCopy = {
           name: wordsearchCopy.sk.searchCourse,
           line: wordsearchCopy.sk.searchCourseDetail,
         },
+        'number-trail': { name: 'Číselná cestička', line: 'Nakresli jednu čiaru cez čísla' },
         'matching-pairs': { name: 'Pexeso', line: pairsSk },
         'pokemon-names': {
           name: 'Mená Pokémonov',

@@ -46,7 +46,7 @@ const rows = () =>
   });
 
 for (const language of ['en', 'sk'] as const)
-  test(`all 26 level rows in the 9 topic menus show their age badge and screen-reader text (${language})`, async () => {
+  test(`all 30 level rows in the 10 topic menus show their age badge and screen-reader text (${language})`, async () => {
     server(false);
     render(<App />);
     await act(async () => {});
@@ -83,7 +83,7 @@ for (const language of ['en', 'sk'] as const)
       back(t.account.back);
       back(t.account.back);
     }
-    expect(seen).toBe(26);
+    expect(seen).toBe(30);
   });
 
 test('with the age badge the multiplier signs, their screen-reader text and level choice are unchanged', async () => {

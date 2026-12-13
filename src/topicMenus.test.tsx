@@ -43,7 +43,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
       ['pokemon-names:1', t.tree.levels['pokemon-names'][1]],
       ['pokemon-names:2', t.tree.levels['pokemon-names'][2]],
     ]);
-    expect(ALL_GAMES).toHaveLength(26);
+    expect(ALL_GAMES).toHaveLength(30);
     for (const g of ALL_GAMES) {
       const course = COURSE_MENU[g.course](t);
       const today = course.levels.find((l) => l.shown === g.courseLevel)!;
@@ -82,6 +82,37 @@ test('the renamed names verbatim', () => {
   ]);
   expect(names('en', 'pokemon-names')).toEqual(['2 names|', '4 names|']);
   expect(names('sk', 'pokemon-names')).toEqual(['2 mená|', '4 mená|']);
+});
+
+test('Number trail: levels 1-4 = Logic 9-12, named and detailed from the Logic copy (SCRUM-413)', () => {
+  const menu = (language: 'en' | 'sk') =>
+    topicMenu(copy[language], 'number-trail').levels.map(
+      (l) => `${l.shown}=${l.value} ${l.title}|${l.detail}`,
+    );
+  expect(menu('en')).toEqual([
+    '1=9 4×4|Small board',
+    '2=10 4×4 with walls|Small board',
+    '3=11 6×6|Big board',
+    '4=12 6×6 with walls|Big board',
+  ]);
+  expect(menu('sk')).toEqual([
+    '1=9 4×4|Malá tabuľa',
+    '2=10 4×4 so stenami|Malá tabuľa',
+    '3=11 6×6|Veľká tabuľa',
+    '4=12 6×6 so stenami|Veľká tabuľa',
+  ]);
+  const heading = topicMenu(copy.en, 'number-trail').heading;
+  expect(heading).toEqual({
+    eyebrow: 'Logic',
+    title: 'Number trail',
+    intro: 'Draw one line through the numbers',
+  });
+  expect(topicMenu(copy.sk, 'number-trail').heading.title).toBe('Číselná cestička');
+  // One puzzle per lesson: no count and no Cards choice (SCRUM-413 choice 1).
+  const logic = topicMenu(copy.en, 'number-trail');
+  expect([9, 10, 11, 12].map((l) => logic.withoutSize?.(l))).toEqual([true, true, true, true]);
+  expect([9, 10, 11, 12].map((l) => logic.withCards?.(l))).toEqual([false, false, false, false]);
+  expect([6, 7, 8].map((l) => logic.withCards?.(l))).toEqual([true, true, true]);
 });
 
 test('Small maths keeps its engine levels 0/8/9 behind levels 1-3', () => {

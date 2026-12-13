@@ -22,44 +22,46 @@ const TABLE = [
   ['logic', 'honey-hunt', 'logic', [1, 2]],
   ['logic', 'what-comes-next', 'logic', [3, 4, 5]],
   ['logic', 'word-search', 'wordsearch', [1, 2, 3]],
+  // SCRUM-413: Number trail, Logic engine levels 9-12.
+  ['logic', 'number-trail', 'logic', [9, 10, 11, 12]],
   ['memory', 'matching-pairs', 'logic', [6, 7, 8]],
   ['memory', 'pokemon-names', 'english', [4, 5]],
   ['english', 'words', 'english', [1, 2, 3]],
 ] as const;
 
 describe('the menu tree (SCRUM-403)', () => {
-  test('4 subjects in Home order, 9 topics, 26 games, as the approved table', () => {
+  test('4 subjects in Home order, 10 topics, 30 games, as the approved table (SCRUM-413: +Number trail)', () => {
     expect(SUBJECTS).toEqual(['maths', 'logic', 'memory', 'english']);
     expect(TOPICS).toEqual(TABLE.map(([, topic]) => topic));
-    expect(ALL_GAMES).toHaveLength(26);
+    expect(ALL_GAMES).toHaveLength(30);
     expect(ALL_GAMES).toEqual(
       TABLE.flatMap(([subject, topic, course, levels]) =>
         levels.map((courseLevel, i) => ({ subject, topic, shown: i + 1, course, courseLevel })),
       ),
     );
-    expect(MENU_TREE.map((s) => s.topics.length)).toEqual([3, 3, 2, 1]);
+    expect(MENU_TREE.map((s) => s.topics.length)).toEqual([3, 4, 2, 1]);
   });
 
   test('every course level of today is in the tree exactly once', () => {
     const today = {
       small: [1, 2, 3],
       math: [1, 2, 3, 4, 5, 6, 7],
-      logic: [1, 2, 3, 4, 5, 6, 7, 8],
+      logic: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       english: [1, 2, 3, 4, 5],
       wordsearch: [1, 2, 3],
     } as const;
     const keys = ALL_GAMES.map((g) => `${g.course}:${g.courseLevel}`);
-    expect(new Set(keys).size).toBe(26);
+    expect(new Set(keys).size).toBe(30);
     expect(keys.sort()).toEqual(
       Object.entries(today)
         .flatMap(([course, levels]) => levels.map((l) => `${course}:${l}`))
         .sort(),
     );
     // No game twice by its new key either.
-    expect(new Set(ALL_GAMES.map((g) => `${g.topic}:${g.shown}`)).size).toBe(26);
+    expect(new Set(ALL_GAMES.map((g) => `${g.topic}:${g.shown}`)).size).toBe(30);
   });
 
-  test('the mapping works both ways for all 26 games', () => {
+  test('the mapping works both ways for all 30 games', () => {
     for (const g of ALL_GAMES) {
       expect(topicGame(g.course, g.courseLevel)).toEqual({ topic: g.topic, shown: g.shown });
       expect(courseGame(g.topic, g.shown)).toEqual({ course: g.course, shown: g.courseLevel });
@@ -68,7 +70,9 @@ describe('the menu tree (SCRUM-403)', () => {
     expect(topicGame('english', 5)).toEqual({ topic: 'pokemon-names', shown: 2 });
     expect(topicGame('math', 6)).toEqual({ topic: 'multiply-divide', shown: 1 });
     expect(courseGame('what-comes-next', 1)).toEqual({ course: 'logic', shown: 3 });
-    expect(topicGame('logic', 9)).toBeUndefined();
+    expect(topicGame('logic', 9)).toEqual({ topic: 'number-trail', shown: 1 });
+    expect(courseGame('number-trail', 4)).toEqual({ course: 'logic', shown: 12 });
+    expect(topicGame('logic', 13)).toBeUndefined();
     expect(topicGame('small', 0)).toBeUndefined();
     expect(courseGame('words', 4)).toBeUndefined();
     expect(courseGame('honey-hunt', 0)).toBeUndefined();
@@ -84,7 +88,14 @@ describe('the menu tree (SCRUM-403)', () => {
       expect(subjectOf(topic)).toBe(subject);
       expect(topicLevels(topic)).toEqual(levels.map((_, i) => i + 1));
     }
-    expect(subjectTopics('logic')).toEqual(['honey-hunt', 'what-comes-next', 'word-search']);
+    expect(subjectOf('number-trail')).toBe('logic');
+    expect(topicLevels('number-trail')).toEqual([1, 2, 3, 4]);
+    expect(subjectTopics('logic')).toEqual([
+      'honey-hunt',
+      'what-comes-next',
+      'word-search',
+      'number-trail',
+    ]);
     expect(subjectTopics('memory')).toEqual(['matching-pairs', 'pokemon-names']);
     expect(subjectTopics('english')).toEqual(['words']);
   });
@@ -97,6 +108,7 @@ describe('the menu tree (SCRUM-403)', () => {
       'honey-hunt': [5, 9],
       'what-comes-next': [5, 8],
       'word-search': [5, 9],
+      'number-trail': [5, 9],
       'matching-pairs': [5, 9],
       'pokemon-names': [5, 8],
       words: [5, 9],
@@ -136,6 +148,7 @@ describe('the menu tree copy (SCRUM-403, approved verbatim)', () => {
         line: 'Find the picture that comes next or is missing',
       },
       'word-search': { name: 'Word search', line: 'Find English words hidden among the letters' },
+      'number-trail': { name: 'Number trail', line: 'Draw one line through the numbers' },
       'matching-pairs': { name: 'Matching pairs', line: 'Turn two cards and find the pairs' },
       'pokemon-names': { name: 'Pokémon names', line: 'Which Pokémon is it? Tap its name' },
       words: { name: 'Words', line: 'Listen, choose and write English words' },
@@ -173,6 +186,7 @@ describe('the menu tree copy (SCRUM-403, approved verbatim)', () => {
         line: 'Nájdi obrázok, ktorý príde ďalej alebo chýba',
       },
       'word-search': { name: 'Osemsmerovka', line: 'Nájdi anglické slová skryté medzi písmenami' },
+      'number-trail': { name: 'Číselná cestička', line: 'Nakresli jednu čiaru cez čísla' },
       'matching-pairs': { name: 'Pexeso', line: 'Otoč dve karty a nájdi dvojice' },
       'pokemon-names': { name: 'Mená Pokémonov', line: 'Ktorý Pokémon to je? Ťukni na jeho meno' },
       words: { name: 'Slovíčka', line: 'Počúvaj, vyber a napíš anglické slová' },
@@ -190,5 +204,24 @@ describe('the menu tree copy (SCRUM-403, approved verbatim)', () => {
       expect(Object.keys(copy[lang].tree.subjects)).toEqual(SUBJECTS);
       expect(Object.keys(copy[lang].tree.topics)).toEqual(TOPICS);
     }
+  });
+});
+
+describe('Number trail in the Logic menu (SCRUM-413 AC1)', () => {
+  test('levels 1-4 named 4×4 / 4×4 with walls / 6×6 / 6×6 with walls, ages 5-6, 5-7, 5-8, 6-9', () => {
+    const names = (lang: 'en' | 'sk') =>
+      [9, 10, 11, 12].map((level) => copy[lang].logicLevels[level as 9]);
+    expect(names('en')).toEqual(['4×4', '4×4 with walls', '6×6', '6×6 with walls']);
+    expect(names('sk')).toEqual(['4×4', '4×4 so stenami', '6×6', '6×6 so stenami']);
+    const details = (lang: 'en' | 'sk') =>
+      [9, 10, 11, 12].map((level) => copy[lang].logicDetails[level as 9]);
+    expect(details('en')).toEqual(['Small board', 'Small board', 'Big board', 'Big board']);
+    expect(details('sk')).toEqual(['Malá tabuľa', 'Malá tabuľa', 'Veľká tabuľa', 'Veľká tabuľa']);
+    expect([1, 2, 3, 4].map((shown) => ageRange('number-trail', shown))).toEqual([
+      { from: 5, to: 6 },
+      { from: 5, to: 7 },
+      { from: 5, to: 8 },
+      { from: 6, to: 9 },
+    ]);
   });
 });

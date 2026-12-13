@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
 import { copy } from '../i18n';
-import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
+import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS, type Topic } from '../menuTree';
 import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
 import { topicLevelName } from '../topicMenus';
@@ -141,7 +141,9 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     // All 26 games, numbered and named as their topic's level menu shows them (the app's own
     // source, src/topicMenus.ts, review L6).
     for (const game of ALL_GAMES) {
-      const detail = (a.topicDetails[game.topic] as Partial<Record<number, string>>)[game.shown];
+      const detail = ((a.topicDetails as Partial<Record<Topic, Partial<Record<number, string>>>>)[
+        game.topic
+      ] ?? {})[game.shown];
       const name = topicLevelName(t, game.topic, game.shown);
       expect(name).not.toBe('');
       expect(items).toContain(`${t.level} ${game.shown}: ${name}${detail ? ` (${detail})` : ''}`);

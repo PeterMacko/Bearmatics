@@ -12,8 +12,13 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
   test('the static menu props of every course (DOM-visible differences kept)', () => {
     const shape = Object.fromEntries(
       Object.entries(COURSE_MENU).map(([course, menu]) => {
-        const { levels, withoutSize, ...rest } = menu(t) as ReturnType<typeof COURSE_MENU.logic>;
-        return [course, { ...rest, levels: levels.length, withoutSize: !!withoutSize }];
+        const { levels, withoutSize, withCards, ...rest } = menu(t) as ReturnType<
+          typeof COURSE_MENU.logic
+        >;
+        return [
+          course,
+          { ...rest, levels: levels.length, withoutSize: !!withoutSize, withCards: !!withCards },
+        ];
       }),
     );
     expect(shape).toEqual({
@@ -21,11 +26,13 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         startLabel: t.start,
         levels: 3,
         withoutSize: false,
+        withCards: false,
       },
       math: {
         startLabel: t.start,
         levels: 7,
         withoutSize: false,
+        withCards: false,
       },
       logic: {
         className: 'selection logic-home',
@@ -33,8 +40,9 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         startType: 'button',
         levelName: 'logic-level',
         sizeName: 'logic-size',
-        levels: 8,
+        levels: 12, // SCRUM-413: + Number trail 9-12
         withoutSize: true,
+        withCards: true,
       },
       english: {
         className: 'selection english-home',
@@ -44,6 +52,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         sizeName: 'english-size',
         levels: 5, // SCRUM-395: + Pokémon names 4-5
         withoutSize: false,
+        withCards: false,
       },
       wordsearch: {
         className: 'selection wordsearch-home',
@@ -53,13 +62,14 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         sizeName: 'search-size',
         levels: 3,
         withoutSize: false,
+        withCards: false,
       },
     });
   });
 
   test('the level lists: value, shown number, name and detail (English has no detail)', () => {
     expect(COURSE_MENU.logic(t).levels).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({
         value: n,
         shown: n,
         title: t.logicLevels[n as 1],
@@ -85,6 +95,10 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     expect(COURSE_MENU.math(t).levels.map((l) => l.value)).toEqual(MATH_LEVELS.map((l) => l.value));
     expect(COURSE_MENU.logic(t).withoutSize!(6)).toBe(true);
     expect(COURSE_MENU.logic(t).withoutSize!(5)).toBe(false);
+    // SCRUM-413: Number trail has no count and no Cards choice.
+    expect(COURSE_MENU.logic(t).withoutSize!(9)).toBe(true);
+    expect(COURSE_MENU.logic(t).withCards!(9)).toBe(false);
+    expect(COURSE_MENU.logic(t).withCards!(6)).toBe(true);
   });
 });
 

@@ -45,6 +45,7 @@ export const MULTIPLIER_ROWS: readonly MultiplierRow[] = [
   ...repeated('words', 1, 2),
   ...repeated('pokemon-names', 1, 1), // SCRUM-395: 2 names
   ...repeated('matching-pairs', 1, 3), // SCRUM-324
+  ...repeated('number-trail', 1, 4), // SCRUM-413
   bonus('small-maths', 3, 3),
   bonus('add-subtract', 4, 5),
   bonus('multiply-divide', 1, 2),

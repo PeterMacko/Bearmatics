@@ -27,8 +27,8 @@ const row = (topic: Topic, shown: number, from: number, to: number): AgeRow => (
 });
 
 /**
- * The approved table (Jira SCRUM-308): one row per game, 26 rows (SCRUM-324: Pexeso; SCRUM-395:
- * Pokémon names). SCRUM-403: keyed by topic + shown level, same values as before (the table
+ * The approved table (Jira SCRUM-308): one row per game, 30 rows (SCRUM-324: Pexeso; SCRUM-395:
+ * Pokémon names; SCRUM-413: Number trail). SCRUM-403: keyed by topic + shown level, same values as before (the table
  * test in levelAges.test.tsx maps every old course row to its row here).
  */
 export const LEVEL_AGES: readonly AgeRow[] = [
@@ -50,6 +50,10 @@ export const LEVEL_AGES: readonly AgeRow[] = [
   row('word-search', 1, 5, 9), // Find the words
   row('word-search', 2, 7, 9), // Listen and find
   row('word-search', 3, 8, 9), // All directions
+  row('number-trail', 1, 5, 6), // 4×4 (SCRUM-413)
+  row('number-trail', 2, 5, 7), // 4×4 with walls
+  row('number-trail', 3, 5, 8), // 6×6
+  row('number-trail', 4, 6, 9), // 6×6 with walls (9 = 9+)
   row('matching-pairs', 1, 5, 9), // 6 pictures (SCRUM-324)
   row('matching-pairs', 2, 5, 9), // 10 pictures
   row('matching-pairs', 3, 5, 9), // 15 pictures

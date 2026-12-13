@@ -13,7 +13,7 @@ import { useSearchLesson, useSearchState } from './wordsearch/useSearchLesson';
 import { useMenuLayout } from './useMenuLayout';
 import { FIRST_SIZE, type MenuState } from './courseMenus';
 import { engineLevel, SMALL_MATH_LEVELS, type Course } from './courses';
-import { courseGame, subjectOf, type Topic } from './menuTree';
+import { courseGame, ONE_GAME_TOPICS, subjectOf, type Topic } from './menuTree';
 import { topicCourse, topicMenu, topicShown, topicValue, type MenuPlace } from './topicMenus';
 import SubjectChoice from './SubjectChoice';
 import { ShownLevelContext } from './lesson/PracticeHeader';
@@ -619,7 +619,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               game={pick.game}
               age={picks.age}
               size={picks.size}
-              showSizes={pick.game.topic !== 'matching-pairs'}
+              showSizes={!ONE_GAME_TOPICS.includes(pick.game.topic)}
               multiplier={nextMultiplier(pick.game)}
               shownAt={pick.shownAt}
               headingRef={menuHeadingRef}

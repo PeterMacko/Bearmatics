@@ -110,8 +110,10 @@ describe('SCRUM-403: all 26 games old -> new keep their ages and multipliers', (
     for (const [course, level, topic, shown] of OLD_TO_NEW)
       expect(topicGame(course, level), `${course} ${level}`).toEqual({ topic, shown });
     expect(OLD_AGES.map(([c, l]) => `${c}:${l}`)).toEqual(OLD_TO_NEW.map(([c, l]) => `${c}:${l}`));
-    expect(ALL_GAMES).toHaveLength(26);
-    expect(LEVEL_AGES).toHaveLength(26);
+    // SCRUM-413: + the 4 new Number trail games (no old game).
+    expect(ALL_GAMES).toHaveLength(30);
+    expect(LEVEL_AGES).toHaveLength(30);
+    expect(ALL_GAMES.filter((g) => g.topic === 'number-trail')).toHaveLength(4);
   });
 
   test.each(OLD_AGES)('%s %i: same age range %i-%i', (course, level, from, to) => {
@@ -147,6 +149,7 @@ describe('SCRUM-403: all 26 games old -> new keep their ages and multipliers', (
       'honey-hunt': '×1 ×1',
       'what-comes-next': '×1 ×1 ×1',
       'word-search': '×1 ×1 ×1',
+      'number-trail': '½/¼ ½/¼ ½/¼ ½/¼',
       'matching-pairs': '½/¼ ½/¼ ½/¼',
       'pokemon-names': '½/¼ ★',
       words: '½/¼ ½/¼ ★',

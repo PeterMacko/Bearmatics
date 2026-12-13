@@ -14,6 +14,7 @@ export type Topic =
   | 'honey-hunt'
   | 'what-comes-next'
   | 'word-search'
+  | 'number-trail'
   | 'matching-pairs'
   | 'pokemon-names'
   | 'words';
@@ -51,6 +52,8 @@ export const MENU_TREE: readonly TreeSubject[] = [
       { id: 'honey-hunt', games: games('logic', 1, 2) },
       { id: 'what-comes-next', games: games('logic', 3, 5) },
       { id: 'word-search', games: games('wordsearch', 1, 3) },
+      // SCRUM-413: Number trail = Logic engine levels 9-12.
+      { id: 'number-trail', games: games('logic', 9, 12) },
     ],
   },
   {
@@ -66,7 +69,13 @@ export const MENU_TREE: readonly TreeSubject[] = [
   },
 ];
 
-/** Every game of the tree in tree order (26), with its subject and topic. */
+/**
+ * SCRUM-413: topics with one game per lesson (no exercise-count choice, also in Bear picks):
+ * Matching pairs and Number trail.
+ */
+export const ONE_GAME_TOPICS: readonly Topic[] = ['matching-pairs', 'number-trail'];
+
+/** Every game of the tree in tree order (30), with its subject and topic. */
 export const ALL_GAMES: readonly (TreeGame & { subject: Subject; topic: Topic })[] =
   MENU_TREE.flatMap((subject) =>
     subject.topics.flatMap((topic) =>

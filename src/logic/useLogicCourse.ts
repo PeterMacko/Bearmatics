@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import { FIRST_SIZE, menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
 import { readCardSet, writeCardSet } from './cardSet';
-import { isPatternLevel, type LogicMenuLevel } from './levels';
+import { isPatternLevel, isTrailLevel, type LogicMenuLevel } from './levels';
 import { isPexesoLevel, type PexesoSet } from './pexeso';
 import { useBearPathLesson, type BearPathState } from './useBearPathLesson';
 import { usePatternLesson, type PatternState } from './usePatternLesson';
@@ -36,6 +36,8 @@ export function useLogicCourse(
     const lessonLevel = pick ? pick.level : level;
     const lessonSize = pick ? pick.size : size;
     // Bear picks has no Cards choice: its Pexeso plays the remembered set.
+    // SCRUM-413: Number trail (levels 9-12): its screen comes in step 2 (SCRUM-417).
+    if (isTrailLevel(lessonLevel)) return;
     if (isPexesoLevel(lessonLevel))
       pexeso.start(lessonLevel, !!pick, pick ? readCardSet() : cardSet);
     else if (isPatternLevel(lessonLevel)) patterns.start(lessonLevel, lessonSize, !!pick);

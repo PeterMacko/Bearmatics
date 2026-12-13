@@ -138,6 +138,7 @@ test('topic age ranges are the from–to of their levels', () => {
     'Honey hunt': '5–9',
     'What comes next?': '5–8',
     'Word search': '5–9',
+    'Number trail': '5–9',
     'Matching pairs': '5–9',
     'Pokémon names': '5–8',
     Words: '5–9',
