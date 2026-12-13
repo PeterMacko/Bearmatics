@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { copy, type Language } from '../i18n';
-import { SMALL_MATH_LEVELS, engineLevel } from '../courses';
-import { MENU_TREE, type Topic, type TreeGame } from '../menuTree';
+import { MENU_TREE, type Topic } from '../menuTree';
+import { topicLevelName } from '../topicMenus';
 import { PrivacyList } from '../account/PrivacyList';
 import { aboutCopy, SHOT_SIZE, type Shot } from './aboutCopy';
 import { aboutHref, appHref } from './aboutRoute';
@@ -11,31 +11,6 @@ const LANGUAGES: { value: Language; name: string; short: string }[] = [
   { value: 'sk', name: 'Slovenčina', short: 'SK' },
   { value: 'en', name: 'English', short: 'EN' },
 ];
-
-/**
- * SCRUM-403: a level's name as its topic's level menu shows it: the 4 approved renames of the
- * tree, otherwise the name it has in its course (one source: the app's copy).
- */
-export function treeLevelName(language: Language, topic: Topic, game: TreeGame): string {
-  const t = copy[language];
-  const renamed = (t.tree.levels as Partial<Record<Topic, Partial<Record<number, string>>>>)[
-    topic
-  ]?.[game.shown];
-  if (renamed) return renamed;
-  const n = game.courseLevel;
-  switch (game.course) {
-    case 'small':
-      return t.levels[engineLevel(SMALL_MATH_LEVELS, n)!];
-    case 'math':
-      return t.levels[n as keyof typeof t.levels];
-    case 'logic':
-      return t.logicLevels[n as keyof typeof t.logicLevels];
-    case 'english':
-      return t.englishLevels[n as keyof typeof t.englishLevels];
-    case 'wordsearch':
-      return t.searchLevels[n as keyof typeof t.searchLevels];
-  }
-}
 
 /**
  * The fixed top bar: logo + Bearmatics (opens the app in the page's language) and the language
@@ -190,7 +165,8 @@ export default function AboutPage({ language }: { language: Language }) {
         <h1>{a.title}</h1>
         <p className="about-intro">{a.intro}</p>
         <p>{a.addresses}</p>
-        <Shots language={language} shots={['course']} />
+        {/* SCRUM-403: Home and a subject's screen, the first two steps of the menu tree. */}
+        <Shots language={language} shots={['course', 'subject']} />
 
         {/* SCRUM-403: the menu tree, subject → topic → levels, in Home order. */}
         <section aria-labelledby="about-courses">
@@ -211,7 +187,8 @@ export default function AboutPage({ language }: { language: Language }) {
                         <ul>
                           {topic.games.map((game) => (
                             <li key={game.shown}>
-                              {t.level} {game.shown}: {treeLevelName(language, topic.id, game)}
+                              {/* SCRUM-403 (review L6): the name its level menu shows, one source. */}
+                              {t.level} {game.shown}: {topicLevelName(t, topic.id, game.shown)}
                               {details[game.shown] && ` (${details[game.shown]})`}
                             </li>
                           ))}
@@ -230,7 +207,7 @@ export default function AboutPage({ language }: { language: Language }) {
               'take-away',
               'logic',
               'patterns',
-              'logic-menu',
+              'matching-pairs-menu',
               'pexeso',
               'english',
               'wordsearch',

@@ -3,12 +3,14 @@ import type { Language } from '../i18n';
 /** Screenshot names: public/about/<language>/<name>.webp (made by scripts/about-screenshots.mjs). */
 export const SHOTS = [
   'course',
+  // SCRUM-403: a subject's screen (Logic and its three topics), next to Home.
+  'subject',
   'small-maths',
   'take-away',
   'logic',
   'patterns',
-  // SCRUM-324: the Logic menu with Levels 6-8 and a Pexeso board.
-  'logic-menu',
+  // SCRUM-324: a Pexeso board; SCRUM-403: the Matching pairs level menu (Memory) with Cards.
+  'matching-pairs-menu',
   'pexeso',
   'english',
   'wordsearch',
@@ -141,12 +143,16 @@ export const aboutCopy = {
     dataLast: 'No ads, no selling or sharing of data. Full details:',
     shots: {
       course: {
-        caption: 'Choosing a course',
-        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button and the five courses Small maths, Logic, Maths, English and Word search.',
+        caption: 'Choosing a subject',
+        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button, the four subjects Maths, Logic, Memory and English, and Games for two.',
+      },
+      subject: {
+        caption: 'A subject and its topics',
+        alt: 'The Logic screen with its three topics Honey hunt, What comes next? and Word search, each with a short line and its suggested ages.',
       },
       'bear-picks': {
         caption: 'Bear picks a game',
-        alt: 'The game the bear picked for a 7-year-old: Maths level 4, Find the missing number, ages 7–9, the star for one and a half times the points and × 1.5, the choice of 5, 10 or 20 exercises and the buttons Play, Choose another, Stop and Change age (7).',
+        alt: 'The game the bear picked for a 7-year-old: Level 3 of Small maths, Up to 12, ages 5–7, the star for one and a half times the points and × 1.5, the choice of 5, 10 or 20 exercises and the buttons Play, Choose another, Stop and Change age (7).',
       },
       'small-maths': {
         caption: 'Small maths: count the pictures',
@@ -164,9 +170,9 @@ export const aboutCopy = {
         caption: 'Logic: what comes next?',
         alt: 'A “What comes next?” level 1 exercise: a row of two pictures taking turns, a dashed question mark place at the end and three pictures to choose from.',
       },
-      'logic-menu': {
-        caption: 'Logic: the levels, with Matching pairs',
-        alt: 'The Logic levels with their suggested ages; Levels 6, 7 and 8 are Matching pairs with 6, 10 and 15 pictures, Level 7 is chosen, and instead of an exercise count there is the Cards choice with Classic chosen.',
+      'matching-pairs-menu': {
+        caption: 'Memory: the Matching pairs levels',
+        alt: 'The Matching pairs levels in Memory, each with its suggested age: Level 1 · 6 pictures, Level 2 · 10 pictures and Level 3 · 15 pictures; Level 2 is chosen, and instead of an exercise count there is the Cards choice with Classic chosen.',
       },
       pexeso: {
         caption: 'Memory: Matching pairs',
@@ -186,7 +192,7 @@ export const aboutCopy = {
       },
       'app-bar': {
         caption: 'Bear badge, points and streak',
-        alt: 'The Maths levels, each with its suggested age; at the top the bear badge with the points and the streak of a test player.',
+        alt: 'The Add & subtract levels in Maths, each with its suggested age; at the top the bear badge with the points and the streak of a test player.',
       },
       leaderboard: {
         caption: 'Leaderboard',
@@ -292,12 +298,16 @@ export const aboutCopy = {
     dataLast: 'Žiadne reklamy, údaje nepredávame ani nezdieľame. Podrobnosti:',
     shots: {
       course: {
-        caption: 'Výber kurzu',
-        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru a päť kurzov Malá matematika, Logika, Matematika, Angličtina a Osemsmerovka.',
+        caption: 'Výber predmetu',
+        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru, štyri predmety Matematika, Logika, Pamäť a Angličtina a Hry pre dvoch.',
+      },
+      subject: {
+        caption: 'Predmet a jeho témy',
+        alt: 'Obrazovka Logiky s jej tromi témami Cesta k medu, Čo príde ďalej? a Osemsmerovka, každá s krátkym popisom a odporúčaným vekom.',
       },
       'bear-picks': {
         caption: 'Medveď vyberie hru',
-        alt: 'Hra, ktorú medveď vybral pre 7-ročné dieťa: Matematika, úroveň 4, Hľadáme chýbajúce číslo, vek 7–9, hviezdička za jeden a pol násobok bodov a × 1,5, výber 5, 10 alebo 20 príkladov a tlačidlá Hrať, Vyber inú, Skončiť a Zmeniť vek (7).',
+        alt: 'Hra, ktorú medveď vybral pre 7-ročné dieťa: úroveň 3 Malej matematiky, Sčítame do 12, vek 5–7, hviezdička za jeden a pol násobok bodov a × 1,5, výber 5, 10 alebo 20 príkladov a tlačidlá Hrať, Vyber inú, Skončiť a Zmeniť vek (7).',
       },
       'small-maths': {
         caption: 'Malá matematika: počítame obrázky',
@@ -315,9 +325,9 @@ export const aboutCopy = {
         caption: 'Logika: čo príde ďalej?',
         alt: 'Príklad z témy „Čo príde ďalej?“, úroveň 1: rad dvoch striedajúcich sa obrázkov, na konci prerušovaný rámček s otáznikom a tri obrázky na výber.',
       },
-      'logic-menu': {
-        caption: 'Logika: úrovne aj s Pexesom',
-        alt: 'Úrovne Logiky s odporúčaným vekom; úrovne 6, 7 a 8 sú Pexeso so 6, 10 a 15 obrázkami, vybraná je úroveň 7 a namiesto počtu príkladov sa vyberajú Karty, vybrané sú Klasické.',
+      'matching-pairs-menu': {
+        caption: 'Pamäť: úrovne Pexesa',
+        alt: 'Úrovne Pexesa v Pamäti, každá s odporúčaným vekom: Úroveň 1 · 6 obrázkov, Úroveň 2 · 10 obrázkov a Úroveň 3 · 15 obrázkov; vybraná je úroveň 2 a namiesto počtu príkladov sa vyberajú Karty, vybrané sú Klasické.',
       },
       pexeso: {
         caption: 'Pamäť: Pexeso',
@@ -337,7 +347,7 @@ export const aboutCopy = {
       },
       'app-bar': {
         caption: 'Medvedí odznak, body a séria',
-        alt: 'Úrovne Matematiky, každá s odporúčaným vekom; hore medvedí odznak s bodmi a séria testovacieho hráča.',
+        alt: 'Úrovne Sčítania a odčítania v Matematike, každá s odporúčaným vekom; hore medvedí odznak s bodmi a séria testovacieho hráča.',
       },
       leaderboard: {
         caption: 'Rebríček',

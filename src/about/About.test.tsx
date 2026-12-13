@@ -1,11 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
 import { copy } from '../i18n';
 import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
 import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
-import AboutPage, { treeLevelName } from './AboutPage';
+import { topicLevelName } from '../topicMenus';
+import AboutPage from './AboutPage';
 import { aboutCopy, SHOTS } from './aboutCopy';
 import { aboutHref, aboutRoute, browserLanguage } from './aboutRoute';
 
@@ -71,17 +74,18 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the thirteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Logic menu and Pexeso), lazily, sized and with alt text', () => {
+  it('shows the fourteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
       [
         'course',
+        'subject',
         'small-maths',
         'take-away',
         'logic',
         'patterns',
-        'logic-menu',
+        'matching-pairs-menu',
         'pexeso',
         'english',
         'wordsearch',
@@ -91,7 +95,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'leaderboard',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(13);
+    expect(SHOTS).toHaveLength(14);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       expect(image).toHaveAttribute('width', '390');
@@ -99,7 +103,12 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(13);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(14);
+  });
+
+  it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {
+    const files = readdirSync(resolve(process.cwd(), 'public', 'about', language)).sort();
+    expect(files).toEqual(SHOTS.map((shot) => `${shot}.webp`).sort());
   });
 
   it('links every screenshot to its full-size file in a new tab (O1)', () => {
@@ -126,13 +135,15 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
-  it('names every level exactly as the app does, in the menu tree (SCRUM-403)', () => {
+  it('names every level exactly as its level menu does, in the menu tree (SCRUM-403)', () => {
     render(<AboutPage language={language} />);
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
-    // All 26 games, numbered as their topic's level menu shows them.
+    // All 26 games, numbered and named as their topic's level menu shows them (the app's own
+    // source, src/topicMenus.ts, review L6).
     for (const game of ALL_GAMES) {
       const detail = (a.topicDetails[game.topic] as Partial<Record<number, string>>)[game.shown];
-      const name = treeLevelName(language, game.topic, game);
+      const name = topicLevelName(t, game.topic, game.shown);
+      expect(name).not.toBe('');
       expect(items).toContain(`${t.level} ${game.shown}: ${name}${detail ? ` (${detail})` : ''}`);
     }
     // The 4 approved renames, not the old names.
@@ -361,38 +372,41 @@ test.each([
 );
 
 describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
-  // Screenshots part 2 retakes keep their caption and alt text until their new picture exists.
-  const RETAKEN: readonly string[] = ['course', 'logic-menu', 'bear-picks', 'app-bar'];
+  // Every text of the page, including every screenshot's caption and alt text.
   const texts = (language: 'en' | 'sk') => {
-    const { shots, ...rest } = aboutCopy[language];
     const out: string[] = [];
     const walk = (value: unknown) => {
       if (typeof value === 'string') out.push(value);
       else if (value && typeof value === 'object') Object.values(value).forEach(walk);
     };
-    walk(rest);
-    for (const [shot, { caption, alt }] of Object.entries(shots))
-      if (!RETAKEN.includes(shot)) out.push(caption, alt);
+    walk(aboutCopy[language]);
     return out;
   };
-  // The old course + level-number phrasings (grepped from the copy before SCRUM-403).
+  // The old course + level-number phrasings (grepped from the copy before SCRUM-403), and the
+  // old screenshot alts' course wording ("five courses", "The Logic levels", "Levels 6, 7 and 8").
   const OLD = {
     en: [
       /\b(Logic|English|Maths)\W{0,3}levels?\s+\d/i,
+      /\b(Logic|English|Maths) levels\b/,
       /\blevels?\s+6–8/i,
+      /\blevels?\s+6, 7 and 8/i,
       /\blevels?\s+3 and 5/i,
       /\bon level [4-8]\b/i,
       /\(Pokémon names\)|\(Matching pairs\)/,
       /Logic: Matching pairs/,
+      /\bcourses?\b/i,
     ],
     sk: [
       /(Logik|Angličtin|Matematik)\w*\W{0,3}(na\s+)?úrov/i,
+      /Úrovne (Logiky|Matematiky|Angličtiny)\b/,
       /úrov\w*\s+6–8/i,
+      /úrov\w*\s+6, 7 a 8/i,
       /úrovne 3 a 5/i,
       /na úrovni [4-8]\b/i,
       /z Logiky, úroveň/i,
       /\((Mená Pokémonov|Pexeso)\)/,
       /Logika: Pexeso/,
+      /\bkurz/i,
     ],
   } as const;
 
