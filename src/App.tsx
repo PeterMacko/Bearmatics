@@ -511,7 +511,16 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
           <span aria-hidden="true">⚙</span>
         </button>
       </AppBar>
-      <main ref={menuRef} className={`workspace ${active ? 'in-session' : ''}`} inert={modalOpen}>
+      <main
+        ref={menuRef}
+        className={`workspace ${active ? 'in-session' : ''}`}
+        inert={modalOpen}
+        data-engine-level={
+          lessonKind && lessonRun.started
+            ? `${lessonRun.started.course}:${lessonRun.started.level}`
+            : undefined
+        }
+      >
         <aside className="companion">
           <div className="bear-scene">
             <span className="scene-ring" />

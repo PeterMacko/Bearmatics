@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { backHome, openMathematics, openSmallMaths, openTopic } from './support/course';
+import {
+  backHome,
+  openMathematics,
+  openSmallMaths,
+  openSubject,
+  openTopic,
+} from './support/course';
 import { APP_BAR_DEVICES } from './support/devices';
 import { solve } from './support/maths';
 import { setLanguage } from './support/language';
@@ -153,7 +159,9 @@ for (const { width, height, touch } of DEVICES)
       ['course choice', async () => {}],
       ['small maths menu', () => openSmallMaths(page)],
       ['maths menu', () => openMathematics(page)],
-      ['english menu', () => page.getByRole('button', { name: 'English', exact: true }).click()],
+      // SCRUM-408 (code review L5): the Words level menu (English → Words) and a subject screen.
+      ['english menu', () => openTopic(page, 'words')],
+      ['subject screen', () => openSubject(page, 'memory')],
       [
         'practice',
         async () => {

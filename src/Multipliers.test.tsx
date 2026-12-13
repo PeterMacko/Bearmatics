@@ -76,6 +76,15 @@ test('the level menu shows the next play: star on Add & subtract 4-5 and Multipl
   expect(screen.getByRole('radio', { name: /^Úroveň 2 / })).toHaveAccessibleName(
     /Ďalšia hra: jeden a pol násobok bodov$/,
   );
+  // SCRUM-408 (code review L4): main's Slovak ½ and ¼ screen-reader texts, on Add & subtract.
+  fireEvent.click(screen.getByRole('button', { name: 'Späť' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Sčítanie a odčítanie/ }));
+  expect(screen.getByRole('radio', { name: /^Úroveň 1 / })).toHaveAccessibleName(
+    /Ďalšia hra: polovica bodov$/,
+  );
+  expect(screen.getByRole('radio', { name: /^Úroveň 2 / })).toHaveAccessibleName(
+    /Ďalšia hra: štvrtina bodov$/,
+  );
 });
 
 test('signed out: no signs, no counts, no points', async () => {

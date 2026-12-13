@@ -27,6 +27,9 @@ export function useLessonRun({
   // Non-zero while the picture demo shows (SCRUM-262); each showing gets a new number.
   const [demoRun, setDemoRun] = useState(0);
   const demoCount = useRef(0);
+  // SCRUM-408 (code review L1): the course and course menu level the running lesson was started
+  // with (its engine game), shown as the lesson's `data-engine-level` for tests.
+  const [started, setStarted] = useState<{ course: Course; level: number } | null>(null);
 
   /** A new presentation without the rest of Next (Word search's next grid). */
   const nextPresentation = () => setPresentation((n) => n + 1);
@@ -50,6 +53,7 @@ export function useLessonRun({
     bearPicks: boolean,
   ) => {
     startLessonClock(lessonSize);
+    setStarted(at);
     const game = topicGame(at.course, at.level);
     const place: LessonPlace | null = game
       ? { ...game, ...(bearPicks && { bearPicks: true }) }
@@ -62,6 +66,7 @@ export function useLessonRun({
    */
   const beginDuo = (pairs: number) => {
     startLessonClock(pairs);
+    setStarted(null);
     beginLesson(pairs, null, 'duo');
   };
   /** Next in a lesson: the tap wakes the sound and shows a new presentation. */
@@ -85,6 +90,7 @@ export function useLessonRun({
     freshRun,
     beginRun,
     beginDuo,
+    started,
     showNext,
     demoRun,
     showDemo,

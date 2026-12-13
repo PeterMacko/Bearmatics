@@ -370,11 +370,12 @@ for (const [width, height] of [
   [1280, 800],
   [844, 390],
 ] as const)
-  test(`no layout shift ${width}x${height}: choosing and leaving a Pexeso level moves nothing (EN, SK, 100% and 200% text)`, async ({
+  test(`no layout shift ${width}x${height}: switching Matching pairs levels moves nothing, and its Cards choice takes the count's room of What comes next? (EN, SK, 100% and 200% text)`, async ({
     page,
   }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
+    const compared: string[] = [];
     for (const sk of [false, true])
       for (const big of [false, true]) {
         const where = `${sk ? 'sk' : 'en'} ${big ? '200%' : '100%'}`;
@@ -401,5 +402,40 @@ for (const [width, height] of [
         expect(pexeso.out, where).toBeLessThanOrEqual(0.5);
         expect(Math.min(...pexeso.tiles), where).toBeGreaterThanOrEqual(48);
         expect(pexeso.fixed.side, where).toBeLessThanOrEqual(0);
+        // SCRUM-408 (code review L3): main compared a Logic level with a count against a Pexeso
+        // level; the menus are split now, so the same parity is checked across them: the
+        // controls (count or Cards, then Start) of What comes next? (3 levels with a count) and
+        // of Matching pairs have the same size, with Start at the same place in them.
+        const controls = () =>
+          page.evaluate(() => {
+            const size = (sel: string) => {
+              const r = document.querySelector(sel)!.getBoundingClientRect();
+              return [r.width, r.height].map((v) => Math.round(v * 2) / 2);
+            };
+            const c = document.querySelector('.menu-controls')!.getBoundingClientRect();
+            const s = document.querySelector('.start-button')!.getBoundingClientRect();
+            const ws = document.querySelector<HTMLElement>('.workspace')!;
+            return {
+              // Same layout state of the shared menu hook (else the controls differ by design).
+              state: `${ws.dataset.menuMode}:${'menuCompact' in ws.dataset}:${'menuTight' in ws.dataset}`,
+              controls: size('.menu-controls'),
+              count: size('.session-options'),
+              start: size('.start-button'),
+              startAt: [s.left - c.left, s.top - c.top].map((v) => Math.round(v * 2) / 2),
+            };
+          });
+        const pairs = await controls();
+        await page.goto(sk ? '/sk/' : '/en/');
+        if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+        await openTopic(page, 'what-comes-next');
+        await page.waitForTimeout(300);
+        const next = await controls();
+        if (next.state === pairs.state) {
+          compared.push(where);
+          expect(next, `${where}: What comes next? vs Matching pairs`).toEqual(pairs);
+        }
       }
+    // At least one language/text size per window has both menus in the same layout state (not
+    // every one: one menu can compact its heading where the other does not).
+    expect(compared.length, 'compared states').toBeGreaterThan(0);
   });

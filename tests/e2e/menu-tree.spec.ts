@@ -274,7 +274,45 @@ const GAMES: Record<Subject, Game[]> = {
   })),
 };
 
+/**
+ * SCRUM-408 (code review L1): the engine game each tree game starts (main's course and its menu
+ * level, the lesson's `data-engine-level`), a literal copy of the approved table. Tells apart
+ * games the lesson screen alone cannot (Add & subtract 1-5, Words 1/2, Small maths 2/3).
+ */
+const ENGINE: Record<string, string> = {
+  'small-maths 1': 'small:1',
+  'small-maths 2': 'small:2',
+  'small-maths 3': 'small:3',
+  'add-subtract 1': 'math:1',
+  'add-subtract 2': 'math:2',
+  'add-subtract 3': 'math:3',
+  'add-subtract 4': 'math:4',
+  'add-subtract 5': 'math:5',
+  'multiply-divide 1': 'math:6',
+  'multiply-divide 2': 'math:7',
+  'honey-hunt 1': 'logic:1',
+  'honey-hunt 2': 'logic:2',
+  'what-comes-next 1': 'logic:3',
+  'what-comes-next 2': 'logic:4',
+  'what-comes-next 3': 'logic:5',
+  'word-search 1': 'wordsearch:1',
+  'word-search 2': 'wordsearch:2',
+  'word-search 3': 'wordsearch:3',
+  'matching-pairs 1': 'logic:6',
+  'matching-pairs 2': 'logic:7',
+  'matching-pairs 3': 'logic:8',
+  'pokemon-names 1': 'english:4',
+  'pokemon-names 2': 'english:5',
+  'words 1': 'english:1',
+  'words 2': 'english:2',
+  'words 3': 'english:3',
+};
+
 test.describe('AC3: every game starts from its new place into the right engine', () => {
+  test('the engine table has the 26 games', () => {
+    expect(Object.keys(ENGINE)).toHaveLength(26);
+    expect(new Set(Object.values(ENGINE)).size).toBe(26);
+  });
   for (const subject of SUBJECT_IDS)
     test(`${subject}: ${GAMES[subject].length} games`, async ({ page }) => {
       test.setTimeout(90_000);
@@ -297,6 +335,10 @@ test.describe('AC3: every game starts from its new place into the right engine',
         }
         await page.locator('.selection .start-button').click();
         await pill(page, game.level);
+        await expect(page.locator('main.workspace'), where).toHaveAttribute(
+          'data-engine-level',
+          ENGINE[where],
+        );
         await game.check(page);
         if (game.topic !== 'matching-pairs')
           await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
@@ -676,8 +718,8 @@ const fitOn = (d: Device, signedIn: boolean, lang: 'en' | 'sk') =>
 test.describe('AC7: fit at the defined devices (EN/SK)', () => {
   for (const lang of ['en', 'sk'] as const) {
     for (const d of DEVICES) fitOn(d, false, lang);
-    for (const d of [DEVICE.smallPhone, DEVICE.phoneLandscape, DEVICE.wideShort])
-      fitOn(d, true, lang);
+    // SCRUM-408 (code review L2): signed in (12-character nickname) at every defined device too.
+    for (const d of DEVICES) fitOn(d, true, lang);
   }
 });
 
