@@ -322,3 +322,47 @@ describe('solved, summary and points', () => {
     expect(finishes(calls)).toHaveLength(0);
   });
 });
+
+describe('picture demo and balloon (SCRUM-413 scope 7)', () => {
+  test('first time on this device: the demo plays, then the board; the flag is set only at its end', () => {
+    localStorage.removeItem('bearmatics-trail-demo-seen');
+    openLogic('en', 'number-trail');
+    start(1);
+    expect(screen.getByRole('img', { name: /^Demo: a finger draws one line/ })).toBeInTheDocument();
+    expect(document.querySelector('.trail-board')).toBeNull();
+    expect(button('Show me')).toHaveAttribute('aria-disabled', 'true');
+    wait(2400); // 3.1 s since Start
+    expect(localStorage.getItem('bearmatics-trail-demo-seen')).toBeNull();
+    wait(200); // the 3.2 s demo has ended
+    expect(localStorage.getItem('bearmatics-trail-demo-seen')).toBe('1');
+    expect(board()).toBeInTheDocument();
+    // Show me plays it again (the line stays).
+    press(1);
+    fireEvent.click(button('Show me'), { detail: 1 });
+    expect(screen.getByRole('img', { name: /^Demo:/ })).toBeInTheDocument();
+    wait(3300);
+    expect(onLine()).toEqual([0, 1]);
+  });
+
+  test('leaving during the demo does not mark it seen', () => {
+    localStorage.removeItem('bearmatics-trail-demo-seen');
+    openLogic('en', 'number-trail');
+    start(1);
+    wait(1000);
+    fireEvent.click(button('Choose level'));
+    wait(3000);
+    expect(localStorage.getItem('bearmatics-trail-demo-seen')).toBeNull();
+  });
+
+  test('the "?" balloon pops in at the line end on the first puzzle and after 30 s idle', () => {
+    openLogic('en', 'number-trail');
+    start(1);
+    expect(document.querySelector('.trail-balloon')).not.toBeNull();
+    wait(2700); // 3.3 s from the start: gone
+    expect(document.querySelector('.trail-balloon')).toBeNull();
+    wait(26_800); // 30 s without a tap or key since the board appeared: again
+
+    expect(document.querySelector('.trail-balloon')).not.toBeNull();
+    expect(document.querySelector('.trail-balloon')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
