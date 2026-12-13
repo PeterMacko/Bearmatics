@@ -11,15 +11,10 @@ const headings = (page: Page) =>
     .locator('h1, h2, h3, h4, h5, h6')
     .evaluateAll((list) => list.map((h) => `${h.tagName} ${h.textContent}`));
 
-/**
- * The page headings. SCRUM-403: the level list's heading is "Subjects and topics" / "Predmety a
- * témy" now (support/about.ts still has the old "Courses" / "Kurzy" there).
- */
+/** The page headings. */
 const HEADINGS: Record<AboutLang, readonly string[]> = {
-  en: ABOUT_COPY.en.headings.map((h: string) =>
-    h === 'H2 Courses' ? 'H2 Subjects and topics' : h,
-  ),
-  sk: ABOUT_COPY.sk.headings.map((h: string) => (h === 'H2 Kurzy' ? 'H2 Predmety a témy' : h)),
+  en: ABOUT_COPY.en.headings,
+  sk: ABOUT_COPY.sk.headings,
 };
 
 /**
