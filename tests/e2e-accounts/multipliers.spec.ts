@@ -190,7 +190,7 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
     await expect(page.locator('.points-multiplied')).toHaveText(/5 × 1\/2 = 3 body$/);
     expect(await fit(), `SK ${width}x${height}`).toEqual({ down: 0, side: 0 });
     await page.getByRole('button', { name: 'Nastavenia' }).click();
-    await openTopic(page, 'words');
+    await page.getByRole('button', { name: 'English' }).click();
     await page.getByRole('button', { name: 'Close settings' }).click();
   }
 });
@@ -413,7 +413,7 @@ test('the calculation line adds no page scroll where summaries already scroll (E
         );
         if (language === 'SK') {
           await page.getByRole('button', { name: 'Nastavenia' }).click();
-          await openTopic(page, 'words');
+          await page.getByRole('button', { name: 'English' }).click();
           await page.getByRole('button', { name: 'Close settings' }).click();
         }
       }

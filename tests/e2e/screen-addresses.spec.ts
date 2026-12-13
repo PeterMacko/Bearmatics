@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { solveAll } from './support/bearPicks';
-import { openMathematics, openTopic } from './support/course';
+import { openMathematics } from './support/course';
 import { DEAD_ROOMS } from './support/duo';
 import { mockApi, mockSignedOut } from './support/mockApi';
 import { SETTLE_WAIT_MS } from './support/timing';
@@ -10,12 +10,35 @@ import { SETTLE_WAIT_MS } from './support/timing';
 // the app's Back, with focus on the new heading and the page at the top.
 
 type Lang = 'en' | 'sk';
+// SCRUM-403: the level menus are per topic, under their subject: /<lang>/<subject>/<topic>.
 const COURSES = [
-  { slug: 'small-maths', name: { en: 'Small maths', sk: 'Malá matematika' }, levels: 3 },
-  { slug: 'maths', name: { en: 'Maths', sk: 'Matematika' }, levels: 7 },
-  { slug: 'logic', name: { en: 'Logic', sk: 'Logika' }, levels: 8 },
-  { slug: 'english', name: { en: 'English', sk: 'Angličtina' }, levels: 5 }, // SCRUM-395: + 4-5
-  { slug: 'word-search', name: { en: 'Word search', sk: 'Osemsmerovka' }, levels: 3 },
+  { slug: 'maths/small-maths', name: { en: 'Small maths', sk: 'Malá matematika' }, levels: 3 },
+  {
+    slug: 'maths/add-subtract',
+    name: { en: 'Add & subtract', sk: 'Sčítanie a odčítanie' },
+    levels: 5,
+  },
+  {
+    slug: 'maths/multiply-divide',
+    name: { en: 'Multiply & divide', sk: 'Násobenie a delenie' },
+    levels: 2,
+  },
+  { slug: 'logic/honey-hunt', name: { en: 'Honey hunt', sk: 'Cesta k medu' }, levels: 2 },
+  {
+    slug: 'logic/what-comes-next',
+    name: { en: 'What comes next?', sk: 'Čo príde ďalej?' },
+    levels: 3,
+  },
+  { slug: 'logic/word-search', name: { en: 'Word search', sk: 'Osemsmerovka' }, levels: 3 },
+  { slug: 'memory/matching-pairs', name: { en: 'Matching pairs', sk: 'Pexeso' }, levels: 3 },
+  { slug: 'memory/pokemon-names', name: { en: 'Pokémon names', sk: 'Mená Pokémonov' }, levels: 2 },
+  { slug: 'english/words', name: { en: 'Words', sk: 'Slovíčka' }, levels: 3 },
+] as const;
+const SUBJECTS = [
+  { slug: 'maths', name: { en: 'Maths', sk: 'Matematika' } },
+  { slug: 'logic', name: { en: 'Logic', sk: 'Logika' } },
+  { slug: 'memory', name: { en: 'Memory', sk: 'Pamäť' } },
+  { slug: 'english', name: { en: 'English', sk: 'Angličtina' } },
 ] as const;
 const LEVEL = { en: 'Level', sk: 'Úroveň' };
 const levelRadio = (page: Page, lang: Lang, n: number) =>
@@ -63,7 +86,9 @@ async function expectAtTopWithFocus(page: Page) {
 /** Every address the app wrote so far must hold only screen names, levels and the language. */
 function expectPlain(url: string, secrets: string[], search = '') {
   const { pathname, search: query, hash } = new URL(url);
-  expect(pathname).toMatch(/^\/(en|sk)\/([a-z-]+(\/[1-9](\/play)?|\/play|\/pexeso)?)?$/);
+  expect(pathname).toMatch(
+    /^\/(en|sk)\/([a-z-]+(\/[a-z-]+)?(\/[1-9](\/play)?|\/play|\/pexeso)?)?$/,
+  );
   // Only the developer query the page was opened with (?rooms=), nothing in the fragment.
   expect(query).toBe(search);
   expect(hash).toBe('');
@@ -76,6 +101,15 @@ test.describe.configure({ timeout: 180_000 });
 for (const lang of ['en', 'sk'] as const) {
   // One test per course (they run in parallel; all in one test took ~3 min in Firefox): its menu
   // address, every level address and its last level's lesson address.
+  for (const subject of SUBJECTS)
+    test(`${lang}: the ${subject.slug} subject address opens its screen with its title`, async ({
+      browser,
+    }) => {
+      const page = await open(browser, `/${lang}/${subject.slug}`, `/${lang}/${subject.slug}`);
+      await expect(heading(page)).toHaveText(lang === 'en' ? 'What shall we try?' : 'Čo skúsime?');
+      await expect(page).toHaveTitle(`${subject.name[lang]} – Bearmatics`);
+      await page.context().close();
+    });
   for (const course of COURSES)
     test(`${lang}: ${course.slug} addresses open its menu with the level chosen`, async ({
       browser,
@@ -151,13 +185,19 @@ test('wrong addresses open the nearest valid screen and fix the address in place
   browser,
 }) => {
   const cases: [string, string][] = [
-    ['/en/logic/99', '/en/logic'],
-    ['/en/logic/0', '/en/logic'],
-    ['/sk/maths/8/play', '/sk/maths'],
+    // SCRUM-403: today's course addresses are wrong addresses now.
+    ['/en/logic/6', '/en/logic'],
+    ['/en/word-search', '/en/'],
+    ['/en/small-maths', '/en/'],
+    ['/en/maths/honey-hunt', '/en/maths'],
+    ['/sk/memory/pokemon-names/3', '/sk/memory/pokemon-names'],
+    ['/en/logic/honey-hunt/99', '/en/logic/honey-hunt'],
+    ['/en/logic/honey-hunt/0', '/en/logic/honey-hunt'],
+    ['/sk/maths/add-subtract/8/play', '/sk/maths/add-subtract'],
     ['/en/chess', '/en/'],
     ['/xyz', '/en/'],
     ['/de/logic/6', '/en/'],
-    ['/en/logic/6/extra', '/en/logic/6'],
+    ['/en/memory/matching-pairs/3/extra', '/en/memory/matching-pairs/3'],
     ['/en/logic/', '/en/logic'],
     ['/sk', '/sk/'],
     ['/', '/en/'],
@@ -176,7 +216,7 @@ test('wrong addresses open the nearest valid screen and fix the address in place
   await about.context().close();
 });
 
-test('Home → course → level → lesson → summary: Back/Forward walk the app’s screens', async ({
+test('Home → subject → topic → level → lesson → summary: Back/Forward walk the app’s screens', async ({
   browser,
 }) => {
   const page = await fresh(browser);
@@ -184,64 +224,72 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await expect.poll(() => path(page)).toBe('/en/');
   await expect(page).toHaveTitle('Bearmatics');
   await openMathematics(page);
-  await expect.poll(() => path(page)).toBe('/en/maths');
-  await expect(page).toHaveTitle('Maths – Bearmatics');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
+  await expect(page).toHaveTitle('Add & subtract – Bearmatics');
   const entries = await page.evaluate(() => history.length);
   // Level radio taps and the language switch add no entries.
   await page.locator('.level-options label').nth(2).click();
   await expect(levelRadio(page, 'en', 3)).toBeChecked();
-  await expect.poll(() => path(page)).toBe('/en/maths/3');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/3');
   await page.locator('.level-options label').nth(0).click();
   await expect(levelRadio(page, 'en', 1)).toBeChecked();
   await page.locator('.settings-button').click();
   await page.getByRole('button', { name: 'Slovenčina' }).click();
   await page.getByRole('button', { name: 'Zavrieť nastavenia' }).click();
-  await expect.poll(() => path(page)).toBe('/sk/maths');
+  await expect.poll(() => path(page)).toBe('/sk/maths/add-subtract');
   await page.locator('.settings-button').click();
-  await openTopic(page, 'words');
+  await page.getByRole('button', { name: 'English' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   // Settings had one entry of its own (code review M1), left again when it closed: one Forward
   // entry, never more however often it opens.
   expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   await expect.poll(() => page.evaluate(() => history.state?.window)).toBeUndefined();
   await page.getByRole('radio', { name: '5 exercises', exact: true }).check();
   await page.getByRole('button', { name: 'Let’s count' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
-  await expect(page).toHaveTitle('Maths, level 1 – Bearmatics');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
+  await expect(page).toHaveTitle('Add & subtract, level 1 – Bearmatics');
   await solveAll(page);
   await expect(page.locator('.summary')).toBeVisible();
-  expect(await path(page)).toBe('/en/maths/1/play');
+  expect(await path(page)).toBe('/en/maths/add-subtract/1/play');
   // Back from the summary: the level menu, as the app's Back does.
   await page.evaluate(() => window.scrollTo(0, 200));
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expect(levelRadio(page, 'en', 1)).toBeChecked();
   await expectAtTopWithFocus(page);
-  await expect(page).toHaveTitle('Maths – Bearmatics');
+  await expect(page).toHaveTitle('Add & subtract – Bearmatics');
   // Forward into the ended lesson starts nothing (SCRUM-381): its level menu with that level
   // chosen. Code review L1: the app steps back onto the menu's own entry (no second entry for
   // the same menu), so Forward changes nothing.
   const length = await page.evaluate(() => history.length);
   await page.goForward();
   await expect(page.locator('.summary')).toHaveCount(0);
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expect(page.getByRole('button', { name: 'Let’s count' })).toBeVisible();
   await expect(levelRadio(page, 'en', 1)).toBeChecked();
   expect(await page.evaluate(() => history.length)).toBe(length);
   await expect
     .poll(() => page.evaluate(() => [history.state?.key, history.state?.depth]))
-    .toEqual(['course:math', 1]);
-  // Back: Home; Forward: Maths again.
+    .toEqual(['topic:add-subtract', 2]);
+  // Back: the Maths subject, then Home; Forward: Maths, Add & subtract again.
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expectAtTopWithFocus(page);
+  await expect(page).toHaveTitle('Maths – Bearmatics');
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/en/');
   await expectAtTopWithFocus(page);
   await page.goForward();
   await expect.poll(() => path(page)).toBe('/en/maths');
+  await page.goForward();
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expectAtTopWithFocus(page);
-  // The app's Back goes back to the Home entry (no new entry).
+  // The app's Back goes back to the subject and Home entries (no new entry).
   const before = await page.evaluate(() => history.length);
   await page.waitForTimeout(SETTLE_WAIT_MS);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/en/maths');
   await page.getByRole('button', { name: 'Back to courses' }).click();
   await expect.poll(() => path(page)).toBe('/en/');
   expect(await page.evaluate(() => history.length)).toBe(before);
@@ -253,35 +301,41 @@ test('browser Back from a lesson without work leaves to its menu (no question)',
   browser,
 }) => {
   const page = await fresh(browser);
-  await page.goto('/en/logic/2');
+  await page.goto('/en/logic/honey-hunt/2');
   await expect(levelRadio(page, 'en', 2)).toBeChecked();
   await page.getByRole('button', { name: 'Let’s plan' }).click();
-  await expect.poll(() => path(page)).toBe('/en/logic/2/play');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/2/play');
   await expect(page.locator('.viewport-progress')).toBeVisible();
   // Opened from a link: the menu entry is the one below the lesson.
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/logic/2');
+  await expect.poll(() => path(page)).toBe('/en/logic/honey-hunt/2');
   await expect(page.locator('.viewport-progress')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectAtTopWithFocus(page);
   // Reload on the menu shows the same menu.
   await page.reload();
   await expect(levelRadio(page, 'en', 2)).toBeChecked();
-  expect(await path(page)).toBe('/en/logic/2');
+  expect(await path(page)).toBe('/en/logic/honey-hunt/2');
 });
 
 test('app Back on a screen opened from a link goes to its parent', async ({ browser }) => {
   const page = await fresh(browser);
-  await page.goto('/sk/logic/6');
-  await expect(levelRadio(page, 'sk', 6)).toBeChecked();
+  await page.goto('/sk/memory/matching-pairs/2');
+  await expect(levelRadio(page, 'sk', 2)).toBeChecked();
   await page.waitForTimeout(SETTLE_WAIT_MS);
+  // SCRUM-403: the topic menu's parent is its subject, the subject's is Home.
+  await page.getByRole('button', { name: 'Späť', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/sk/memory');
+  await expectAtTopWithFocus(page);
   await page.getByRole('button', { name: 'Späť na kurzy' }).click();
   await expect.poll(() => path(page)).toBe('/sk/');
   await expectAtTopWithFocus(page);
-  // Pushed: browser Back returns to the linked menu.
+  // Pushed: browser Back returns to the subject, then the linked menu.
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/sk/logic/6');
-  await expect(levelRadio(page, 'sk', 6)).toBeChecked();
+  await expect.poll(() => path(page)).toBe('/sk/memory');
+  await page.goBack();
+  await expect.poll(() => path(page)).toBe('/sk/memory/matching-pairs/2');
+  await expect(levelRadio(page, 'sk', 2)).toBeChecked();
   await expectAtTopWithFocus(page);
 });
 
