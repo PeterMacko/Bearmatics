@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from '../e2e/support/course';
 import {
   createAccount,
   hideFromLeaderboard,
@@ -47,7 +48,7 @@ test('English: 1/2 after two plays, the calculation on the summary, the top-leve
   await page.goto('/');
   await createAccount(page, uniqueName('mul'));
   await hideFromLeaderboard(page);
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   // First plays: no sign except the star on Maths levels 4-7.
   await expect(level(page, 1).locator('.next-play')).toHaveCount(0);
   await expect(level(page, 3).locator('.next-play')).toHaveCount(0);
@@ -100,7 +101,7 @@ test('Slovak: star, calculation with a decimal comma, then 1/2 after two plays',
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Slovenčina' }).click();
   await page.getByRole('button', { name: 'Zavrieť nastavenia' }).click();
-  await page.getByRole('button', { name: 'Matematika', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect(level(page, 7).locator('.next-play')).toHaveText('★');
   await expect(radio(page, 7)).toHaveAccessibleName(
     /^Úroveň 7 .*Ďalšia hra: jeden a pol násobok bodov$/,
@@ -128,7 +129,7 @@ test('another account on the same device keeps its own counts', async ({ page })
   await page.goto('/');
   await createAccount(page, uniqueName('mul'));
   await hideFromLeaderboard(page);
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await playLevel(page, 1);
   await backToLevels(page);
   await playLevel(page, 1);
@@ -141,7 +142,7 @@ test('another account on the same device keeps its own counts', async ({ page })
   await page.goto('/');
   await createAccount(page, uniqueName('mul'), { nickname: 'Little Cub' });
   await hideFromLeaderboard(page);
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect(level(page, 1).locator('.next-play')).toHaveCount(0);
   await expect(level(page, 7).locator('.next-play')).toHaveText('★');
 });
@@ -173,7 +174,7 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
       );
     }, username);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Maths', exact: true }).click();
+    await openTopic(page, 'add-subtract');
     await playLevel(page, 1);
     await expect(page.locator('.points-multiplied')).toHaveText(/5 × 1\/2 = 3 points$/);
     await expect(page.locator('.summary-points .badge-meter')).toBeVisible();
@@ -189,7 +190,7 @@ test('the summary calculation needs no page scroll on phones (EN and SK)', async
     await expect(page.locator('.points-multiplied')).toHaveText(/5 × 1\/2 = 3 body$/);
     expect(await fit(), `SK ${width}x${height}`).toEqual({ down: 0, side: 0 });
     await page.getByRole('button', { name: 'Nastavenia' }).click();
-    await page.getByRole('button', { name: 'English' }).click();
+    await openTopic(page, 'words');
     await page.getByRole('button', { name: 'Close settings' }).click();
   }
 });
@@ -311,6 +312,10 @@ test('at 200% text the sign leaves the level number readable (phones, 3 courses,
         });
         await page
           .getByRole('navigation', { name: /Main controls|Hlavné ovládanie/ })
+          .getByRole('button', { name: /^(Back|Späť)$/ })
+          .click();
+        await page
+          .getByRole('navigation', { name: /Main controls|Hlavné ovládanie/ })
           .getByRole('button', { name: /^(Back to courses|Späť na kurzy)$/ })
           .click();
         await expect(
@@ -346,7 +351,7 @@ test('the calculation line adds no page scroll where summaries already scroll (E
     );
   }, username);
   await page.reload();
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   // 10 exercises (two-digit lines). Level 1 after two plays: x1/2; level 4 first play: x1.5.
   for (const [n, calc] of [
     [1, '10 × 1/2 = 5'],
@@ -408,7 +413,7 @@ test('the calculation line adds no page scroll where summaries already scroll (E
         );
         if (language === 'SK') {
           await page.getByRole('button', { name: 'Nastavenia' }).click();
-          await page.getByRole('button', { name: 'English' }).click();
+          await openTopic(page, 'words');
           await page.getByRole('button', { name: 'Close settings' }).click();
         }
       }

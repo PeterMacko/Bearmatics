@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTopic } from '../e2e/support/course';
 import { createAccount, uniqueName } from '../e2e/support/account';
 import { checkMenus } from '../e2e/support/levelAges';
 
@@ -49,7 +50,7 @@ test('signed in: age badges and multiplier signs side by side on every level men
       await page.goto(`/?lang=${lang}`);
       await page.locator('.course-option').first().waitFor();
       if (zoom === 2) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
-      await page.locator('.course-option.course-math').click();
+      await openTopic(page, 'add-subtract');
       await expect(page.locator('.level-option .next-play')).toHaveText([
         '1/2',
         '1/4',

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { ALL_DEVICES, DEVICE } from './support/devices';
 import {
   cell,
@@ -235,7 +236,7 @@ test('Next below the lesson goes back to its place when the language or the wind
   await expect(next).toBeFocused();
   // English "Next word search" fits the words' column: back in place.
   await page.locator('.settings-button').click();
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await openTopic(page, 'words');
   await page.keyboard.press('Escape');
   await expect(next).toHaveText('Next word search →');
   await expect(section).not.toHaveAttribute('data-next-below');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMathematics, openSmallMaths } from './support/course';
+import { openMathematics, openSmallMaths, openTopic } from './support/course';
 import { APP_BAR_DEVICES } from './support/devices';
 import { solve } from './support/maths';
 import { setLanguage } from './support/language';
@@ -24,15 +24,14 @@ test('the bar is on every screen with the approved items, and Back works as befo
   await expect(nav.getByRole('button', { name: /Back/ })).toHaveCount(0);
   // Menu: Back in the bar, none left inside the heading.
   await openMathematics(page);
-  await expect(nav.getByRole('button', { name: 'Back to courses' })).toBeVisible();
-  await expect(page.locator('main').getByRole('button', { name: 'Back to courses' })).toHaveCount(
-    0,
-  );
+  await expect(nav.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await expect(page.locator('main').getByRole('button', { name: /^Back/ })).toHaveCount(0);
   // Order in the bar = visual = keyboard order.
   const names = await nav
     .getByRole('button')
     .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  expect(names).toEqual(['Back to courses', 'Sign in', 'Settings']);
+  // SCRUM-403: a topic menu's Back goes to its subject ("Back").
+  expect(names).toEqual(['Back', 'Sign in', 'Settings']);
   // Lesson: the same bar (Peter: profile too); Back and the profile ask before leaving work.
   await page.getByRole('radio', { name: '5 exercises', exact: true }).check();
   await page.getByRole('button', { name: 'Let’s count' }).click();
@@ -71,18 +70,18 @@ test('the bar is on every screen with the approved items, and Back works as befo
   await nav.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeFocused();
   await nav.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByRole('heading', { name: 'Where shall we explore?' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Add & subtract' })).toBeFocused();
 });
 
 test('Slovak names for the bar and its buttons', async ({ page }) => {
   await page.goto('/');
   await setLanguage(page, 'Slovenčina', { gear: 'name' });
-  await page.getByRole('button', { name: 'Matematika', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   const nav = page.getByRole('navigation', { name: 'Hlavné ovládanie' });
   const names = await nav
     .getByRole('button')
     .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  expect(names).toEqual(['Späť na kurzy', 'Prihlásiť sa', 'Nastavenia']);
+  expect(names).toEqual(['Späť', 'Prihlásiť sa', 'Nastavenia']);
 });
 
 // Defined devices. Short landscape phones (max-height 500, max-width 950) get the left bar.
@@ -198,7 +197,7 @@ test('Back from a lesson and from the summary focuses the menu heading', async (
   await page.goto('/');
   await openMathematics(page);
   const nav = bar(page);
-  const heading = page.getByRole('heading', { name: 'Where shall we explore?' });
+  const heading = page.getByRole('heading', { name: 'Add & subtract' });
   await page.getByRole('radio', { name: '5 exercises', exact: true }).check();
   await page.getByRole('button', { name: 'Let’s count' }).click();
   await page.getByRole('textbox').fill('1');

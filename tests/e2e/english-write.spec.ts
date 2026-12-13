@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { DEVICE, type Device } from './support/devices';
 import { setLanguage } from './support/language';
 
@@ -316,7 +317,7 @@ for (const mode of ['Android', 'iPhone'] as const) {
       };
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await openTopic(page, 'words');
     await page.getByRole('radio', { name: /^Level 3 / }).click();
     await page.getByRole('radio', { name: '5 exercises' }).click();
     await page.getByRole('button', { name: /Let’s listen/ }).click();

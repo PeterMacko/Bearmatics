@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { COURSE_CHOICE_DEVICES } from './support/devices';
 import { setLanguage } from './support/language';
 
@@ -195,7 +196,7 @@ test('touch taps open Maths and practice still starts from its menu', async ({ b
   });
   const page = await context.newPage();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Maths', exact: true }).tap();
+  await openTopic(page, 'add-subtract');
   await page.getByRole('radio', { name: /^Level 2 / }).tap();
   await page.getByRole('button', { name: 'Let’s count' }).tap();
   await expect(page.locator('.practice')).toBeVisible();

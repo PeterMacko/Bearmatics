@@ -1,16 +1,18 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { openTopic } from './course';
 import { mockAccount, mockLessonApi, mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
-/** Opens Logic and starts a Pexeso level (6 / 7 / 8); waits until the board takes taps. */
-export async function startPexeso(page: Page, level: 6 | 7 | 8, sk = false) {
-  await page
-    .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
-    .first()
-    .click();
+/**
+ * Opens Memory → Matching pairs and starts a Pexeso level, given as today's Logic level
+ * (6 / 7 / 8 = Matching pairs 1 / 2 / 3; the radio values stay 6-8); waits until the board takes
+ * taps. `sk` is kept for callers: the page's language is already set.
+ */
+export async function startPexeso(page: Page, level: 6 | 7 | 8, _sk = false) {
+  await openTopic(page, 'matching-pairs');
   // The row (a label), like the other Logic levels: a forced click on the hidden radio can land
   // beside it when the list is scrolled (seen once on macs4 at 844x390).
-  await page.locator(`.logic-home .level-${level}`).click();
+  await page.locator(`.logic-home .level-${level - 5}`).click();
   await expect(page.locator(`input[name="logic-level"][value="${level}"]`)).toBeChecked();
   await page.locator('.start-button').click();
   await expect(page.locator('.pexeso-card').first()).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTopic } from './support/course';
 import { setLanguage } from './support/language';
 
 // SCRUM-298: a mouse click on the leave confirmation's padding used to move focus to the page
@@ -12,7 +13,7 @@ for (const lang of ['en', 'sk'] as const)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-    await page.locator('.course-logic').click();
+    await openTopic(page, 'honey-hunt');
     await page.locator('.logic-home .start-button').click();
     await expect(page.locator('.logic-board')).toBeVisible();
     await page.locator('.arrow-right').click(); // unsent work: Back asks first
@@ -40,7 +41,7 @@ test('leave confirmation: after a padding click Tab stays in the window', async 
   await page.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.locator('.course-logic').click();
+  await openTopic(page, 'honey-hunt');
   await page.locator('.logic-home .start-button').click();
   await page.locator('.arrow-right').click();
   await page.locator('.back-button').click();

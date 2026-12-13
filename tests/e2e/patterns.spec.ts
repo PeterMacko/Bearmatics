@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { ALL_DEVICES, DEVICE } from './support/devices';
 import { setLanguage } from './support/language';
 import { mockApi } from './support/mockApi';
@@ -165,7 +166,7 @@ for (const { name, width, height } of ALL_DEVICES)
       await page.setViewportSize({ width, height });
       await page.goto('/');
       if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-      await page.locator('.course-logic').click();
+      await openTopic(page, 'honey-hunt');
       await expect(page.locator('.workspace')).toHaveAttribute('data-menu-mode', 'contained');
       const menu = await menuLayout(page);
       test.info().annotations.push({ type: 'menu', description: JSON.stringify(menu) });
@@ -184,7 +185,7 @@ test('Logic menu names Levels 3-5 after the bear levels, then 6-8 Pexeso (EN and
   page,
 }) => {
   await page.goto('/');
-  await page.locator('.course-logic').click();
+  await openTopic(page, 'honey-hunt');
   const titles = () => page.locator('.logic-home .level-title').allTextContents();
   expect(await titles()).toEqual([
     'Level 1 · Bear goes to the honey',

@@ -1,16 +1,24 @@
 import { expect, type Page } from '@playwright/test';
+import { backHome, openTopic, type Topic } from './course';
 
 // SCRUM-308 age badges: layout and overlap checks shared by the signed-out and signed-in specs.
 
-/** Ages per course and level as shown (the approved table in src/levelAges.ts). */
-export const AGES: Record<string, string[]> = {
-  small: ['5–6', '5–7', '5–7'],
-  math: ['6–7', '6–8', '7–8', '7–9', '8–9', '8–9', '8–9'],
-  logic: ['5–7', '5–9', '5–6', '5–7', '5–8', '5–9', '5–9', '5–9'], // SCRUM-324: + Pexeso 6-8
-  english: ['5–9', '5–9', '8–9', '5–7', '5–8'], // SCRUM-395: + Pokémon names 4-5
-  wordsearch: ['5–9', '7–9', '8–9'],
+/**
+ * Ages per topic menu and level as shown (the approved table in src/levelAges.ts). SCRUM-403:
+ * the 26 levels of today's 5 course menus, now in the 9 topic menus (same ages, same order).
+ */
+export const AGES: Record<Topic, string[]> = {
+  'small-maths': ['5–6', '5–7', '5–7'],
+  'add-subtract': ['6–7', '6–8', '7–8', '7–9', '8–9'],
+  'multiply-divide': ['8–9', '8–9'],
+  'honey-hunt': ['5–7', '5–9'],
+  'what-comes-next': ['5–6', '5–7', '5–8'],
+  'word-search': ['5–9', '7–9', '8–9'],
+  'matching-pairs': ['5–9', '5–9', '5–9'],
+  'pokemon-names': ['5–7', '5–8'],
+  words: ['5–9', '5–9', '8–9'],
 };
-export const MENUS = Object.keys(AGES);
+export const MENUS = Object.keys(AGES) as Topic[];
 
 /**
  * The open level menu's layout (per row: title/detail lines and height) and every badge's
@@ -92,7 +100,7 @@ export async function withoutBadges(page: Page) {
 /** Opens each menu of the course choice, checks it against itself without badges, goes back. */
 export async function checkMenus(page: Page, where: string) {
   for (const menu of MENUS) {
-    await page.locator(`.course-option.course-${menu}`).click();
+    await openTopic(page, menu);
     await page.locator('section.selection .level-option').first().waitFor();
     await page.waitForTimeout(250);
     const at = `${where} ${menu}`;
@@ -111,7 +119,6 @@ export async function checkMenus(page: Page, where: string) {
       { rows: withBadges.rows, page: withBadges.page },
       `${at}: same as without badges`,
     ).toEqual(without);
-    await page.locator('.back-button').click();
-    await page.locator('.course-option').first().waitFor();
+    await backHome(page);
   }
 }

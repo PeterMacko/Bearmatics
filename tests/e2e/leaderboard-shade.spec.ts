@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTopic } from './support/course';
 import { nextFrames } from './support/layout';
 import { mockApi } from './support/mockApi';
 
@@ -30,7 +31,7 @@ for (const [width, height] of [
       leaderboard: { rows: ROWS, gapBefore: 0 },
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Maths', exact: true }).click();
+    await openTopic(page, 'add-subtract');
     const board = page.getByRole('button', { name: /^Leaderboard,/ });
     await board.click();
     const dialog = page.getByRole('dialog', { name: 'Leaderboard' });

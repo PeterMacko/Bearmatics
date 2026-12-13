@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTopic } from './support/course';
 import { DEVICE, type Device } from './support/devices';
 import { checkMenus } from './support/levelAges';
 
@@ -47,12 +48,12 @@ for (const [device, zoom] of POINTS)
 test('screen readers hear the age after the level name (EN/SK), exact names', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?lang=en');
-  await page.locator('.course-option.course-math').click();
+  await openTopic(page, 'add-subtract');
   await expect(page.getByRole('radio', { name: /^Level 4 / })).toHaveAccessibleName(
     'Level 4 · Find the missing number Add & subtract up to 20: missing first or second number Ages 7 to 9',
   );
   await page.locator('.back-button').click();
-  await page.locator('.course-option.course-english').click();
+  await openTopic(page, 'words');
   await expect(page.getByRole('radio', { name: /^Level 2 / })).toHaveAccessibleName(
     'Level 2 · Listen and choose: similar-sounding words Ages 5 to 9',
   );
@@ -63,7 +64,7 @@ test('screen readers hear the age after the level name (EN/SK), exact names', as
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('radio', { name: /^Level 3 / })).toBeChecked();
   await page.goto('/?lang=sk');
-  await page.locator('.course-option.course-small').click();
+  await openTopic(page, 'small-maths');
   await expect(page.getByRole('radio', { name: /^Úroveň 1 / })).toHaveAccessibleName(
     /^Úroveň 1 · Počítame obrázky .+ Vek 5 až 6 rokov$/,
   );

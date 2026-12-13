@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMathematics } from './support/course';
+import { openMathematics, openTopic } from './support/course';
 import { expectNoHorizontalScroll } from './support/layout';
 
 async function fits(page: Page, selector: string) {
@@ -59,7 +59,7 @@ for (const language of ['en', 'sk']) {
     await expect(close).toBeFocused();
     await page.getByRole('button', { name: 'Slovenčina' }).click();
     await expect(dialog).toHaveAccessibleName('Nastavenia');
-    await page.getByRole('button', { name: 'English' }).click();
+    await openTopic(page, 'words');
     await expect(dialog).toHaveAccessibleName('Settings');
     if (language === 'sk') await page.getByRole('button', { name: 'Slovenčina' }).click();
     await expect(dialog).toHaveAccessibleName(language === 'sk' ? 'Nastavenia' : 'Settings');

@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { solveAll } from './support/bearPicks';
-import { openMathematics } from './support/course';
+import { openMathematics, openTopic } from './support/course';
 import { DEAD_ROOMS } from './support/duo';
 import { mockApi, mockSignedOut } from './support/mockApi';
 import { SETTLE_WAIT_MS } from './support/timing';
@@ -198,7 +198,7 @@ test('Home → course → level → lesson → summary: Back/Forward walk the ap
   await page.getByRole('button', { name: 'Zavrieť nastavenia' }).click();
   await expect.poll(() => path(page)).toBe('/sk/maths');
   await page.locator('.settings-button').click();
-  await page.getByRole('button', { name: 'English' }).click();
+  await openTopic(page, 'words');
   await page.getByRole('button', { name: 'Close settings' }).click();
   await expect.poll(() => path(page)).toBe('/en/maths');
   // Settings had one entry of its own (code review M1), left again when it closed: one Forward

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTopic } from '../e2e/support/course';
 import { createAccount, uniqueName } from '../e2e/support/account';
 import { badge } from '../e2e/support/bar';
 import { ALL_DEVICES, DEVICE } from '../e2e/support/devices';
@@ -9,7 +10,7 @@ import { cell, findWord, gridWords, searchLayout, wrongPair } from '../e2e/suppo
 // with the badge, points, streak and a long nickname in the bar.
 
 async function start(page: import('@playwright/test').Page, level: 1 | 2 | 3, size: 5 | 10) {
-  await page.getByRole('button', { name: 'Word search', exact: true }).click();
+  await openTopic(page, 'word-search');
   // Tap the visible cards and pills (Firefox can report the 1 px radios as covered).
   await page
     .locator('.wordsearch-home .level-option')

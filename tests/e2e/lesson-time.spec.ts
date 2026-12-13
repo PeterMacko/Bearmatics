@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
-import { openMathematics, openSmallMaths } from './support/course';
+import { openMathematics, openSmallMaths, openTopic } from './support/course';
 import { answerFor } from './support/maths';
 import { mockAccount, mockLessonApi, mockSignedOut } from './support/mockApi';
 
@@ -47,7 +47,7 @@ type Course = 'small' | 'maths' | 'english';
 async function playLesson(page: Page, course: Course, level = 1) {
   if (course === 'small') await openSmallMaths(page);
   else if (course === 'maths') await openMathematics(page);
-  else await page.getByRole('button', { name: /^(English|Angličtina)$/ }).click();
+  else await openTopic(page, 'words');
   await page
     .locator('.level-option')
     .nth(level - 1)

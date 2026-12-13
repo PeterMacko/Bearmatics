@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { mockApi, mockSignedOut } from './support/mockApi';
 import { startPexeso } from './support/pexeso';
 import { mockProfileApi, openProfile, stubRandom } from './support/profile';
@@ -214,7 +215,7 @@ test('leaderboard open: Back closes it and keeps the menu', async ({ page }) => 
     leaderboard: { rows: [], gapBefore: 0 },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect.poll(() => path(page)).toBe('/en/maths');
   await page.getByRole('button', { name: /^Leaderboard,/ }).click();
   await expect(page.getByRole('dialog', { name: 'Leaderboard' })).toBeVisible();

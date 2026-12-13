@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
 import { fillAnswer } from './support/maths';
 import { nextFrames, pageScroll, bigText } from './support/layout';
@@ -96,7 +97,7 @@ for (const device of ALL_DEVICES) {
     test(`${device.name} ${size} ${lang}: bear tap, leave dialog and summary`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, device, lang);
-      await page.getByRole('button', { name: c.maths, exact: true }).click();
+      await openTopic(page, 'add-subtract');
       // Menu: the bubble appears beside the bear without side scroll.
       await page.locator('svg.bear').click();
       await expect(page.locator('.bear-bubble')).toHaveText(c.bubble);
@@ -192,7 +193,7 @@ for (const device of ALL_DEVICES) {
     test(`${device.name} ${size} ${lang}: English word failure Try again`, async ({ page }) => {
       await page.route('**/audio/words/*.mp3', (route) => route.abort());
       await open(page, device, lang);
-      await page.getByRole('button', { name: c.english, exact: true }).click();
+      await openTopic(page, 'words');
       await page.locator('.start-button').click();
       await expect(page.getByRole('alert')).toBeVisible();
       await expectButton(
