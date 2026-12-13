@@ -160,53 +160,43 @@ const menuLayout = (page: Page) =>
 
 for (const { name, width, height } of ALL_DEVICES)
   for (const lang of ['en', 'sk'] as const)
-    test(`Logic menu with Levels 1-8 at ${name} ${width}x${height} ${lang}: heading, count and Start on screen, no page scroll`, async ({
+    test(`What comes next? menu (3 levels) at ${name} ${width}x${height} ${lang}: heading, count and Start on screen, no page scroll`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
       await page.goto('/');
       if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-      await openTopic(page, 'honey-hunt');
+      await openTopic(page, 'what-comes-next');
       await expect(page.locator('.workspace')).toHaveAttribute('data-menu-mode', 'contained');
       const menu = await menuLayout(page);
       test.info().annotations.push({ type: 'menu', description: JSON.stringify(menu) });
-      expect(menu.levels).toBe(8);
+      expect(menu.levels).toBe(3);
       expect(menu.pageScroll, 'page scroll').toBeLessThanOrEqual(1);
       expect(menu.heading, 'heading on screen').toBe(true);
       expect(menu.count, 'count on screen').toBe(true);
       expect(menu.start, 'Start on screen').toBe(true);
       // The last level can be reached by scrolling the list (contained) when it does not fit.
-      await page.locator('.logic-home .level-8').scrollIntoViewIfNeeded();
-      await expect(page.locator('.logic-home .level-8')).toBeInViewport();
+      await page.locator('.logic-home .level-3').scrollIntoViewIfNeeded();
+      await expect(page.locator('.logic-home .level-3')).toBeInViewport();
       expect((await menuLayout(page)).pageScroll).toBeLessThanOrEqual(1);
     });
 
-test('Logic menu names Levels 3-5 after the bear levels, then 6-8 Pexeso (EN and SK)', async ({
+test('What comes next? names its levels 1-3 (today’s Logic 3-5, level 1 renamed; EN and SK)', async ({
   page,
 }) => {
   await page.goto('/');
-  await openTopic(page, 'honey-hunt');
+  await openTopic(page, 'what-comes-next');
   const titles = () => page.locator('.logic-home .level-title').allTextContents();
   expect(await titles()).toEqual([
-    'Level 1 · Bear goes to the honey',
-    'Level 2 · Around the stones',
-    'Level 3 · What comes next?',
-    'Level 4 · What is missing?',
-    'Level 5 · Growing and turning',
-    'Level 6 · Matching pairs',
-    'Level 7 · Matching pairs',
-    'Level 8 · Matching pairs',
+    'Level 1 · Taking turns',
+    'Level 2 · What is missing?',
+    'Level 3 · Growing and turning',
   ]);
   await setLanguage(page, 'Slovenčina');
   expect(await titles()).toEqual([
-    'Úroveň 1 · Medveď ide po med',
-    'Úroveň 2 · Okolo kameňov',
-    'Úroveň 3 · Čo príde ďalej?',
-    'Úroveň 4 · Čo chýba?',
-    'Úroveň 5 · Rastie a otáča sa',
-    'Úroveň 6 · Pexeso',
-    'Úroveň 7 · Pexeso',
-    'Úroveň 8 · Pexeso',
+    'Úroveň 1 · Striedanie',
+    'Úroveň 2 · Čo chýba?',
+    'Úroveň 3 · Rastie a otáča sa',
   ]);
 });
 

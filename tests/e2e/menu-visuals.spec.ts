@@ -95,12 +95,13 @@ for (const language of ['en', 'sk'])
         await page.mouse.wheel(0, -2000);
         await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
       }
-      // Native arrow-key selection, focus reveal and Tab escape in DOM order (Maths: levels 1-7).
+      // Native arrow-key selection, focus reveal and Tab escape in DOM order (SCRUM-403: Add &
+      // subtract, levels 1-5).
       await page
         .locator('input[name=level]')
         .first()
         .evaluate((el) => (el as HTMLInputElement).focus({ preventScroll: true }));
-      for (let n = 0; n < 7; n++) {
+      for (let n = 0; n < 5; n++) {
         if (n) await page.keyboard.press('ArrowDown');
         const radio = page.locator('input[name=level]').nth(n);
         await expect(radio).toBeFocused();
@@ -181,7 +182,7 @@ test('selected level and count survive settings, locale, orientation and all com
   await expect(page.locator('.settings-button')).toBeFocused();
   await page.locator('.start-button').click();
   await expect(page.locator('.exercise-position')).toHaveText('Exercise 1 of 20');
-  await expect(page.locator('.level-pill')).toHaveText('Level 7');
+  await expect(page.locator('.level-pill')).toHaveText('Level 5');
   await expect(page.getByRole('heading', { name: 'Bearmatics', level: 1 })).toHaveCount(1);
   await expect(page.locator('.brand-mark')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('preserved-practice.png') });
@@ -312,7 +313,7 @@ test('Slovak phone heading does not split a word to reserve the entire gear colu
     const node = el.firstChild!;
     const text = node.textContent!;
     const range = document.createRange();
-    range.setStart(node, text.indexOf('vyberieme'));
+    range.setStart(node, text.indexOf('odčítanie'));
     range.setEnd(node, text.length);
     return range.getClientRects().length;
   });

@@ -14,7 +14,7 @@ test.describe('200% text', () => {
     await page.locator('section.selection .level-option').first().waitFor();
     await page.waitForTimeout(250);
     await expect(page.locator('main.workspace')).toHaveAttribute('data-menu-mode', 'flow');
-    const row = page.locator('section.selection .level-option.level-7');
+    const row = page.locator('section.selection .level-option.level-5');
     await row.evaluate((r) => r.scrollIntoView({ block: 'end' }));
     await page.waitForTimeout(150);
     const pageScroll = () => page.evaluate(() => [window.scrollX, window.scrollY]);

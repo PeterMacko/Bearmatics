@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMathematics } from './support/course';
+import { openMathematics, openMultiplyDivide } from './support/course';
 import { switchLanguage } from './support/language';
 import { visibleInViewport } from './support/layout';
 import { answerFor } from './support/maths';
@@ -264,11 +264,12 @@ for (const language of ['en', 'sk']) {
     page,
   }, testInfo) => {
     await page.goto('/');
-    await openMathematics(page);
+    // SCRUM-403: today's Maths level 6 is Multiply & divide level 1.
+    await openMultiplyDivide(page);
     if (language === 'sk')
       await switchLanguage(page, 'Slovenčina', 'Settings', 'Zavrieť nastavenia');
     await page
-      .getByRole('radio', { name: new RegExp(language === 'sk' ? 'Úroveň 6 ·' : 'Level 6 ·') })
+      .getByRole('radio', { name: new RegExp(language === 'sk' ? 'Úroveň 1 ·' : 'Level 1 ·') })
       .check();
     await page
       .getByRole('button', { name: language === 'sk' ? 'Začať počítať' : 'Let’s count' })
