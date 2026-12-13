@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMathematics, openSmallMaths, openTopic } from './support/course';
+import { backHome, openMathematics, openSmallMaths, openTopic } from './support/course';
 import { APP_BAR_DEVICES } from './support/devices';
 import { solve } from './support/maths';
 import { setLanguage } from './support/language';
@@ -266,7 +266,8 @@ for (const lang of ['en', 'sk'])
       expect(m.scroll, `level ${level}`).toBeLessThanOrEqual(0);
       expect(m.check, `level ${level}`).toBeLessThanOrEqual(0);
       await page.locator('.back-button').click();
-      await page.locator('.back-button').click();
+      await expect(page.locator('.selection .start-button')).toBeVisible();
+      await backHome(page);
     }
   });
 

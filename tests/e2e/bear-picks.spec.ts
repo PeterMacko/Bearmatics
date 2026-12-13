@@ -236,7 +236,7 @@ test('SCRUM-324 AC10: a Pexeso pick has no exercise count, keeps the remembered 
   await expect(page.getByRole('radio', { name: '20 exercises' })).toBeChecked();
   await expect(page.getByRole('radio')).toHaveCount(3);
   await page.getByRole('button', { name: 'Choose another' }).press('Enter');
-  expect(await game(page)).toBe('Matching pairs|Level 2 · Matching pairs');
+  expect(await game(page)).toBe('Matching pairs|Level 2 · 10 pictures');
   // No exercise count: no radio for screen readers or the keyboard, and Tab goes from the
   // heading straight to Play.
   await expect(page.getByRole('radio')).toHaveCount(0);
