@@ -6,6 +6,7 @@ import { fakeServer, reply } from '../testing/fakeServer';
 import { parse } from './route';
 
 // SCRUM-377 (SCRUM-380): every screen has an address; browser Back/Forward walk the screens.
+// SCRUM-403: Home → subject → topic (level menu) → lesson.
 let signedIn = false;
 beforeEach(() => {
   signedIn = false;
@@ -15,6 +16,7 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const radio = (name: RegExp) => screen.getByRole('radio', { name });
 const where = () => window.location.pathname;
 const heading = () => screen.getAllByRole('heading', { level: 2 })[0];
 const openAt = (address: string) => {
@@ -29,7 +31,7 @@ const browser = async (go: -1 | 1, path: string) => {
 };
 
 describe('addresses while the child taps', () => {
-  it('writes each screen: course tap pushes, level and language replace', async () => {
+  it('writes each screen: subject and topic taps push, level and language replace', async () => {
     render(<App />);
     expect(where()).toBe('/en/');
     expect(document.title).toBe('Bearmatics');
@@ -38,71 +40,91 @@ describe('addresses while the child taps', () => {
     expect(where()).toBe('/en/logic');
     expect(window.history.length).toBe(length + 1);
     expect(document.title).toBe('Logic – Bearmatics');
-    fireEvent.click(screen.getByRole('radio', { name: /Level 6/ }));
-    expect(where()).toBe('/en/logic/6');
-    expect(document.title).toBe('Logic, level 6 – Bearmatics');
+    click(/^What comes next\?/);
+    expect(where()).toBe('/en/logic/what-comes-next');
+    expect(window.history.length).toBe(length + 2);
+    expect(document.title).toBe('What comes next? – Bearmatics');
+    fireEvent.click(radio(/^Level 3 /));
+    expect(where()).toBe('/en/logic/what-comes-next/3');
+    expect(document.title).toBe('What comes next?, level 3 – Bearmatics');
     // Level and language changes add no entries.
-    expect(window.history.length).toBe(length + 1);
+    expect(window.history.length).toBe(length + 2);
     click('Settings');
     click('Slovenčina');
     click('Zavrieť nastavenia');
-    await waitFor(() => expect(where()).toBe('/sk/logic/6'));
-    expect(document.title).toBe('Logika, úroveň 6 – Bearmatics');
+    await waitFor(() => expect(where()).toBe('/sk/logic/what-comes-next/3'));
+    expect(document.title).toBe('Čo príde ďalej?, úroveň 3 – Bearmatics');
     // Settings had its own entry (now a Forward entry); the language changed the menu's entry
     // in place.
-    await waitFor(() => expect(window.history.state).toMatchObject({ key: 'course:logic' }));
+    await waitFor(() =>
+      expect(window.history.state).toMatchObject({ key: 'topic:what-comes-next' }),
+    );
     expect(window.history.state.window).toBeUndefined();
-    expect(window.history.length).toBe(length + 2);
+    expect(window.history.length).toBe(length + 3);
   });
 
-  it('app Back goes history.back() to the entry it came from', async () => {
+  it('app Back goes history.back() to the entry it came from: topic → subject → Home', async () => {
     render(<App />);
     const length = window.history.length;
     click('Logic');
+    click(/^Honey hunt/);
+    click('Back');
+    await waitFor(() => expect(where()).toBe('/en/logic'));
+    expect(heading()).toHaveTextContent('What shall we try?');
     click('Back to courses');
     expect(screen.getByRole('button', { name: 'Logic' })).toBeInTheDocument();
     await waitFor(() => expect(where()).toBe('/en/'));
-    expect(window.history.length).toBe(length + 1);
-    // Forward walks into Logic again, focus on its heading.
+    expect(window.history.length).toBe(length + 2);
+    // Forward walks into Logic and Honey hunt again, focus on their headings.
     await browser(1, '/en/logic');
     await waitFor(() => expect(heading()).toHaveFocus());
-    expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+    expect(heading()).toHaveTextContent('What shall we try?');
+    await browser(1, '/en/logic/honey-hunt');
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(heading()).toHaveTextContent('Honey hunt');
   });
 
   it('browser Back and Forward show the screens with focus on the heading', async () => {
     render(<App />);
-    click('Small maths');
-    fireEvent.click(screen.getByRole('radio', { name: /Level 3/ }));
-    expect(where()).toBe('/en/small-maths/3');
+    click('Maths');
+    click(/^Small maths/);
+    fireEvent.click(radio(/^Level 3 /));
+    expect(where()).toBe('/en/maths/small-maths/3');
+    await browser(-1, '/en/maths');
+    expect(screen.getByRole('button', { name: /^Small maths/ })).toBeInTheDocument();
+    expect(heading()).toHaveFocus();
+    expect(document.title).toBe('Maths – Bearmatics');
     await browser(-1, '/en/');
-    expect(screen.getByRole('button', { name: 'Small maths' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Maths' })).toBeInTheDocument();
     expect(heading()).toHaveFocus();
     expect(document.title).toBe('Bearmatics');
-    await browser(1, '/en/small-maths/3');
-    expect(screen.getByRole('radio', { name: /Level 3/ })).toBeChecked();
+    await browser(1, '/en/maths');
+    await browser(1, '/en/maths/small-maths/3');
+    expect(radio(/^Level 3 /)).toBeChecked();
     expect(heading()).toHaveFocus();
   });
 
   it('a lesson has its own address; Back from it without work leaves to the menu', async () => {
     render(<App />);
     click('Logic');
-    fireEvent.click(screen.getByRole('radio', { name: /Level 2/ }));
+    click(/^What comes next\?/);
+    fireEvent.click(radio(/^Level 2 /));
     click('Let’s plan');
-    expect(where()).toBe('/en/logic/2/play');
-    expect(document.title).toBe('Logic, level 2 – Bearmatics');
-    await browser(-1, '/en/logic/2');
-    expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked();
+    expect(where()).toBe('/en/logic/what-comes-next/2/play');
+    expect(document.title).toBe('What comes next?, level 2 – Bearmatics');
+    await browser(-1, '/en/logic/what-comes-next/2');
+    expect(radio(/^Level 2 /)).toBeChecked();
     expect(screen.getByRole('button', { name: 'Let’s plan' })).toBeInTheDocument();
     // Forward into the ended lesson starts nothing: its level menu with the lesson's level, on the
     // menu's own entry (code review L1). Level 3 first, so the checks wait for the Forward to be
     // handled (the lesson's level 2 comes back) instead of passing before it lands.
-    fireEvent.click(screen.getByRole('radio', { name: /Level 3/ }));
-    expect(where()).toBe('/en/logic/3');
+    fireEvent.click(radio(/^Level 3 /));
+    expect(where()).toBe('/en/logic/what-comes-next/3');
     act(() => window.history.go(1));
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked());
-    await waitFor(() => expect(where()).toBe('/en/logic/2'));
+    await waitFor(() => expect(radio(/^Level 2 /)).toBeChecked());
+    await waitFor(() => expect(where()).toBe('/en/logic/what-comes-next/2'));
     expect(screen.getByRole('button', { name: 'Let’s plan' })).toBeInTheDocument();
-    expect(window.history.state).toMatchObject({ key: 'course:logic' });
+    expect(window.history.state).toMatchObject({ key: 'topic:what-comes-next' });
   });
 
   it('Bear picks, Games for two and the account screens have addresses', async () => {
@@ -131,21 +153,37 @@ describe('addresses while the child taps', () => {
 
 describe('opening an address', () => {
   it.each([
-    ['/sk/logic/6', '/sk/logic/6', /Úroveň 6/],
-    ['/en/logic/6/play', '/en/logic/6', /Level 6/],
-    ['/en/small-maths/2/play', '/en/small-maths/2', /Level 2/],
-    ['/sk/maths/7', '/sk/maths/7', /Úroveň 7/],
-    ['/en/english/3', '/en/english/3', /Level 3/],
-    ['/en/word-search/2/', '/en/word-search/2', /Level 2/],
-    ['/en/logic/99', '/en/logic', /Level 1/],
-    ['/en/small-maths/1', '/en/small-maths/1', /Level 1/],
+    ['/sk/memory/matching-pairs/2', '/sk/memory/matching-pairs/2', /^Úroveň 2 /],
+    ['/en/logic/honey-hunt/2/play', '/en/logic/honey-hunt/2', /^Level 2 /],
+    ['/en/maths/small-maths/2/play', '/en/maths/small-maths/2', /^Level 2 /],
+    ['/sk/maths/multiply-divide/2', '/sk/maths/multiply-divide/2', /^Úroveň 2 /],
+    ['/en/english/words/3', '/en/english/words/3', /^Level 3 /],
+    ['/en/logic/word-search/2/', '/en/logic/word-search/2', /^Level 2 /],
+    ['/en/logic/honey-hunt/99', '/en/logic/honey-hunt', /^Level 1 /],
+    ['/sk/memory/pokemon-names/3', '/sk/memory/pokemon-names', /^Úroveň 1 /],
+    ['/en/maths/small-maths/1', '/en/maths/small-maths/1', /^Level 1 /],
+    ['/en/maths/add-subtract/5', '/en/maths/add-subtract/5', /^Level 5 /],
   ])('%s shows the level menu (%s) with the level chosen, no lesson', (address, path, level) => {
     const length = window.history.length;
     openAt(address);
     expect(where()).toBe(path);
     expect(window.history.length).toBe(length);
-    expect(screen.getByRole('radio', { name: level })).toBeChecked();
+    expect(radio(level)).toBeChecked();
     expect(document.querySelector('.viewport-progress')).toBeNull();
+  });
+
+  it.each([
+    ['/en/logic/6', '/en/logic', 'What shall we try?'],
+    ['/en/maths/honey-hunt', '/en/maths', 'What shall we try?'],
+    ['/sk/memory', '/sk/memory', 'Čo skúsime?'],
+    ['/en/word-search', '/en/', 'What shall we learn today?'],
+    ['/en/small-maths/2', '/en/', 'What shall we learn today?'],
+  ])('%s opens %s (fixed in place)', (address, path, title) => {
+    const length = window.history.length;
+    openAt(address);
+    expect(where()).toBe(path);
+    expect(window.history.length).toBe(length);
+    expect(heading()).toHaveTextContent(title);
   });
 
   it('opens Slovak Home for /?lang=sk', () => {
@@ -206,13 +244,17 @@ describe('opening an address', () => {
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it('app Back on a screen opened from a link goes to its parent (push)', async () => {
-    openAt('/en/logic/6');
+  it('app Back on a screen opened from a link goes to its parent (push): topic → subject → Home', async () => {
+    openAt('/en/memory/matching-pairs/3');
     const length = window.history.length;
+    click('Back');
+    expect(where()).toBe('/en/memory');
+    expect(window.history.length).toBe(length + 1);
     click('Back to courses');
     expect(where()).toBe('/en/');
-    expect(window.history.length).toBe(length + 1);
-    await browser(-1, '/en/logic/6');
-    expect(screen.getByRole('radio', { name: /Level 6/ })).toBeChecked();
+    expect(window.history.length).toBe(length + 2);
+    await browser(-1, '/en/memory');
+    await browser(-1, '/en/memory/matching-pairs/3');
+    expect(radio(/^Level 3 /)).toBeChecked();
   });
 });

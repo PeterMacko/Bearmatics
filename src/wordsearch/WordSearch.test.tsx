@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openTopic } from '../testing/openMathematics';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { fakeServer, reply } from '../testing/fakeServer';
@@ -74,7 +75,7 @@ async function start({
     fireEvent.click(button('Slovenčina'));
     fireEvent.click(button('Zavrieť nastavenia'));
   }
-  fireEvent.click(exact(sk ? 'Osemsmerovka' : 'Word search'));
+  openTopic('word-search', sk ? 'sk' : 'en');
   fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^(Level|Úroveň) ${level} `) }));
   fireEvent.click(screen.getByRole('radio', { name: `${size} ${sk ? 'príkladov' : 'exercises'}` }));
   await act(async () => fireEvent.click(button(sk ? /Poďme hľadať/ : /Let’s search/)));
@@ -82,8 +83,8 @@ async function start({
 
 test('menu: three levels with their names, details and ages (SCRUM-308), sizes 5/10/20, heading focused (EN/SK)', () => {
   render(<App />);
-  fireEvent.click(exact('Word search'));
-  expect(heading()).toHaveTextContent('Which word search shall we try?');
+  openTopic('word-search', 'en');
+  expect(heading()).toHaveTextContent('Word search');
   expect(document.activeElement).toBe(heading());
   const levels = screen
     .getAllByRole('radio', { name: /^Level / })
@@ -95,12 +96,13 @@ test('menu: three levels with their names, details and ages (SCRUM-308), sizes 5
   ]);
   expect(screen.getByRole('radio', { name: /^Level 1 / })).toBeChecked();
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
+  fireEvent.click(button('Back'));
   fireEvent.click(button('Back to courses'));
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(exact('Osemsmerovka'));
-  expect(heading()).toHaveTextContent('Ktorú osemsmerovku skúsime?');
+  openTopic('word-search', 'sk');
+  expect(heading()).toHaveTextContent('Osemsmerovka');
   expect(
     screen.getAllByRole('radio', { name: /^Úroveň / }).map((r) => r.closest('label')!.textContent),
   ).toEqual([
@@ -365,7 +367,7 @@ test('keyboard: one Tab stop in the grid; arrow keys move between the letters', 
 test('leaving asks once a letter is marked or a word found; before that Back leaves at once', async () => {
   await start();
   fireEvent.click(button('Choose level'));
-  expect(heading()).toHaveTextContent('Which word search shall we try?');
+  expect(heading()).toHaveTextContent('Word search');
   await act(async () => fireEvent.click(button(/Let’s search/)));
   tapCell(lesson[0].words[0].cells[0]);
   fireEvent.click(button('Choose level'));
@@ -409,7 +411,7 @@ test('signed in: the lesson is saved like other lessons, course wordsearch x1, f
   });
   render(<App />);
   await flush();
-  fireEvent.click(exact('Word search'));
+  openTopic('word-search', 'en');
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   await act(async () => fireEvent.click(button(/Let’s search/)));
   await waitFor(() =>

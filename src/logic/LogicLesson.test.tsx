@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openSubject, openTopic } from '../testing/openMathematics';
 import App from '../App';
 import { fakeServer, reply } from '../testing/fakeServer';
 import { advance, button, heading, tap } from '../testing/ui';
@@ -55,53 +56,43 @@ function go() {
   advance(STEP_MS * 7 + BACK_MS + 200);
 }
 
-test('course choice: Small maths, Logic, Maths, English, Word search with the Logic card text (EN and SK)', () => {
+test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, What comes next?, Word search', () => {
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
-  // SCRUM-368: "Games for two" (not a course) is the last card.
-  expect(titles).toEqual([
-    'Small maths',
-    'Logic',
-    'Maths',
-    'English',
-    'Word search',
-    'Games for two',
-  ]);
-  // SCRUM-324: the card text also mentions the pairs (Pexeso, Levels 6-8).
+  // SCRUM-403: the subjects; SCRUM-368: "Games for two" (not a subject) is the last card.
+  expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
   expect(button('Logic')).toHaveAccessibleDescription(
-    'Think ahead: guide the bear to the honey, find the pairs',
+    'Plan the way, find what comes next, find hidden words',
   );
-  expect(document.querySelector('.course-logic .course-icon svg')).not.toBeNull();
+  expect(document.querySelector('.subject-logic .course-icon svg')).not.toBeNull();
+  openSubject('logic', 'en');
+  expect(heading()).toHaveTextContent('What shall we try?');
+  expect(
+    [...document.querySelectorAll('.course-title')].map((e) => e.firstChild!.textContent),
+  ).toEqual(['Honey hunt', 'What comes next?', 'Word search']);
+  expect(document.querySelector('.topic-honey-hunt .course-icon svg')).not.toBeNull();
+  fireEvent.click(button('Back to courses'));
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
   expect(button('Logika')).toHaveAccessibleDescription(
-    'Mysli dopredu: priveď medveďa k medu, nájdi dvojice',
+    'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová',
   );
 });
 
-test('Logic menu: Level 1, sizes 5/10/20 (10 first), Levels 6-8 Pexeso, heading focused; Back returns to courses', () => {
+test('Honey hunt menu: Level 1, sizes 5/10/20 (10 first), heading focused; Back returns to Logic', () => {
   openLogic();
-  expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+  expect(heading()).toHaveTextContent('Honey hunt');
   expect(document.activeElement).toBe(heading());
   const level = screen.getByRole('radio', { name: /^Level 1 · Bear goes to the honey/ });
   expect(level).toBeChecked();
-  // SCRUM-289: Level 2 "Around the stones" follows Level 1; SCRUM-299: the picture patterns
-  // are Levels 3-5 after the bear levels.
+  // SCRUM-289: Level 2 "Around the stones" follows Level 1. SCRUM-403: the patterns and the
+  // pairs are their own topics now.
   expect(
     screen.getAllByRole('radio', { name: /^Level / }).map((r) => r.closest('label')!.textContent),
   ).toEqual([
     expect.stringMatching(/^1.*Bear goes to the honey.*Plan the way with arrows, up to 4 steps/),
     expect.stringMatching(/^2.*Around the stones.*Find the free way, up to 6 steps/),
-    expect.stringMatching(/^3.*What comes next\?.*Two pictures take turns: pick the next one/),
-    expect.stringMatching(/^4.*What is missing\?.*Find the picture that belongs in the gap/),
-    expect.stringMatching(
-      /^5.*Growing and turning.*More, fewer or a turning arrow: pick the next one/,
-    ),
-    // SCRUM-324: Pexeso / Matching pairs as Levels 6-8 (6 / 10 / 15 pictures).
-    expect.stringMatching(/^6.*Matching pairs.*6 pictures: turn two cards and find the pairs/),
-    expect.stringMatching(/^7.*Matching pairs.*10 pictures: turn two cards and find the pairs/),
-    expect.stringMatching(/^8.*Matching pairs.*15 pictures: turn two cards and find the pairs/),
   ]);
   expect(screen.getByText('Plan the way with arrows, up to 4 steps')).toBeInTheDocument();
   expect(
@@ -110,6 +101,8 @@ test('Logic menu: Level 1, sizes 5/10/20 (10 first), Levels 6-8 Pexeso, heading 
       .map((r) => r.closest('label')!.textContent),
   ).toEqual(['5 exercises', '10 exercises', '20 exercises']);
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
+  fireEvent.click(button('Back'));
+  expect(heading()).toHaveTextContent('What shall we try?');
   fireEvent.click(button('Back to courses'));
   expect(heading()).toHaveTextContent('What shall we learn today?');
 });
@@ -119,7 +112,7 @@ test('Slovak level menu and lesson texts', () => {
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(button('Logika'));
+  openTopic('honey-hunt', 'sk');
   expect(screen.getByRole('radio', { name: /^Úroveň 1 · Medveď ide po med/ })).toBeChecked();
   expect(screen.getByText('Naplánuj cestu šípkami, najviac 4 kroky')).toBeInTheDocument();
   tap('Poďme plánovať');
@@ -395,7 +388,7 @@ test('leaving with planned arrows asks first; Back with nothing planned leaves a
   tap('Remove last arrow');
   fireEvent.click(button('Choose level'));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(heading()).toHaveTextContent('Which puzzle shall we try?');
+  expect(heading()).toHaveTextContent('Honey hunt');
 });
 
 test('points: Logic has no multiplier row (always x1)', () => {
@@ -430,7 +423,7 @@ test('signed in: the finished lesson saves its first-try points and shows them w
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(button('Logic'));
+  openTopic('honey-hunt', 'en');
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   tap('Let’s plan');
   advance(DEMO_MS + 10);
@@ -552,7 +545,7 @@ test('Level 2 in Slovak: stone texts (kameň / kamene) and the bump into a stone
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
-  fireEvent.click(button('Logika'));
+  openTopic('honey-hunt', 'sk');
   fireEvent.click(screen.getByRole('radio', { name: /^Úroveň 2 · Okolo kameňov/ }));
   expect(screen.getByText('Nájdi voľnú cestu, najviac 6 krokov')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: '5 príkladov' }));
@@ -633,7 +626,7 @@ test('Level 2 points: x1 (no multiplier row) and the play is counted as logic le
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(button('Logic'));
+  openTopic('honey-hunt', 'en');
   fireEvent.click(screen.getByRole('radio', { name: /^Level 2 · Around the stones/ }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   tap('Let’s plan');
