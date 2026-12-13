@@ -315,7 +315,8 @@ describe('solved, summary and points', () => {
     press(2);
     fireEvent.click(button('Choose level'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]);
+    fireEvent.click(document.querySelector<HTMLElement>('.leave-dialog .secondary')!);
+    expect(screen.queryByRole('group', { name: 'Number trail board' })).toBeNull();
     wait(TRAIL_SOLVED_MS * 2);
     timers(false);
     await act(async () => {});
