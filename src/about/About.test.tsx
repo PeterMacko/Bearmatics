@@ -3,6 +3,8 @@ import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
 import { copy } from '../i18n';
 import { MATH_LEVELS, SMALL_MATH_LEVELS } from '../courses';
+import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
+import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
 import AboutPage from './AboutPage';
 import { aboutCopy, SHOTS } from './aboutCopy';
@@ -360,6 +362,106 @@ test.each([
     expect(aboutCopy[language].lesson.indexOf(sentence)).toBe(1);
   },
 );
+
+describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
+  // Screenshots part 2 retakes keep their caption and alt text until their new picture exists.
+  const RETAKEN: readonly string[] = ['course', 'logic-menu', 'bear-picks', 'app-bar'];
+  const texts = (language: 'en' | 'sk') => {
+    const { shots, ...rest } = aboutCopy[language];
+    const out: string[] = [];
+    const walk = (value: unknown) => {
+      if (typeof value === 'string') out.push(value);
+      else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+    };
+    walk(rest);
+    for (const [shot, { caption, alt }] of Object.entries(shots))
+      if (!RETAKEN.includes(shot)) out.push(caption, alt);
+    return out;
+  };
+  // The old course + level-number phrasings (grepped from the copy before SCRUM-403).
+  const OLD = {
+    en: [
+      /\b(Logic|English|Maths)\W{0,3}levels?\s+\d/i,
+      /\blevels?\s+6–8/i,
+      /\blevels?\s+3 and 5/i,
+      /\bon level [4-8]\b/i,
+      /\(Pokémon names\)|\(Matching pairs\)/,
+      /Logic: Matching pairs/,
+    ],
+    sk: [
+      /(Logik|Angličtin|Matematik)\w*\W{0,3}(na\s+)?úrov/i,
+      /úrov\w*\s+6–8/i,
+      /úrovne 3 a 5/i,
+      /na úrovni [4-8]\b/i,
+      /z Logiky, úroveň/i,
+      /\((Mená Pokémonov|Pexeso)\)/,
+      /Logika: Pexeso/,
+    ],
+  } as const;
+
+  it.each(['en', 'sk'] as const)('%s: no old course + level-number wording', (language) => {
+    const hits = texts(language).filter((text) => OLD[language].some((re) => re.test(text)));
+    expect(hits).toEqual([]);
+  });
+
+  it.each(['en', 'sk'] as const)(
+    '%s: the page names every subject and topic of the tree',
+    (language) => {
+      render(<AboutPage language={language} />);
+      const page = document.body.textContent!;
+      const { subjects, topics } = copy[language].tree;
+      for (const subject of SUBJECTS) expect(page).toContain(subjects[subject].name);
+      for (const topic of TOPICS) expect(page).toContain(topics[topic].name);
+    },
+  );
+
+  it.each([
+    [
+      'en',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game). The subjects and their topics: Maths (Small maths, Add & subtract, Multiply & divide), Logic (Honey hunt, What comes next?, Word search), Memory (Matching pairs, Pokémon names) and English (Words).',
+    ],
+    [
+      'sk',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra). Predmety a ich témy: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie a delenie), Logika (Cesta k medu, Čo príde ďalej?, Osemsmerovka), Pamäť (Pexeso, Mená Pokémonov) a Angličtina (Slovíčka).',
+    ],
+  ] as const)('%s: the tree passage opens "How a lesson works"', (language, line) => {
+    expect(aboutCopy[language].lesson[0]).toBe(line);
+    // The passage uses the app's own subject and topic names, in tree order.
+    const { subjects, topics } = copy[language].tree;
+    const names = MENU_TREE.flatMap((s) => [
+      subjects[s.id].name,
+      ...s.topics.map((t) => topics[t.id].name),
+    ]);
+    let from = 0;
+    for (const name of names) {
+      const at = line.indexOf(name, from);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      from = at + name.length;
+    }
+  });
+
+  it('the points line names the harder levels by topic (same rule as the multiplier table)', () => {
+    expect(aboutCopy.en.signIn[2]).toContain(
+      'The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs counts as an easy level here; Honey hunt, What comes next? and Word search always give whole points.',
+    );
+    expect(aboutCopy.sk.signIn[2]).toContain(
+      'Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso sa tu počíta ako ľahká úroveň; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body.',
+    );
+    // The levels it calls harder are exactly the ★ rows of the table (first play × 1.5).
+    const harder = ALL_GAMES.filter((g) => multiplierFor(g.topic, g.shown, 1) === 1.5).map(
+      (g) => `${g.topic} ${g.shown}`,
+    );
+    expect(harder).toEqual([
+      'small-maths 3',
+      'add-subtract 4',
+      'add-subtract 5',
+      'multiply-divide 1',
+      'multiply-divide 2',
+      'pokemon-names 2',
+      'words 3',
+    ]);
+  });
+});
 
 test.each([
   [
