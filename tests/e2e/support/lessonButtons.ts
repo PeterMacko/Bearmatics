@@ -62,7 +62,7 @@ export async function pickFive(page: Page) {
   await expect(page.locator('.session-options input').first()).toBeChecked();
 }
 
-export async function startMaths(page: Page, lang: ButtonLang) {
+export async function startMaths(page: Page, _lang: ButtonLang) {
   await openTopic(page, 'add-subtract');
   await pickFive(page);
   await page.locator('.start-button').click();
