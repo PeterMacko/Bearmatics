@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import App from './App';
-import { openMathematics } from './testing/openMathematics';
+import { openMathematics, openTopic } from './testing/openMathematics';
 import { button } from './testing/ui';
 
 // CR-12: both ways out of a lesson (the leave dialog and Back without progress) end in one
@@ -19,7 +19,7 @@ const startEnglish = (level: 1 | 3) => {
 test('listen and choose: a chosen word asks first and is gone in the next lesson', () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   render(<App />);
-  fireEvent.click(button('English'));
+  openTopic('words');
   startEnglish(1);
   const words = () =>
     screen.getByRole('group', { name: 'Word buttons' }).querySelectorAll('button');
@@ -39,7 +39,7 @@ test('listen and choose: a chosen word asks first and is gone in the next lesson
 test('listen and write: typed text asks first and is gone in the next lesson', () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   render(<App />);
-  fireEvent.click(button('English'));
+  openTopic('words');
   startEnglish(3);
   const input = () => screen.getByRole('textbox', { name: 'Write the word you hear' });
   fireEvent.change(input(), { target: { value: 'cat' } });

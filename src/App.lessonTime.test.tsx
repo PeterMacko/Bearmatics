@@ -4,7 +4,13 @@ import App from './App';
 import { LESSON_START_KEY } from './lessonTime';
 import * as math from './math/engine';
 import { fakeServer, reply } from './testing/fakeServer';
-import { openMathematics, openSmallMaths } from './testing/openMathematics';
+import {
+  backHome,
+  chooseMathsLevel,
+  openMathematics,
+  openSmallMaths,
+  openTopic,
+} from './testing/openMathematics';
 import { button, tap } from './testing/ui';
 import { ACCOUNT } from './testing/account';
 
@@ -213,20 +219,22 @@ test('Play again overwrites the start; Choose level and the leave dialog remove 
 
 test('every Maths and Small maths level stores the start with the chosen size', () => {
   render(<App />);
-  openMathematics();
   for (const level of [1, 2, 3, 4, 5, 6, 7]) {
+    // SCRUM-403: Maths 1-5 = Add & subtract 1-5, Maths 6-7 = Multiply & divide 1-2.
+    chooseMathsLevel(level);
     for (const size of [5, 10, 20]) {
       now += 1_000;
-      fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level} `) }));
       fireEvent.click(screen.getByRole('radio', { name: `${size} exercises` }));
       tap('Let’s count');
-      expect(document.querySelector('.level-pill')).toHaveTextContent(`Level ${level}`);
+      expect(document.querySelector('.level-pill')).toHaveTextContent(
+        `Level ${level <= 5 ? level : level - 5}`,
+      );
       expect(stored()).toEqual({ startedAt: now, size });
       fireEvent.click(button('Choose level'));
       expect(stored()).toBeNull();
     }
+    backHome();
   }
-  fireEvent.click(button('Back to courses'));
   openSmallMaths();
   for (const level of [1, 2, 3]) {
     now += 1_000;
@@ -248,14 +256,13 @@ test.each([1, 2, 3])('Small maths level %i: time on the summary', (level) => {
 
 test.each([1, 2, 3, 4, 5, 6, 7])('Maths level %i: time on the summary', (level) => {
   render(<App />);
-  openMathematics();
-  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level} `) }));
+  chooseMathsLevel(level);
   playMaths(5, 12_000);
   expect(timeLine()).toHaveTextContent('Time 1:00 · about 12 s per exercise');
 });
 
 async function playEnglish(level: 1 | 2 | 3, size: number, perExample: number) {
-  fireEvent.click(button('English'));
+  openTopic('words');
   fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Level ${level} `) }));
   fireEvent.click(screen.getByRole('radio', { name: `${size} exercises` }));
   await act(async () => fireEvent.click(button(/Let’s listen/)));

@@ -34,3 +34,22 @@ export function openMultiplyDivide() {
 export function openSmallMaths() {
   openTopic('small-maths');
 }
+
+/**
+ * Today's Maths level 1-7 in the tree (SCRUM-403): Add & subtract 1-5 or Multiply & divide 1-2.
+ * Opens its topic from Home and chooses it.
+ */
+export function chooseMathsLevel(level: number, lang: Language = shownLanguage()) {
+  openTopic(level <= 5 ? 'add-subtract' : 'multiply-divide', lang);
+  const word = lang === 'sk' ? 'Úroveň' : 'Level';
+  fireEvent.click(
+    screen.getByRole('radio', { name: new RegExp(`^${word} ${level <= 5 ? level : level - 5} `) }),
+  );
+}
+
+/** From a topic's level menu back to Home (Back, then Back to courses). */
+export function backHome() {
+  const t = copy[shownLanguage()];
+  fireEvent.click(screen.getByRole('button', { name: t.account.back }));
+  fireEvent.click(screen.getByRole('button', { name: t.backToCourses }));
+}
