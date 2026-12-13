@@ -51,6 +51,7 @@ const ORDER = [
   'logic-level2.css',
   'patterns.css',
   'pexeso.css',
+  'number-trail.css', // SCRUM-417
   'wordsearch.css',
   'wordsearch-layouts.css',
   'bear-picks.css',

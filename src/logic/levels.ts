@@ -1,19 +1,11 @@
 import { LOGIC_LEVELS, type LogicLevel } from './bearPath';
+import { isTrailLevel, TRAIL_LEVELS, type TrailLevel } from './numberTrail';
 import { PATTERN_LEVELS, type PatternLevel } from './patterns';
 import { isPexesoLevel, PEXESO_LEVELS, type PexesoLevel } from './pexeso';
 
 /**
- * SCRUM-413: Number trail levels 9-12 (the Logic topic Number trail 1-4). Placeholder until the
- * engine branch lands (it exports TRAIL_LEVELS / TrailLevel / isTrailLevel from numberTrail.ts).
- */
-export type TrailLevel = 9 | 10 | 11 | 12;
-export const TRAIL_LEVELS: readonly TrailLevel[] = [9, 10, 11, 12];
-export const isTrailLevel = (level: number): level is TrailLevel =>
-  (TRAIL_LEVELS as readonly number[]).includes(level);
-
-/**
  * A Logic engine level: bear path 1-2 (Honey hunt), patterns 3-5 (What comes next?), Pexeso 6-8
- * (Matching pairs; isPexesoLevel), Number trail 9-12 (isTrailLevel).
+ * (Matching pairs; isPexesoLevel), Number trail 9-12 (SCRUM-413; isTrailLevel).
  */
 export type LogicMenuLevel = LogicLevel | PatternLevel | PexesoLevel | TrailLevel;
 

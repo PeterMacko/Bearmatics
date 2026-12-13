@@ -1,0 +1,440 @@
+/* SCRUM-417: Number trail (Logic engine levels 9-12). Part of index.css (after pexeso.css).
+   The square size (--cell) comes from useTrailFit; squares never go below 48 px (then the page
+   may scroll). The gap between squares is a fixed share of a square (TRAIL_GAP = 0.06 in
+   trailBoard.ts) so the SVG line meets the square centres at every size. */
+.trail-practice {
+  --cell: 64px;
+  --trail-gap: calc(var(--cell) * 0.06);
+  --trail-coral: #e8604c;
+  --trail-ink: #2e3550;
+  container: trail / inline-size;
+}
+.topic-number-trail .course-icon svg {
+  border-radius: 14px;
+}
+.trail-title {
+  margin: 4px 0 0;
+}
+.trail-title:focus {
+  outline: none;
+}
+.trail-title:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.trail-play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  justify-items: center;
+  margin-top: 8px;
+}
+.trail-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.trail-side {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  width: 100%;
+}
+.trail-practice .feedback {
+  min-height: 1.5em;
+  padding: 0;
+  font-weight: 800;
+  text-align: center;
+}
+/* The board: square buttons in a grid, the line and walls drawn over them (SVG), the numbers
+   above the line. Only the board takes touches for drawing: the page never scrolls while a
+   finger draws on it. */
+.trail-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: var(--trail-gap);
+  direction: ltr;
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.trail-square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--cell);
+  height: var(--cell);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 2px solid #d8c9b5;
+  border-radius: calc(var(--cell) * 0.16);
+  background: #fff6e0;
+  box-shadow: none;
+  color: var(--trail-ink);
+  cursor: pointer;
+  touch-action: none;
+}
+.trail-square[data-on] {
+  border-color: #f2a593;
+  background: #ffe1d8;
+}
+.trail-square:focus {
+  outline: none;
+}
+.trail-square:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 3;
+}
+/* The numbers: large bold digits in a circle, always above the line. */
+.trail-number {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 62%;
+  height: 62%;
+  box-sizing: border-box;
+  border: 2.5px solid var(--trail-ink);
+  border-radius: 50%;
+  background: #fffdf8;
+  font-size: calc(var(--cell) * 0.36);
+  font-weight: 900;
+  line-height: 1;
+}
+.trail-square[data-on] .trail-number {
+  border-color: var(--trail-coral);
+}
+.trail-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.trail-line {
+  fill: none;
+  stroke: var(--trail-coral);
+  stroke-width: 0.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trail-line-end {
+  fill: var(--trail-coral);
+  stroke: #fffdf8;
+  stroke-width: 0.06;
+}
+/* Walls: thick dark bars on the shared edge (a shape, not colour alone). */
+.trail-wall {
+  fill: var(--trail-ink);
+}
+/* The line's end: a ring on its square (where to go on). */
+.trail-square[data-end]::after,
+.trail-square[data-hint]::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.trail-square[data-end]::after {
+  border: 3px solid var(--trail-coral);
+}
+/* Next step: the square to go to glows (a static ring and a soft pulse; reduced motion: the
+   ring only). */
+.trail-square[data-hint] {
+  background: #fff3b8;
+}
+.trail-square[data-hint]::after {
+  inset: -5px;
+  border: 4px solid #f2b705;
+  box-shadow: 0 0 0 3px #fffdf8;
+  animation: trail-hint 1.2s ease-in-out infinite alternate;
+}
+@keyframes trail-hint {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.08);
+    opacity: 0.75;
+  }
+}
+/* Solved: the line glows (reduced motion: only the colour change). */
+.trail-board[data-solved] .trail-line {
+  stroke: #f08a3c;
+  animation: trail-glow 0.6s ease-in-out 3 alternate;
+}
+.trail-board[data-solved] .trail-square[data-on] {
+  background: #ffe9b8;
+  border-color: #f0b35c;
+}
+@keyframes trail-glow {
+  from {
+    filter: none;
+  }
+  to {
+    filter: drop-shadow(0 0 0.12px #ffd36b) drop-shadow(0 0 0.25px #ffd36b);
+  }
+}
+/* The idle "?" balloon, at the top right corner of the line's end square (in the first row at
+   its bottom right, so it stays on the board). */
+.trail-balloon {
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--col) * (var(--cell) + var(--trail-gap)) + var(--cell) * 0.56);
+  top: calc(var(--row) * (var(--cell) + var(--trail-gap)) - var(--cell) * 0.22);
+  display: grid;
+  place-items: center;
+  width: calc(var(--cell) * 0.56);
+  height: calc(var(--cell) * 0.5);
+  border: 2px solid #5c3b28;
+  border-radius: 40% 40% 40% 8%;
+  background: #fff;
+  color: #5c3b28;
+  font-size: calc(var(--cell) * 0.34);
+  font-weight: 900;
+  pointer-events: none;
+  animation: trail-balloon-in 0.3s ease-out both;
+}
+.trail-balloon[data-first-row] {
+  top: calc(var(--cell) * 0.72);
+  border-radius: 8% 40% 40% 40%;
+}
+.trail-balloon[data-phase='fading'] {
+  animation: trail-balloon-out 0.3s ease-in both;
+}
+@keyframes trail-balloon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes trail-balloon-out {
+  to {
+    opacity: 0;
+  }
+}
+/* The buttons: Next step (the help), Start again and Show me (the demo again), in one row that
+   wraps when the column is narrow. */
+.trail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+.trail-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--target);
+  margin: 0;
+  padding: 4px 12px;
+}
+.trail-actions .button-icon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+.trail-actions [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+/* The picture demo, in the board's place. */
+.trail-demo {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+}
+.trail-demo-scene {
+  display: block;
+  width: calc(4 * var(--cell));
+  height: calc(4 * var(--cell));
+  max-width: 100%;
+}
+.trail-demo-still {
+  grid-auto-flow: column;
+}
+.trail-demo-still .trail-demo-scene {
+  width: calc(1.9 * var(--cell));
+  height: calc(1.9 * var(--cell));
+}
+.trail-demo-frame {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.trail-demo-square {
+  fill: #fff6e0;
+  stroke: #d8c9b5;
+  stroke-width: 0.3;
+}
+.trail-demo-square[data-on] {
+  fill: #ffe1d8;
+}
+.trail-demo-line {
+  fill: none;
+  stroke: var(--trail-coral);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trail-demo-number circle {
+  fill: #fffdf8;
+  stroke: var(--trail-ink);
+  stroke-width: 0.7;
+}
+.trail-demo-number text {
+  fill: var(--trail-ink);
+  font-size: 4.4px;
+  font-weight: 900;
+}
+.trail-demo-moving .trail-demo-line {
+  stroke-dasharray: 1;
+  animation: trail-demo-line 3.2s ease-in-out both;
+}
+.trail-demo-moving .trail-demo-finger {
+  animation: trail-demo-finger 3.2s ease-in-out both;
+}
+/* The finger follows the line's square centres (5, 15.6, 26.2 in demo units), 6 steps. */
+@keyframes trail-demo-line {
+  0%,
+  10% {
+    stroke-dashoffset: 1;
+  }
+  90%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes trail-demo-finger {
+  0%,
+  10% {
+    transform: translate(5px, 5px);
+  }
+  23% {
+    transform: translate(15.6px, 5px);
+  }
+  36% {
+    transform: translate(26.2px, 5px);
+  }
+  50% {
+    transform: translate(26.2px, 15.6px);
+  }
+  63% {
+    transform: translate(15.6px, 15.6px);
+  }
+  76% {
+    transform: translate(5px, 15.6px);
+  }
+  90%,
+  100% {
+    transform: translate(5px, 26.2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trail-square[data-hint]::after,
+  .trail-board[data-solved] .trail-line,
+  .trail-balloon,
+  .trail-balloon[data-phase='fading'] {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .trail-line,
+  .trail-demo-line {
+    stroke: Highlight;
+  }
+  .trail-line-end {
+    fill: Highlight;
+  }
+  .trail-wall {
+    fill: CanvasText;
+  }
+  .trail-square[data-end]::after,
+  .trail-square[data-hint]::after {
+    border-color: Highlight;
+  }
+}
+
+/* Two columns when the lesson column is wide (wide windows, short landscape phones): the board
+   on the left, the feedback line and the buttons in a column on the right. */
+@container trail (min-width: 520px) {
+  .trail-play {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
+    align-items: center;
+    justify-content: center;
+    column-gap: 16px;
+  }
+  .trail-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Phones (compact lessons), portrait: a small bear at the top centre beside the level and the
+   count; the board fills the width under the instruction, the buttons under the board. */
+@media (orientation: portrait) {
+  .compact-practice:has(.trail-practice) {
+    --practice-bear-size: 96px;
+  }
+  .compact-practice .workspace:has(.trail-practice) .companion {
+    z-index: 1;
+  }
+  .compact-practice .trail-practice .exercise-position {
+    font-size: 0.95rem;
+    min-height: 32px;
+  }
+  .compact-practice .trail-title {
+    font-size: 1.1rem;
+  }
+  .compact-practice .trail-actions {
+    gap: 6px;
+  }
+  .compact-practice .trail-actions button {
+    padding: 4px 10px;
+    font-size: 0.85rem;
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .compact-practice:has(.trail-practice) {
+    --practice-bear-size: 64px;
+  }
+  .compact-practice .trail-title {
+    font-size: 1rem;
+  }
+}
+/* Short landscape phones: the bear stays in the left column (shared compact rules); the board
+   and the button column side by side. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .trail-play {
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 200px);
+    align-items: center;
+    justify-content: center;
+    column-gap: 12px;
+    margin-top: 4px;
+  }
+  .compact-practice .trail-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .compact-practice .trail-title {
+    font-size: 1rem;
+  }
+}

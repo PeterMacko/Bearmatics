@@ -32,6 +32,7 @@ import { useLogicCourse } from './logic/useLogicCourse';
 import { usePatternState } from './logic/usePatternLesson';
 import { useBearPathState } from './logic/useBearPathLesson';
 import { usePexesoState } from './logic/usePexesoLesson';
+import { useTrailState } from './logic/useTrailLesson';
 import { levelOfSize, useDuoState } from './duo/useDuoState';
 import { useDuoLesson } from './duo/useDuoLesson';
 import DuoScreens from './duo/DuoScreens';
@@ -66,6 +67,7 @@ const GAMES = [
   'patterns',
   'search',
   'pexeso',
+  'trail',
   'duo',
 ] as const;
 type GameName = (typeof GAMES)[number];
@@ -129,6 +131,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const bearPathState = useBearPathState();
   const patternState = usePatternState();
   const pexesoState = usePexesoState();
+  const trailState = useTrailState(); // SCRUM-417: Number trail
   // SCRUM-372/373: Pexeso with a friend (its screens and the game; useDuoLesson below), under
   // "Games for two" on the home screen (SCRUM-368: not a course). A reload during a game comes
   // back to it.
@@ -145,6 +148,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     patterns: patternState,
     search: searchState,
     pexeso: pexesoState,
+    trail: trailState,
     duo: duoState,
   } satisfies Record<GameName, unknown>;
   // The game whose lesson is on screen. Its running lesson drives the bear, progress, Back and
@@ -298,7 +302,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const { listen, write, names } = english;
   // The Pexeso board focus effect runs here, where it ran in App (then bear path and patterns).
   const logic = useLogicCourse(
-    { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState },
+    { pexeso: pexesoState, bearPath: bearPathState, patterns: patternState, trail: trailState },
     {
       t,
       signedIn: !!account,
@@ -310,7 +314,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
       play,
     },
   );
-  const { pexeso, bearPath, patterns } = logic;
+  const { pexeso, bearPath, patterns, trail } = logic;
   // SCRUM-373: the 2-player board and end screen (board focus and the points run per board).
   const duo = useDuoLesson(duoState, { t, lessonRun, play });
   // Its word preload effect runs here, where it ran in App.
@@ -323,7 +327,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   });
 
   // The lesson on screen, whichever kind: one summary, one position text and one Next label.
-  const lessons = { maths, listen, write, names, bearPath, patterns, search, pexeso, duo };
+  const lessons = { maths, listen, write, names, bearPath, patterns, search, pexeso, trail, duo };
   const lessonKind: LessonKind | null = onScreen ? lessons[onScreen].kind : null;
   // SCRUM-408 (code review M2): every game's trail (the progress bar's name and the summary's
   // eyebrow) is its topic's name; only the 2-player game, no topic's, keeps its own.

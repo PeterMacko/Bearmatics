@@ -3,7 +3,7 @@ import { MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { ENGLISH_LEVELS } from './english/levels';
 import { LEVEL_AGES, MAX_AGE, MIN_AGE, ageRange, topicAges } from './levelAges';
 import { LOGIC_LEVELS } from './logic/bearPath';
-import { TRAIL_LEVELS } from './logic/levels';
+import { TRAIL_LEVELS } from './logic/numberTrail';
 import { PATTERN_LEVELS } from './logic/patterns';
 import { PEXESO_LEVELS } from './logic/pexeso';
 import { topicGame, TOPICS } from './menuTree';

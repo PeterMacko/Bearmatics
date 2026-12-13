@@ -135,6 +135,9 @@ export const logicCopy = {
       progress: '{n} of {total}',
       squares: ['square', 'squares', 'squares'],
       nextSquare: 'Next square: {name}',
+      // The summary's time line: one puzzle, so no average.
+      timeLine: 'Time {time}',
+      timeSpoken: 'Time {time}',
     },
     // SCRUM-324: Matching pairs (Pexeso; Logic engine levels 6-8, Memory topic levels 1-3).
     pexeso: {
@@ -293,6 +296,8 @@ export const logicCopy = {
       progress: '{n} z {total}',
       squares: ['políčko', 'políčka', 'políčok'],
       nextSquare: 'Ďalšie políčko: {name}',
+      timeLine: 'Čas {time}',
+      timeSpoken: 'Čas {time}',
     },
     pexeso: {
       names: {
