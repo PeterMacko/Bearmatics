@@ -74,7 +74,7 @@ export function useLessonSave({
     // Counted under the day its multiplier came from (not the day this answer reports).
     if (current.counted || !current.place || !playsKey || !current.day) return;
     current.counted = true;
-    addPlay(playsKey, current.day, current.place.course, current.place.level);
+    addPlay(playsKey, current.day, current.place.topic, current.place.shown);
     setPlaysCounted((n) => n + 1);
   };
   const saveLesson = async (firstTry: number) => {

@@ -3,9 +3,6 @@ export const englishCopy = {
   en: {
     englishCourse: 'English',
     englishCourseDetail: 'Listen to English words and learn them',
-    englishTrail: 'Your English course',
-    englishChoose: 'Which level shall we try?',
-    englishIntro: 'Listen carefully and learn new English words.',
     englishLevels: {
       1: 'Listen and choose',
       2: 'Listen and choose: similar-sounding words',
@@ -47,9 +44,6 @@ export const englishCopy = {
   sk: {
     englishCourse: 'Angličtina',
     englishCourseDetail: 'Počúvaj anglické slová a nauč sa ich',
-    englishTrail: 'Tvoj kurz angličtiny',
-    englishChoose: 'Ktorú úroveň skúsime?',
-    englishIntro: 'Pozorne počúvaj a uč sa nové anglické slová.',
     englishLevels: {
       1: 'Počúvaj a vyber',
       2: 'Počúvaj a vyber: podobne znejúce slová',

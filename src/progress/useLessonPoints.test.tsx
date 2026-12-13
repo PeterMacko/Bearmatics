@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account } from '../account/api';
 import type { Offer, Progress } from './api';
+import type { LessonPlace } from './lessonRecord';
 import { useLessonPoints } from './useLessonPoints';
 
 type Finished = Progress & { added: number; offer: Offer | null };
@@ -231,7 +232,7 @@ describe('useLessonPoints', () => {
 });
 
 describe('daily multipliers (SCRUM-202)', () => {
-  type Place = { course: 'small' | 'math' | 'english'; level: number; bearPicks?: boolean };
+  type Place = LessonPlace;
   const DAY = '2026-11-20';
   const withDay = (points: number, added: number, day = DAY): Finished => ({
     ...finished(points, added),
@@ -261,15 +262,15 @@ describe('daily multipliers (SCRUM-202)', () => {
     if (account) await waitFor(() => expect(hook.result.current.points).toBe(40));
     return hook;
   };
-  const math2: Place = { course: 'math', level: 2 };
+  const math2: Place = { topic: 'add-subtract', shown: 2 };
 
   it('plays 1-2 full points, 3-4 half, 5 and later a quarter (rounded up)', async () => {
     const hook = await start();
     const sent = [];
     for (let n = 0; n < 6; n++) sent.push(await play(hook, math2, 9));
     expect(sent).toEqual([9, 9, 5, 5, 3, 3]);
-    expect(await play(hook, { course: 'math', level: 3 }, 9)).toBe(9);
-    expect(await play(hook, { course: 'small', level: 2 }, 9)).toBe(9);
+    expect(await play(hook, { topic: 'add-subtract', shown: 3 }, 9)).toBe(9);
+    expect(await play(hook, { topic: 'small-maths', shown: 2 }, 9)).toBe(9);
   });
 
   it('the summary gets the first-try count and the multiplier', async () => {
@@ -288,13 +289,14 @@ describe('daily multipliers (SCRUM-202)', () => {
 
   it('top level: first play x1.5, every later play x1; a 0-point first play uses the bonus', async () => {
     const hook = await start();
-    expect(hook.result.current.nextMultiplier({ course: 'math', level: 7 })).toBe(1.5);
-    expect(await play(hook, { course: 'math', level: 7 }, 9)).toBe(14);
-    expect(hook.result.current.nextMultiplier({ course: 'math', level: 7 })).toBe(1);
-    for (let n = 0; n < 5; n++) expect(await play(hook, { course: 'math', level: 7 }, 9)).toBe(9);
-    expect(await play(hook, { course: 'english', level: 3 }, 0)).toBe(0);
-    expect(await play(hook, { course: 'english', level: 3 }, 10)).toBe(10);
-    expect(await play(hook, { course: 'small', level: 3 }, 20 / 2)).toBe(15);
+    expect(hook.result.current.nextMultiplier({ topic: 'multiply-divide', shown: 2 })).toBe(1.5);
+    expect(await play(hook, { topic: 'multiply-divide', shown: 2 }, 9)).toBe(14);
+    expect(hook.result.current.nextMultiplier({ topic: 'multiply-divide', shown: 2 })).toBe(1);
+    for (let n = 0; n < 5; n++)
+      expect(await play(hook, { topic: 'multiply-divide', shown: 2 }, 9)).toBe(9);
+    expect(await play(hook, { topic: 'words', shown: 3 }, 0)).toBe(0);
+    expect(await play(hook, { topic: 'words', shown: 3 }, 10)).toBe(10);
+    expect(await play(hook, { topic: 'small-maths', shown: 3 }, 20 / 2)).toBe(15);
   });
 
   it('the menu sign follows the next play; signed out: no sign and no counts', async () => {
@@ -380,7 +382,7 @@ describe('daily multipliers (SCRUM-202)', () => {
     expect(await play(hook, math2, 9)).toBe(9); // the new day's first play: x1 ...
     // ... and it is counted under that same new day, not as the old day's third play.
     expect(JSON.parse(localStorage.getItem('bearmatics-plays')!)).toEqual({
-      'password:kid': { day: '2026-11-21', counts: { 'math:2': 1 } },
+      'password:kid': { day: '2026-11-21', counts: { 'add-subtract:2': 1 } },
     });
   });
 
@@ -398,7 +400,7 @@ describe('daily multipliers (SCRUM-202)', () => {
     expect(await play(hook, math2, 9)).toBe(5); // the old day's third play: x1/2 ...
     // ... counted as that day's third play, not as the new day's first.
     expect(JSON.parse(localStorage.getItem('bearmatics-plays')!)).toEqual({
-      'password:kid': { day: DAY, counts: { 'math:2': 3 } },
+      'password:kid': { day: DAY, counts: { 'add-subtract:2': 3 } },
     });
   });
 
@@ -409,7 +411,7 @@ describe('daily multipliers (SCRUM-202)', () => {
     await play(hook, math2, 9);
     await play(hook, math2, 9);
     expect(JSON.parse(localStorage.getItem('bearmatics-plays')!)).toEqual({
-      'password:kid': { day: DAY, counts: { 'math:2': 2 } },
+      'password:kid': { day: DAY, counts: { 'add-subtract:2': 2 } },
     });
     expect(hook.result.current.nextMultiplier(math2)).toBe(0.5);
   });
@@ -428,10 +430,10 @@ describe('daily multipliers (SCRUM-202)', () => {
     expect(hook.result.current.nextMultiplier(math2)).toBe(0.25);
     expect(await play(hook, picked(math2), 10)).toBe(4); // quarter: 10 x 1/4 x 1.5 = 3.75 -> 4
     // Top level, first play of the day: 10 x 1.5 x 1.5 = 22.5 -> 23; then x1: 15.
-    expect(await play(hook, picked({ course: 'math', level: 7 }), 10)).toBe(23);
-    expect(await play(hook, picked({ course: 'math', level: 7 }), 10)).toBe(15);
+    expect(await play(hook, picked({ topic: 'multiply-divide', shown: 2 }), 10)).toBe(23);
+    expect(await play(hook, picked({ topic: 'multiply-divide', shown: 2 }), 10)).toBe(15);
     expect(JSON.parse(localStorage.getItem('bearmatics-plays')!)).toEqual({
-      'password:kid': { day: DAY, counts: { 'math:2': 5, 'math:7': 2 } },
+      'password:kid': { day: DAY, counts: { 'add-subtract:2': 5, 'multiply-divide:2': 2 } },
     });
   });
 

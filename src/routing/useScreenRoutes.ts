@@ -5,19 +5,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AccountScreen } from '../account/AccountScreens';
 import type { useAccount } from '../account/useAccount';
 import type { useBearPicks } from '../bearPicks/useBearPicks';
-import type { MenuState } from '../courseMenus';
-import { engineLevel, shownLevel, SMALL_MATH_LEVELS, type Course } from '../courses';
 import type { DuoState } from '../duo/useDuoState';
 import type { Copy, Language } from '../i18n';
-import type { Level } from '../math/engine';
-import {
-  COURSE_LEVELS,
-  openable,
-  title,
-  type AccountRoute,
-  type Route,
-  type Screen,
-} from './route';
+import type { Topic } from '../menuTree';
+import type { MenuPlace } from '../topicMenus';
+import { openable, title, type AccountRoute, type Route, type Screen } from './route';
 import type { ScreenFocus } from './useScreenFocus';
 import { useScreenHistory, type PopAnswer } from './useScreenHistory';
 
@@ -39,17 +31,14 @@ const ACCOUNT_SCREEN: Record<AccountRoute, AccountScreen> = {
 /** Entries that are stale after signing in or out (SCRUM-381): the forms and the profile. */
 const STALE_AFTER_SIGN_IN_OUT = new Set(['sign-in', 'sign-up', 'profile']);
 
-/** The level number a course menu shows for its level state (Small maths: engine 0/8/9). */
-const shownOf = (course: Course, level: number) =>
-  course === 'small' ? shownLevel(SMALL_MATH_LEVELS, level as Level) : level;
-
 export function useScreenRoutes({
   start,
   language,
   t,
-  course,
-  setCourse,
-  menus,
+  place,
+  setPlace,
+  openTopic,
+  topicLevel,
   lesson,
   picks,
   duo,
@@ -62,9 +51,13 @@ export function useScreenRoutes({
   start: Route;
   language: Language;
   t: Copy;
-  course: Course | null;
-  setCourse: (course: Course | null) => void;
-  menus: Record<Course, MenuState<number>>;
+  /** SCRUM-403: Home (null), a subject's screen or a topic's level menu. */
+  place: MenuPlace;
+  setPlace: (place: MenuPlace) => void;
+  /** Opens a topic's level menu, with `level` (shown) chosen when given. */
+  openTopic: (topic: Topic, level?: number) => void;
+  /** The level a topic's menu shows as chosen. */
+  topicLevel: (topic: Topic) => number;
   /** A lesson (or its summary) is on screen; `duo`: the 2-player game. */
   lesson: { on: boolean; duo: boolean };
   picks: ReturnType<typeof useBearPicks>;
@@ -85,32 +78,35 @@ export function useScreenRoutes({
   const [accountPending, setAccountPending] = useState(false);
   // The opened address is applied before the first paint; addresses are written after that.
   const [ready, setReady] = useState(false);
-  // The course menu whose level came from an address: its level stays in the address, also the
+  // The topic menu whose level came from an address: its level stays in the address, also the
   // menu's own first level, until the menu is left (code review: the same rule as the default
-  // level after that; a later visit writes `/en/logic` again).
-  const [named, setNamed] = useState<Course | null>(null);
+  // level after that; a later visit writes `/en/logic/honey-hunt` again).
+  const topic = place && 'topic' in place ? place.topic : null;
+  const subject = place && 'subject' in place ? place.subject : null;
+  const [named, setNamed] = useState<Topic | null>(null);
   useEffect(() => {
-    if (named !== null && course !== named) setNamed(null);
-  }, [course, named]);
+    if (named !== null && topic !== named) setNamed(null);
+  }, [topic, named]);
 
   const screen = ((): Screen => {
     if (lesson.on) {
       if (picks.game) return { name: 'bear-picks-play' };
       if (lesson.duo) return { name: 'pexeso' };
-      if (course) return { name: 'lesson', course, level: shownOf(course, menus[course].level) };
+      if (topic) return { name: 'lesson', topic, level: topicLevel(topic) };
     }
     if (accountScreen) return { name: ACCOUNT_ROUTE[accountScreen] };
     // Every Pexeso-with-a-friend screen past the game list keeps the Pexeso address.
     if (duo.screen) return { name: duo.screen.kind === 'games' ? 'games-for-two' : 'pexeso' };
     if (picks.pick) return { name: 'bear-picks' };
-    if (course) {
-      const level = shownOf(course, menus[course].level);
+    if (topic) {
+      const level = topicLevel(topic);
       // The first level is the menu's own choice: only another one (or one from an address) is
       // in the address.
-      return level === COURSE_LEVELS[course][0] && named !== course
-        ? { name: 'course', course }
-        : { name: 'course', course, level };
+      return level === 1 && named !== topic
+        ? { name: 'topic', topic }
+        : { name: 'topic', topic, level };
     }
+    if (subject) return { name: 'subject', subject };
     return { name: 'home' };
   })();
   const route: Route = { language, screen };
@@ -132,14 +128,15 @@ export function useScreenRoutes({
   /** Shows the screen of an address with the app's own actions. */
   const show = (address: Route, replaceNext: () => void) => {
     // A lesson address opens its level menu; only a menu address keeps level 1 in the address.
-    const fromMenu = address.screen.name === 'course';
+    const fromMenu = address.screen.name === 'topic';
     const s = openable(address).screen;
     // Focus and scroll move only when the screen really changes (not between two levels of the
     // menu on show, code review L6): a flag left set would scroll the next lesson start.
     const sameScreen =
       !lesson.on &&
       ((s.name === 'home' && screen.name === 'home') ||
-        (s.name === 'course' && screen.name === 'course' && screen.course === s.course));
+        (s.name === 'subject' && screen.name === 'subject' && screen.subject === s.subject) ||
+        (s.name === 'topic' && screen.name === 'topic' && screen.topic === s.topic));
     if (lesson.on) endPractice();
     const toAccount = s.name in ACCOUNT_SCREEN;
     const toDuo = s.name === 'games-for-two' || s.name === 'pexeso';
@@ -150,19 +147,18 @@ export function useScreenRoutes({
     switch (s.name) {
       case 'home':
         focus.focusNext(!sameScreen);
-        setCourse(null);
+        setPlace(null);
         break;
-      case 'course':
+      case 'subject':
+        focus.focusNext(!sameScreen);
+        setPlace({ subject: s.subject });
+        break;
+      case 'topic':
       case 'lesson':
         focus.focusNext(!sameScreen);
-        setCourse(s.course);
-        if (fromMenu) setNamed(s.level !== undefined ? s.course : null);
-        if (s.level !== undefined) {
-          const menu = menus[s.course];
-          menu.onLevelChange(
-            s.course === 'small' ? engineLevel(SMALL_MATH_LEVELS, s.level)! : s.level,
-          );
-        }
+        if (fromMenu) setNamed(s.level !== undefined ? s.topic : null);
+        // The level of the address, or (none in it) the menu's own first level.
+        openTopic(s.topic, s.level ?? 1);
         break;
       case 'bear-picks':
       case 'bear-picks-play':

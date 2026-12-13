@@ -1,4 +1,4 @@
-// SCRUM-324: Pexeso (memory game, "Matching pairs") for one player, Logic levels 6-8.
+// SCRUM-324: Pexeso (memory game, "Matching pairs") for one player (Logic engine levels 6-8 = the Memory topic Matching pairs 1-3).
 // The child turns two cards per turn and finds every pair. Points reward memory, not luck:
 // a miss costs a point only when it was "forgotten" (the partner of the turn's FIRST card had
 // already been seen open in an earlier turn); the first 1 / 2 / 3 forgotten misses are free.

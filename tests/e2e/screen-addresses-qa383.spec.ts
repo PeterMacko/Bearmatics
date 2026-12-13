@@ -39,14 +39,14 @@ async function leavesTheApp(page: Page) {
 test('QA383-01: Back and Forward while the leave question is up keep it up; Escape is Stay', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths');
+  const page = await fresh(browser, '/en/maths/add-subtract');
   await page.getByRole('button', { name: 'Let’s count' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
   await page.getByRole('textbox').fill('7');
   const entries = await length(page);
   await page.goBack();
   await expect(leaveDialog(page)).toBeVisible();
-  await expect.poll(async () => (await entry(page))?.key).toBe('lesson:math');
+  await expect.poll(async () => (await entry(page))?.key).toBe('lesson:add-subtract');
   // Focus moved by the child stays where it is.
   const leave = page.getByRole('button', { name: 'Choose a new trail' });
   await leave.focus();
@@ -54,12 +54,12 @@ test('QA383-01: Back and Forward while the leave question is up keep it up; Esca
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(leaveDialog(page)).toBeVisible();
   await expect(leave).toBeFocused();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
   await page.goForward();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(leaveDialog(page)).toBeVisible();
   await expect(leave).toBeFocused();
-  expect(await path(page)).toBe('/en/maths/1/play');
+  expect(await path(page)).toBe('/en/maths/add-subtract/1/play');
   expect(await length(page)).toBe(entries);
   // Escape is still Stay.
   await page.keyboard.press('Escape');
@@ -71,15 +71,15 @@ test('QA383-01: Back and Forward while the leave question is up keep it up; Esca
   await page.goBack();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(leaveDialog(page)).toBeVisible();
-  await expect.poll(() => path(page)).toBe('/en/maths/1/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/1/play');
   await leave.click();
-  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
   await expect
     .poll(async () => {
       const e = await entry(page);
       return [e?.key, e?.depth];
     })
-    .toEqual(['course:math', 0]);
+    .toEqual(['topic:add-subtract', 0]);
 });
 
 for (const slovak of [false, true])
@@ -89,34 +89,41 @@ for (const slovak of [false, true])
     const lang = slovak ? 'sk' : 'en';
     const page = await fresh(browser);
     await openMathematics(page);
-    await expect.poll(() => path(page)).toBe('/en/maths');
+    await expect.poll(() => path(page)).toBe('/en/maths/add-subtract');
     await page.locator('.level-options label').nth(2).click();
-    await expect.poll(() => path(page)).toBe('/en/maths/3');
+    await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/3');
     if (slovak) {
       await page.locator('.settings-button').click();
       await page.getByRole('button', { name: 'Slovenčina' }).click();
       await page.getByRole('button', { name: 'Zavrieť nastavenia' }).click();
-      await expect.poll(() => path(page)).toBe('/sk/maths/3');
-      await expect.poll(async () => (await entry(page))?.depth).toBe(1);
+      await expect.poll(() => path(page)).toBe('/sk/maths/add-subtract/3');
+      await expect.poll(async () => (await entry(page))?.depth).toBe(2);
     }
     await page.waitForTimeout(SETTLE_WAIT_MS);
     await page.getByRole('button', { name: slovak ? 'Začať počítať' : 'Let’s count' }).click();
-    await expect.poll(() => path(page)).toBe(`/${lang}/maths/3/play`);
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths/add-subtract/3/play`);
     await page.goBack();
-    await expect.poll(() => path(page)).toBe(`/${lang}/maths/3`);
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths/add-subtract/3`);
+    // SCRUM-403: Home → Maths → Add & subtract: two Backs to Home, two Forwards back.
+    await page.goBack();
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths`);
     await page.goBack();
     await expect.poll(() => path(page)).toBe(`/${lang}/`);
     await page.goForward();
-    await expect.poll(() => path(page)).toBe(`/${lang}/maths/3`);
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths`);
     await page.goForward();
-    await expect.poll(async () => (await entry(page))?.key).toBe('course:math');
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths/add-subtract/3`);
+    await page.goForward();
+    await expect.poll(async () => (await entry(page))?.key).toBe('topic:add-subtract');
     await expect
       .poll(async () => {
         const e = await entry(page);
         return [e?.prevKey, e?.depth];
       })
-      .toEqual(['home', 1]);
+      .toEqual(['subject:maths', 2]);
     await page.waitForTimeout(SETTLE_WAIT_MS);
+    await page.locator('.app-bar button').first().click();
+    await expect.poll(() => path(page)).toBe(`/${lang}/maths`);
     await page.locator('.app-bar button').first().click();
     await expect.poll(() => path(page)).toBe(`/${lang}/`);
     await expect
@@ -131,21 +138,22 @@ for (const slovak of [false, true])
 test('QA383-02: from a menu opened by a link, Back and Forward over a lesson leave the app’s Back as it was', async ({
   browser,
 }) => {
-  const page = await fresh(browser, '/en/maths/3');
+  const page = await fresh(browser, '/en/maths/add-subtract/3');
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.getByRole('button', { name: 'Let’s count' }).click();
-  await expect.poll(() => path(page)).toBe('/en/maths/3/play');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/3/play');
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/maths/3');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/3');
   await page.goForward();
-  await expect.poll(async () => (await entry(page))?.key).toBe('course:math');
+  await expect.poll(async () => (await entry(page))?.key).toBe('topic:add-subtract');
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await page.getByRole('button', { name: 'Back to courses' }).click();
-  await expect.poll(() => path(page)).toBe('/en/');
-  await expect.poll(async () => (await entry(page))?.prevKey).toBe('course:math');
-  // Browser Back: the menu it came from (no second Home).
+  // SCRUM-403: the topic menu's parent is its subject (pushed on top of the linked menu).
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => path(page)).toBe('/en/maths');
+  await expect.poll(async () => (await entry(page))?.prevKey).toBe('topic:add-subtract');
+  // Browser Back: the menu it came from (no second subject screen).
   await page.goBack();
-  await expect.poll(() => path(page)).toBe('/en/maths/3');
+  await expect.poll(() => path(page)).toBe('/en/maths/add-subtract/3');
   await expect.poll(async () => (await entry(page))?.depth).toBe(0);
 });
 

@@ -202,7 +202,8 @@ describe('pexeso points (AC 6)', () => {
     expect(pexesoPoints(15, 20, 3)).toBe(1);
   });
   it('the worked examples with the daily and Bear picks multipliers', () => {
-    const logic = (level: number, play: number) => multiplierFor('logic', level, play);
+    // SCRUM-403: Logic 6-8 = Matching pairs 1-3.
+    const logic = (level: number, play: number) => multiplierFor('matching-pairs', level - 5, play);
     // 6 pictures (Logic 6), 0 forgotten = 6, Bear picks = 9
     expect(lessonPoints(pexesoPoints(6, 0, 1), logic(6, 1), false)).toBe(6);
     expect(lessonPoints(pexesoPoints(6, 0, 1), logic(6, 1), true)).toBe(9);

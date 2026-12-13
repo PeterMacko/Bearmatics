@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
-import { openMathematics, openSmallMaths } from './support/course';
+import { openMathematics, openSmallMaths, openTopic } from './support/course';
 import { answerFor } from './support/maths';
 import { mockAccount, mockLessonApi, mockSignedOut } from './support/mockApi';
 
@@ -47,7 +47,7 @@ type Course = 'small' | 'maths' | 'english';
 async function playLesson(page: Page, course: Course, level = 1) {
   if (course === 'small') await openSmallMaths(page);
   else if (course === 'maths') await openMathematics(page);
-  else await page.getByRole('button', { name: /^(English|Angličtina)$/ }).click();
+  else await openTopic(page, 'words');
   await page
     .locator('.level-option')
     .nth(level - 1)
@@ -155,15 +155,18 @@ const SIZES = [
   { ...DEVICE.smallPhone, zoom: 200 },
 ];
 
+// SCRUM-403 (SCRUM-408): one test per device and account (EN and SK inside): the one test per
+// account that looped over every device ran at ~179 s of its 180 s limit in Firefox on main and
+// timed out with the extra subject step (macs4-runner: split, never raise the timeout).
 for (const account of ['signed out', 'signed in'] as const)
-  test(`summary scroll with the time line, ${account}, defined devices EN/SK`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(180_000);
-    await page.clock.install({ time: T0 });
-    await (account === 'signed in' ? signedIn(page) : signedOut(page));
-    const rows: Record<string, unknown>[] = [];
-    for (const size of SIZES) {
+  for (const size of SIZES)
+    test(`summary scroll with the time line, ${account}, ${size.name} ${size.width}x${size.height}@${size.zoom}% EN/SK`, async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(60_000);
+      await page.clock.install({ time: T0 });
+      await (account === 'signed in' ? signedIn(page) : signedOut(page));
+      const rows: Record<string, unknown>[] = [];
       for (const language of ['EN', 'SK'] as const) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await page.goto('/');
@@ -220,10 +223,9 @@ for (const account of ['signed out', 'signed in'] as const)
         if (phone && size.zoom === 100 && m.before <= 0)
           expect.soft(m.after, `${where}: newly scrolls`).toBeLessThanOrEqual(0);
       }
-    }
-    console.log(`SCROLL211 ${JSON.stringify(rows)}`);
-    await testInfo.attach('scroll.json', {
-      body: JSON.stringify(rows, null, 1),
-      contentType: 'application/json',
+      console.log(`SCROLL211 ${JSON.stringify(rows)}`);
+      await testInfo.attach('scroll.json', {
+        body: JSON.stringify(rows, null, 1),
+        contentType: 'application/json',
+      });
     });
-  });

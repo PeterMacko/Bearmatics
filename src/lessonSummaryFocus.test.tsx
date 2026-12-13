@@ -7,6 +7,8 @@ import { BACK_MS, STEP_MS } from './logic/useBearWalk';
 import * as patterns from './logic/patterns';
 import type { PatternItem, PatternRow } from './logic/patterns';
 import { advance, button, tap } from './testing/ui';
+import type { Topic } from './menuTree';
+import { openTopic } from './testing/openMathematics';
 
 // SCRUM-335 Wave 0 (review RF-02): when a lesson ends, the summary heading has the focus. Maths,
 // Word search and Pexeso assert this already (foundation.spec, wordsearch.spec,
@@ -33,16 +35,16 @@ afterEach(() => {
 });
 
 /** Opens a course from the course choice and picks a level (by its radio name) and 5. */
-function openCourse(course: string, level?: RegExp) {
+function openCourse(topic: Topic, level?: RegExp) {
   render(<App />);
-  fireEvent.click(button(course));
+  openTopic(topic);
   if (level) fireEvent.click(screen.getByRole('radio', { name: level }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
 }
 
 /** English Level 1 (listen and choose): every word right first try. */
 async function playListen() {
-  openCourse('English');
+  openCourse('words');
   await act(async () => fireEvent.click(button(/Let’s listen/)));
   for (let i = 0; i < 5; i++) {
     const word = lastPlayed().toLowerCase();
@@ -57,7 +59,7 @@ async function playListen() {
 
 /** English Level 3 (listen and write): every word right first try. */
 async function playWrite() {
-  openCourse('English', /^Level 3 /);
+  openCourse('words', /^Level 3 /);
   await act(async () => fireEvent.click(button(/Let’s listen/)));
   for (let i = 0; i < 5; i++) {
     const input = screen.getByRole('textbox', { name: /Write the word you hear|Let’s write/ });
@@ -74,7 +76,7 @@ async function playBearPath() {
   vi.spyOn(bearPath, 'generateBearSession').mockImplementation((size) =>
     Array.from({ length: size }, () => ({ bear: { row: 1, col: 0 }, honey: { row: 2, col: 2 } })),
   );
-  openCourse('Logic');
+  openCourse('honey-hunt');
   tap('Let’s plan');
   for (let i = 0; i < 5; i++) {
     for (const arrow of ['Right', 'Right', 'Down']) tap(arrow);
@@ -108,8 +110,8 @@ async function playPatterns() {
     Array.from({ length: size }, () => row),
   );
   render(<App />);
-  fireEvent.click(button('Logic'));
-  fireEvent.click(screen.getByRole('radio', { name: /^Level 3 ·/ }));
+  openTopic('what-comes-next');
+  fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
   tap('Let’s plan');
   for (let i = 0; i < 5; i++) {

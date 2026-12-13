@@ -34,13 +34,26 @@ test('freshRun: a new presentation, fresh sounds, then the sound woken', () => {
 
 test('beginRun: the clock first, then the points lesson; bearPicks only when true', () => {
   const { calls, beginLesson, result } = setup();
-  const place = { course: 'math', level: 2 } as never;
+  const place = { course: 'math', level: 2 } as const;
   act(() => result.current.beginRun(5, place, false));
   expect(calls).toEqual(['clock 5', 'beginLesson']);
-  expect(beginLesson).toHaveBeenLastCalledWith(5, { course: 'math', level: 2 });
-  expect(Object.keys(beginLesson.mock.lastCall![1] as object)).toEqual(['course', 'level']);
+  // SCRUM-403: the points lesson's place is the game in the menu tree.
+  expect(beginLesson).toHaveBeenLastCalledWith(5, { topic: 'add-subtract', shown: 2 });
+  expect(Object.keys(beginLesson.mock.lastCall![1] as object)).toEqual(['topic', 'shown']);
   act(() => result.current.beginRun(10, place, true));
-  expect(beginLesson).toHaveBeenLastCalledWith(10, { course: 'math', level: 2, bearPicks: true });
+  expect(beginLesson).toHaveBeenLastCalledWith(10, {
+    topic: 'add-subtract',
+    shown: 2,
+    bearPicks: true,
+  });
+  act(() => result.current.beginRun(5, { course: 'logic', level: 7 }, false));
+  expect(beginLesson).toHaveBeenLastCalledWith(5, { topic: 'matching-pairs', shown: 2 });
+  act(() => result.current.beginRun(5, { course: 'english', level: 4 }, true));
+  expect(beginLesson).toHaveBeenLastCalledWith(5, {
+    topic: 'pokemon-names',
+    shown: 1,
+    bearPicks: true,
+  });
 });
 
 test('showNext wakes the sound and shows a new presentation; demo numbers count up, done marks seen', () => {

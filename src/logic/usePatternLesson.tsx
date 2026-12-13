@@ -66,8 +66,6 @@ export function usePatternLesson(
     ? {
         progress: session,
         hasWork: false,
-        trail: t.logicTrail,
-        eyebrow: t.logicTrail,
         onAgain,
         practice: () =>
           row && (

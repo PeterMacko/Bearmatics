@@ -13,7 +13,7 @@ import { PLAYS_KEY } from '../progress/playCounts';
 import type { RoomClientEvent } from '../rooms/roomClient';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
 import { openGamesForTwo, openLogic } from '../testing/openCourse';
-import { COURSE_MENU, courseCards } from '../courseMenus';
+import { COURSE_MENU } from '../courseMenus';
 import { button } from '../testing/ui';
 import { CODE_PICTURES, digitName } from './codePictures';
 import { DUO_GIVE_UP_MS, DUO_ROOM_KEY } from './useDuoState';
@@ -128,9 +128,9 @@ describe('code pictures (SCRUM-372)', () => {
 });
 
 describe('Games for two on the home screen (SCRUM-368)', () => {
-  test('Logic 6-8 are main’s again: no players choice, Start plays the single-player board', () => {
-    openLogic();
-    click(screen.getByRole('radio', { name: /^Level 7 ·/ }));
+  test('Matching pairs (today’s Logic 6-8) is main’s again: no players choice, Start plays the single-player board', () => {
+    openLogic('en', 'matching-pairs');
+    click(screen.getByRole('radio', { name: /^Level 2 ·/ }));
     expect(screen.queryByRole('radio', { name: /^(Alone|With a friend)$/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Players' })).toBeNull();
     // The count keeps its room, invisible and inert (main's SCRUM-324 menu).
@@ -139,31 +139,16 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     expect(document.querySelectorAll('.pexeso-card')).toHaveLength(20);
     expect(h.clients).toHaveLength(0);
   });
-  test('the last home card, after the five courses; not a course (no levels, no Bear picks)', () => {
+  test('the last home card, after the four subjects; not a subject (no levels, no Bear picks)', () => {
     render(<App />);
     const titles = [...document.querySelectorAll('.course-options .course-title')].map(
       (e) => e.textContent,
     );
-    expect(titles).toEqual([
-      'Small maths',
-      'Logic',
-      'Maths',
-      'English',
-      'Word search',
-      'Games for two',
-    ]);
+    expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
     expect(button('Games for two')).toHaveAccessibleDescription(
       'Play with a friend on two devices',
     );
     // The course registry (menus, points, play counts, ages, Bear picks) has the five courses only.
-    for (const lang of ['en', 'sk'] as const)
-      expect(courseCards(copy[lang]).map((c) => c.id)).toEqual([
-        'small',
-        'logic',
-        'math',
-        'english',
-        'wordsearch',
-      ]);
     expect(Object.keys(COURSE_MENU).sort()).toEqual([
       'english',
       'logic',
@@ -325,10 +310,12 @@ describe('messages (AC 6, 9)', () => {
     click(button('Play alone'));
     expect(document.querySelectorAll('.pexeso-card')).toHaveLength(20);
     expect(document.querySelector('.duo-practice')).toBeNull();
-    // A single-player Logic lesson (10 pictures = Logic 7): its Back shows the Logic menu.
+    // A single-player Matching pairs lesson (10 pictures = level 2, today's Logic 7): its Back
+    // shows the Matching pairs menu (SCRUM-403).
+    expect(document.querySelector('.level-pill')).toHaveTextContent('Level 2');
     click(screen.getByRole('button', { name: 'Choose level' }));
-    expect(heading()).toHaveTextContent('Which puzzle shall we try?');
-    expect(screen.getByRole('radio', { name: /^Level 7 ·/ })).toBeChecked();
+    expect(heading()).toHaveTextContent('Matching pairs');
+    expect(screen.getByRole('radio', { name: /^Level 2 ·/ })).toBeChecked();
   });
   test('the friend leaves: "Your friend left", Back to menu shows the game list', () => {
     toHub();

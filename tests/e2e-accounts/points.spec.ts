@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from '../e2e/support/course';
 import {
   createAccount as createPasswordAccount,
   leaveProfile,
@@ -17,7 +18,7 @@ async function createAccount(page: Page, nickname = 'Brave Cub') {
 }
 
 async function playMaths(page: Page, size: 5 | 10, wrongFirst = false) {
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await page.getByRole('radio', { name: `${size} exercises`, exact: true }).check();
   await page.getByRole('button', { name: 'Let’s count' }).click();
   for (let i = 0; i < size; i++) {
@@ -89,8 +90,7 @@ test('badge in the app bar at the defined devices', async ({ browser }) => {
     await page.setViewportSize({ width, height });
     for (const screen of ['courses', 'maths', 'lesson']) {
       await page.goto('/');
-      if (screen !== 'courses')
-        await page.getByRole('button', { name: 'Maths', exact: true }).click();
+      if (screen !== 'courses') await openTopic(page, 'add-subtract');
       if (screen === 'lesson') await page.getByRole('button', { name: 'Let’s count' }).click();
       // The profile is in the bar on every screen, lessons too (Peter).
       await expect(page.getByRole('button', { name: /^Your profile/ })).toBeVisible();
@@ -152,7 +152,7 @@ test('QA124-04: a long nickname plus the badge never cover the menu heading (742
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Maths', exact: true }).click();
+    await openTopic(page, 'add-subtract');
     await expect(badge(page)).toBeVisible();
     await expect(page.locator('.streak-chip')).toHaveCount(1);
     await nextFrames(page);
@@ -205,7 +205,7 @@ test('QA124-05/06: 320x568 bar stays one row with 4-digit points; summary has no
   );
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect(badge(page)).toHaveAccessibleName('Bear badge 25, 1500 points');
   const rows = await page.evaluate(() => {
     const tops = [...document.querySelectorAll('.app-bar > *, .app-bar-end > *')].map((el) =>
@@ -258,8 +258,7 @@ test('streak: first finished lesson gives 1 day; bar fits at the defined devices
       await page.setViewportSize({ width, height });
       for (const screen of ['courses', 'maths']) {
         await page.goto('/');
-        if (screen === 'maths')
-          await page.getByRole('button', { name: 'Maths', exact: true }).click();
+        if (screen === 'maths') await openTopic(page, 'add-subtract');
         await expect(streak(page)).toBeVisible();
         const where = `${width}x${height} ${screen} frozen=${frozen}`;
         const m = await page.evaluate(() => {

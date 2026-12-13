@@ -8,7 +8,7 @@ import type { WordSound } from '../english/wordPlayer';
 import type { Copy } from '../i18n';
 import type { LessonKind, PickStart, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import { menuState } from '../courseMenus';
+import { FIRST_SIZE, menuState } from '../courseMenus';
 import { generateSearchLesson, type SearchLevel } from './grid';
 import {
   asProgress,
@@ -28,7 +28,7 @@ import WordSearchView from './WordSearchView';
  */
 export function useSearchState() {
   const [level, setLevel] = useState<SearchLevel>(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(FIRST_SIZE);
   const [lesson, setLessonState] = useState<SearchLesson | null>(null);
   // The latest lesson for tap handlers: two taps in one batch (before a render) still see each
   // other, so a quick first + last tap always counts as a pair.
@@ -114,8 +114,6 @@ export function useSearchLesson(
           ...state.running,
           // A first letter tapped is unsent work (the leave question).
           hasWork: !!lesson.selected,
-          trail: t.searchTrail,
-          eyebrow: t.searchTrail,
           finishedLabel: t.searchFinished,
           onAgain: start,
           practice: () =>

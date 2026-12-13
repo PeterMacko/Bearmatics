@@ -1,4 +1,4 @@
-// SCRUM-399: English levels 4-5 "Pokémon names": one Pokémon picture and 2 or 4 name buttons.
+// SCRUM-399: Pokémon names (Memory topic, levels 1-2; English engine levels 4-5): one Pokémon picture and 2 or 4 name buttons.
 // Pure functions; the random source is passed in (seeded in tests).
 import type { AnswerResult } from '../math/engine';
 import { pokemonNames } from '../i18n/logic';

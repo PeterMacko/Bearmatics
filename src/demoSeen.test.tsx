@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { openTopic } from './testing/openMathematics';
 import App from './App';
 import { DEMO_KEYS, demoSeen, markDemoSeen, type DemoName } from './demoSeen';
 import { tap } from './testing/ui';
@@ -52,7 +53,7 @@ describe('show-once helper (any demo)', () => {
 test('a device with the old bear-demo flag does not see the bear demo again', () => {
   localStorage.setItem('bearmatics-logic-demo-seen', '1');
   render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'Logic' }));
+  openTopic('honey-hunt');
   tap('Let’s plan');
   expect(screen.queryByRole('img', { name: /^Demo/ })).toBeNull();
   expect(screen.getByRole('img', { name: /^Bear: row/ })).toBeInTheDocument();

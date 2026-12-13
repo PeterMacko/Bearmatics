@@ -2,7 +2,7 @@
    these rules win ties). The grid size (--cell) comes from useSearchFit: 48 px cells at least,
    6 cells fit a 320 px phone. Own layout blocks (:has(.wordsearch-practice)); the picture and
    logic lesson rules do not apply here. */
-.course-wordsearch .course-icon svg {
+.topic-word-search .course-icon svg {
   border-radius: 14px;
 }
 .wordsearch-practice {

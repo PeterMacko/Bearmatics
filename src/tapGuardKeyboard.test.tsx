@@ -96,11 +96,11 @@ describe("'pass': the keyboard goes through at once, a pointer tap waits", () =>
         signedIn={false}
       />,
     );
-    const maths = document.querySelector('.course-math')!;
+    const maths = document.querySelector('.subject-maths')!;
     pointer(maths);
     expect(onChoose).not.toHaveBeenCalled();
     keyboard(maths);
-    expect(onChoose).toHaveBeenCalledWith('math');
+    expect(onChoose).toHaveBeenCalledWith('maths');
   });
 
   test('Pexeso: Enter on a card right after the board appears counts', () => {

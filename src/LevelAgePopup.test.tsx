@@ -4,8 +4,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { copy } from './i18n';
 import LevelMenu from './LevelMenu';
-import { LEVEL_AGES } from './levelAges';
-import type { PointsCourse } from './progress/multipliers';
+import { ageRange } from './levelAges';
+import { ALL_GAMES, TOPICS, type Topic } from './menuTree';
+import { openTopic } from './testing/openMathematics';
 import { fakeServer, reply } from './testing/fakeServer';
 
 // SCRUM-308 round 2 (Peter: "small popup when user click on years that say recommended for
@@ -14,7 +15,12 @@ import { fakeServer, reply } from './testing/fakeServer';
 // time; it closes on a tap elsewhere, Escape, Start and by itself after 3 s, never changing the
 // chosen level.
 
-const COURSES: PointsCourse[] = ['small', 'math', 'logic', 'english', 'wordsearch'];
+/** A topic menu's levels (SCRUM-403: numbered from 1) with their ages. */
+const topicRows = (topic: Topic) =>
+  ALL_GAMES.filter((g) => g.topic === topic).map((g) => ({
+    shown: g.shown,
+    ...ageRange(g.topic, g.shown)!,
+  }));
 const popupText = (lang: 'en' | 'sk', from: number, to: number) =>
   lang === 'en' ? `Recommended for ages ${from}–${to}` : `Odporúčané pre vek ${from}–${to} rokov`;
 
@@ -26,15 +32,15 @@ afterEach(() => {
 });
 
 function Menu({
-  course,
+  topic,
   lang = 'en',
   onStart = () => {},
 }: {
-  course: PointsCourse;
+  topic: Topic;
   lang?: 'en' | 'sk';
   onStart?: () => void;
 }) {
-  const levels = LEVEL_AGES.filter((r) => r.course === course).map((r) => ({
+  const levels = topicRows(topic).map((r) => ({
     value: r.shown,
     shown: r.shown,
     title: `Game ${r.shown}`,
@@ -46,7 +52,7 @@ function Menu({
       <p data-testid="outside">elsewhere</p>
       <LevelMenu
         t={copy[lang]}
-        course={course}
+        topic={topic}
         heading={{ eyebrow: 'E', title: 'Levels', intro: 'Intro' }}
         levels={levels}
         level={level}
@@ -73,11 +79,11 @@ const tap = (el: Element) => {
 };
 
 for (const lang of ['en', 'sk'] as const)
-  test(`a tap on the age badge shows the age popup per table and chooses the level (${lang}, 26 levels; SCRUM-324: + Logic 6-8; SCRUM-395: + English 4-5)`, () => {
+  test(`a tap on the age badge shows the age popup per table and chooses the level (${lang}, 26 levels in 9 topic menus)`, () => {
     let seen = 0;
-    for (const course of COURSES) {
-      const { unmount } = render(<Menu course={course} lang={lang} />);
-      for (const row of LEVEL_AGES.filter((r) => r.course === course)) {
+    for (const topic of TOPICS) {
+      const { unmount } = render(<Menu topic={topic} lang={lang} />);
+      for (const row of topicRows(topic)) {
         tap(badge(row.shown));
         expect(popups().map((p) => p.textContent)).toEqual([popupText(lang, row.from, row.to)]);
         expect(popups()[0].getAttribute('aria-hidden')).toBe('true');
@@ -92,7 +98,7 @@ for (const lang of ['en', 'sk'] as const)
   });
 
 test('the badge stays aria-hidden and out of the tab order; accessible names unchanged', () => {
-  render(<Menu course="math" />);
+  render(<Menu topic="add-subtract" />);
   tap(badge(4));
   expect(popups()).toHaveLength(1);
   expect(badge(4).getAttribute('aria-hidden')).toBe('true');
@@ -103,7 +109,7 @@ test('the badge stays aria-hidden and out of the tab order; accessible names unc
 });
 
 test('a tap elsewhere closes the popup without changing the chosen level', () => {
-  render(<Menu course="math" />);
+  render(<Menu topic="add-subtract" />);
   tap(badge(3));
   expect(popups()).toHaveLength(1);
   tap(screen.getByTestId('outside'));
@@ -112,7 +118,7 @@ test('a tap elsewhere closes the popup without changing the chosen level', () =>
 });
 
 test('a tap on the popup itself closes it and changes nothing', () => {
-  render(<Menu course="math" />);
+  render(<Menu topic="add-subtract" />);
   tap(badge(5));
   tap(popups()[0]);
   expect(popups()).toHaveLength(0);
@@ -120,7 +126,7 @@ test('a tap on the popup itself closes it and changes nothing', () => {
 });
 
 test('Escape closes the popup without changing the chosen level', () => {
-  render(<Menu course="logic" />);
+  render(<Menu topic="honey-hunt" />);
   tap(badge(2));
   expect(popups()).toHaveLength(1);
   fireEvent.keyDown(document, { key: 'Escape' });
@@ -129,17 +135,17 @@ test('Escape closes the popup without changing the chosen level', () => {
 });
 
 test('only one popup: a tap on another badge closes the first and opens its own', () => {
-  render(<Menu course="math" lang="sk" />);
+  render(<Menu topic="multiply-divide" lang="sk" />);
   tap(badge(1));
-  tap(badge(6));
+  tap(badge(2));
   expect(popups().map((p) => p.textContent)).toEqual(['Odporúčané pre vek 8–9 rokov']);
-  expect(radio(6)).toBeChecked();
+  expect(radio(2)).toBeChecked();
   expect(radio(1)).not.toBeChecked();
 });
 
 test('the popup closes by itself after 3 s; a second tap on the same badge keeps it and restarts the time', () => {
   vi.useFakeTimers();
-  render(<Menu course="english" />);
+  render(<Menu topic="words" />);
   tap(badge(3));
   act(() => vi.advanceTimersByTime(2000));
   expect(popups()).toHaveLength(1);
@@ -153,7 +159,7 @@ test('the popup closes by itself after 3 s; a second tap on the same badge keeps
 
 test('Start closes the popup', () => {
   const onStart = vi.fn();
-  render(<Menu course="wordsearch" onStart={onStart} />);
+  render(<Menu topic="word-search" onStart={onStart} />);
   tap(badge(2));
   expect(popups()).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: /Start/ }));
@@ -169,10 +175,10 @@ test('in the app: the Maths menu badge opens the popup; going back to the course
   });
   render(<App />);
   await act(async () => {});
-  fireEvent.click(document.querySelector<HTMLElement>('.course-option.course-math')!);
+  openTopic('add-subtract', 'en');
   tap(badge(4));
   expect(popups().map((p) => p.textContent)).toEqual(['Recommended for ages 7–9']);
   expect(screen.getByRole('radio', { name: /^Level 4 / })).toBeChecked();
-  tap(screen.getByRole('button', { name: copy.en.backToCourses }));
+  tap(screen.getByRole('button', { name: 'Back' }));
   expect(popups()).toHaveLength(0);
 });

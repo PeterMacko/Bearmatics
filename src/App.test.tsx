@@ -4,10 +4,11 @@ import * as math from './math/engine';
 import App from './App';
 import { openMathematics } from './testing/openMathematics';
 
-test('Maths offers seven correctly localized trails with level 1 selected by default', () => {
+test('Maths topics offer the seven correctly localized trails (5 + 2) with level 1 selected by default', () => {
   const { container } = render(<App />);
   openMathematics();
-  expect(container.querySelectorAll('input[name="level"]')).toHaveLength(7);
+  // SCRUM-403: Add & subtract = today's Maths 1-5, Multiply & divide = Maths 6-7 (as 1-2).
+  expect(container.querySelectorAll('input[name="level"]')).toHaveLength(5);
   // SCRUM-141: picture counting moved to Small maths.
   expect(screen.queryByRole('radio', { name: /Count the pictures/ })).toBeNull();
   expect(screen.getByRole('radio', { name: /Level 1 · Hello, addition!/ })).toBeChecked();
@@ -17,8 +18,6 @@ test('Maths offers seven correctly localized trails with level 1 selected by def
     'Find the result',
     'Find the missing number',
     'Big number adventure',
-    'Equal groups',
-    'Multiply & share',
   ];
   for (const [index, name] of english.entries())
     expect(
@@ -30,15 +29,25 @@ test('Maths offers seven correctly localized trails with level 1 selected by def
   expect(
     screen.getByText('Add & subtract up to 20: missing first or second number'),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('radio', { name: /Level 7 ·/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Level 4 ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Multiply & divide/ }));
+  expect(container.querySelectorAll('input[name="level"]')).toHaveLength(2);
+  expect(screen.getByRole('radio', { name: /Level 1 · Equal groups/ })).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: /Level 2 · Multiply & share/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Slovenčina' }));
   fireEvent.click(screen.getByRole('button', { name: 'Zavrieť nastavenia' }));
+  expect(screen.getByRole('radio', { name: /Úroveň 2 · Násobíme a delíme/ })).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Späť' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Sčítanie a odčítanie/ }));
   expect(screen.getByRole('radio', { name: /Úroveň 3 · Hľadáme výsledok/ })).toBeInTheDocument();
   expect(
     screen.getByRole('radio', { name: /Úroveň 4 · Hľadáme chýbajúce číslo/ }),
   ).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /Úroveň 7 · Násobíme a delíme/ })).toBeChecked();
+  // SCRUM-408 (code review L1): each topic keeps its own level: Add & subtract comes back at
+  // level 4, chosen before Multiply & divide was opened.
+  expect(screen.getByRole('radio', { name: /Úroveň 4 · / })).toBeChecked();
   expect(screen.getByText('Sčítanie a odčítanie do 20: chýba výsledok')).toBeInTheDocument();
   expect(
     screen.getByText('Sčítanie a odčítanie do 20: chýba prvé alebo druhé číslo'),
@@ -249,7 +258,7 @@ test('offers all levels and session sizes and starts a localized practice sessio
   render(<App />);
   openMathematics();
   expect(screen.getByRole('heading', { name: 'Bearmatics', level: 1 })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /Level 6/ })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: /Level 5/ })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: /Level 2/ }));
   fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));

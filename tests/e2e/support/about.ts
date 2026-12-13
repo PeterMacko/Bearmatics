@@ -8,7 +8,7 @@ export const ABOUT_COPY = {
     title: 'About Bearmatics',
     headings: [
       'H1 About Bearmatics',
-      'H2 Courses',
+      'H2 Subjects and topics',
       'H2 How a lesson works',
       'H2 Signing in (optional)',
       'H2 Matching pairs with a friend',
@@ -22,7 +22,7 @@ export const ABOUT_COPY = {
     title: 'O aplikácii Bearmatics',
     headings: [
       'H1 O aplikácii Bearmatics',
-      'H2 Kurzy',
+      'H2 Predmety a témy',
       'H2 Ako prebieha lekcia',
       'H2 Prihlásenie (nepovinné)',
       'H2 Pexeso s kamarátom',

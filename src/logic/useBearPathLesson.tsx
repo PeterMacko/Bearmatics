@@ -95,8 +95,6 @@ export function useBearPathLesson(
         progress: session,
         // Planned arrows are unsent work.
         hasWork: arrows.length > 0,
-        trail: t.logicTrail,
-        eyebrow: t.logicTrail,
         onAgain,
         practice: () =>
           puzzle && (

@@ -29,8 +29,6 @@ export const lessonCopy = {
     backspace: 'Backspace',
     clearAnswer: 'Clear answer',
     clear: 'Clear',
-    choose: 'Where shall we explore?',
-    intro: 'Pick your trail. We’ll take it one number at a time.',
     level: 'Level',
     // SCRUM-308: screen-reader text of the suggested age on each level row (badge "5–7").
     levelAges: 'Ages {from} to {to}',
@@ -63,7 +61,6 @@ export const lessonCopy = {
     count: 'How many exercises?',
     exercises: 'exercises',
     start: 'Let’s count',
-    trail: 'Your counting trail',
     back: 'Choose level',
     /** SCRUM-172: the tapped bear's speech bubble. */
     bearTap: 'Grrr!',
@@ -154,8 +151,6 @@ export const lessonCopy = {
     backspace: 'Vymazať poslednú číslicu',
     clearAnswer: 'Vymazať odpoveď',
     clear: 'Zmazať',
-    choose: 'Kam sa vyberieme?',
-    intro: 'Vyber si cestu. Budeme počítať krok za krokom.',
     level: 'Úroveň',
     levelAges: 'Vek {from} až {to} rokov',
     levelAgesPopup: 'Odporúčané pre vek {from}–{to} rokov',
@@ -186,7 +181,6 @@ export const lessonCopy = {
     count: 'Koľko príkladov?',
     exercises: 'príkladov',
     start: 'Začať počítať',
-    trail: 'Tvoja číselná cesta',
     back: 'Vybrať úroveň',
     bearTap: 'Brum brum!',
     missing: 'Chýbajúce číslo',

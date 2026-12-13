@@ -10,7 +10,7 @@ export function barBack({
   account,
   duoBack,
   picksStop,
-  toCourses,
+  menuBack,
 }: {
   t: Copy;
   /** A lesson or its summary on screen (`done`: the summary). */
@@ -34,8 +34,8 @@ export function barBack({
   duoBack: (() => void) | null;
   /** "Bear picks a game" is on screen: its Stop. */
   picksStop: (() => void) | null;
-  /** A course menu is on screen: back to the course choice. */
-  toCourses: (() => void) | null;
+  /** A subject screen or a topic's level menu is on screen: its Back (SCRUM-403). */
+  menuBack: BarBack | null;
 }): BarBack | null {
   if (lesson)
     return {
@@ -56,6 +56,5 @@ export function barBack({
     };
   if (duoBack) return { label: t.account.back, onClick: duoBack };
   if (picksStop) return { label: t.backToCourses, onClick: picksStop };
-  if (toCourses) return { label: t.backToCourses, onClick: toCourses };
-  return null;
+  return menuBack;
 }

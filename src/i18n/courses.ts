@@ -3,10 +3,10 @@ export const coursesCopy = {
   en: {
     courseEyebrow: 'Bearmatics',
     courseChoose: 'What shall we learn today?',
-    courseIntro: 'Pick a course to start.',
+    courseIntro: 'Pick a subject to start.',
     /** Signed out: the course choice's intro and the note on the next-game screen (Peter). */
     signInNote: 'Sign in to collect points and compare with other players.',
-    courses: 'Courses',
+    subjects: 'Subjects',
     /** SCRUM-309: "Bear picks a game" (random games that suit the child's age, x1.5 points). */
     bearPicks: {
       button: 'Bear picks a game',
@@ -34,9 +34,9 @@ export const coursesCopy = {
   sk: {
     courseEyebrow: 'Bearmatics',
     courseChoose: 'Čo sa dnes naučíme?',
-    courseIntro: 'Vyber si kurz a môžeme začať.',
+    courseIntro: 'Vyber si predmet a môžeme začať.',
     signInNote: 'Prihlás sa, zbieraj body a porovnaj sa s ostatnými hráčmi.',
-    courses: 'Kurzy',
+    subjects: 'Predmety',
     bearPicks: {
       button: 'Medveď vyberie hru',
       buttonDetail: 'Hry pre tvoj vek, body × 1,5',

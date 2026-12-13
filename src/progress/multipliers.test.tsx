@@ -10,74 +10,77 @@ import { PLAYS_KEY, addPlay, dayShift, playDay, playsAccountKey, playsToday } fr
 
 describe('multiplier rows (SCRUM-202)', () => {
   const rows: MultiplierRow[] = [
-    { course: 'math', levels: [2, 4], plays: [2, 3], multiplier: 0.5 },
-    { course: 'math', levels: [2, 4], plays: [4, null], multiplier: 0.25 },
+    { topic: 'add-subtract', levels: [2, 4], plays: [2, 3], multiplier: 0.5 },
+    { topic: 'add-subtract', levels: [2, 4], plays: [4, null], multiplier: 0.25 },
   ];
   it('matches from-to ranges with both ends included', () => {
-    expect(multiplierFor('math', 2, 2, rows)).toBe(0.5);
-    expect(multiplierFor('math', 4, 3, rows)).toBe(0.5);
-    expect(multiplierFor('math', 3, 4, rows)).toBe(0.25);
+    expect(multiplierFor('add-subtract', 2, 2, rows)).toBe(0.5);
+    expect(multiplierFor('add-subtract', 4, 3, rows)).toBe(0.5);
+    expect(multiplierFor('add-subtract', 3, 4, rows)).toBe(0.25);
   });
   it('null = no end', () => {
-    expect(multiplierFor('math', 3, 99, rows)).toBe(0.25);
-    expect(multiplierFor('math', 3, 10_000, rows)).toBe(0.25);
+    expect(multiplierFor('add-subtract', 3, 99, rows)).toBe(0.25);
+    expect(multiplierFor('add-subtract', 3, 10_000, rows)).toBe(0.25);
   });
-  it('no matching row = x1 (other level, play, course)', () => {
-    expect(multiplierFor('math', 3, 1, rows)).toBe(1);
-    expect(multiplierFor('math', 1, 5, rows)).toBe(1);
-    expect(multiplierFor('math', 5, 5, rows)).toBe(1);
-    expect(multiplierFor('english', 3, 5, rows)).toBe(1);
-    expect(multiplierFor('math', 3, 5, [])).toBe(1);
+  it('no matching row = x1 (other level, play, topic)', () => {
+    expect(multiplierFor('add-subtract', 3, 1, rows)).toBe(1);
+    expect(multiplierFor('add-subtract', 1, 5, rows)).toBe(1);
+    expect(multiplierFor('add-subtract', 5, 5, rows)).toBe(1);
+    expect(multiplierFor('words', 3, 5, rows)).toBe(1);
+    expect(multiplierFor('add-subtract', 3, 5, [])).toBe(1);
   });
 
-  it('the initial table: easy levels 1, 1, 1/2, 1/2, then 1/4 for every later play', () => {
+  it('the table: easy levels 1, 1, 1/2, 1/2, then 1/4 for every later play', () => {
     const easy = [
-      ['small', [1, 2]],
-      ['math', [1, 2, 3]],
-      ['english', [1, 2, 4]], // SCRUM-395: English 4 = Pokémon names, 2 names
+      ['small-maths', [1, 2]],
+      ['add-subtract', [1, 2, 3]],
+      ['words', [1, 2]],
+      ['pokemon-names', [1]], // SCRUM-395: 2 names
+      ['matching-pairs', [1, 2, 3]], // SCRUM-324: repeat penalty only
     ] as const;
-    for (const [course, levels] of easy)
+    for (const [topic, levels] of easy)
       for (const level of levels)
         expect(
-          [1, 2, 3, 4, 5, 6, 20].map((play) => multiplierFor(course, level, play)),
-          `${course} ${level}`,
+          [1, 2, 3, 4, 5, 6, 20].map((play) => multiplierFor(topic, level, play)),
+          `${topic} ${level}`,
         ).toEqual([1, 1, 0.5, 0.5, 0.25, 0.25, 0.25]);
   });
-  it('the initial table: Maths 4-7 and the other top levels x1.5 first, then x1, never lower', () => {
-    for (const [course, level] of [
-      ['small', 3],
-      ['math', 4],
-      ['math', 5],
-      ['math', 6],
-      ['math', 7],
-      ['english', 3],
-      ['english', 5], // SCRUM-395: Pokémon names, 4 names
+  it('the table: the top levels x1.5 first, then x1, never lower', () => {
+    for (const [topic, level] of [
+      ['small-maths', 3],
+      ['add-subtract', 4],
+      ['add-subtract', 5],
+      ['multiply-divide', 1],
+      ['multiply-divide', 2],
+      ['words', 3],
+      ['pokemon-names', 2], // SCRUM-395: 4 names
     ] as const)
       expect(
-        [1, 2, 3, 4, 5, 6, 50].map((play) => multiplierFor(course, level, play)),
-        `${course} ${level}`,
+        [1, 2, 3, 4, 5, 6, 50].map((play) => multiplierFor(topic, level, play)),
+        `${topic} ${level}`,
       ).toEqual([1.5, 1, 1, 1, 1, 1, 1]);
-    expect(MULTIPLIER_ROWS).toHaveLength(14);
+    // SCRUM-403: old Maths 4-7 is now two rows (Add & subtract 4-5, Multiply & divide 1-2).
+    expect(MULTIPLIER_ROWS).toHaveLength(15);
   });
   it('levels outside the table stay x1', () => {
-    expect(multiplierFor('small', 4, 9)).toBe(1);
-    expect(multiplierFor('math', 8, 1)).toBe(1);
-    expect(multiplierFor('english', 6, 1)).toBe(1);
+    expect(multiplierFor('small-maths', 4, 9)).toBe(1);
+    expect(multiplierFor('add-subtract', 6, 1)).toBe(1);
+    expect(multiplierFor('multiply-divide', 3, 1)).toBe(1);
+    expect(multiplierFor('words', 4, 1)).toBe(1);
+    expect(multiplierFor('matching-pairs', 4, 5)).toBe(1);
   });
-  // SCRUM-324: Pexeso (Logic 6-8) gets the repeat penalty, counted per level; Logic 1-5 stay
-  // x1 and there is no first-play bonus.
-  it('Logic 6-8 (Pexeso): 1, 1, 1/2, 1/2, then 1/4; Logic 1-5 always x1', () => {
-    for (const level of [6, 7, 8])
-      expect(
-        [1, 2, 3, 4, 5, 6, 30].map((play) => multiplierFor('logic', level, play)),
-        `logic ${level}`,
-      ).toEqual([1, 1, 0.5, 0.5, 0.25, 0.25, 0.25]);
-    for (const level of [1, 2, 3, 4, 5])
-      expect(
-        [1, 2, 3, 4, 5, 30].map((play) => multiplierFor('logic', level, play)),
-        `logic ${level}`,
-      ).toEqual([1, 1, 1, 1, 1, 1]);
-    expect(multiplierFor('logic', 9, 5)).toBe(1);
+  // SCRUM-262/241: Honey hunt, What comes next? and Word search have no row: always x1.
+  it('Honey hunt, What comes next? and Word search: always x1', () => {
+    for (const [topic, levels] of [
+      ['honey-hunt', [1, 2]],
+      ['what-comes-next', [1, 2, 3]],
+      ['word-search', [1, 2, 3]],
+    ] as const)
+      for (const level of levels)
+        expect(
+          [1, 2, 3, 4, 5, 30].map((play) => multiplierFor(topic, level, play)),
+          `${topic} ${level}`,
+        ).toEqual([1, 1, 1, 1, 1, 1]);
   });
 });
 
@@ -102,32 +105,66 @@ describe('multiplied points', () => {
 describe('play counts on the device', () => {
   afterEach(() => localStorage.clear());
   const day = '2026-11-20';
-  it('counts per account, course, level and day', () => {
-    addPlay('password:kid', day, 'math', 3);
-    addPlay('password:kid', day, 'math', 3);
-    addPlay('password:kid', day, 'small', 3);
-    addPlay('google:Cub', day, 'math', 3);
-    expect(playsToday('password:kid', day, 'math', 3)).toBe(2);
-    expect(playsToday('password:kid', day, 'small', 3)).toBe(1);
-    expect(playsToday('password:kid', day, 'math', 2)).toBe(0);
-    expect(playsToday('google:Cub', day, 'math', 3)).toBe(1);
-    expect(playsToday('password:other', day, 'math', 3)).toBe(0);
+  it('counts per account, topic, level and day', () => {
+    addPlay('password:kid', day, 'add-subtract', 3);
+    addPlay('password:kid', day, 'add-subtract', 3);
+    addPlay('password:kid', day, 'small-maths', 3);
+    addPlay('google:Cub', day, 'add-subtract', 3);
+    expect(playsToday('password:kid', day, 'add-subtract', 3)).toBe(2);
+    expect(playsToday('password:kid', day, 'small-maths', 3)).toBe(1);
+    expect(playsToday('password:kid', day, 'add-subtract', 2)).toBe(0);
+    expect(playsToday('google:Cub', day, 'add-subtract', 3)).toBe(1);
+    expect(playsToday('password:other', day, 'add-subtract', 3)).toBe(0);
+    expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)['password:kid'].counts).toEqual({
+      'add-subtract:3': 2,
+      'small-maths:3': 1,
+    });
+  });
+  // SCRUM-403: counts stored before the tree ("course:level") are never read: no topic id equals
+  // an old course id, so an old count never applies to another game; a new play keeps the
+  // record valid.
+  it('old course keys are ignored: the new games start at 0', () => {
+    localStorage.setItem(
+      PLAYS_KEY,
+      JSON.stringify({
+        'password:kid': {
+          day,
+          counts: { 'logic:6': 4, 'english:1': 3, 'math:6': 5, 'small:1': 2 },
+        },
+      }),
+    );
+    for (const [topic, level] of [
+      ['matching-pairs', 1],
+      ['words', 1],
+      ['multiply-divide', 1],
+      ['small-maths', 1],
+      ['honey-hunt', 1],
+      ['add-subtract', 1],
+      ['pokemon-names', 1],
+    ] as const)
+      expect(playsToday('password:kid', day, topic, level), `${topic} ${level}`).toBe(0);
+    addPlay('password:kid', day, 'matching-pairs', 1);
+    expect(playsToday('password:kid', day, 'matching-pairs', 1)).toBe(1);
+    const stored = JSON.parse(localStorage.getItem(PLAYS_KEY)!);
+    expect(stored['password:kid'].day).toBe(day);
+    expect(stored['password:kid'].counts['matching-pairs:1']).toBe(1);
+    expect(playsToday('password:kid', day, 'multiply-divide', 1)).toBe(0);
   });
   it('a new day starts at 0 and removes older days of every account', () => {
-    addPlay('password:kid', day, 'math', 3);
-    addPlay('google:Cub', day, 'math', 1);
-    expect(playsToday('password:kid', '2026-11-21', 'math', 3)).toBe(0);
-    addPlay('password:kid', '2026-11-21', 'math', 3);
-    expect(playsToday('password:kid', '2026-11-21', 'math', 3)).toBe(1);
+    addPlay('password:kid', day, 'add-subtract', 3);
+    addPlay('google:Cub', day, 'add-subtract', 1);
+    expect(playsToday('password:kid', '2026-11-21', 'add-subtract', 3)).toBe(0);
+    addPlay('password:kid', '2026-11-21', 'add-subtract', 3);
+    expect(playsToday('password:kid', '2026-11-21', 'add-subtract', 3)).toBe(1);
     expect(JSON.parse(localStorage.getItem(PLAYS_KEY)!)).toEqual({
-      'password:kid': { day: '2026-11-21', counts: { 'math:3': 1 } },
+      'password:kid': { day: '2026-11-21', counts: { 'add-subtract:3': 1 } },
     });
   });
   it('broken stored data counts as nothing', () => {
     localStorage.setItem(PLAYS_KEY, '{nope');
-    expect(playsToday('password:kid', day, 'math', 3)).toBe(0);
-    addPlay('password:kid', day, 'math', 3);
-    expect(playsToday('password:kid', day, 'math', 3)).toBe(1);
+    expect(playsToday('password:kid', day, 'add-subtract', 3)).toBe(0);
+    addPlay('password:kid', day, 'add-subtract', 3);
+    expect(playsToday('password:kid', day, 'add-subtract', 3)).toBe(1);
   });
   it('account keys: username for password accounts, nickname for Google', () => {
     expect(playsAccountKey({ kind: 'password', username: 'kid', nickname: 'Cub' })).toBe(

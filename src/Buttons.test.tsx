@@ -35,6 +35,7 @@ for (const language of ['en', 'sk'] as const) {
     render(
       <SummaryView
         t={t}
+        eyebrow={t.tree.topics['add-subtract'].name}
         total={5}
         firstTry={4}
         headingRef={{ current: null }}

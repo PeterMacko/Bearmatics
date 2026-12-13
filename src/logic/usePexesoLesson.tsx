@@ -1,4 +1,4 @@
-// SCRUM-324: Logic Levels 6-8 Pexeso, as App runs it (SCRUM-335 RF-01). Two hooks, because the
+// SCRUM-324: Matching pairs (Pexeso; Logic engine levels 6-8), as App runs it (SCRUM-335 RF-01). Two hooks, because the
 // shell needs the game's progress early (sounds, summary focus) while starting and tapping need
 // the sound and run pieces that come later: usePexesoState sits where the state sat in App,
 // usePexesoLesson where the board focus effect sat, so App's effect order is unchanged.
@@ -159,8 +159,6 @@ export function usePexesoLesson(
           ...state.running,
           // A first card turned over is unsent work (the leave question).
           hasWork: game.open.length === 1,
-          trail: t.logicTrail,
-          eyebrow: t.logicTrail,
           // A miss waiting to close: the bear's kind "hmm" (lucky or forgotten alike).
           bear: game.closing ? { mood: 'thinking', reacting: true } : undefined,
           summaryLines: (

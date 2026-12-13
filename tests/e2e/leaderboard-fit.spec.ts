@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { setLanguage } from './support/language';
 import { nextFrames, bigText } from './support/layout';
 import { mockApi } from './support/mockApi';
@@ -75,7 +76,7 @@ test('QA154-03: 320x568 maths menu: Back and every bar item stay in one row', as
     await page.unrouteAll();
     await mock(page, points, streak);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Maths', exact: true }).click();
+    await openTopic(page, 'add-subtract');
     await expect(page.locator('.streak-chip')).toBeVisible();
     await nextFrames(page);
     const m = await page.evaluate(() => {

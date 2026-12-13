@@ -45,18 +45,19 @@ const setRadio = (set: PexesoSet) =>
   });
 /** Leaves the menu and opens it again; returns the values of the choice's renders meanwhile. */
 const reopen = (between?: () => void) => {
-  fireEvent.click(button('Back to courses'));
+  // SCRUM-403: Back to Memory, then Matching pairs again.
+  fireEvent.click(button('Back'));
   between?.();
   h.renders.length = 0;
-  fireEvent.click(button(/^Logic/));
+  fireEvent.click(button(/^Matching pairs/));
   act(() => vi.advanceTimersByTime(50));
   return [...h.renders];
 };
 
 describe('the reopened menu shows the remembered set at once (no frame with the old one)', () => {
   it('the set changed on this device while the menu was closed (e.g. Pexeso with a friend)', () => {
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     fireEvent.click(setRadio(OTHER));
     expect(localStorage.getItem(CARD_SET_KEY)).toBe(JSON.stringify(OTHER));
     const renders = reopen(() => localStorage.setItem(CARD_SET_KEY, '"classic"'));
@@ -82,8 +83,8 @@ describe('the reopened menu shows the remembered set at once (no frame with the 
       length: 0,
       clear: () => undefined,
     });
-    openLogic();
-    level(7);
+    openLogic('en', 'matching-pairs');
+    level(2);
     fireEvent.click(setRadio(OTHER));
     expect(setRadio(OTHER)).toBeChecked();
     const renders = reopen();
@@ -94,11 +95,11 @@ describe('the reopened menu shows the remembered set at once (no frame with the 
 
   it('within one opening the menu keeps the child’s choice (also re-rendered by other taps)', () => {
     localStorage.setItem(CARD_SET_KEY, '"classic"');
-    openLogic();
-    level(6);
+    openLogic('en', 'matching-pairs');
+    level(1);
     fireEvent.click(setRadio(OTHER));
-    level(7);
-    level(8);
+    level(2);
+    level(3);
     expect(setRadio(OTHER)).toBeChecked();
     expect(h.renders.at(-1)).toBe(OTHER);
   });

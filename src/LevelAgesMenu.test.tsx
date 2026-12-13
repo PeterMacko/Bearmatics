@@ -2,25 +2,19 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { copy } from './i18n';
-import { LEVEL_AGES } from './levelAges';
+import { ageRange } from './levelAges';
+import { ALL_GAMES, TOPICS } from './menuTree';
+import { topicMenu, topicValue } from './topicMenus';
+import { openTopic } from './testing/openMathematics';
 import { slovakDay } from '../shared/slovakDay';
 import { PLAYS_KEY } from './progress/playCounts';
 import { fakeServer, reply } from './testing/fakeServer';
 import { ACCOUNT } from './testing/account';
 
-// SCRUM-308: every level row of the five level menus shows its suggested age (aria-hidden badge
+// SCRUM-308: every level row of the level menus (SCRUM-403: the 9 topic menus) shows its suggested age (aria-hidden badge
 // "5–7") and the screen-reader text "Ages 5 to 7" / "Vek 5 až 7 rokov" next to the title.
 
-const COURSES = ['small', 'math', 'logic', 'english', 'wordsearch'] as const;
-/** Radio values (engine levels, Small maths 0/8/9) and names as before SCRUM-308. */
-const ENGINE: Partial<Record<string, Record<number, number>>> = { small: { 1: 0, 2: 8, 3: 9 } };
-const RADIO_NAME: Record<string, string> = {
-  small: 'level',
-  math: 'level',
-  logic: 'logic-level',
-  english: 'english-level',
-  wordsearch: 'search-level',
-};
+/** Radio values (engine levels, Small maths 0/8/9) and names stay the course's (SCRUM-403). */
 
 const server = (signedIn: boolean) =>
   fakeServer(({ path }) => {
@@ -37,8 +31,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const open = (course: string) =>
-  fireEvent.click(document.querySelector<HTMLElement>(`.course-option.course-${course}`)!);
 const back = (label: string) => fireEvent.click(screen.getByRole('button', { name: label }));
 
 /** Each row of the open menu: class, visible badge, its aria-hidden, the radio's name. */
@@ -54,7 +46,7 @@ const rows = () =>
   });
 
 for (const language of ['en', 'sk'] as const)
-  test(`all 26 level rows (SCRUM-324: + Logic 6-8; SCRUM-395: + English 4-5) show their age badge and screen-reader text (${language})`, async () => {
+  test(`all 26 level rows in the 9 topic menus show their age badge and screen-reader text (${language})`, async () => {
     server(false);
     render(<App />);
     await act(async () => {});
@@ -65,11 +57,14 @@ for (const language of ['en', 'sk'] as const)
       fireEvent.click(screen.getByRole('button', { name: 'Zavrieť nastavenia' }));
     }
     let seen = 0;
-    for (const course of COURSES) {
-      open(course);
+    for (const topic of TOPICS) {
+      openTopic(topic, language);
       const menu = rows();
-      const table = LEVEL_AGES.filter((r) => r.course === course);
-      expect(menu.map((r) => r.shown)).toEqual(table.map((r) => r.shown));
+      const table = ALL_GAMES.filter((g) => g.topic === topic).map((g) => ({
+        shown: g.shown,
+        ...ageRange(g.topic, g.shown)!,
+      }));
+      expect(menu.map((r) => r.shown)).toEqual(table.map((r) => r.shown).sort((a, b) => a - b));
       for (const row of menu) {
         const { from, to } = table.find((r) => r.shown === row.shown)!;
         expect(row.badge).toBe(`${from}–${to}`);
@@ -81,11 +76,12 @@ for (const language of ['en', 'sk'] as const)
           new RegExp(`^${t.level} ${row.shown} · .*[^ ] ?${said}$`),
         );
         // The age is not in the radio's value or name attribute.
-        expect(row.name.value).toBe(String(ENGINE[course]?.[row.shown] ?? row.shown));
-        expect(row.name.name).toBe(RADIO_NAME[course]);
+        expect(row.name.value).toBe(String(topicValue(topic, row.shown)));
+        expect(row.name.name).toBe(topicMenu(t, topic).levelName ?? 'level');
         seen++;
       }
-      back(t.backToCourses);
+      back(t.account.back);
+      back(t.account.back);
     }
     expect(seen).toBe(26);
   });
@@ -96,14 +92,14 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
     JSON.stringify({
       'password:kid': {
         day: slovakDay(Date.now()),
-        counts: { 'math:1': 2, 'math:2': 4 },
+        counts: { 'add-subtract:1': 2, 'add-subtract:2': 4 },
       },
     }),
   );
   server(true);
   render(<App />);
   await screen.findByRole('button', { name: 'No bear badge yet, 20 points' });
-  open('math');
+  openTopic('add-subtract', 'en');
   // The number tile holds only the shown number and the sign (the badge sits outside it).
   expect([...document.querySelectorAll('.level-number')].map((n) => n.textContent)).toEqual([
     '11/2',
@@ -111,8 +107,6 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
     '3',
     '4★',
     '5★',
-    '6★',
-    '7★',
   ]);
   const signs = [...document.querySelectorAll('.next-play')].map((s) => [
     s.className,
@@ -121,8 +115,6 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
   expect(signs).toEqual([
     ['next-play next-play-half', '0.5'],
     ['next-play next-play-quarter', '0.25'],
-    ['next-play next-play-bonus', '1.5'],
-    ['next-play next-play-bonus', '1.5'],
     ['next-play next-play-bonus', '1.5'],
     ['next-play next-play-bonus', '1.5'],
   ]);
@@ -144,7 +136,7 @@ test('with the age badge the multiplier signs, their screen-reader text and leve
     screen
       .getAllByRole('radio', { name: /^Level / })
       .map((r) => [(r as HTMLInputElement).name, (r as HTMLInputElement).value]),
-  ).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => ['level', String(n)]));
+  ).toEqual([1, 2, 3, 4, 5].map((n) => ['level', String(n)]));
   fireEvent.click(radio(4));
   expect(radio(4)).toBeChecked();
   expect(radio(1)).not.toBeChecked();

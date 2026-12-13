@@ -4,9 +4,6 @@ export const wordsearchCopy = {
     // SCRUM-241: Word search (Osemsmerovka) with the English words.
     searchCourse: 'Word search',
     searchCourseDetail: 'Find English words hidden among the letters',
-    searchTrail: 'Your word search',
-    searchChoose: 'Which word search shall we try?',
-    searchIntro: 'Find the English words hidden in the grid.',
     searchLevels: { 1: 'Find the words', 2: 'Listen and find', 3: 'All directions' },
     searchDetails: {
       1: 'Read the words, then find them left to right or top to bottom',
@@ -47,9 +44,6 @@ export const wordsearchCopy = {
     // SCRUM-241: Osemsmerovka s anglickými slovami.
     searchCourse: 'Osemsmerovka',
     searchCourseDetail: 'Nájdi anglické slová skryté medzi písmenami',
-    searchTrail: 'Tvoja osemsmerovka',
-    searchChoose: 'Ktorú osemsmerovku skúsime?',
-    searchIntro: 'Nájdi anglické slová skryté v mriežke.',
     searchLevels: { 1: 'Nájdi slová', 2: 'Počúvaj a nájdi', 3: 'Všetky smery' },
     searchDetails: {
       1: 'Prečítaj si slová a nájdi ich zľava doprava alebo zhora nadol',

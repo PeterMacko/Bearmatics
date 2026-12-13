@@ -22,10 +22,14 @@ const COPY = {
     picture: 'Ktorý Pokémon je to?',
   },
 } as const;
+// SCRUM-403: today's English 4-5 are Memory → Pokémon names 1-2, renamed "2 names" / "4 names";
+// English 1 is English → Words 1. `level` below stays today's English level.
 const TITLES = {
-  en: { 4: 'Pokémon names: 2 names', 5: 'Pokémon names: 4 names' },
-  sk: { 4: 'Mená Pokémonov: 2 mená', 5: 'Mená Pokémonov: 4 mená' },
+  en: { 4: '2 names', 5: '4 names' },
+  sk: { 4: '2 mená', 5: '4 mená' },
 } as const;
+const ADDRESS = { 1: 'english/words', 4: 'memory/pokemon-names', 5: 'memory/pokemon-names' };
+const SHOWN = { 1: 1, 4: 1, 5: 2 } as const;
 const NAMES = POKEMON_PICTURES.map((id) => pokemonNames[id]);
 
 /** Every defined device (Peter's test scope, SCRUM-71) plus the foldable with browser bars. */
@@ -99,11 +103,11 @@ async function expectServed(statuses: Map<string, number[]>, paths: string[]) {
 const played = (page: Page) =>
   page.evaluate(() => (window as unknown as { played: string[] }).played);
 
-/** Opens `/lang/english/level` and starts a lesson (5 questions when `five`). */
+/** Opens the level (today's English 1 / 4 / 5, by its new address) and starts a lesson (5 questions when `five`). */
 async function start(page: Page, lang: Lang, level: 1 | 4 | 5, five = false) {
-  await page.goto(`/${lang}/english/${level}`);
+  await page.goto(`/${lang}/${ADDRESS[level]}/${SHOWN[level]}`);
   await expect(
-    page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${level} ·`) }),
+    page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${SHOWN[level]} ·`) }),
   ).toBeChecked();
   if (five) {
     await page.locator('.session-options label').first().click();
@@ -246,22 +250,25 @@ const level1Scroll = async (browser: Browser, device: Device, lang: Lang, big = 
 
 test.describe('AC1 menu and addresses', () => {
   for (const lang of ['en', 'sk'] as const)
-    test(`the English menu shows levels 4 and 5 (${lang}); their addresses open them`, async ({
+    test(`the Pokémon names menu shows levels 1 and 2 (${lang}); their addresses open them`, async ({
       page,
     }) => {
-      await page.goto(`/${lang}/english`);
+      await page.goto(`/${lang}/memory/pokemon-names`);
       for (const level of [4, 5] as const)
         await expect(
-          page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${level} ·`) }),
-        ).toHaveAccessibleName(new RegExp(TITLES[lang][level]));
-      await page.goto(`/${lang}/english/${lang === 'sk' ? 4 : 5}`);
+          page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${SHOWN[level]} ·`) }),
+        ).toHaveAccessibleName(
+          new RegExp(`^${COPY[lang].level} ${SHOWN[level]} · ${TITLES[lang][level]}`),
+        );
+      const n = lang === 'sk' ? 1 : 2;
+      await page.goto(`/${lang}/memory/pokemon-names/${n}`);
       await expect(
-        page.getByRole('radio', {
-          name: new RegExp(`^${COPY[lang].level} ${lang === 'sk' ? 4 : 5} ·`),
-        }),
+        page.getByRole('radio', { name: new RegExp(`^${COPY[lang].level} ${n} ·`) }),
       ).toBeChecked();
-      await page.goto(`/${lang}/english/6`);
-      await expect.poll(() => page.evaluate(() => location.pathname)).toBe(`/${lang}/english`);
+      await page.goto(`/${lang}/memory/pokemon-names/3`);
+      await expect
+        .poll(() => page.evaluate(() => location.pathname))
+        .toBe(`/${lang}/memory/pokemon-names`);
     });
 });
 

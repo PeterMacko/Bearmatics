@@ -12,10 +12,7 @@ import { SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
  * differences are visible in the DOM and stay: class, radio names, the start button's type.
  */
 export type CourseMenu<L extends number> = {
-  /** SCRUM-308: the course, for each level's suggested age (src/levelAges.ts) and multiplier. */
-  course: Course;
   className?: string;
-  heading: { eyebrow: string; title: string; intro: string };
   levels: readonly MenuLevel<L>[];
   startLabel: string;
   /** The Logic, English and Word search start buttons have type="button"; maths ones none. */
@@ -58,6 +55,12 @@ export type CardSetsState = {
   onClose: () => void;
 };
 
+/**
+ * The exercise count every level menu shows first (each course's starting count; SCRUM-408: also
+ * a topic's count the first time its menu opens).
+ */
+export const FIRST_SIZE = 10;
+
 /** A course's menu state from its level and count states and its start. */
 export const menuState = <L extends number>(s: {
   level: L;
@@ -75,19 +78,14 @@ export const menuState = <L extends number>(s: {
 
 export const COURSE_MENU = {
   small: (t: Copy): CourseMenu<Level> => ({
-    course: 'small',
     levels: menuLevels(t, SMALL_MATH_LEVELS),
-    heading: { eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro },
     startLabel: t.start,
   }),
   math: (t: Copy): CourseMenu<Level> => ({
-    course: 'math',
     levels: menuLevels(t, MATH_LEVELS),
-    heading: { eyebrow: t.trail, title: t.choose, intro: t.intro },
     startLabel: t.start,
   }),
   logic: (t: Copy): CourseMenu<LogicMenuLevel> => ({
-    course: 'logic',
     className: 'selection logic-home',
     levels: LOGIC_MENU_LEVELS.map((value) => ({
       value,
@@ -95,7 +93,6 @@ export const COURSE_MENU = {
       title: t.logicLevels[value],
       detail: t.logicDetails[value],
     })),
-    heading: { eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro },
     startLabel: t.logicStart,
     startType: 'button',
     levelName: 'logic-level',
@@ -103,9 +100,7 @@ export const COURSE_MENU = {
     withoutSize: isPexesoLevel,
   }),
   english: (t: Copy): CourseMenu<EnglishLevel> => ({
-    course: 'english',
     className: 'selection english-home',
-    heading: { eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro },
     levels: ENGLISH_LEVELS.map((n) => ({ value: n, shown: n, title: t.englishLevels[n] })),
     levelName: 'english-level',
     sizeName: 'english-size',
@@ -113,7 +108,6 @@ export const COURSE_MENU = {
     startType: 'button',
   }),
   wordsearch: (t: Copy): CourseMenu<SearchLevel> => ({
-    course: 'wordsearch',
     className: 'selection wordsearch-home',
     levels: SEARCH_LEVELS.map((value) => ({
       value,
@@ -121,28 +115,9 @@ export const COURSE_MENU = {
       title: t.searchLevels[value],
       detail: t.searchDetails[value],
     })),
-    heading: { eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro },
     startLabel: t.searchStart,
     startType: 'button',
     levelName: 'search-level',
     sizeName: 'search-size',
   }),
 } as const satisfies Record<Course, (t: Copy) => CourseMenu<number>>;
-
-/** The course choice's cards in order: each course's name and one line about it. */
-export const courseCards = (t: Copy): { id: Course; title: string; detail: string }[] => [
-  { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
-  { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
-  { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
-  { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
-  { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
-];
-
-/** A course's name and the name of one of its levels (by the number its menu shows). */
-export function levelNames(t: Copy, course: Course, shown: number) {
-  const menu: CourseMenu<number> = COURSE_MENU[course](t);
-  return {
-    course: courseCards(t).find((card) => card.id === course)?.title ?? '',
-    level: menu.levels.find((l) => l.shown === shown)?.title ?? '',
-  };
-}

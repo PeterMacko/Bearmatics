@@ -1,16 +1,18 @@
 import { expect, test } from 'vitest';
 import { MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { ENGLISH_LEVELS } from './english/levels';
-import { LEVEL_AGES, MAX_AGE, MIN_AGE, ageRange } from './levelAges';
+import { LEVEL_AGES, MAX_AGE, MIN_AGE, ageRange, topicAges } from './levelAges';
 import { LOGIC_LEVELS } from './logic/bearPath';
 import { PATTERN_LEVELS } from './logic/patterns';
 import { PEXESO_LEVELS } from './logic/pexeso';
-import type { PointsCourse } from './progress/multipliers';
+import { topicGame, TOPICS } from './menuTree';
+import type { Course } from './courses';
 import { SEARCH_LEVELS } from './wordsearch/grid';
 
 // SCRUM-308: one age row per menu level. The menu levels come from the menus' own sources
-// (not a copy of the table), so a new level without an age fails here.
-const MENU_LEVELS: Record<PointsCourse, readonly number[]> = {
+// (not a copy of the table), so a new level without an age fails here. SCRUM-403: the rows are
+// keyed by the level's game in the menu tree.
+const MENU_LEVELS: Record<Course, readonly number[]> = {
   small: SMALL_MATH_LEVELS.map((l) => l.shown),
   math: MATH_LEVELS.map((l) => l.shown),
   logic: [...LOGIC_LEVELS, ...PATTERN_LEVELS, ...PEXESO_LEVELS],
@@ -18,15 +20,16 @@ const MENU_LEVELS: Record<PointsCourse, readonly number[]> = {
   wordsearch: SEARCH_LEVELS,
 };
 const menu = Object.entries(MENU_LEVELS).flatMap(([course, levels]) =>
-  levels.map((shown) => ({ course: course as PointsCourse, shown })),
+  levels.map((level) => ({ course, level, game: topicGame(course as Course, level) })),
 );
 
 // SCRUM-324: 24 with Logic 6-8 (Pexeso); SCRUM-395: 26 with English 4-5 (Pokémon names).
 test('all 26 menu levels have exactly one age row, from <= to, both within 5-9', () => {
   expect(menu).toHaveLength(26);
-  for (const { course, shown } of menu) {
-    const rows = LEVEL_AGES.filter((r) => r.course === course && r.shown === shown);
-    expect(rows, `${course} ${shown}`).toHaveLength(1);
+  for (const { course, level, game } of menu) {
+    expect(game, `${course} ${level}`).toBeDefined();
+    const rows = LEVEL_AGES.filter((r) => r.topic === game!.topic && r.shown === game!.shown);
+    expect(rows, `${course} ${level}`).toHaveLength(1);
     const [{ from, to }] = rows;
     expect(from).toBeLessThanOrEqual(to);
     expect(from).toBeGreaterThanOrEqual(MIN_AGE);
@@ -37,35 +40,35 @@ test('all 26 menu levels have exactly one age row, from <= to, both within 5-9',
   expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
 });
 
-test('the table is the approved one (Jira SCRUM-308; SCRUM-324 adds Logic 6-8 at 5-9; SCRUM-395 English 4 at 5-7, 5 at 5-8)', () => {
-  const text = LEVEL_AGES.map((r) => `${r.course} ${r.shown}: ${r.from}-${r.to}`);
+test('the table is the approved one (Jira SCRUM-308/324/395), keyed by topic (SCRUM-403)', () => {
+  const text = LEVEL_AGES.map((r) => `${r.topic} ${r.shown}: ${r.from}-${r.to}`);
   expect(text).toEqual([
-    'small 1: 5-6',
-    'small 2: 5-7',
-    'small 3: 5-7',
-    'math 1: 6-7',
-    'math 2: 6-8',
-    'math 3: 7-8',
-    'math 4: 7-9',
-    'math 5: 8-9',
-    'math 6: 8-9',
-    'math 7: 8-9',
-    'logic 1: 5-7',
-    'logic 2: 5-9',
-    'logic 3: 5-6',
-    'logic 4: 5-7',
-    'logic 5: 5-8',
-    'logic 6: 5-9',
-    'logic 7: 5-9',
-    'logic 8: 5-9',
-    'english 1: 5-9',
-    'english 2: 5-9',
-    'english 3: 8-9',
-    'english 4: 5-7',
-    'english 5: 5-8',
-    'wordsearch 1: 5-9',
-    'wordsearch 2: 7-9',
-    'wordsearch 3: 8-9',
+    'small-maths 1: 5-6',
+    'small-maths 2: 5-7',
+    'small-maths 3: 5-7',
+    'add-subtract 1: 6-7',
+    'add-subtract 2: 6-8',
+    'add-subtract 3: 7-8',
+    'add-subtract 4: 7-9',
+    'add-subtract 5: 8-9',
+    'multiply-divide 1: 8-9',
+    'multiply-divide 2: 8-9',
+    'honey-hunt 1: 5-7',
+    'honey-hunt 2: 5-9',
+    'what-comes-next 1: 5-6',
+    'what-comes-next 2: 5-7',
+    'what-comes-next 3: 5-8',
+    'word-search 1: 5-9',
+    'word-search 2: 7-9',
+    'word-search 3: 8-9',
+    'matching-pairs 1: 5-9',
+    'matching-pairs 2: 5-9',
+    'matching-pairs 3: 5-9',
+    'pokemon-names 1: 5-7',
+    'pokemon-names 2: 5-8',
+    'words 1: 5-9',
+    'words 2: 5-9',
+    'words 3: 8-9',
   ]);
 });
 
@@ -81,15 +84,32 @@ test('games per age: 5 -> 16, 6 -> 18, 7 -> 19, 8 -> 18, 9 -> 14 (SCRUM-324: +3 
   expect(perAge).toEqual({ 5: 16, 6: 18, 7: 19, 8: 18, 9: 14 });
 });
 
-test('ageRange looks a level up by course and level as shown', () => {
-  expect(ageRange('math', 4)).toEqual({ from: 7, to: 9 });
-  expect(ageRange('small', 1)).toEqual({ from: 5, to: 6 });
-  expect(ageRange('english', 3)).toEqual({ from: 8, to: 9 });
-  expect(ageRange('english', 4)).toEqual({ from: 5, to: 7 });
-  expect(ageRange('english', 5)).toEqual({ from: 5, to: 8 });
-  expect(ageRange('english', 6)).toBeUndefined();
-  expect(ageRange('math', 8)).toBeUndefined();
-  expect(ageRange('logic', 0)).toBeUndefined();
-  expect(ageRange('logic', 8)).toEqual({ from: 5, to: 9 });
-  expect(ageRange('logic', 9)).toBeUndefined();
+test('ageRange looks a game up by topic and level as shown', () => {
+  expect(ageRange('add-subtract', 4)).toEqual({ from: 7, to: 9 });
+  expect(ageRange('small-maths', 1)).toEqual({ from: 5, to: 6 });
+  expect(ageRange('words', 3)).toEqual({ from: 8, to: 9 });
+  expect(ageRange('pokemon-names', 1)).toEqual({ from: 5, to: 7 });
+  expect(ageRange('pokemon-names', 2)).toEqual({ from: 5, to: 8 });
+  expect(ageRange('pokemon-names', 3)).toBeUndefined();
+  expect(ageRange('words', 4)).toBeUndefined();
+  expect(ageRange('add-subtract', 6)).toBeUndefined();
+  expect(ageRange('honey-hunt', 0)).toBeUndefined();
+  expect(ageRange('matching-pairs', 3)).toEqual({ from: 5, to: 9 });
+  expect(ageRange('matching-pairs', 4)).toBeUndefined();
+});
+
+// SCRUM-403: the tree table's "Ages" column = from-to of the topic's levels.
+test('topic ages: the youngest to the oldest age of the topic', () => {
+  expect(Object.fromEntries(TOPICS.map((topic) => [topic, topicAges(topic)]))).toEqual({
+    'small-maths': { from: 5, to: 7 },
+    'add-subtract': { from: 6, to: 9 },
+    'multiply-divide': { from: 8, to: 9 },
+    'honey-hunt': { from: 5, to: 9 },
+    'what-comes-next': { from: 5, to: 8 },
+    'word-search': { from: 5, to: 9 },
+    'matching-pairs': { from: 5, to: 9 },
+    'pokemon-names': { from: 5, to: 8 },
+    words: { from: 5, to: 9 },
+  });
+  expect(topicAges('words', [])).toBeUndefined();
 });

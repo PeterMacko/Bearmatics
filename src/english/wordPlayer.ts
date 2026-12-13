@@ -18,7 +18,7 @@ function wordUrl(word: string): string {
   return `${import.meta.env.BASE_URL}audio/words/${audioFile(word)}.mp3`;
 }
 
-/** SCRUM-399: the spoken name of a Pokémon (English levels 4-5), by its picture id. */
+/** SCRUM-399: the spoken name of a Pokémon (Pokémon names: English engine levels 4-5), by its picture id. */
 export function pokemonNameUrl(id: string): string {
   return `${import.meta.env.BASE_URL}audio/pokemon/${id}.mp3`;
 }

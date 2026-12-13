@@ -30,6 +30,10 @@
 .level-number {
   position: relative;
   place-content: center;
+  /* SCRUM-408: room for that sign inside its row at enlarged text (0 at 100%): short one-line
+     rows (Pokémon names "2 names", Words 3 on wide windows) kept their 73/56 px minimum
+     while the sign moved below the badge, and it stuck out of the row by up to 17 px. */
+  margin-block: calc((1rem - 16px) * 1.25);
 }
 .next-play {
   position: absolute;

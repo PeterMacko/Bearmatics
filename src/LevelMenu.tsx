@@ -1,21 +1,24 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
 import CardSetChoice from './logic/CardSetChoice';
 import { useCardSetSlot } from './logic/useCardSetSlot';
 import MenuHeading from './MenuHeading';
 import { levelTags } from './levelTags';
+import type { Topic, TopicGame } from './menuTree';
 import type { CourseMenu, MenuState } from './courseMenus';
 import type { Multiplier } from './progress/multipliers';
 import SizeChoice from './SizeChoice';
+import { tooSoonAfter } from './tapGuard';
 
 /**
- * Level menu of a course: level choice, exercise count and the start button.
- * Radio names and the start button's `type` differ per course (kept for tests and the DOM).
+ * Level menu of a topic (SCRUM-403; its levels come from its course's menu, src/topicMenus.ts):
+ * level choice, exercise count and the start button. Radio names and the start button's `type`
+ * differ per course (kept for tests and the DOM).
  */
 export default function LevelMenu<L extends number>({
   t,
-  course,
+  topic,
   className = 'selection',
   heading,
   levels,
@@ -32,20 +35,35 @@ export default function LevelMenu<L extends number>({
   nextMultiplier,
   withoutSize,
   cardSets,
+  settleSince = null,
 }: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
+    /** SCRUM-403: the topic whose levels these are (ages, signs). */
+    topic: Topic;
+    /** SCRUM-403: eyebrow = subject, title = topic, intro = the topic's line (topicMenu). */
+    heading: { eyebrow: string; title: string; intro: string };
     headingRef: RefObject<HTMLHeadingElement | null>;
     /**
-     * SCRUM-202: the multiplier the next play of a level (as shown) gets, signed in only. A small
-     * sign shows it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
+     * SCRUM-202: the multiplier the next play of a game gets, signed in only. A small sign shows
+     * it (star x1.5, 1/2, 1/4; nothing at x1) with a screen-reader text.
      */
-    nextMultiplier?: (shown: number) => Multiplier | null;
+    nextMultiplier?: (game: TopicGame) => Multiplier | null;
+    /**
+     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu. Taps within the
+     * settle time are that tap's rest (a double tap must not choose the level row or press Start
+     * now under the finger). Keyboard activation (detail 0) always works.
+     */
+    settleSince?: number | null;
   }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
     null,
   );
+  const tooSoon = (event: { detail: number }) =>
+    event.detail > 0 && settleSince != null && tooSoonAfter(settleSince);
+  // The click a level row ignored (its radio's change and its age badge come from that click).
+  const ignoredClick = useRef<Event | null>(null);
   const withoutCount = !!withoutSize?.(level);
   // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box).
   const cardChoice = withoutCount && cardSets;
@@ -61,16 +79,29 @@ export default function LevelMenu<L extends number>({
       <fieldset className="level-options">
         <legend className="sr-only">{t.level}</legend>
         {levels.map(({ value, shown, title, detail }) => {
-          const next = nextMultiplier?.(shown);
-          const { ages, sign } = levelTags(course, shown, next);
+          // SCRUM-403: one topic's menu; ages and signs go by the tree's game.
+          const game: TopicGame = { topic, shown };
+          const next = nextMultiplier?.(game);
+          const { ages, sign } = levelTags(game, next);
           return (
-            <label className={`level-option level-${shown}`} key={value}>
+            <label
+              className={`level-option level-${shown}`}
+              key={value}
+              onClickCapture={(e) => {
+                // Before the radio's change and the badge (both come from this click; Chromium
+                // sends the second click of a double click to the radio itself).
+                ignoredClick.current = tooSoon(e) ? e.nativeEvent : null;
+                if (ignoredClick.current) e.preventDefault();
+              }}
+            >
               <input
                 type="radio"
                 name={levelName}
                 value={value}
                 checked={level === value}
-                onChange={() => onLevelChange(value)}
+                onChange={(e) => {
+                  if (e.nativeEvent !== ignoredClick.current) onLevelChange(value);
+                }}
               />
               <span className="level-number" aria-hidden="true">
                 {shown}
@@ -94,6 +125,7 @@ export default function LevelMenu<L extends number>({
                   className="level-age"
                   aria-hidden="true"
                   onClick={(e) => {
+                    if (e.nativeEvent === ignoredClick.current) return;
                     const anchor = e.currentTarget;
                     // Choose the row as a tap on it would, but focus its radio without scrolling:
                     // the label's own focus scrolls (Firefox at 200% text even jumps the page),
@@ -138,7 +170,11 @@ export default function LevelMenu<L extends number>({
         <button
           type={startType}
           className="primary start-button"
-          onClick={() => {
+          onClick={(e) => {
+            if (tooSoon(e)) {
+              e.preventDefault();
+              return;
+            }
             setPopup(null);
             onStart();
           }}

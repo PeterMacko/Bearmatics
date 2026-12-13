@@ -5,6 +5,7 @@ import { englishCopy } from './i18n/english';
 import { lessonCopy } from './i18n/lesson';
 import { logicCopy } from './i18n/logic';
 import { mathsCopy } from './i18n/maths';
+import { menuTreeCopy } from './i18n/menuTree';
 import { pointsCopy } from './i18n/points';
 import { routesCopy } from './i18n/routes';
 import { wordsearchCopy } from './i18n/wordsearch';
@@ -25,6 +26,7 @@ export const copy = {
     ...pointsCopy.en,
     ...accountCopy.en,
     ...routesCopy.en,
+    ...menuTreeCopy.en,
   },
   sk: {
     ...lessonCopy.sk,
@@ -37,6 +39,7 @@ export const copy = {
     ...pointsCopy.sk,
     ...accountCopy.sk,
     ...routesCopy.sk,
+    ...menuTreeCopy.sk,
   },
 } as const;
 

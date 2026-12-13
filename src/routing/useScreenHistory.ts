@@ -59,10 +59,32 @@ export type { ScreenEntry } from './ownMoves';
  */
 export type PopAnswer = 'show' | 'stay' | 'handled';
 
+/**
+ * SCRUM-408 (code review M1): the keys of course menus the version before the menu tree wrote
+ * (`course:<course>`), as the key of the screen their address opens now. A tab open across the
+ * deploy still has such entries; `prevKey` values are mapped with this too.
+ */
+const OLD_COURSE_KEYS: Readonly<Record<string, string>> = {
+  'course:small': 'home',
+  'course:wordsearch': 'home',
+  'course:math': 'subject:maths',
+  'course:logic': 'subject:logic',
+  'course:english': 'subject:english',
+};
+
 function readEntry(): ScreenEntry & { own: boolean } {
   const entry = entryOf(window.history.state);
-  if (entry) return { ...entry, own: true };
   const route = parse(window.location.pathname, window.location.search);
+  if (entry) {
+    // An own entry whose key is not its address's screen (written by the old version, e.g.
+    // `/en/logic/6` with `course:logic`): it shows the nearest valid screen, so it is that
+    // screen's entry and is fixed in place (replaceState) instead of a push on top of it that
+    // every later Back would land under. Lesson entries keep their key (they are stepped over).
+    const key = screenKey(route);
+    if (entry.key === key || isLessonKey(entry.key)) return { ...entry, own: true };
+    const prevKey = entry.prevKey && (OLD_COURSE_KEYS[entry.prevKey] ?? entry.prevKey);
+    return { ...entry, key, prevKey, own: true };
+  }
   return { bearmatics: 1, key: screenKey(route), prevKey: null, depth: 0, own: false };
 }
 

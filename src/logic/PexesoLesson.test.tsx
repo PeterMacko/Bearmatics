@@ -9,6 +9,9 @@ import { button, tap } from '../testing/ui';
 import * as pexeso from './pexeso';
 import { PEXESO_PICTURES, gameFromCards, type PexesoPicture } from './pexeso';
 import { openLogic } from '../testing/openCourse';
+import { openTopic } from '../testing/openMathematics';
+
+const openTopicFresh = (topic: 'what-comes-next') => openLogic('en', topic);
 
 // SCRUM-324: Pexeso (Logic Levels 6-8) in the app: menu, turns, guards, chip and hearts,
 // messages, summary, points, leaving and the 1.5 s close timer.
@@ -51,7 +54,8 @@ const flip = (n: number) => {
   fireEvent.click(card(n), { detail: 1 });
 };
 
-function start(level: 6 | 7 | 8, lang: 'en' | 'sk' = 'en') {
+/** SCRUM-403: `level` = the Matching pairs level (1-3, today's Logic 6-8). */
+function start(level: 1 | 2 | 3, lang: 'en' | 'sk' = 'en') {
   const word = lang === 'sk' ? 'Úroveň' : 'Level';
   fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${word} ${level} ·`) }));
   tap(lang === 'sk' ? 'Poďme plánovať' : 'Let’s plan');
@@ -66,31 +70,34 @@ function solve(pairs: number) {
 }
 
 describe('menu (AC 1)', () => {
-  test('Levels 6-8 have no exercise-count choice; other Logic levels keep it', () => {
-    openLogic();
+  test('Matching pairs levels 1-3 (today’s Logic 6-8) have no exercise-count choice; Logic levels keep it', () => {
+    // SCRUM-403: Matching pairs is a topic of Memory; its menu never shows the count.
+    openTopicFresh('what-comes-next');
     // The count keeps its room (invisible, aria-hidden, inert) so the menu does not move.
     const count = () =>
       document.querySelector('.selection .session-options:not(.session-options-off)');
     const radios = () => screen.queryAllByRole('radio', { name: /exercises$/ });
     expect(radios()).toHaveLength(3);
     expect(count()).not.toBeNull();
-    for (const level of [6, 7, 8]) {
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back'));
+    openTopic('matching-pairs');
+    const names = ['6 pictures', '10 pictures', '15 pictures'];
+    for (const level of [1, 2, 3]) {
       fireEvent.click(
-        screen.getByRole('radio', { name: new RegExp(`^Level ${level} · Matching pairs`) }),
+        screen.getByRole('radio', { name: new RegExp(`^Level ${level} · ${names[level - 1]}`) }),
       );
       expect(count(), `level ${level}`).toBeNull();
       expect(radios(), `level ${level}`).toHaveLength(0);
       expect(document.querySelector('.session-options-off')).toHaveAttribute('inert');
     }
-    fireEvent.click(screen.getByRole('radio', { name: /^Level 5 ·/ }));
-    expect(count()).not.toBeNull();
   });
   test('each level starts its board: 12 / 20 / 30 cards, the pair count as the lesson size', () => {
-    openLogic();
+    openLogic('en', 'matching-pairs');
     for (const [level, pairs] of [
-      [6, 6],
-      [7, 10],
-      [8, 15],
+      [1, 6],
+      [2, 10],
+      [3, 15],
     ] as const) {
       start(level);
       expect(pexeso.newGame).toHaveBeenLastCalledWith(pairs, Math.random, 'classic');
@@ -103,8 +110,8 @@ describe('menu (AC 1)', () => {
 
 describe('turns (AC 4, 11)', () => {
   test('heading focused; card names; a pair stays found with a polite message', () => {
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Find the pairs');
     expect(screen.getByRole('heading', { level: 2 })).toHaveFocus();
     expect(names()).toEqual(Array.from({ length: 12 }, (_, i) => `Card ${i + 1}, face down`));
@@ -123,8 +130,8 @@ describe('turns (AC 4, 11)', () => {
     );
   });
   test('a miss closes after 1.5 s; never 3 open; the next tap closes at once and opens its card', () => {
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     flip(1);
     flip(2);
     expect(message()).toBe('Not a pair');
@@ -148,8 +155,8 @@ describe('turns (AC 4, 11)', () => {
     expect(names().every((n) => n!.endsWith('face down'))).toBe(true);
   });
   test('guards: the first 600 ms, double taps (detail 2) and taps within 300 ms change nothing', () => {
-    openLogic();
-    fireEvent.click(screen.getByRole('radio', { name: /^Level 6 ·/ }));
+    openLogic('en', 'matching-pairs');
+    fireEvent.click(screen.getByRole('radio', { name: /^Level 1 ·/ }));
     tap('Let’s plan');
     fireEvent.click(card(1), { detail: 1 }); // the rest of the Start tap
     wait(300);
@@ -168,8 +175,8 @@ describe('turns (AC 4, 11)', () => {
     expect(card(2)).toHaveAccessibleName('Card 2, pirate');
   });
   test('keyboard: a held or fast repeated Enter does not close a miss at once; a deliberate Enter or Space still works', () => {
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     const key = (n: number, init: { key: string; repeat?: boolean }) => {
       // Like a browser: a button activates on Enter keydown unless the keydown is cancelled.
       const allowed = fireEvent.keyDown(card(n), init);
@@ -209,8 +216,8 @@ describe('turns (AC 4, 11)', () => {
 describe('signed out (AC 8, decision 4)', () => {
   test('no chip and no hearts; the pairs counter; the summary has pairs and turns; nothing saved', () => {
     const calls = fakeServer(() => reply({ error: 'not_signed_in' }, 401));
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     expect(document.querySelector('.pexeso-chip')).toBeNull();
     expect(document.querySelector('.pexeso-hearts')).toBeNull();
     expect(document.querySelector('.pexeso-pairs')).toHaveTextContent('0 / 6');
@@ -259,7 +266,7 @@ describe('signed in: chip, hearts and points (AC 6-9)', () => {
     const { calls } = signedInServer();
     await openLogicReal();
     timers(true);
-    start(6);
+    start(1);
     const chip = () => document.querySelector('.pexeso-chip')!;
     const used = () => document.querySelectorAll('.pexeso-heart[data-used]').length;
     expect(chip()).toHaveTextContent('6');
@@ -309,15 +316,15 @@ describe('signed in: chip, hearts and points (AC 6-9)', () => {
     localStorage.setItem(
       PLAYS_KEY,
       JSON.stringify({
-        'password:kid': { day: slovakDay(Date.now()), counts: { 'logic:7': 2 } },
+        'password:kid': { day: slovakDay(Date.now()), counts: { 'matching-pairs:2': 2 } },
       }),
     );
     const { calls } = signedInServer();
     await openLogicReal();
-    // The menu shows the next play's 1/2 sign on Level 7 only.
-    expect(document.querySelector('.level-7 .next-play')).toHaveTextContent('1/2');
-    expect(document.querySelector('.level-6 .next-play')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /^Level 7 ·/ }));
+    // The menu shows the next play's 1/2 sign on Level 2 (today's Logic 7) only.
+    expect(document.querySelector('.level-2 .next-play')).toHaveTextContent('1/2');
+    expect(document.querySelector('.level-1 .next-play')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^Level 2 ·/ }));
     tap('Let’s plan');
     for (let i = 1; i <= 10; i++) {
       now += 700;
@@ -345,7 +352,7 @@ async function openLogicReal() {
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeInTheDocument(),
   );
-  fireEvent.click(button('Logic'));
+  openTopic('matching-pairs');
 }
 
 describe('leaving and replaying (AC 8, pitfalls)', () => {
@@ -367,20 +374,18 @@ describe('leaving and replaying (AC 8, pitfalls)', () => {
         ms,
         ...rest,
       )) as unknown as typeof window.setTimeout);
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     flip(1);
     flip(2); // a miss: its close timer runs
     fireEvent.click(button('Choose level'));
     expect(screen.getByRole('dialog')).toHaveTextContent('Leave this trail?');
     fireEvent.click(button('Choose a new trail'));
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
-      'Which puzzle shall we try?',
-    );
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Matching pairs');
     // On the menu, well past the old miss's 1.5 s: leaving cleared its timer, so it never runs.
     wait(1600);
     expect(fired).toEqual([]);
-    start(6);
+    start(1);
     flip(3);
     flip(4); // a new miss: only its own timer closes it, 1.5 s later
     const missAt = now;
@@ -391,8 +396,8 @@ describe('leaving and replaying (AC 8, pitfalls)', () => {
     expect(fired).toEqual([missAt + 1500]);
   });
   test('Play again: a new shuffled board (new game), the summary buttons keep their guards', () => {
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     solve(6);
     expect(pexeso.newGame).toHaveBeenCalledTimes(1);
     fireEvent.click(button('Play again'), { detail: 2 });
@@ -410,17 +415,15 @@ describe('leaving and replaying (AC 8, pitfalls)', () => {
     solve(6);
     const summary = document.querySelector<HTMLElement>('.summary')!;
     fireEvent.click(within(summary).getByRole('button', { name: 'Choose level' }), { detail: 1 });
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
-      'Which puzzle shall we try?',
-    );
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Matching pairs');
   });
 });
 
 describe('help, Slovak and sounds (AC 11, 12)', () => {
   test('the help window explains the rule (signed out: no points promise), closes on the shade', () => {
     fakeServer(() => reply({ error: 'not_signed_in' }, 401));
-    openLogic();
-    start(8);
+    openLogic('en', 'matching-pairs');
+    start(3);
     fireEvent.click(screen.getByRole('button', { name: 'How to play' }), { detail: 1 });
     const dialog = screen.getByRole('dialog', { name: 'Matching pairs' });
     expect(dialog).toHaveTextContent(
@@ -434,8 +437,8 @@ describe('help, Slovak and sounds (AC 11, 12)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   test('Slovak names and messages', () => {
-    openLogic('sk');
-    start(6, 'sk');
+    openLogic('sk', 'matching-pairs');
+    start(1, 'sk');
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Nájdi dvojice');
     expect(card(1)).toHaveAccessibleName('Karta 1, otočená rubom');
     flip(1);
@@ -451,8 +454,8 @@ describe('help, Slovak and sounds (AC 11, 12)', () => {
   test('sounds follow Mute: a flip per turned card, the correct cue per pair, the fanfare once', async () => {
     vi.spyOn(FeedbackAudio.prototype, 'setEnabled').mockResolvedValue(true);
     const play = vi.spyOn(FeedbackAudio.prototype, 'play').mockReturnValue(true);
-    openLogic();
-    start(6);
+    openLogic('en', 'matching-pairs');
+    start(1);
     await act(async () => {});
     flip(1);
     flip(2);

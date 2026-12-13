@@ -3,12 +3,14 @@ import type { Language } from '../i18n';
 /** Screenshot names: public/about/<language>/<name>.webp (made by scripts/about-screenshots.mjs). */
 export const SHOTS = [
   'course',
+  // SCRUM-403: a subject's screen (Logic and its three topics), next to Home.
+  'subject',
   'small-maths',
   'take-away',
   'logic',
   'patterns',
-  // SCRUM-324: the Logic menu with Levels 6-8 and a Pexeso board.
-  'logic-menu',
+  // SCRUM-324: a Pexeso board; SCRUM-403: the Matching pairs level menu (Memory) with Cards.
+  'matching-pairs-menu',
   'pexeso',
   'english',
   'wordsearch',
@@ -35,7 +37,7 @@ export const aboutCopy = {
     title: 'About Bearmatics',
     pageTitle: 'About Bearmatics',
     intro:
-      'Bearmatics is a free learning app for children aged 5–9, in Slovak and English. A friendly bear guides your child through short lessons in maths, logic and English. It runs in a web browser on phones, tablets, foldable phones and computers – nothing to install, no ads.',
+      'Bearmatics is a free learning app for children aged 5–9, in Slovak and English. A friendly bear guides your child through short lessons in maths, logic, memory and English. It runs in a web browser on phones, tablets, foldable phones and computers – nothing to install, no ads.',
     // SCRUM-377: web addresses (about the whole app, so next to the intro; a lesson's address
     // opens its level menu).
     addresses:
@@ -43,58 +45,70 @@ export const aboutCopy = {
     languages: 'Language / Jazyk',
     play: "Let's play",
     opensFull: '(full size, opens in a new tab)',
-    coursesTitle: 'Courses',
-    smallLead: 'with pictures for the youngest',
-    logicLead: 'think ahead, plan the way, find what comes next and find the pairs',
-    logicDetail: 'plan the way with arrows, up to 4 steps',
-    logicDetail2: 'stones stand in the way: find the free way, up to 6 steps',
-    logicDetail3: 'two pictures take turns: pick the picture that comes next',
-    logicDetail4:
-      'a row of 2 or 3 pictures with a gap at the end or inside: pick the missing picture',
-    logicDetail5:
-      'groups that grow or shrink by one, or an arrow that turns a quarter turn: pick what comes next',
-    // SCRUM-324: Levels 6-8 Pexeso (Matching pairs).
-    pexesoDetails: {
-      6: 'a memory game with 6 pictures, 12 cards: turn two cards at a time and find the pairs',
-      7: '10 pictures, 20 cards',
-      8: '15 pictures, 30 cards',
+    // SCRUM-403: the menu tree; level names come from the app (src/i18n/menuTree.ts and the
+    // course copy), details are the short explanations in brackets after each level name.
+    coursesTitle: 'Subjects and topics',
+    treeIntro:
+      'The home screen shows four subjects. Each subject has its topics, and each topic its levels:',
+    topicLeads: {
+      'small-maths': 'with pictures for the youngest',
+      words: '21 school words spoken in a British voice',
+      'pokemon-names': 'the names of 15 Pokémon',
     },
-    englishLead: '21 school words spoken in a British voice, and the names of 15 Pokémon',
-    searchLead: 'find the English school words in a grid of letters',
-    searchDetails: {
-      1: 'the words are listed below the grid; they go left to right or top to bottom',
-      2: 'listen to the words, then find them',
-      3: 'words also go backwards and diagonally',
-    },
-    levelDetails: {
-      0: 'add up to 6',
-      8: 'take pictures out of a basket, up to 6',
-      9: 'add two dice, results 7–12',
-      1: 'up to 10',
-      2: 'add and subtract up to 10',
-      3: 'up to 20',
-      4: 'up to 20',
-      5: 'up to 100',
-      6: 'multiply with 1–5',
-      7: 'multiply and divide with 1–10',
+    topicDetails: {
+      'small-maths': {
+        1: 'add up to 6',
+        2: 'take pictures out of a basket, up to 6',
+        3: 'add two dice, results 7–12',
+      },
+      'add-subtract': {
+        1: 'up to 10',
+        2: 'add and subtract up to 10',
+        3: 'up to 20',
+        4: 'up to 20',
+        5: 'up to 100',
+      },
+      'multiply-divide': { 1: 'multiply with 1–5', 2: 'multiply and divide with 1–10' },
+      'honey-hunt': {
+        1: 'plan the way with arrows, up to 4 steps',
+        2: 'stones stand in the way: find the free way, up to 6 steps',
+      },
+      'what-comes-next': {
+        1: 'two pictures take turns: pick the picture that comes next',
+        2: 'a row of 2 or 3 pictures with a gap at the end or inside: pick the missing picture',
+        3: 'groups that grow or shrink by one, or an arrow that turns a quarter turn: pick what comes next',
+      },
+      'word-search': {
+        1: 'the words are listed below the grid; they go left to right or top to bottom',
+        2: 'listen to the words, then find them',
+        3: 'words also go backwards and diagonally',
+      },
+      'matching-pairs': {
+        1: '12 cards: turn two cards at a time and find the pairs',
+        2: '20 cards',
+        3: '30 cards',
+      },
+      'pokemon-names': {},
+      words: {},
     },
     lessonTitle: 'How a lesson works',
     lesson: [
-      'Choose a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
+      // SCRUM-403: the menu tree (Home → subject → topic → levels).
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
       // SCRUM-308: the age badge in the level menus.
       'Every level in the level menu shows a suggested age, for example 5–7. It is only a guide: every level can always be chosen.',
       // SCRUM-309
       'Or let the bear choose: “Bear picks a game” asks your child’s age once (5, 6, 7, 8 or 9+) and then offers one random game for that age after another, never the same game twice in a row. “Choose another” shows a different game; there your child also picks 5, 10 or 20 exercises. Signed in, these lessons give 1.5 times the points, on top of the daily rule below.',
       'Answer with the on-screen number pad or the keyboard. A wrong answer can simply be tried again.',
       'In Maths, hints show the problem in smaller steps.',
-      'In Logic, your child plans the bear’s way to the honey with arrows and then presses Go. A short picture demo shows how at the first Logic lesson on a device; Show me plays it again any time.',
-      'In Logic levels 3–5, your child looks at a row of pictures and taps the picture that belongs in the “?” place. A wrong picture gets a red mark and another one can be tried. A short picture demo shows how at the first such lesson on a device; Show me plays it again any time.',
+      'In Honey hunt, your child plans the bear’s way to the honey with arrows and then presses Go. A short picture demo shows how at the first Honey hunt lesson on a device; Show me plays it again any time.',
+      'In “What comes next?”, your child looks at a row of pictures and taps the picture that belongs in the “?” place. A wrong picture gets a red mark and another one can be tried. A short picture demo shows how at the first such lesson on a device; Show me plays it again any time.',
       // SCRUM-324
-      'In Logic levels 6–8 (Matching pairs), your child turns over two cards at a time and finds every pair of pictures (pictures only, no reading). Two cards that are not a pair turn back after a moment. A short help (the “i” button) explains the rule; the board is shuffled anew for every game.',
+      'In Matching pairs, your child turns over two cards at a time and finds every pair of pictures (pictures only, no reading). Two cards that are not a pair turn back after a moment. A short help (the “i” button) explains the rule; the board is shuffled anew for every game.',
       // SCRUM-390
       'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice.',
       // SCRUM-395
-      'In English levels 4–5 (Pokémon names), your child sees a Pokémon picture and taps its name: 2 names to choose from on level 4, 4 on level 5. A name is spoken when it is tapped; nothing plays by itself.',
+      'In Pokémon names, your child sees a Pokémon picture and taps its name: 2 names to choose from on level 1, 4 on level 2. A name is spoken when it is tapped; nothing plays by itself.',
       'In Word search, your child taps the first and then the last letter of a word. Each grid hides 5 words; a lesson of 5, 10 or 20 words has 1, 2 or 4 new grids. A word counts on the first try when no wrong pair was tapped before it.',
       'Exercises that needed more tries come back in a short review round.',
       'The summary shows how many were right on the first try without hints.',
@@ -105,7 +119,7 @@ export const aboutCopy = {
     signIn: [
       'Everything works without an account.',
       'Sign in with Google or a username and password to collect points: 1 point for each exercise right on the first try in a finished lesson.',
-      'An easy level played again on one day gives fewer points: from the 3rd play half, from the 5th play a quarter (rounded up). The first play of the day of a harder level (Maths levels 4–7, level 3 of Small maths, English levels 3 and 5) gives 1.5 times the points. Matching pairs (Logic levels 6–8) counts as an easy level here; Logic levels 1–5 and Word search always give whole points. A small sign in the level menu shows this for the next play: ★, 1/2 or 1/4.',
+      'An easy level played again on one day gives fewer points: from the 3rd play half, from the 5th play a quarter (rounded up). The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs counts as an easy level here; Honey hunt, What comes next? and Word search always give whole points. A small sign in the level menu shows this for the next play: ★, 1/2 or 1/4.',
       // SCRUM-324
       'In Matching pairs a game gives as many points as it has pairs. Memory counts, not luck: a miss costs a point only when the matching card of the first card turned had already been seen; the first 1, 2 or 3 such misses (the hearts) are free, and a game always gives at least 1 point.',
       'Points grow your bear badge. Play every day to build a streak; missed days freeze it and points can unlock it.',
@@ -129,12 +143,16 @@ export const aboutCopy = {
     dataLast: 'No ads, no selling or sharing of data. Full details:',
     shots: {
       course: {
-        caption: 'Choosing a course',
-        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button and the five courses Small maths, Logic, Maths, English and Word search.',
+        caption: 'Choosing a subject',
+        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button, the four subjects Maths, Logic, Memory and English, and Games for two.',
+      },
+      subject: {
+        caption: 'A subject and its topics',
+        alt: 'The Logic screen with its three topics Honey hunt, What comes next? and Word search, each with a short line and its suggested ages.',
       },
       'bear-picks': {
         caption: 'Bear picks a game',
-        alt: 'The game the bear picked for a 7-year-old: Maths level 4, Find the missing number, ages 7–9, the star for one and a half times the points and × 1.5, the choice of 5, 10 or 20 exercises and the buttons Play, Choose another, Stop and Change age (7).',
+        alt: 'The game the bear picked for a 7-year-old: Level 3 of Small maths, Up to 12, ages 5–7, the star for one and a half times the points and × 1.5, the choice of 5, 10 or 20 exercises and the buttons Play, Choose another, Stop and Change age (7).',
       },
       'small-maths': {
         caption: 'Small maths: count the pictures',
@@ -145,19 +163,19 @@ export const aboutCopy = {
         alt: 'A take-away exercise: pictures in a basket, some of them taken out, and the number pad.',
       },
       logic: {
-        caption: 'Logic: guide the bear around the stones to the honey',
-        alt: 'A Logic level 2 exercise: a 4 by 4 grid with the bear, a honey pot and two stones, six planned arrows, the arrow buttons and Go.',
+        caption: 'Honey hunt: guide the bear around the stones to the honey',
+        alt: 'A Honey hunt level 2 exercise: a 4 by 4 grid with the bear, a honey pot and two stones, six planned arrows, the arrow buttons and Go.',
       },
       patterns: {
         caption: 'Logic: what comes next?',
-        alt: 'A Logic level 3 exercise: a row of two pictures taking turns, a dashed question mark place at the end and three pictures to choose from.',
+        alt: 'A “What comes next?” level 1 exercise: a row of two pictures taking turns, a dashed question mark place at the end and three pictures to choose from.',
       },
-      'logic-menu': {
-        caption: 'Logic: the levels, with Matching pairs',
-        alt: 'The Logic levels with their suggested ages; Levels 6, 7 and 8 are Matching pairs with 6, 10 and 15 pictures, Level 7 is chosen, and instead of an exercise count there is the Cards choice with Classic chosen.',
+      'matching-pairs-menu': {
+        caption: 'Memory: the Matching pairs levels',
+        alt: 'The Matching pairs levels in Memory, each with its suggested age: Level 1 · 6 pictures, Level 2 · 10 pictures and Level 3 · 15 pictures; Level 2 is chosen, and instead of an exercise count there is the Cards choice with Classic chosen.',
       },
       pexeso: {
-        caption: 'Logic: Matching pairs',
+        caption: 'Memory: Matching pairs',
         alt: 'A Matching pairs game with 6 pictures: 12 cards in 3 columns, the pairs found so far in green, two cards just turned over and the rest face down with a paw on the back; above them the number of pairs found, the points for this game and a heart.',
       },
       english: {
@@ -174,7 +192,7 @@ export const aboutCopy = {
       },
       'app-bar': {
         caption: 'Bear badge, points and streak',
-        alt: 'The Maths levels, each with its suggested age; at the top the bear badge with the points and the streak of a test player.',
+        alt: 'The Add & subtract levels in Maths, each with its suggested age; at the top the bear badge with the points and the streak of a test player.',
       },
       leaderboard: {
         caption: 'Leaderboard',
@@ -186,58 +204,68 @@ export const aboutCopy = {
     title: 'O aplikácii Bearmatics',
     pageTitle: 'O aplikácii Bearmatics',
     intro:
-      'Bearmatics je bezplatná aplikácia na učenie pre deti od 5 do 9 rokov, v slovenčine a angličtine. Priateľský medveď sprevádza dieťa krátkymi lekciami matematiky, logiky a angličtiny. Funguje vo webovom prehliadači na mobile, tablete, skladacom telefóne aj počítači – bez inštalácie a bez reklám.',
+      'Bearmatics je bezplatná aplikácia na učenie pre deti od 5 do 9 rokov, v slovenčine a angličtine. Priateľský medveď sprevádza dieťa krátkymi lekciami matematiky, logiky, pamäti a angličtiny. Funguje vo webovom prehliadači na mobile, tablete, skladacom telefóne aj počítači – bez inštalácie a bez reklám.',
     addresses:
       'Každá ponuka a stránka aplikácie má vlastnú webovú adresu, takže sa dá uložiť medzi záložky alebo poslať ďalej. Adresa lekcie otvorí ponuku jej úrovne; lekcia sa začne až ťuknutím.',
     languages: 'Language / Jazyk',
     play: 'Poď hrať',
     opensFull: '(plná veľkosť, otvorí sa na novej karte)',
-    coursesTitle: 'Kurzy',
-    smallLead: 's obrázkami pre najmenších',
-    logicLead: 'mysli dopredu, naplánuj cestu, nájdi, čo príde ďalej, a nájdi dvojice',
-    logicDetail: 'naplánuj cestu šípkami, najviac 4 kroky',
-    logicDetail2: 'v ceste stoja kamene: nájdi voľnú cestu, najviac 6 krokov',
-    logicDetail3: 'dva obrázky sa striedajú: vyber obrázok, ktorý príde ďalej',
-    logicDetail4:
-      'rad 2 alebo 3 obrázkov s medzerou na konci alebo vnútri: vyber obrázok, ktorý chýba',
-    logicDetail5:
-      'skupiny, ktoré rastú alebo sa zmenšujú o jeden, alebo šípka, ktorá sa otočí o štvrť otáčky: vyber, čo príde ďalej',
-    pexesoDetails: {
-      6: 'pexeso so 6 obrázkami, 12 kariet: otáčaj vždy dve karty a nájdi dvojice',
-      7: '10 obrázkov, 20 kariet',
-      8: '15 obrázkov, 30 kariet',
+    coursesTitle: 'Predmety a témy',
+    treeIntro:
+      'Na úvodnej obrazovke sú štyri predmety. Každý predmet má svoje témy a každá téma svoje úrovne:',
+    topicLeads: {
+      'small-maths': 's obrázkami pre najmenších',
+      words: '21 slov zo školy v britskej výslovnosti',
+      'pokemon-names': 'mená 15 Pokémonov',
     },
-    englishLead: '21 slov zo školy v britskej výslovnosti a mená 15 Pokémonov',
-    searchLead: 'nájdi anglické slová zo školy v mriežke písmen',
-    searchDetails: {
-      1: 'slová sú pod mriežkou; idú zľava doprava alebo zhora nadol',
-      2: 'vypočuj si slová a potom ich nájdi',
-      3: 'slová idú aj odzadu a šikmo',
-    },
-    levelDetails: {
-      0: 'sčítanie s obrázkami do 6',
-      8: 'vyber obrázky z košíka, do 6',
-      9: 'dve kocky, výsledok 7 až 12',
-      1: 'do 10',
-      2: 'sčítanie a odčítanie do 10',
-      3: 'do 20',
-      4: 'do 20',
-      5: 'do 100',
-      6: 'násobenie číslami 1–5',
-      7: 'násobenie a delenie číslami 1–10',
+    topicDetails: {
+      'small-maths': {
+        1: 'sčítanie s obrázkami do 6',
+        2: 'vyber obrázky z košíka, do 6',
+        3: 'dve kocky, výsledok 7 až 12',
+      },
+      'add-subtract': {
+        1: 'do 10',
+        2: 'sčítanie a odčítanie do 10',
+        3: 'do 20',
+        4: 'do 20',
+        5: 'do 100',
+      },
+      'multiply-divide': { 1: 'násobenie číslami 1–5', 2: 'násobenie a delenie číslami 1–10' },
+      'honey-hunt': {
+        1: 'naplánuj cestu šípkami, najviac 4 kroky',
+        2: 'v ceste stoja kamene: nájdi voľnú cestu, najviac 6 krokov',
+      },
+      'what-comes-next': {
+        1: 'dva obrázky sa striedajú: vyber obrázok, ktorý príde ďalej',
+        2: 'rad 2 alebo 3 obrázkov s medzerou na konci alebo vnútri: vyber obrázok, ktorý chýba',
+        3: 'skupiny, ktoré rastú alebo sa zmenšujú o jeden, alebo šípka, ktorá sa otočí o štvrť otáčky: vyber, čo príde ďalej',
+      },
+      'word-search': {
+        1: 'slová sú pod mriežkou; idú zľava doprava alebo zhora nadol',
+        2: 'vypočuj si slová a potom ich nájdi',
+        3: 'slová idú aj odzadu a šikmo',
+      },
+      'matching-pairs': {
+        1: '12 kariet: otáčaj vždy dve karty a nájdi dvojice',
+        2: '20 kariet',
+        3: '30 kariet',
+      },
+      'pokemon-names': {},
+      words: {},
     },
     lessonTitle: 'Ako prebieha lekcia',
     lesson: [
-      'Vyber úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
       'Každá úroveň v ponuke úrovní ukazuje odporúčaný vek, napríklad 5–7. Je to len pomôcka: vybrať sa dá vždy každá úroveň.',
       'Alebo nech vyberie medveď: „Medveď vyberie hru“ sa raz opýta na vek dieťaťa (5, 6, 7, 8 alebo 9+) a potom ponúka jednu náhodnú hru pre tento vek za druhou, nikdy nie tú istú dvakrát po sebe. „Vyber inú“ ukáže inú hru; tam si dieťa vyberie aj 5, 10 alebo 20 príkladov. S prihlásením dávajú tieto lekcie 1,5-násobok bodov, navyše k dennému pravidlu nižšie.',
       'Odpoveď napíš číselníkom na obrazovke alebo klávesnicou. Nesprávnu odpoveď môžeš skúsiť znova.',
       'V Matematike pomôcky ukážu príklad v menších krokoch.',
-      'V Logike dieťa naplánuje šípkami cestu medveďa k medu a potom stlačí Choď. Krátka obrázková ukážka ukáže ako pri prvej lekcii Logiky na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
-      'V Logike na úrovniach 3–5 si dieťa pozrie rad obrázkov a ťukne na obrázok, ktorý patrí na miesto „?“. Nesprávny obrázok dostane červenú značku a dá sa skúsiť iný. Krátka obrázková ukážka ukáže ako pri prvej takej lekcii na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
-      'V Logike na úrovniach 6–8 (Pexeso) dieťa otáča vždy dve karty a hľadá všetky dvojice obrázkov (len obrázky, bez čítania). Dve karty, ktoré nie sú dvojica, sa po chvíli otočia späť. Krátka pomoc (tlačidlo „i“) vysvetlí pravidlo; karty sa pri každej hre zamiešajú nanovo.',
+      'V Ceste k medu dieťa naplánuje šípkami cestu medveďa k medu a potom stlačí Choď. Krátka obrázková ukážka ukáže ako pri prvej lekcii Cesty k medu na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
+      'V téme „Čo príde ďalej?“ si dieťa pozrie rad obrázkov a ťukne na obrázok, ktorý patrí na miesto „?“. Nesprávny obrázok dostane červenú značku a dá sa skúsiť iný. Krátka obrázková ukážka ukáže ako pri prvej takej lekcii na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
+      'V Pexese dieťa otáča vždy dve karty a hľadá všetky dvojice obrázkov (len obrázky, bez čítania). Dve karty, ktoré nie sú dvojica, sa po chvíli otočia späť. Krátka pomoc (tlačidlo „i“) vysvetlí pravidlo; karty sa pri každej hre zamiešajú nanovo.',
       'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
-      'V Angličtine na úrovniach 4–5 (Mená Pokémonov) dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 4 vyberá z 2 mien, na úrovni 5 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
+      'V Menách Pokémonov dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 1 vyberá z 2 mien, na úrovni 2 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
       'Príklady, ktoré potrebovali viac pokusov, sa vrátia v krátkom opakovaní.',
       'Na konci vidíš, koľko príkladov bolo správne na prvý pokus bez pomôcky.',
@@ -248,7 +276,7 @@ export const aboutCopy = {
     signIn: [
       'Všetko funguje aj bez účtu.',
       'Prihlásenie cez Google alebo menom a heslom zbiera body: 1 bod za každý príklad správne na prvý pokus v dokončenej lekcii.',
-      'Ľahká úroveň zahraná v jeden deň znova dáva menej bodov: od 3. hry polovicu, od 5. hry štvrtinu (zaokrúhlené nahor). Prvá hra dňa na ťažšej úrovni (Matematika úrovne 4–7, úroveň 3 v Malej matematike, úrovne 3 a 5 v Angličtine) dáva 1,5-násobok bodov. Pexeso (Logika, úrovne 6–8) sa tu počíta ako ľahká úroveň; Logika na úrovniach 1–5 a Osemsmerovka dávajú vždy celé body. Malá značka v ponuke úrovní to ukazuje pre ďalšiu hru: ★, 1/2 alebo 1/4.',
+      'Ľahká úroveň zahraná v jeden deň znova dáva menej bodov: od 3. hry polovicu, od 5. hry štvrtinu (zaokrúhlené nahor). Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso sa tu počíta ako ľahká úroveň; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body. Malá značka v ponuke úrovní to ukazuje pre ďalšiu hru: ★, 1/2 alebo 1/4.',
       'V Pexese dáva hra toľko bodov, koľko má dvojíc. Počíta sa pamäť, nie šťastie: chyba stojí bod, len keď dieťa druhú kartu k prvej otočenej karte už predtým videlo; prvé 1, 2 alebo 3 také chyby (srdiečka) sú zadarmo a hra dá vždy aspoň 1 bod.',
       'Body zväčšujú medvedí odznak. Hraj každý deň a buduj sériu; vynechané dni ju zmrazia a body ju môžu odomknúť.',
       'Rebríček ukazuje prezývku, medveďa, medvedí odznak, sériu a body hráčov; v profile sa môžeš skryť.',
@@ -270,12 +298,16 @@ export const aboutCopy = {
     dataLast: 'Žiadne reklamy, údaje nepredávame ani nezdieľame. Podrobnosti:',
     shots: {
       course: {
-        caption: 'Výber kurzu',
-        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru a päť kurzov Malá matematika, Logika, Matematika, Angličtina a Osemsmerovka.',
+        caption: 'Výber predmetu',
+        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru, štyri predmety Matematika, Logika, Pamäť a Angličtina a Hry pre dvoch.',
+      },
+      subject: {
+        caption: 'Predmet a jeho témy',
+        alt: 'Obrazovka Logiky s jej tromi témami Cesta k medu, Čo príde ďalej? a Osemsmerovka, každá s krátkym popisom a odporúčaným vekom.',
       },
       'bear-picks': {
         caption: 'Medveď vyberie hru',
-        alt: 'Hra, ktorú medveď vybral pre 7-ročné dieťa: Matematika, úroveň 4, Hľadáme chýbajúce číslo, vek 7–9, hviezdička za jeden a pol násobok bodov a × 1,5, výber 5, 10 alebo 20 príkladov a tlačidlá Hrať, Vyber inú, Skončiť a Zmeniť vek (7).',
+        alt: 'Hra, ktorú medveď vybral pre 7-ročné dieťa: úroveň 3 Malej matematiky, Sčítame do 12, vek 5–7, hviezdička za jeden a pol násobok bodov a × 1,5, výber 5, 10 alebo 20 príkladov a tlačidlá Hrať, Vyber inú, Skončiť a Zmeniť vek (7).',
       },
       'small-maths': {
         caption: 'Malá matematika: počítame obrázky',
@@ -286,19 +318,19 @@ export const aboutCopy = {
         alt: 'Príklad na odoberanie: obrázky v košíku, niektoré vybrané, a číselník.',
       },
       logic: {
-        caption: 'Logika: priveď medveďa okolo kameňov k medu',
-        alt: 'Príklad z Logiky, úroveň 2: mriežka 4 krát 4 s medveďom, hrncom medu a dvoma kameňmi, šesť naplánovaných šípok, tlačidlá so šípkami a Choď.',
+        caption: 'Cesta k medu: priveď medveďa okolo kameňov k medu',
+        alt: 'Príklad z Cesty k medu, úroveň 2: mriežka 4 krát 4 s medveďom, hrncom medu a dvoma kameňmi, šesť naplánovaných šípok, tlačidlá so šípkami a Choď.',
       },
       patterns: {
         caption: 'Logika: čo príde ďalej?',
-        alt: 'Príklad z Logiky, úroveň 3: rad dvoch striedajúcich sa obrázkov, na konci prerušovaný rámček s otáznikom a tri obrázky na výber.',
+        alt: 'Príklad z témy „Čo príde ďalej?“, úroveň 1: rad dvoch striedajúcich sa obrázkov, na konci prerušovaný rámček s otáznikom a tri obrázky na výber.',
       },
-      'logic-menu': {
-        caption: 'Logika: úrovne aj s Pexesom',
-        alt: 'Úrovne Logiky s odporúčaným vekom; úrovne 6, 7 a 8 sú Pexeso so 6, 10 a 15 obrázkami, vybraná je úroveň 7 a namiesto počtu príkladov sa vyberajú Karty, vybrané sú Klasické.',
+      'matching-pairs-menu': {
+        caption: 'Pamäť: úrovne Pexesa',
+        alt: 'Úrovne Pexesa v Pamäti, každá s odporúčaným vekom: Úroveň 1 · 6 obrázkov, Úroveň 2 · 10 obrázkov a Úroveň 3 · 15 obrázkov; vybraná je úroveň 2 a namiesto počtu príkladov sa vyberajú Karty, vybrané sú Klasické.',
       },
       pexeso: {
-        caption: 'Logika: Pexeso',
+        caption: 'Pamäť: Pexeso',
         alt: 'Pexeso so 6 obrázkami: 12 kariet v 3 stĺpcoch, doteraz nájdené dvojice nazeleno, dve práve otočené karty a ostatné otočené rubom s labkou; nad nimi počet nájdených dvojíc, body za túto hru a srdiečko.',
       },
       english: {
@@ -315,7 +347,7 @@ export const aboutCopy = {
       },
       'app-bar': {
         caption: 'Medvedí odznak, body a séria',
-        alt: 'Úrovne Matematiky, každá s odporúčaným vekom; hore medvedí odznak s bodmi a séria testovacieho hráča.',
+        alt: 'Úrovne Sčítania a odčítania v Matematike, každá s odporúčaným vekom; hore medvedí odznak s bodmi a séria testovacieho hráča.',
       },
       leaderboard: {
         caption: 'Rebríček',

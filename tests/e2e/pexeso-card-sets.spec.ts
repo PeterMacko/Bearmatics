@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openTopic } from './support/course';
 import { copy } from '../../src/i18n';
 import { CARD_SET_KEY } from '../../src/logic/cardSet';
 import { CLASSIC_ART_MAIN } from '../../src/logic/classicArtMain.fixture';
@@ -18,16 +19,15 @@ const OTHER = PEXESO_SETS.find((s) => s !== 'classic')!;
 const PAIRS = { 6: 6, 7: 10, 8: 15 } as const;
 const t = (sk: boolean) => (sk ? copy.sk : copy.en);
 
-async function openLogic(page: Page, sk = false) {
-  await page
-    .getByRole('button', { name: sk ? /^Logika/ : /^Logic/ })
-    .first()
-    .click();
+/** SCRUM-403: Memory → Matching pairs (today's Logic 6-8 as its levels 1-3). */
+// The page's language is already set; `sk` is kept for the callers.
+async function openLogic(page: Page, _sk = false) {
+  await openTopic(page, 'matching-pairs');
   await expect(page.locator('.logic-home .level-option').first()).toBeVisible();
 }
-/** Chooses a Logic level by its row (a label), like a child's tap. */
+/** Chooses a level by its row (a label), like a child's tap: today's Logic 6-8 = rows 1-3. */
 async function chooseLevel(page: Page, level: number) {
-  await page.locator(`.logic-home .level-${level}`).click();
+  await page.locator(`.logic-home .level-${level - 5}`).click();
   await expect(page.locator(`input[name="logic-level"][value="${level}"]`)).toBeChecked();
 }
 /** A reload: the address keeps the Logic menu open (SCRUM-377), which reads the set anew. */
@@ -244,22 +244,23 @@ test('Bear picks: its Pexeso plays the remembered set, with no Cards choice on i
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(
     ([key, set]) => {
-      localStorage.setItem('bearmatics-bear-picks', JSON.stringify({ age: 8, size: 20 }));
+      localStorage.setItem('bearmatics-bear-picks', JSON.stringify({ age: 9, size: 20 }));
       localStorage.setItem(key, JSON.stringify(set));
-      // At 8: Logic (index 1 of 4), then its levels 2, 5, 6, 7, 8 -> Level 6, a Pexeso
-      // (bear-picks.spec SCRUM-324 AC10).
-      Math.random = () => 0.45;
+      // SCRUM-403: at 9 Memory (index 2 of 4) has only Matching pairs, Levels 1-3 -> Level 2
+      // (index 1 of 3), a Pexeso.
+      Math.random = () => 0.55;
     },
     [CARD_SET_KEY, OTHER] as const,
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await expect(page.locator('.pick-game-level')).toHaveText('Level 6 · Matching pairs');
+  await expect(page.locator('.pick-game-course')).toHaveText('Matching pairs');
+  await expect(page.locator('.pick-game-level')).toHaveText('Level 2 · 10 pictures');
   await expect(page.locator('.card-sets')).toHaveCount(0);
   await expect(page.getByRole('group', { name: copy.en.pexeso.cardSets })).toHaveCount(0);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.pexeso-card')).toHaveCount(12);
+  await expect(page.locator('.pexeso-card')).toHaveCount(20);
   for (const face of await faces(page).all()) await expect(face).toHaveAttribute('data-set', OTHER);
 });
 
@@ -268,15 +269,15 @@ for (const sk of [false, true])
     page,
   }) => {
     await page.goto(sk ? '/?lang=sk' : '/');
-    await openLogic(page, sk);
     const p = t(sk).pexeso;
     const focusedName = () =>
       page.evaluate(() => {
         const e = document.activeElement as HTMLInputElement | null;
         return e?.matches('input') ? `${e.name}=${e.value}` : 'start';
       });
-    // Another level: level radio -> count radio -> Start (as before).
-    await chooseLevel(page, 2);
+    // Another level (SCRUM-403: Honey hunt 2, a Logic topic): level radio -> count radio -> Start.
+    await openTopic(page, 'honey-hunt');
+    await page.locator('.logic-home .level-2').click();
     await page.locator('input[name="logic-level"][value="2"]').focus();
     const before = [];
     for (let i = 0; i < 2; i++) {
@@ -284,6 +285,8 @@ for (const sk of [false, true])
       before.push((await focusedName()).split('=')[0]);
     }
     expect(before).toEqual(['logic-size', 'start']);
+    await backHome(page);
+    await openLogic(page, sk);
     // A Pexeso level: the Cards group takes the count's place in the order, nothing else.
     await chooseLevel(page, 6);
     await page.locator('input[name="logic-level"][value="6"]').focus();
@@ -367,28 +370,31 @@ for (const [width, height] of [
   [1280, 800],
   [844, 390],
 ] as const)
-  test(`no layout shift ${width}x${height}: choosing and leaving a Pexeso level moves nothing (EN, SK, 100% and 200% text)`, async ({
+  test(`no layout shift ${width}x${height}: switching Matching pairs levels moves nothing, and its Cards choice takes the count's room of What comes next? (EN, SK, 100% and 200% text)`, async ({
     page,
   }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
+    const compared: string[] = [];
     for (const sk of [false, true])
       for (const big of [false, true]) {
         const where = `${sk ? 'sk' : 'en'} ${big ? '200%' : '100%'}`;
         await page.goto(sk ? '/?lang=sk' : '/');
         if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
         await openLogic(page, sk);
-        await chooseLevel(page, 2);
+        // SCRUM-403: every Matching pairs level has the Cards choice: levels 2 and 3 instead of
+        // a Logic level without it.
+        await chooseLevel(page, 7);
         // The menu layout hook measures a frame later: wait until it settled.
         await page.waitForTimeout(300);
         const other = await menuBoxes(page);
         await chooseLevel(page, 6);
         await page.waitForTimeout(300);
         const pexeso = await menuBoxes(page);
-        await chooseLevel(page, 3);
+        await chooseLevel(page, 8);
         await page.waitForTimeout(300);
         const back = await menuBoxes(page);
-        expect(other.cards, where).toBe(false);
+        expect(other.cards, where).toBe(true); // SCRUM-403: all Matching pairs levels have it
         expect(pexeso.cards, where).toBe(true);
         expect(pexeso.fixed, where).toEqual(other.fixed);
         expect(back.fixed, where).toEqual(other.fixed);
@@ -396,5 +402,40 @@ for (const [width, height] of [
         expect(pexeso.out, where).toBeLessThanOrEqual(0.5);
         expect(Math.min(...pexeso.tiles), where).toBeGreaterThanOrEqual(48);
         expect(pexeso.fixed.side, where).toBeLessThanOrEqual(0);
+        // SCRUM-408 (code review L3): main compared a Logic level with a count against a Pexeso
+        // level; the menus are split now, so the same parity is checked across them: the
+        // controls (count or Cards, then Start) of What comes next? (3 levels with a count) and
+        // of Matching pairs have the same size, with Start at the same place in them.
+        const controls = () =>
+          page.evaluate(() => {
+            const size = (sel: string) => {
+              const r = document.querySelector(sel)!.getBoundingClientRect();
+              return [r.width, r.height].map((v) => Math.round(v * 2) / 2);
+            };
+            const c = document.querySelector('.menu-controls')!.getBoundingClientRect();
+            const s = document.querySelector('.start-button')!.getBoundingClientRect();
+            const ws = document.querySelector<HTMLElement>('.workspace')!;
+            return {
+              // Same layout state of the shared menu hook (else the controls differ by design).
+              state: `${ws.dataset.menuMode}:${'menuCompact' in ws.dataset}:${'menuTight' in ws.dataset}`,
+              controls: size('.menu-controls'),
+              count: size('.session-options'),
+              start: size('.start-button'),
+              startAt: [s.left - c.left, s.top - c.top].map((v) => Math.round(v * 2) / 2),
+            };
+          });
+        const pairs = await controls();
+        await page.goto(sk ? '/sk/' : '/en/');
+        if (big) await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+        await openTopic(page, 'what-comes-next');
+        await page.waitForTimeout(300);
+        const next = await controls();
+        if (next.state === pairs.state) {
+          compared.push(where);
+          expect(next, `${where}: What comes next? vs Matching pairs`).toEqual(pairs);
+        }
       }
+    // At least one language/text size per window has both menus in the same layout state (not
+    // every one: one menu can compact its heading where the other does not).
+    expect(compared.length, 'compared states').toBeGreaterThan(0);
   });

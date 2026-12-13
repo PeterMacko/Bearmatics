@@ -1,7 +1,7 @@
 // Logic: the bear path, patterns and Pexeso.
 
 // SCRUM-386: the Pokémon card names are their official names, the same in both languages
-// (screen readers read them as the card's name). SCRUM-399: English levels 4-5 show the same names.
+// (screen readers read them as the card's name). SCRUM-399: Pokémon names (English engine levels 4-5) shows the same names.
 export const pokemonNames = {
   pikachu: 'Pikachu',
   charmander: 'Charmander',
@@ -24,10 +24,6 @@ export const logicCopy = {
   en: {
     // SCRUM-262: Logic course, level 1 "Bear goes to the honey".
     logicCourse: 'Logic',
-    logicCourseDetail: 'Think ahead: guide the bear to the honey, find the pairs',
-    logicTrail: 'Your logic course',
-    logicChoose: 'Which puzzle shall we try?',
-    logicIntro: 'Plan the way first, then let the bear walk.',
     logicLevels: {
       1: 'Bear goes to the honey',
       2: 'Around the stones',
@@ -106,7 +102,7 @@ export const logicCopy = {
         right: 'arrow pointing right',
       },
     },
-    // SCRUM-324: Logic Levels 6-8, Pexeso ("Matching pairs").
+    // SCRUM-324: Matching pairs (Pexeso; Logic engine levels 6-8, Memory topic levels 1-3).
     pexeso: {
       names: {
         bear: 'bear',
@@ -158,10 +154,6 @@ export const logicCopy = {
   },
   sk: {
     logicCourse: 'Logika',
-    logicCourseDetail: 'Mysli dopredu: priveď medveďa k medu, nájdi dvojice',
-    logicTrail: 'Tvoj kurz logiky',
-    logicChoose: 'Ktorú hádanku skúsime?',
-    logicIntro: 'Najprv naplánuj cestu, potom nechaj medveďa ísť.',
     logicLevels: {
       1: 'Medveď ide po med',
       2: 'Okolo kameňov',

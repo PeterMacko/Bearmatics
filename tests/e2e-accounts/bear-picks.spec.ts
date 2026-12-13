@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openTopic } from '../e2e/support/course';
 import { createAccount, hideFromLeaderboard, uniqueName } from '../e2e/support/account';
 import { badge as barBadge } from '../e2e/support/bar';
 import { solveAll } from '../e2e/support/bearPicks';
@@ -24,7 +25,7 @@ async function until(page: Page, match: RegExp) {
   await page.waitForTimeout(SETTLE_WAIT_MS);
 }
 
-test('signed in: Maths top level in the mode gives 5 × 1.5 × 1.5 = 12 points and counts as a play', async ({
+test('signed in: Add & subtract top level in the mode gives 5 × 1.5 × 1.5 = 12 points and counts as a play', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -35,17 +36,18 @@ test('signed in: Maths top level in the mode gives 5 × 1.5 × 1.5 = 12 points a
   await createAccount(page, uniqueName('pick'), { nickname: 'Abcdefghijkl' });
   await hideFromLeaderboard(page);
   // Signed in: the course intro and the button's × 1.5 as before, no sign-in note.
-  await expect(page.locator('.course-choice .intro')).toHaveText('Pick a course to start.');
+  await expect(page.locator('.course-choice .intro')).toHaveText('Pick a subject to start.');
   await expect(page.getByRole('button', { name: 'Bear picks a game' })).toHaveAccessibleDescription(
     'Games for your age, points × 1.5',
   );
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await expect(page.locator('.pick-note')).toHaveCount(0);
-  await until(page, /^Maths\|/);
+  // SCRUM-403: the screen names the topic; at 9 Add & subtract has Levels 4-5 (= Maths 4-5).
+  await until(page, /^Add & subtract\|/);
   const shown = (await game(page))!;
   const level = Number(/Level (\d)/.exec(shown)![1]);
-  // Maths 4-7, first play today: the table's star next to the mode's x1.5.
+  // Add & subtract 4-5, first play today: the table's star next to the mode's x1.5.
   await expect(page.locator('.pick-tag-table')).toHaveText('★');
   await expect(page.locator('.pick-tag-mode')).toHaveText('× 1.5');
   await expect(page.locator('.pick-game')).toContainText(
@@ -62,22 +64,22 @@ test('signed in: Maths top level in the mode gives 5 × 1.5 × 1.5 = 12 points a
   expect(
     await page.evaluate(async () => (await (await fetch('/api/progress')).json()).points),
   ).toBe(12);
-  // The lesson is a play of that Maths level today.
+  // The lesson is a play of that game today (SCRUM-403: counted by topic and level).
   const plays = await page.evaluate(() => JSON.parse(localStorage.getItem('bearmatics-plays')!));
-  expect(Object.values(plays)[0]).toMatchObject({ counts: { [`math:${level}`]: 1 } });
+  expect(Object.values(plays)[0]).toMatchObject({ counts: { [`add-subtract:${level}`]: 1 } });
   // Stop: the Maths menu no longer shows the star on that level (x1 now), others still do.
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByRole('heading', { name: 'What shall we learn today?' })).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS); // taps right after Stop are its rest (QA321-01)
-  await page.getByRole('button', { name: 'Maths', exact: true }).click();
+  await openTopic(page, 'add-subtract');
   await expect(page.locator(`.level-option.level-${level} .next-play`)).toHaveCount(0);
-  const other = level === 7 ? 6 : 7;
+  const other = level === 5 ? 4 : 5;
   await expect(page.locator(`.level-option.level-${other} .next-play`)).toHaveText('★');
   // Back in the mode, the same game now shows no table sign, only the x1.5.
-  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await backHome(page);
   await page.getByRole('button', { name: 'Bear picks a game' }).click();
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await until(page, new RegExp(`^Maths\\|Level ${level} `));
+  await until(page, new RegExp(`^Add & subtract\\|Level ${level} `));
   await expect(page.locator('.pick-tag-table')).toHaveCount(0);
   await expect(page.locator('.pick-tag-mode')).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();
@@ -110,7 +112,7 @@ test('signed in, Slovak: Small maths 1 after two plays: half points × 1,5 in th
     }).format(new Date());
     localStorage.setItem(
       'bearmatics-plays',
-      JSON.stringify({ [`password:${username}`]: { day, counts: { 'small:1': 2 } } }),
+      JSON.stringify({ [`password:${username}`]: { day, counts: { 'small-maths:1': 2 } } }),
     );
   }, name);
   await page.getByRole('button', { name: 'Settings' }).click();

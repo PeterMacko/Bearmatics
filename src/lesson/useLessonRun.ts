@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
 import { startLessonClock } from '../lessonTime';
 import type { LessonKindName } from '../../shared/lessonSizes';
+import type { Course } from '../courses';
+import { topicGame } from '../menuTree';
 import type { LessonPlace } from '../progress/lessonRecord';
 
 export function useLessonRun({
@@ -25,6 +27,9 @@ export function useLessonRun({
   // Non-zero while the picture demo shows (SCRUM-262); each showing gets a new number.
   const [demoRun, setDemoRun] = useState(0);
   const demoCount = useRef(0);
+  // SCRUM-408 (code review L1): the course and course menu level the running lesson was started
+  // with (its engine game), shown as the lesson's `data-engine-level` for tests.
+  const [started, setStarted] = useState<{ course: Course; level: number } | null>(null);
 
   /** A new presentation without the rest of Next (Word search's next grid). */
   const nextPresentation = () => setPresentation((n) => n + 1);
@@ -37,17 +42,31 @@ export function useLessonRun({
     resetForNewSession();
     void activateSound();
   };
-  /** SCRUM-211: the lesson clock starts with the first exercise; the points lesson with it. */
-  const beginRun = (lessonSize: number, place: LessonPlace, bearPicks: boolean) => {
+  /**
+   * SCRUM-211: the lesson clock starts with the first exercise; the points lesson with it.
+   * SCRUM-403: the lessons still name their course and menu level; the points lesson's place is
+   * the game in the menu tree (every course level has one, menuTree.test.tsx).
+   */
+  const beginRun = (
+    lessonSize: number,
+    at: { course: Course; level: number },
+    bearPicks: boolean,
+  ) => {
     startLessonClock(lessonSize);
-    beginLesson(lessonSize, { ...place, ...(bearPicks && { bearPicks: true }) });
+    setStarted(at);
+    const game = topicGame(at.course, at.level);
+    const place: LessonPlace | null = game
+      ? { ...game, ...(bearPicks && { bearPicks: true }) }
+      : null;
+    beginLesson(lessonSize, place);
   };
   /**
    * SCRUM-373: a 2-player Pexeso board: the clock per pair, and its points record as a game
-   * (no level: no multipliers, not a play of Logic 6-8).
+   * (no level: no multipliers, not a play of Matching pairs).
    */
   const beginDuo = (pairs: number) => {
     startLessonClock(pairs);
+    setStarted(null);
     beginLesson(pairs, null, 'duo');
   };
   /** Next in a lesson: the tap wakes the sound and shows a new presentation. */
@@ -71,6 +90,7 @@ export function useLessonRun({
     freshRun,
     beginRun,
     beginDuo,
+    started,
     showNext,
     demoRun,
     showDemo,

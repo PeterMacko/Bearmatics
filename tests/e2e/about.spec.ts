@@ -69,8 +69,8 @@ for (const lang of LANGS)
     await expect(home).toHaveAttribute('href', `/?lang=${lang}`);
     await home.click();
     // The app opens in the page's language and the parameter leaves the address (SCRUM-377:
-    // the language is in the path now).
-    await expect(page.locator('.course-option')).toHaveCount(6);
+    // the language is in the path now). SCRUM-403: Home = 4 subjects + Games for two.
+    await expect(page.locator('.course-option')).toHaveCount(5);
     await expect(page).toHaveURL(`/${lang}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     await expect(page.getByRole('button', { name: ABOUT_COPY[lang].appSettings })).toBeVisible();
@@ -102,7 +102,8 @@ for (const other of LANGS)
       .click();
     await expectAboutPage(page, other, `/about/${other}`);
     await page.getByRole('link', { name: 'Bearmatics', exact: true }).click();
-    await expect(page.locator('.course-option')).toHaveCount(6);
+    // SCRUM-403: Home = 4 subjects + Games for two.
+    await expect(page.locator('.course-option')).toHaveCount(5);
     await expect(page).toHaveURL(`/${other}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', other);
   });
@@ -135,7 +136,7 @@ test('the About link in a lesson with work asks first; leaving opens the page', 
   await page.locator('.settings-button').click();
   await page.getByRole('link', { name: 'About Bearmatics' }).click();
   await expect(page.getByRole('dialog', { name: 'Leave this trail?' })).toBeVisible();
-  await expect(page).toHaveURL('/en/maths/1/play');
+  await expect(page).toHaveURL('/en/maths/add-subtract/1/play');
   await page.getByRole('button', { name: 'Keep practising' }).click();
   await expect(page.getByRole('textbox')).toHaveValue('7');
   await page.locator('.settings-button').click();
@@ -147,8 +148,9 @@ test('the About link in a lesson with work asks first; leaving opens the page', 
 test('a screenshot opens its full-size file in a new tab (O1)', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/about/sk');
-  // The last of the 13 screenshots (SCRUM-309 added Bear picks a game, SCRUM-324 two Logic ones).
-  const link = page.getByRole('link', { name: /otvorí sa na novej karte/ }).nth(12);
+  // The last of the 14 screenshots (SCRUM-309 added Bear picks a game, SCRUM-324 Pexeso,
+  // SCRUM-403 a subject screen and the Matching pairs menu).
+  const link = page.getByRole('link', { name: /otvorí sa na novej karte/ }).nth(13);
   await expect(link).toHaveAttribute('href', '/about/sk/leaderboard.webp');
   await link.scrollIntoViewIfNeeded();
   const [tab] = await Promise.all([context.waitForEvent('page'), link.click()]);

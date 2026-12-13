@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { backHome, openSubject, openTopic, type Subject, type Topic } from './support/course';
 import { ALL_DEVICES } from './support/devices';
 import { setLanguage } from './support/language';
 import { mockAccount } from './support/mockApi';
@@ -13,8 +14,8 @@ import { mockAccount } from './support/mockApi';
 async function cardsReachable(page: Page) {
   await expect(page.locator('.course-choice .menu-heading .intro')).toBeInViewport({ ratio: 1 });
   const cards = page.locator('.course-option');
-  // SCRUM-368: the five courses and "Games for two".
-  await expect(cards).toHaveCount(6);
+  // SCRUM-403: the four subjects and "Games for two" (SCRUM-368).
+  await expect(cards).toHaveCount(5);
   const hidden = await page
     .locator('.course-options')
     .evaluate((list) => list.scrollHeight - list.clientHeight);
@@ -30,14 +31,23 @@ async function cardsReachable(page: Page) {
   return hidden;
 }
 
+/** SCRUM-403: today's course menus are topic menus (Maths = Add & subtract, Logic = Honey hunt). */
+const TOPIC_OF: Record<string, Topic> = {
+  'Small maths': 'small-maths',
+  Logic: 'honey-hunt',
+  Maths: 'add-subtract',
+  English: 'words',
+  'Word search': 'word-search',
+};
+
 test('tall window keeps the full heading with its intro', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto('/');
   for (const course of ['Maths', 'English']) {
-    await page.getByRole('button', { name: course, exact: true }).click();
+    await openTopic(page, TOPIC_OF[course]);
     await expect(page.locator('.workspace')).not.toHaveAttribute('data-menu-compact');
     await expect(page.locator('.menu-heading .intro')).toBeVisible();
-    await page.getByRole('button', { name: 'Back to courses' }).click();
+    await backHome(page);
   }
 });
 
@@ -59,7 +69,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     for (const course of [null, 'Small maths', 'Logic', 'Maths', 'English', 'Word search']) {
-      if (course) await page.getByRole('button', { name: course, exact: true }).click();
+      if (course) await openTopic(page, TOPIC_OF[course]);
       const workspace = page.locator('.workspace');
       await expect(workspace).toHaveAttribute('data-menu-mode', /contained|flow/);
       const state = await page.evaluate(() => ({
@@ -68,7 +78,34 @@ for (const [width, height] of [
       }));
       if (state.mode === 'contained')
         expect(state.overflow, `${course ?? 'courses'}`).toBeLessThanOrEqual(1);
-      if (course) await page.getByRole('button', { name: 'Back to courses' }).click();
+      if (course) await backHome(page);
+    }
+  });
+
+// SCRUM-403: the subject screens, at the same sizes (own tests: short under full-suite load).
+for (const [width, height] of [
+  [1280, 520],
+  [1280, 400],
+  [1000, 440],
+  [820, 460],
+  [733, 640],
+  [640, 720],
+  [844, 390],
+])
+  test(`no page scroll while contained at ${width}x${height} on every subject screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    for (const subject of ['maths', 'logic', 'memory', 'english'] as Subject[]) {
+      await openSubject(page, subject);
+      const state = await page.evaluate(() => ({
+        mode: document.querySelector<HTMLElement>('.workspace')!.dataset.menuMode,
+        overflow: document.documentElement.scrollHeight - innerHeight,
+      }));
+      if (state.mode === 'contained') expect(state.overflow, subject).toBeLessThanOrEqual(1);
+      await page.locator('.app-bar .back-button').click();
+      await expect(page.locator('.course-choice')).toBeVisible();
     }
   });
 
@@ -88,8 +125,7 @@ for (const [width, height, screens] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     for (const screen of screens) {
-      if (screen !== 'courses')
-        await page.getByRole('button', { name: screen, exact: true }).click();
+      if (screen !== 'courses') await openTopic(page, TOPIC_OF[screen]);
       await expect(page.locator('.workspace'), screen).toHaveAttribute(
         'data-menu-mode',
         'contained',
@@ -99,7 +135,7 @@ for (const [width, height, screens] of [
       ).toBeLessThanOrEqual(1);
       if (screen !== 'courses') {
         await expect(page.locator('.start-button')).toBeInViewport({ ratio: 1 });
-        await page.getByRole('button', { name: 'Back to courses' }).click();
+        await backHome(page);
       }
     }
   });
@@ -114,7 +150,7 @@ for (const [width, height] of [
   [733, 500],
 ] as const)
   for (const lang of ['en', 'sk'])
-    test(`intro visible and all six cards reachable at ${width}x${height} ${lang}`, async ({
+    test(`intro visible and all five cards reachable at ${width}x${height} ${lang}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -159,14 +195,15 @@ for (const lang of ['en', 'sk'])
     expect(normal.cards.every((c) => !c.detailUnderIcon)).toBe(true);
     await page.addStyleTag({ content: 'html{font-size:200% !important}' });
     await expect(page.locator('.workspace')).toHaveAttribute('data-menu-mode', 'contained');
+    // SCRUM-403: four subject cards and Games for two (one card fewer than the five courses and
+    // Games for two before): the same allowance with the last two cards.
     const fifth = await page
       .locator('.course-option')
-      .nth(4)
+      .nth(3)
       .evaluate((card) => (card as HTMLElement).offsetHeight + 8);
-    // SCRUM-368: the sixth card ("Games for two") may hide its height and gap more.
     const sixth = await page
       .locator('.course-option')
-      .nth(5)
+      .nth(4)
       .evaluate((card) => (card as HTMLElement).offsetHeight + 8);
     const pick = await page
       .locator('.bear-picks-button')
@@ -199,7 +236,7 @@ for (const lang of ['en', 'sk'])
 // (reachable in full, no page scroll).
 for (const device of ALL_DEVICES)
   for (const lang of ['en', 'sk'] as const)
-    test(`signed in: six cards visible and the layout settles at ${device.width}x${device.height} ${lang}`, async ({
+    test(`signed in: five cards visible and the layout settles at ${device.width}x${device.height} ${lang}`, async ({
       page,
     }) => {
       await page.route('**/api/**', async (route) => {
@@ -232,7 +269,7 @@ for (const device of ALL_DEVICES)
       });
       expect(changes).toBe(0);
       const cards = page.locator('.course-option');
-      await expect(cards).toHaveCount(6);
+      await expect(cards).toHaveCount(5);
       const hidden = await page
         .locator('.course-options')
         .evaluate((list) => list.scrollHeight - list.clientHeight);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openTopic } from './support/course';
 import { allWords } from '../../src/english/words';
 import { ENGLISH_LISTEN_DEVICES } from './support/devices';
 
@@ -7,7 +8,7 @@ const DEVICES = ENGLISH_LISTEN_DEVICES;
 
 async function startEnglish(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await openTopic(page, 'words');
   await page.getByRole('button', { name: /Let’s listen/ }).click();
   await expect(page.getByRole('button', { name: 'Play the word again' })).toBeFocused();
 }
@@ -124,7 +125,7 @@ test('English: Check without a choice asks to choose; a missed word returns in r
   };
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await openTopic(page, 'words');
   await page.getByRole('radio', { name: '5 exercises' }).click();
   await page.getByRole('button', { name: /Let’s listen/ }).click();
   await page.getByRole('button', { name: 'Check answer' }).click();
@@ -164,7 +165,7 @@ for (const { name, width, height } of DEVICES) {
     await page.setViewportSize({ width, height });
     await page.route('**/audio/words/*.mp3', (route) => route.abort());
     await page.goto('/');
-    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await openTopic(page, 'words');
     await page.getByRole('button', { name: /Let’s listen/ }).click();
     await expect(page.getByRole('alert')).toContainText('The word could not play.');
     await page.locator('.word-option').first().click();

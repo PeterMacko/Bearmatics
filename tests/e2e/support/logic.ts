@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openTopic } from './course';
 import { setLanguage } from './language';
 
 // SCRUM-262 Logic e2e specs (logic-fit, logic-walk, logic-level2, logic-demo-balloon): open Logic,
@@ -9,7 +10,7 @@ export const LOGIC_DEMO_MS = 3200;
 export async function openLogic(page: Page, lang: 'en' | 'sk' = 'en') {
   await page.goto('/');
   if (lang === 'sk') await setLanguage(page, 'Slovenčina');
-  await page.locator('.course-logic').click();
+  await openTopic(page, 'honey-hunt');
   await expect(page.locator('.logic-home')).toBeVisible();
 }
 

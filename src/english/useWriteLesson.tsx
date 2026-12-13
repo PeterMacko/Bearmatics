@@ -120,8 +120,6 @@ export function useWriteLesson(
     ? {
         progress: session,
         hasWork: !!written.trim(),
-        trail: t.englishTrail,
-        eyebrow: t.englishTrail,
         finishedLabel: t.writeFinished,
         onAgain,
         practice: () =>

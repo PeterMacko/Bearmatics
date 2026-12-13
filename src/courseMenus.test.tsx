@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { COURSE_MENU, courseCards, levelNames } from './courseMenus';
+import { COURSE_MENU } from './courseMenus';
 import { engineLevel, MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { copy } from './i18n';
-import { LEVEL_AGES } from './levelAges';
 
 // SCRUM-335 RF-13: the course registry behind the five level menus, the course choice cards and
 // Bear picks' game names.
@@ -19,23 +18,17 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     );
     expect(shape).toEqual({
       small: {
-        course: 'small',
-        heading: { eyebrow: t.smallTrail, title: t.smallChoose, intro: t.smallIntro },
         startLabel: t.start,
         levels: 3,
         withoutSize: false,
       },
       math: {
-        course: 'math',
-        heading: { eyebrow: t.trail, title: t.choose, intro: t.intro },
         startLabel: t.start,
         levels: 7,
         withoutSize: false,
       },
       logic: {
-        course: 'logic',
         className: 'selection logic-home',
-        heading: { eyebrow: t.logicTrail, title: t.logicChoose, intro: t.logicIntro },
         startLabel: t.logicStart,
         startType: 'button',
         levelName: 'logic-level',
@@ -44,9 +37,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         withoutSize: true,
       },
       english: {
-        course: 'english',
         className: 'selection english-home',
-        heading: { eyebrow: t.englishTrail, title: t.englishChoose, intro: t.englishIntro },
         startLabel: t.englishStart,
         startType: 'button',
         levelName: 'english-level',
@@ -55,9 +46,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         withoutSize: false,
       },
       wordsearch: {
-        course: 'wordsearch',
         className: 'selection wordsearch-home',
-        heading: { eyebrow: t.searchTrail, title: t.searchChoose, intro: t.searchIntro },
         startLabel: t.searchStart,
         startType: 'button',
         levelName: 'search-level',
@@ -96,34 +85,6 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     expect(COURSE_MENU.math(t).levels.map((l) => l.value)).toEqual(MATH_LEVELS.map((l) => l.value));
     expect(COURSE_MENU.logic(t).withoutSize!(6)).toBe(true);
     expect(COURSE_MENU.logic(t).withoutSize!(5)).toBe(false);
-  });
-
-  test('course cards in their order', () => {
-    expect(courseCards(t)).toEqual([
-      { id: 'small', title: t.smallCourse, detail: t.smallCourseDetail },
-      { id: 'logic', title: t.logicCourse, detail: t.logicCourseDetail },
-      { id: 'math', title: t.mathCourse, detail: t.mathCourseDetail },
-      { id: 'english', title: t.englishCourse, detail: t.englishCourseDetail },
-      { id: 'wordsearch', title: t.searchCourse, detail: t.searchCourseDetail },
-    ]);
-  });
-
-  test('levelNames of every Bear picks game = the names Bear picks wrote by hand before', () => {
-    // The old gameNames (BearPicksScreens.tsx on 37b3638).
-    const old = (course: string, shown: number) => {
-      const n = shown as 1;
-      if (course === 'small') {
-        const value = SMALL_MATH_LEVELS.find((l) => l.shown === shown)?.value ?? 0;
-        return { course: t.smallCourse, level: t.levels[value] };
-      }
-      if (course === 'math') return { course: t.mathCourse, level: t.levels[n] };
-      if (course === 'logic') return { course: t.logicCourse, level: t.logicLevels[n] };
-      if (course === 'english') return { course: t.englishCourse, level: t.englishLevels[n] };
-      return { course: t.searchCourse, level: t.searchLevels[n] };
-    };
-    expect(LEVEL_AGES).toHaveLength(26); // SCRUM-395: + English 4-5
-    for (const row of LEVEL_AGES)
-      expect(levelNames(t, row.course, row.shown)).toEqual(old(row.course, row.shown));
   });
 });
 
