@@ -62,7 +62,7 @@ const USAGE = `node scripts/equivalence/run.mjs --base <git-ref> --head <git-ref
   --only 390x844,844x390              devices (default: all ${DEVICES.length} defined devices);
                                       any other WxH is a touch device, WxH-mouse a desktop window
   --quick                             devices ${QUICK.join(', ')}
-  --states course,menu-maths          states (default: all ${Object.keys(STATES).length}; --list-states)
+  --states course,menu-add-subtract   states (default: all ${Object.keys(STATES).length}; --list-states)
   --langs en,sk                       languages (default: en,sk)
   --out DIR                           results (default: <work>/run-<time>)
   --work DIR                          build cache (default: $TMPDIR/bearmatics-equivalence)

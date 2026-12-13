@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
 import { copy } from '../i18n';
-import { MATH_LEVELS, SMALL_MATH_LEVELS } from '../courses';
+import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
+import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
+import { topicLevelName } from '../topicMenus';
 import AboutPage from './AboutPage';
 import { aboutCopy, SHOTS } from './aboutCopy';
 import { aboutHref, aboutRoute, browserLanguage } from './aboutRoute';
@@ -70,17 +74,18 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the thirteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Logic menu and Pexeso), lazily, sized and with alt text', () => {
+  it('shows the fourteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
       [
         'course',
+        'subject',
         'small-maths',
         'take-away',
         'logic',
         'patterns',
-        'logic-menu',
+        'matching-pairs-menu',
         'pexeso',
         'english',
         'wordsearch',
@@ -90,7 +95,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'leaderboard',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(13);
+    expect(SHOTS).toHaveLength(14);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       expect(image).toHaveAttribute('width', '390');
@@ -98,7 +103,12 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(13);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(14);
+  });
+
+  it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {
+    const files = readdirSync(resolve(process.cwd(), 'public', 'about', language)).sort();
+    expect(files).toEqual(SHOTS.map((shot) => `${shot}.webp`).sort());
   });
 
   it('links every screenshot to its full-size file in a new tab (O1)', () => {
@@ -125,40 +135,40 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
-  it('names every level exactly as the app does', () => {
+  it('names every level exactly as its level menu does, in the menu tree (SCRUM-403)', () => {
     render(<AboutPage language={language} />);
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
-    for (const { value, shown } of [...SMALL_MATH_LEVELS, ...MATH_LEVELS])
-      expect(items).toContain(`${t.level} ${shown}: ${t.levels[value]} (${a.levelDetails[value]})`);
-    // SCRUM-395: + Pokémon names 4-5.
-    for (const value of [1, 2, 3, 4, 5] as const)
-      expect(items).toContain(`${t.level} ${value}: ${t.englishLevels[value]}`);
-    // SCRUM-262: Logic, level 1.
-    expect(items).toContain(`${t.level} 1: ${t.logicLevels[1]} (${a.logicDetail})`);
-    // SCRUM-289: Logic, level 2 (stones).
-    expect(items).toContain(`${t.level} 2: ${t.logicLevels[2]} (${a.logicDetail2})`);
-    // SCRUM-299: Logic, levels 3-5 (picture patterns).
-    expect(items).toContain(`${t.level} 3: ${t.logicLevels[3]} (${a.logicDetail3})`);
-    expect(items).toContain(`${t.level} 4: ${t.logicLevels[4]} (${a.logicDetail4})`);
-    expect(items).toContain(`${t.level} 5: ${t.logicLevels[5]} (${a.logicDetail5})`);
-    // SCRUM-324: Logic, levels 6-8 (Pexeso / Matching pairs).
-    for (const shown of [6, 7, 8] as const)
-      expect(items).toContain(
-        `${t.level} ${shown}: ${t.logicLevels[shown]} (${a.pexesoDetails[shown]})`,
-      );
-    // SCRUM-241: Word search, levels 1-3 with their About details.
-    for (const value of [1, 2, 3] as const)
-      expect(items).toContain(
-        `${t.level} ${value}: ${t.searchLevels[value]} (${a.searchDetails[value]})`,
-      );
-    for (const course of [
-      t.smallCourse,
-      t.logicCourse,
-      t.mathCourse,
-      t.englishCourse,
-      t.searchCourse,
-    ])
-      expect(screen.getByText(course, { selector: 'strong' })).toBeInTheDocument();
+    // All 26 games, numbered and named as their topic's level menu shows them (the app's own
+    // source, src/topicMenus.ts, review L6).
+    for (const game of ALL_GAMES) {
+      const detail = (a.topicDetails[game.topic] as Partial<Record<number, string>>)[game.shown];
+      const name = topicLevelName(t, game.topic, game.shown);
+      expect(name).not.toBe('');
+      expect(items).toContain(`${t.level} ${game.shown}: ${name}${detail ? ` (${detail})` : ''}`);
+    }
+    // The 4 approved renames, not the old names.
+    expect(items).toContain(
+      `${t.level} 1: ${t.tree.levels['what-comes-next'][1]} (${a.topicDetails['what-comes-next'][1]})`,
+    );
+    expect(items).toContain(
+      `${t.level} 3: ${t.tree.levels['matching-pairs'][3]} (${a.topicDetails['matching-pairs'][3]})`,
+    );
+    expect(items).toContain(`${t.level} 2: ${t.tree.levels['pokemon-names'][2]}`);
+    // Small maths and the maths topics: the app's level names (engine levels 0, 8, 9, 1-7).
+    expect(items).toContain(`${t.level} 2: ${t.levels[8]} (${a.topicDetails['small-maths'][2]})`);
+    expect(items).toContain(
+      `${t.level} 2: ${t.levels[7]} (${a.topicDetails['multiply-divide'][2]})`,
+    );
+    // Subjects, then their topics, in Home / tree order.
+    const strong = [...document.querySelectorAll('.about-courses strong')].map(
+      (s) => s.textContent,
+    );
+    expect(strong).toEqual(
+      MENU_TREE.flatMap((s) => [
+        t.tree.subjects[s.id].name,
+        ...s.topics.map((topic) => t.tree.topics[topic.id].name),
+      ]),
+    );
   });
 
   it('SCRUM-289 / SCRUM-299: the privacy list says the device remembers the Logic demos were seen', () => {
@@ -360,6 +370,102 @@ test.each([
     expect(aboutCopy[language].lesson.indexOf(sentence)).toBe(1);
   },
 );
+
+describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
+  // Every text of the page, including every screenshot's caption and alt text.
+  const texts = (language: 'en' | 'sk') => {
+    const out: string[] = [];
+    const walk = (value: unknown) => {
+      if (typeof value === 'string') out.push(value);
+      else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+    };
+    walk(aboutCopy[language]);
+    return out;
+  };
+  // The old course + level-number phrasings (grepped from the copy before SCRUM-403), and the
+  // old screenshot alts' course wording ("five courses", "The Logic levels", "Levels 6, 7 and 8").
+  const OLD = {
+    en: [
+      /\b(Logic|English|Maths)\W{0,3}levels?\s+\d/i,
+      /\b(Logic|English|Maths) levels\b/,
+      /\blevels?\s+6–8/i,
+      /\blevels?\s+6, 7 and 8/i,
+      /\blevels?\s+3 and 5/i,
+      /\bon level [4-8]\b/i,
+      /\(Pokémon names\)|\(Matching pairs\)/,
+      /Logic: Matching pairs/,
+      /\bcourses?\b/i,
+    ],
+    sk: [
+      /(Logik|Angličtin|Matematik)\w*\W{0,3}(na\s+)?úrov/i,
+      /Úrovne (Logiky|Matematiky|Angličtiny)\b/,
+      /úrov\w*\s+6–8/i,
+      /úrov\w*\s+6, 7 a 8/i,
+      /úrovne 3 a 5/i,
+      /na úrovni [4-8]\b/i,
+      /z Logiky, úroveň/i,
+      /\((Mená Pokémonov|Pexeso)\)/,
+      /Logika: Pexeso/,
+      /\bkurz/i,
+    ],
+  } as const;
+
+  it.each(['en', 'sk'] as const)('%s: no old course + level-number wording', (language) => {
+    const hits = texts(language).filter((text) => OLD[language].some((re) => re.test(text)));
+    expect(hits).toEqual([]);
+  });
+
+  it.each(['en', 'sk'] as const)(
+    '%s: the page names every subject and topic of the tree',
+    (language) => {
+      render(<AboutPage language={language} />);
+      const page = document.body.textContent!;
+      const { subjects, topics } = copy[language].tree;
+      for (const subject of SUBJECTS) expect(page).toContain(subjects[subject].name);
+      for (const topic of TOPICS) expect(page).toContain(topics[topic].name);
+    },
+  );
+
+  it.each([
+    [
+      'en',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
+    ],
+    [
+      'sk',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
+    ],
+  ] as const)('%s: the path through the tree opens "How a lesson works"', (language, line) => {
+    expect(aboutCopy[language].lesson[0]).toBe(line);
+    render(<AboutPage language={language} />);
+    // The tree's own intro, right above the subject list.
+    expect(screen.getByText(aboutCopy[language].treeIntro).nextElementSibling).toHaveClass(
+      'about-courses',
+    );
+  });
+
+  it('the points line names the harder levels by topic (same rule as the multiplier table)', () => {
+    expect(aboutCopy.en.signIn[2]).toContain(
+      'The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs counts as an easy level here; Honey hunt, What comes next? and Word search always give whole points.',
+    );
+    expect(aboutCopy.sk.signIn[2]).toContain(
+      'Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso sa tu počíta ako ľahká úroveň; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body.',
+    );
+    // The levels it calls harder are exactly the ★ rows of the table (first play × 1.5).
+    const harder = ALL_GAMES.filter((g) => multiplierFor(g.topic, g.shown, 1) === 1.5).map(
+      (g) => `${g.topic} ${g.shown}`,
+    );
+    expect(harder).toEqual([
+      'small-maths 3',
+      'add-subtract 4',
+      'add-subtract 5',
+      'multiply-divide 1',
+      'multiply-divide 2',
+      'pokemon-names 2',
+      'words 3',
+    ]);
+  });
+});
 
 test.each([
   [

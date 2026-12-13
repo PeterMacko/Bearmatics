@@ -109,15 +109,22 @@ export function initScript(seed) {
   HTMLMediaElement.prototype.load = function () {};
 }
 
-// Course cards by class, not by position: the course choice gained Logic (2nd) and Word search
-// (5th) after these states were written, and positions shifted every maths/English state.
-const course = {
-  small: '.course-small',
-  logic: '.course-logic',
-  maths: '.course-math',
-  english: '.course-english',
-  wordsearch: '.course-wordsearch',
+// SCRUM-403: the menu tree Home -> subject -> topic -> levels. Cards by class, not by position:
+// Home's subject cards are `.subject-<subject>`, a subject screen's topic cards `.topic-<topic>`
+// (the address words, /<lang>/<subject>/<topic>).
+export const SUBJECTS = ['maths', 'logic', 'memory', 'english'];
+const SUBJECT_OF = {
+  'small-maths': 'maths',
+  'add-subtract': 'maths',
+  'multiply-divide': 'maths',
+  'honey-hunt': 'logic',
+  'what-comes-next': 'logic',
+  'word-search': 'logic',
+  'matching-pairs': 'memory',
+  'pokemon-names': 'memory',
+  words: 'english',
 };
+export const TOPICS = Object.keys(SUBJECT_OF);
 
 /** Pages of the 200% text variants (see large()). */
 const LARGE = new WeakSet();
@@ -155,13 +162,26 @@ async function home(page, lang) {
   }
 }
 
-async function openCourse(page, name) {
-  await page.locator(course[name]).click();
-  await page.locator('.level-option').first().waitFor();
+/** Home -> a subject's screen (its topic cards). */
+async function openSubject(page, subject) {
+  await page.locator(`.subject-${subject}`).click();
+  await page.locator('.subject-choice').waitFor();
 }
 
-async function startLesson(page, name, levelIndex, size = 5) {
-  await openCourse(page, name);
+/**
+ * Home -> the topic's subject -> the topic's level menu. The topic card is pressed with Enter
+ * (click detail 0): a tap within 600 ms of the subject tap is ignored as the rest of a double
+ * tap, and the fake clock does not move by itself.
+ */
+async function openTopic(page, topic) {
+  await openSubject(page, SUBJECT_OF[topic]);
+  await page.locator(`.topic-${topic}`).press('Enter');
+  await page.locator('.selection .start-button').waitFor();
+}
+
+/** A topic's lesson: level row `levelIndex` (0 = the topic's Level 1) and the exercise count. */
+async function startLesson(page, topic, levelIndex, size = 5) {
+  await openTopic(page, topic);
   await page.locator('.level-option').nth(levelIndex).click();
   await page
     .locator('.session-options label')
@@ -242,34 +262,41 @@ export const STATES = {
       await page.locator('.account-screen .link-button').waitFor({ state: 'detached' });
     },
   },
-  'menu-small': {
-    async steps(page, lang) {
-      await home(page, lang);
-      await openCourse(page, 'small');
-    },
-  },
-  'menu-maths': {
-    async steps(page, lang) {
-      await home(page, lang);
-      await openCourse(page, 'maths');
-    },
-  },
-  'menu-english': {
-    async steps(page, lang) {
-      await home(page, lang);
-      await openCourse(page, 'english');
-    },
-  },
+  // SCRUM-403: each subject's screen ('subject-<subject>') and each topic's level menu
+  // ('menu-<topic>'; were 'menu-small', 'menu-maths', 'menu-english', 'menu-logic' and
+  // 'menu-wordsearch', the course menus).
+  ...Object.fromEntries(
+    SUBJECTS.map((subject) => [
+      `subject-${subject}`,
+      {
+        async steps(page, lang) {
+          await home(page, lang);
+          await openSubject(page, subject);
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    TOPICS.map((topic) => [
+      `menu-${topic}`,
+      {
+        async steps(page, lang) {
+          await home(page, lang);
+          await openTopic(page, topic);
+        },
+      },
+    ]),
+  ),
   'small1-lesson': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 0);
+      await startLesson(page, 'small-maths', 0);
     },
   },
   'small1-hint': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 0);
+      await startLesson(page, 'small-maths', 0);
       await page.locator('.hint-button').click();
       await page.locator('[role=dialog]').waitFor();
     },
@@ -277,7 +304,7 @@ export const STATES = {
   'small1-wrong': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 0);
+      await startLesson(page, 'small-maths', 0);
       const right = await answer(page);
       await type(page, right === 1 ? 2 : right - 1);
       await page.locator('.feedback-incorrect').first().waitFor();
@@ -286,26 +313,26 @@ export const STATES = {
   'small1-correct': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 0);
+      await startLesson(page, 'small-maths', 0);
       await solve(page);
     },
   },
   'small2-lesson': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 1);
+      await startLesson(page, 'small-maths', 1);
     },
   },
   'small3-lesson': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 2);
+      await startLesson(page, 'small-maths', 2);
     },
   },
   'small3-solved': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 2);
+      await startLesson(page, 'small-maths', 2);
       await solve(page);
       await page.locator('.dice-pair').first().waitFor();
     },
@@ -313,13 +340,13 @@ export const STATES = {
   'maths1-lesson': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'maths', 0);
+      await startLesson(page, 'add-subtract', 0);
     },
   },
   'maths1-leave': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'maths', 0);
+      await startLesson(page, 'add-subtract', 0);
       await solve(page);
       await page.locator('.back-button').click();
       await page.locator('.leave-dialog').waitFor();
@@ -328,27 +355,27 @@ export const STATES = {
   'english1-lesson': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 0);
+      await startLesson(page, 'words', 0);
     },
   },
   'english1-chosen': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 0);
+      await startLesson(page, 'words', 0);
       await page.locator('.word-option').first().click();
     },
   },
   'english3-write': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 2);
+      await startLesson(page, 'words', 2);
       await page.locator('.write-input').waitFor();
     },
   },
   'english1-wrong': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 0);
+      await startLesson(page, 'words', 0);
       const target = await page.evaluate(() => window.__played.at(-1));
       await page
         .locator('.word-option')
@@ -362,7 +389,7 @@ export const STATES = {
   'english1-solved': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 0);
+      await startLesson(page, 'words', 0);
       const target = await page.evaluate(() => window.__played.at(-1));
       await page
         .locator('.word-option')
@@ -379,14 +406,14 @@ export const STATES = {
       await page.evaluate(() => {
         HTMLMediaElement.prototype.play = () => Promise.reject(new Error('blocked'));
       });
-      await startLesson(page, 'english', 0);
+      await startLesson(page, 'words', 0);
       await page.locator('.play-error').waitFor();
     },
   },
   'english3-wrong': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 2);
+      await startLesson(page, 'words', 2);
       await page.locator('.write-input').fill('zzz');
       await page.locator('.answer-button').click();
       await page.locator('.write-wrong').waitFor();
@@ -395,7 +422,7 @@ export const STATES = {
   'english3-solved': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'english', 2);
+      await startLesson(page, 'words', 2);
       const target = await page.evaluate(() => window.__played.at(-1));
       await page.locator('.write-input').fill(target);
       await page.locator('.answer-button').click();
@@ -408,37 +435,37 @@ export const STATES = {
       await page.evaluate(() => {
         HTMLMediaElement.prototype.play = () => Promise.reject(new Error('blocked'));
       });
-      await startLesson(page, 'english', 2);
+      await startLesson(page, 'words', 2);
       await page.locator('.play-error').waitFor();
     },
   },
   'small1-summary': {
     async steps(page, lang) {
       await home(page, lang);
-      await startLesson(page, 'small', 0);
+      await startLesson(page, 'small-maths', 0);
       await finishLesson(page);
     },
   },
   'in-course': { signedIn: true, steps: signedInHome },
-  'in-menu-maths': {
+  'in-menu-add-subtract': {
     signedIn: true,
     async steps(page, lang) {
       await signedInHome(page, lang);
-      await openCourse(page, 'maths');
+      await openTopic(page, 'add-subtract');
     },
   },
   'in-maths1-lesson': {
     signedIn: true,
     async steps(page, lang) {
       await signedInHome(page, lang);
-      await startLesson(page, 'maths', 0);
+      await startLesson(page, 'add-subtract', 0);
     },
   },
   'in-maths1-summary': {
     signedIn: true,
     async steps(page, lang) {
       await signedInHome(page, lang);
-      await startLesson(page, 'maths', 0);
+      await startLesson(page, 'add-subtract', 0);
       await finishLesson(page);
       // Points animation, streak count-up and badge chime run on timers that start only after
       // the (mocked) save answered: wait for the saved summary, then run the timers out.
@@ -478,10 +505,20 @@ STATES['in-leaderboard'] = {
 // search, Bear picks, Dress your bear, the profile windows). Timers are moved on with tick() (the
 // fake clock), never waited out, so every state ends in the same place in both builds.
 
-/** Opens Logic and starts a level (1-8); Pexeso levels (6-8) have no exercise count. */
+/**
+ * Starts a game of today's Logic course levels 1-8 (the engine's level ids, which name these
+ * states): SCRUM-403 Honey hunt 1-2, What comes next? 1-3 (3-5), Matching pairs 1-3 (6-8), each
+ * opened through its topic. Matching pairs has no exercise count.
+ */
 async function startLogic(page, level, size = 5) {
-  await openCourse(page, 'logic');
-  await page.locator(`.logic-home .level-${level}`).click();
+  const [topic, shown] =
+    level <= 2
+      ? ['honey-hunt', level]
+      : level <= 5
+        ? ['what-comes-next', level - 2]
+        : ['matching-pairs', level - 5];
+  await openTopic(page, topic);
+  await page.locator(`.logic-home .level-${shown}`).click();
   if (level < 6)
     await page
       .locator('.logic-home .session-options label')
@@ -670,9 +707,9 @@ const SEARCH_WORDS = [
   'grey',
 ];
 
-/** Opens Word search and starts a level (1-3); 5 words = one grid. */
+/** Opens Logic -> Word search and starts a level (1-3); 5 words = one grid. */
 async function startSearch(page, level, size = 5) {
-  await openCourse(page, 'wordsearch');
+  await openTopic(page, 'word-search');
   await page
     .locator('.wordsearch-home .level-option')
     .nth(level - 1)
@@ -750,18 +787,12 @@ function profileWindow(opener, name) {
 }
 
 Object.assign(STATES, {
-  'menu-logic': {
-    async steps(page, lang) {
-      await home(page, lang);
-      await openCourse(page, 'logic');
-    },
-  },
   // The picture demo of a fresh device (not seen yet), reduced motion: three still steps. The
   // clock is paused so its 4.5 s end cannot come before the capture.
   'logic1-demo': {
     async steps(page, lang) {
       await home(page, lang);
-      await openCourse(page, 'logic');
+      await openTopic(page, 'honey-hunt');
       await tick(page, 700);
       await pause(page);
       await page.locator('.logic-home .start-button').click();
@@ -896,12 +927,6 @@ Object.assign(STATES, {
       await tick(page, 3_000);
     },
   },
-  'menu-wordsearch': {
-    async steps(page, lang) {
-      await home(page, lang);
-      await openCourse(page, 'wordsearch');
-    },
-  },
   'ws1-ready': {
     async steps(page, lang) {
       await home(page, lang);
@@ -1015,7 +1040,8 @@ Object.assign(STATES, {
       await tick(page, 700);
     },
   },
-  // A Maths game (Choose another by keyboard until one comes up), played to its summary.
+  // A Maths game (SCRUM-403: an Add & subtract one; Choose another by keyboard until one comes
+  // up), played to its summary.
   'picks-summary': {
     async steps(page, lang) {
       await home(page, lang);
@@ -1023,10 +1049,11 @@ Object.assign(STATES, {
       await tick(page, 700);
       await page.locator('.pick-age-button').nth(3).click();
       await page.locator('.pick-next').waitFor();
-      for (let i = 0; i < 50 && !(await page.locator('.pick-game.course-math').count()); i++)
+      const maths = page.locator('.pick-game.topic-add-subtract');
+      for (let i = 0; i < 50 && !(await maths.count()); i++)
         await page.locator('.pick-another').press('Enter');
       await tick(page, 700);
-      await page.locator('.pick-game.course-math').waitFor();
+      await maths.waitFor();
       await page.locator('.pick-play').click();
       await page.locator('.practice').waitFor();
       await finishLesson(page);
@@ -1127,7 +1154,7 @@ Object.assign(STATES, {
         }),
       );
       await signedInHome(page, lang);
-      await startLesson(page, 'maths', 0);
+      await startLesson(page, 'add-subtract', 0);
       await finishLesson(page);
       // The offer opens once the points have filled the bar (timers after the save).
       for (let i = 0; i < 20 && !(await page.locator('.streak-offer').count()); i++)
@@ -1159,7 +1186,9 @@ function large(state) {
 }
 for (const id of [
   'course',
-  'menu-maths',
+  // SCRUM-403: a level menu (Add & subtract, was the Maths course menu) and a subject screen
+  'menu-add-subtract',
+  'subject-maths',
   'small1-lesson',
   'in-maths1-summary',
   'in-profile',

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SCRUM-222: phone screenshots for the About page (SCRUM-218), 10 per language (SCRUM-262: Logic;
 // SCRUM-289: Logic level 2; SCRUM-241: Word search; SCRUM-299: Logic level 3 patterns;
-// SCRUM-324: the Logic menu with Levels 6-8 and a Pexeso board).
+// SCRUM-324: the Logic menu with Levels 6-8 and a Pexeso board; SCRUM-403: the menu tree, Home ->
+// subject -> topic -> levels: a subject screen, and the Matching pairs menu instead of Logic's).
 // Usage: npm run about:shots  (builds, then runs this script), or
 //        node scripts/about-screenshots.mjs [--dist dist] [--langs en,sk] [--shots course,leaderboard]
 // Renders the built app (dist/) in Chromium at 390 x 844 (phone, portrait, touch) with /api mocked
@@ -21,12 +22,13 @@ const root = resolve(import.meta.dirname, '..');
 const demo = JSON.parse(readFileSync(join(root, 'scripts', 'about-demo.json'), 'utf8'));
 const SHOTS = [
   'course',
+  'subject',
   'bear-picks',
   'small-maths',
   'take-away',
   'logic',
   'patterns',
-  'logic-menu',
+  'matching-pairs-menu',
   'pexeso',
   'english',
   'wordsearch',
@@ -89,7 +91,18 @@ async function mockApi(page, { summary = false } = {}) {
   });
 }
 
-const COURSE = { small: 0, logic: 1, maths: 2, english: 3, wordsearch: 4 };
+/** SCRUM-403: the subject (Home card `.subject-<s>`) of each topic (card `.topic-<t>`). */
+const SUBJECT_OF = {
+  'small-maths': 'maths',
+  'add-subtract': 'maths',
+  'multiply-divide': 'maths',
+  'honey-hunt': 'logic',
+  'what-comes-next': 'logic',
+  'word-search': 'logic',
+  'matching-pairs': 'memory',
+  'pokemon-names': 'memory',
+  words: 'english',
+};
 
 async function home(page, lang) {
   await page.goto('/');
@@ -105,13 +118,25 @@ async function home(page, lang) {
   }
 }
 
-async function openCourse(page, name) {
-  await page.locator('.course-option').nth(COURSE[name]).click();
-  await page.locator('.level-option').first().waitFor();
+/** Home -> a subject's screen (its topic cards). */
+async function openSubject(page, subject) {
+  await page.locator(`.subject-${subject}`).click();
+  await page.locator('.subject-choice').waitFor();
 }
 
-async function startLesson(page, name, levelIndex, size) {
-  await openCourse(page, name);
+/**
+ * Home -> the topic's subject -> the topic's level menu (/<lang>/<subject>/<topic>). The topic
+ * card is pressed with Enter: a tap within 600 ms of the subject tap is ignored as the rest of
+ * a double tap, and the summary shot holds the fake clock.
+ */
+async function openTopic(page, topic) {
+  await openSubject(page, SUBJECT_OF[topic]);
+  await page.locator(`.topic-${topic}`).press('Enter');
+  await page.locator('.selection .start-button').waitFor();
+}
+
+async function startLesson(page, topic, levelIndex, size) {
+  await openTopic(page, topic);
   await page.locator('.level-option').nth(levelIndex).click();
   await page
     .locator('.session-options label')
@@ -136,8 +161,8 @@ function terms(page) {
  * Starts lessons until the first exercise is a good example (e.g. groups big enough to show
  * pictures). Deterministic: the seeded Math.random gives the same lessons in the same order.
  */
-async function startExample(page, name, levelIndex, wanted) {
-  await openCourse(page, name);
+async function startExample(page, topic, levelIndex, wanted) {
+  await openTopic(page, topic);
   for (let tries = 0; tries < 50; tries++) {
     await page.locator('.level-option').nth(levelIndex).click();
     await page.locator('.start-button').click();
@@ -146,7 +171,7 @@ async function startExample(page, name, levelIndex, wanted) {
     await page.locator('.back-button').click();
     await page.locator('.level-option').first().waitFor();
   }
-  throw new Error(`no good example for ${name} level ${levelIndex + 1}`);
+  throw new Error(`no good example for ${topic} level ${levelIndex + 1}`);
 }
 
 /** The right answer of the maths exercise on screen, read from the equation. */
@@ -180,6 +205,11 @@ async function solve(page) {
 /** How each screenshot is reached with real controls (selectors work in both languages). */
 const STEPS = {
   course: home,
+  // SCRUM-403: a subject's screen (Logic: Honey hunt, What comes next?, Word search, with ages).
+  subject: async (page, lang) => {
+    await home(page, lang);
+    await openSubject(page, 'logic');
+  },
   // SCRUM-309: "Bear picks a game", age 7, a game with the table's sign (★ or 1/2) next to x1.5.
   'bear-picks': async (page, lang) => {
     await home(page, lang);
@@ -189,8 +219,11 @@ const STEPS = {
     await page.locator('.pick-age-button').nth(2).click();
     await page.locator('.pick-next').waitFor();
     await page.clock.runFor(1_000);
-    for (let tries = 0; tries < 50 && !(await page.locator('.pick-tag-table').count()); tries++)
+    for (let tries = 0; tries < 50 && !(await page.locator('.pick-tag-table').count()); tries++) {
       await page.locator('.pick-another').click();
+      // Choose another ignores a tap right after the screen changed: let the fake clock move on.
+      await page.clock.runFor(1_000);
+    }
     await page.locator('.pick-tag-table').waitFor();
   },
   'small-maths': async (page, lang) => {
@@ -198,7 +231,7 @@ const STEPS = {
     // Two groups of pictures, the result to find.
     await startExample(
       page,
-      'small',
+      'small-maths',
       0,
       ({ numbers: [a, b], blank }) => blank === 2 && a >= 2 && b >= 2 && a !== b,
     );
@@ -208,7 +241,7 @@ const STEPS = {
     // A full basket; the child has already taken some pictures out.
     await startExample(
       page,
-      'small',
+      'small-maths',
       1,
       ({ numbers: [a, b], blank }) => blank === 2 && a >= 4 && b >= 2 && b < a,
     );
@@ -227,9 +260,9 @@ const STEPS = {
   },
   logic: async (page, lang) => {
     await home(page, lang);
-    // SCRUM-289: Level 2 (stones). Puzzles 1-3 of a 5-puzzle lesson are solved; the 4th (a way
+    // SCRUM-289: Honey hunt level 2 (stones). Puzzles 1-3 of a 5-puzzle lesson are solved; the 4th (a way
     // round of 6 moves) gets its six arrows planned.
-    await startLesson(page, 'logic', 1, 5);
+    await startLesson(page, 'honey-hunt', 1, 5);
     await page.clock.runFor(6_000); // the demo
     await page.locator('.logic-board').waitFor();
     // The shortest way from the board's accessible name (bear, honey, then the stones).
@@ -264,31 +297,30 @@ const STEPS = {
   },
   patterns: async (page, lang) => {
     await home(page, lang);
-    // SCRUM-299: Logic level 3 "What comes next?", the first row of a lesson (after the demo).
-    await startLesson(page, 'logic', 2, 5);
+    // SCRUM-299: "What comes next?" level 1, the first row of a lesson (after the demo).
+    await startLesson(page, 'what-comes-next', 0, 5);
     await page.clock.runFor(6_000); // the demo (reduced motion: still steps)
     await page.locator('.pattern-row').waitFor();
     await page.evaluate(() => document.activeElement?.blur?.());
   },
-  // SCRUM-324: the Logic menu scrolled to Levels 6-8, Level 7 chosen (no exercise count).
-  // SCRUM-390: in the count's place the Cards choice, with Classic chosen.
-  'logic-menu': async (page, lang) => {
+  // SCRUM-403: Memory -> Matching pairs, its 3 levels, Level 2 chosen (no exercise count);
+  // SCRUM-390: in the count's place the Cards choice, with Classic chosen. Taken from a build
+  // without the owner's card files: the other choice shows the neutral stand-in back.
+  'matching-pairs-menu': async (page, lang) => {
     await home(page, lang);
     await page.evaluate(() => localStorage.setItem('bearmatics-pexeso-cards', '"classic"'));
-    await openCourse(page, 'logic');
-    await page.locator('.level-option').nth(6).click();
-    await page
-      .locator('.level-option')
-      .nth(7)
-      .evaluate((row) => row.scrollIntoView({ block: 'end' }));
+    await openTopic(page, 'matching-pairs');
+    await page.locator('.level-option').nth(1).click();
     await page.evaluate(() => document.activeElement?.blur?.());
   },
-  // SCRUM-324: a Pexeso board (Level 6) in the middle of a game: two pairs found from memory,
-  // then two cards of a miss still open (the clock holds them).
+  // SCRUM-324: a Matching pairs board (Level 1) in the middle of a game: two pairs found from
+  // memory, then two cards of a miss still open (the clock holds them).
   pexeso: async (page, lang) => {
     await home(page, lang);
-    await openCourse(page, 'logic');
-    await page.locator('.level-option').nth(5).click();
+    // Never the owner's Pokémon cards in a screenshot: the Classic set, chosen explicitly.
+    await page.evaluate(() => localStorage.setItem('bearmatics-pexeso-cards', '"classic"'));
+    await openTopic(page, 'matching-pairs');
+    await page.locator('.level-option').nth(0).click();
     await page.locator('.start-button').click();
     await page.locator('.pexeso-card').first().waitFor();
     await page.clock.runFor(1_000); // the board ignores taps for its first 600 ms
@@ -327,13 +359,13 @@ const STEPS = {
   },
   english: async (page, lang) => {
     await home(page, lang);
-    await startLesson(page, 'english', 0, 10);
+    await startLesson(page, 'words', 0, 10);
     await page.locator('.word-option').first().waitFor();
   },
   wordsearch: async (page, lang) => {
     await home(page, lang);
     // SCRUM-241: Level 1, two of the five listed words found (the first two of the list).
-    await startLesson(page, 'wordsearch', 0, 5);
+    await startLesson(page, 'word-search', 0, 5);
     await page.locator('.ws-board').waitFor();
     const ends = await page.evaluate(() => {
       const letters = [...document.querySelectorAll('.ws-cell')].map((c) => c.textContent);
@@ -361,7 +393,7 @@ const STEPS = {
     // SCRUM-211: the lesson time is a demo value too: Date.now is held at the start and moved
     // 65 s on before the last tap ("Time 1:05 · about 13 s per exercise"); timers keep running.
     await page.clock.setFixedTime(CLOCK);
-    await startLesson(page, 'maths', 0, 5);
+    await startLesson(page, 'add-subtract', 0, 5);
     for (let i = 0; i < 5; i++) {
       await solve(page);
       if (i === 4) await page.clock.setFixedTime(new Date(CLOCK.getTime() + LESSON_MS));
@@ -374,9 +406,10 @@ const STEPS = {
     await page.locator('.summary-streak-days.switched').waitFor();
     await page.clock.runFor(10_000);
   },
+  // SCRUM-403: the Add & subtract level menu (Maths -> Add & subtract) under the app bar.
   'app-bar': async (page, lang) => {
     await home(page, lang);
-    await openCourse(page, 'maths');
+    await openTopic(page, 'add-subtract');
   },
   leaderboard: async (page, lang) => {
     await home(page, lang);

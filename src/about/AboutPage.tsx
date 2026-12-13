@@ -1,11 +1,11 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { copy, type Language } from '../i18n';
-import { MATH_LEVELS, SMALL_MATH_LEVELS } from '../courses';
+import { MENU_TREE, type Topic } from '../menuTree';
+import { topicLevelName } from '../topicMenus';
 import { PrivacyList } from '../account/PrivacyList';
 import { aboutCopy, SHOT_SIZE, type Shot } from './aboutCopy';
 import { aboutHref, appHref } from './aboutRoute';
 import './about.css';
-import { ENGLISH_LEVELS } from '../english/levels';
 
 const LANGUAGES: { value: Language; name: string; short: string }[] = [
   { value: 'sk', name: 'Slovenčina', short: 'SK' },
@@ -158,11 +158,6 @@ export default function AboutPage({ language }: { language: Language }) {
     document.documentElement.lang = language;
     document.title = a.pageTitle;
   }, [language, a.pageTitle]);
-  const level = (shown: number, name: string, detail: string) => (
-    <li key={shown}>
-      {t.level} {shown}: {name} ({detail})
-    </li>
-  );
   return (
     <div className="about-page">
       <AboutBar language={language} label={a.languages} play={a.play} />
@@ -170,58 +165,40 @@ export default function AboutPage({ language }: { language: Language }) {
         <h1>{a.title}</h1>
         <p className="about-intro">{a.intro}</p>
         <p>{a.addresses}</p>
-        <Shots language={language} shots={['course']} />
+        {/* SCRUM-403: Home and a subject's screen, the first two steps of the menu tree. */}
+        <Shots language={language} shots={['course', 'subject']} />
 
+        {/* SCRUM-403: the menu tree, subject → topic → levels, in Home order. */}
         <section aria-labelledby="about-courses">
           <h2 id="about-courses">{a.coursesTitle}</h2>
+          <p>{a.treeIntro}</p>
           <ul className="about-courses">
-            <li>
-              <strong>{t.smallCourse}</strong>, {a.smallLead}:
-              <ul>
-                {SMALL_MATH_LEVELS.map(({ value, shown }) =>
-                  level(shown, t.levels[value], a.levelDetails[value]),
-                )}
-              </ul>
-            </li>
-            <li>
-              <strong>{t.logicCourse}</strong>, {a.logicLead}:
-              <ul>
-                {level(1, t.logicLevels[1], a.logicDetail)}
-                {level(2, t.logicLevels[2], a.logicDetail2)}
-                {level(3, t.logicLevels[3], a.logicDetail3)}
-                {level(4, t.logicLevels[4], a.logicDetail4)}
-                {level(5, t.logicLevels[5], a.logicDetail5)}
-                {([6, 7, 8] as const).map((shown) =>
-                  level(shown, t.logicLevels[shown], a.pexesoDetails[shown]),
-                )}
-              </ul>
-            </li>
-            <li>
-              <strong>{t.mathCourse}</strong>:
-              <ul>
-                {MATH_LEVELS.map(({ value, shown }) =>
-                  level(shown, t.levels[value], a.levelDetails[value]),
-                )}
-              </ul>
-            </li>
-            <li>
-              <strong>{t.englishCourse}</strong>, {a.englishLead}:
-              <ul>
-                {ENGLISH_LEVELS.map((value) => (
-                  <li key={value}>
-                    {t.level} {value}: {t.englishLevels[value]}
-                  </li>
-                ))}
-              </ul>
-            </li>
-            <li>
-              <strong>{t.searchCourse}</strong>, {a.searchLead}:
-              <ul>
-                {([1, 2, 3] as const).map((value) =>
-                  level(value, t.searchLevels[value], a.searchDetails[value]),
-                )}
-              </ul>
-            </li>
+            {MENU_TREE.map((subject) => (
+              <li key={subject.id}>
+                <strong>{t.tree.subjects[subject.id].name}</strong>:
+                <ul>
+                  {subject.topics.map((topic) => {
+                    const lead = (a.topicLeads as Partial<Record<Topic, string>>)[topic.id];
+                    const details = a.topicDetails[topic.id] as Partial<Record<number, string>>;
+                    return (
+                      <li key={topic.id}>
+                        <strong>{t.tree.topics[topic.id].name}</strong>
+                        {lead && `, ${lead}`}:
+                        <ul>
+                          {topic.games.map((game) => (
+                            <li key={game.shown}>
+                              {/* SCRUM-403 (review L6): the name its level menu shows, one source. */}
+                              {t.level} {game.shown}: {topicLevelName(t, topic.id, game.shown)}
+                              {details[game.shown] && ` (${details[game.shown]})`}
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
           </ul>
           <Shots
             language={language}
@@ -230,7 +207,7 @@ export default function AboutPage({ language }: { language: Language }) {
               'take-away',
               'logic',
               'patterns',
-              'logic-menu',
+              'matching-pairs-menu',
               'pexeso',
               'english',
               'wordsearch',

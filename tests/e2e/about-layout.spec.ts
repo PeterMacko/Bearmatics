@@ -12,6 +12,17 @@ const headings = (page: Page) =>
     .evaluateAll((list) => list.map((h) => `${h.tagName} ${h.textContent}`));
 
 /**
+ * The page headings. SCRUM-403: the level list's heading is "Subjects and topics" / "Predmety a
+ * témy" now (support/about.ts still has the old "Courses" / "Kurzy" there).
+ */
+const HEADINGS: Record<AboutLang, readonly string[]> = {
+  en: ABOUT_COPY.en.headings.map((h: string) =>
+    h === 'H2 Courses' ? 'H2 Subjects and topics' : h,
+  ),
+  sk: ABOUT_COPY.sk.headings.map((h: string) => (h === 'H2 Kurzy' ? 'H2 Predmety a témy' : h)),
+};
+
+/**
  * The fixed top bar (Peter's design round 2): logo + Bearmatics on the left, the language switch on
  * the right, one row inside the window, every link a comfortable target; EN/SK on small bars.
  */
@@ -116,7 +127,8 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
   const boxes = await page
     .locator('main figure img')
     .evaluateAll((images) => images.map((image) => image.getBoundingClientRect().toJSON()));
-  expect(boxes).toHaveLength(13); // SCRUM-309: Bear picks a game; SCRUM-324: Logic menu, Pexeso
+  // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject, Matching pairs menu.
+  expect(boxes).toHaveLength(14);
   for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(260);
     expect(box.width).toBeLessThanOrEqual(300);
@@ -128,7 +140,7 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
 /** Scrolls every screenshot into view (they load lazily) and waits until each has loaded. */
 async function expectImagesLoaded(page: Page, lang: AboutLang) {
   const images = page.locator('main img');
-  await expect(images).toHaveCount(13);
+  await expect(images).toHaveCount(14);
   for (const image of await images.all()) {
     await image.scrollIntoViewIfNeeded();
     await expect
@@ -147,7 +159,7 @@ for (const device of ALL_DEVICES)
       await page.setViewportSize({ width: device.width, height: device.height });
       await page.goto(`/about/${lang}`);
       await expectAboutPage(page, lang, `/about/${lang}`);
-      expect(await headings(page)).toEqual(ABOUT_COPY[lang].headings);
+      expect(await headings(page)).toEqual(HEADINGS[lang]);
       await expectNoHorizontalScroll(page);
       // EN / SK on phones (bars narrower than 24em), full names from the landscape phone up.
       await expectBar(page, device.width < 420);
@@ -212,15 +224,17 @@ for (const lang of LANGS)
     const links = await page
       .locator('a[href]')
       .evaluateAll((list) => list.map((a) => a.getAttribute('href')));
-    // Bearmatics, Slovenčina, English, play (bar), the 13 full-size screenshots (SCRUM-241: Word
-    // search; SCRUM-309: Bear picks a game; SCRUM-324: Logic menu, Pexeso), What we store, e-mail.
+    // Bearmatics, Slovenčina, English, play (bar), the 14 full-size screenshots (SCRUM-241: Word
+    // search; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the
+    // Matching pairs menu), What we store, e-mail.
     const shots = [
       'course',
+      'subject',
       'small-maths',
       'take-away',
       'logic',
       'patterns',
-      'logic-menu',
+      'matching-pairs-menu',
       'pexeso',
       'english',
       'wordsearch',
@@ -235,9 +249,9 @@ for (const lang of LANGS)
       `/?lang=${lang}`,
       ...[...shots, 'leaderboard'].map((shot) => `/about/${lang}/${shot}.webp`),
       '#about-store',
-      links[18],
+      links[19],
     ]);
-    expect(links[18]).toMatch(/^mailto:/);
+    expect(links[19]).toMatch(/^mailto:/);
     const reached: (string | null)[] = [];
     // WebKit-style "Tab skips links" does not apply to Chromium/Firefox on Linux.
     for (let i = 0; i < links.length; i++) {
