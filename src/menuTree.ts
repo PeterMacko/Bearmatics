@@ -1,7 +1,8 @@
 // SCRUM-403: the menu tree Home → subject → topic → levels, the one definition of where every
 // game sits. Each game points to today's course and its menu level (the existing launch path);
 // engines, internal level IDs and rules stay unchanged. SCRUM-423: each level also carries its ages
-// and points rule (levelAges.ts and multipliers.ts derive their tables). Pure data and lookups, no React.
+// and points rule, each one-game topic its flag (levelAges.ts and multipliers.ts derive their
+// tables). Pure data and lookups, no React.
 import type { Course } from './courses';
 
 /** The subjects on Home, in Home order (ids = address words). */
@@ -40,7 +41,8 @@ export type GameData = {
 /** One game in a topic: its shown level and today's course + menu level that launch it. */
 export type TreeGame = GameData & { shown: number; course: Course; courseLevel: number };
 
-export type TreeTopic = { id: Topic; games: readonly TreeGame[] };
+/** `oneGame`: one game per lesson, no exercise-count choice (also in Bear picks; SCRUM-413). */
+export type TreeTopic = { id: Topic; games: readonly TreeGame[]; oneGame?: true };
 export type TreeSubject = { id: Subject; topics: readonly TreeTopic[] };
 
 /** Shown levels 1..n of a topic ← today's course levels `from`..`from + n - 1`, with their data. */
@@ -114,6 +116,7 @@ export const MENU_TREE: readonly TreeSubject[] = [
       {
         // SCRUM-413: Number trail = Logic engine levels 9-12.
         id: 'number-trail',
+        oneGame: true,
         games: games('logic', 9, [
           { ages: [5, 6], points: 'repeated' }, // 4×4
           { ages: [5, 7], points: 'repeated' }, // 4×4 with walls
@@ -128,6 +131,7 @@ export const MENU_TREE: readonly TreeSubject[] = [
     topics: [
       {
         id: 'matching-pairs',
+        oneGame: true,
         games: games('logic', 6, [
           { ages: [5, 9], points: 'repeated' }, // 6 pictures
           { ages: [5, 9], points: 'repeated' }, // 10 pictures
@@ -162,9 +166,11 @@ const TREE_TOPICS = MENU_TREE.flatMap((s) => s.topics);
 
 /**
  * SCRUM-413: topics with one game per lesson (no exercise-count choice, also in Bear picks):
- * Matching pairs and Number trail.
+ * Matching pairs and Number trail (sorted by id).
  */
-export const ONE_GAME_TOPICS: readonly Topic[] = ['matching-pairs', 'number-trail'];
+export const ONE_GAME_TOPICS: readonly Topic[] = TREE_TOPICS.filter((t) => t.oneGame)
+  .map((t) => t.id)
+  .sort();
 
 /** Every game of the tree in tree order (30), with its subject and topic. */
 export const ALL_GAMES: readonly (Omit<TreeGame, keyof GameData> & {
