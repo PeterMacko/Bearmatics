@@ -200,8 +200,10 @@ export default function NumberTrailView({
       <p id="trail-keys" className="sr-only">
         {t.trail.keys}
       </p>
+      {/* A new text node per Next step press (keyed by the press count): a second press with the
+          same square is said again (review I3). */}
       <p className="sr-only trail-said" aria-live="polite">
-        {said}
+        {said && <span key={game.asked}>{said}</span>}
       </p>
     </section>
   );

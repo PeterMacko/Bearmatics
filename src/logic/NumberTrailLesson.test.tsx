@@ -269,6 +269,25 @@ describe('Next step', () => {
     expect(board().querySelector('[data-hint]')).toBeNull();
     expect(document.querySelector('.trail-said')).toHaveTextContent('');
   });
+
+  test('review I3: a second press says the square again (a new live text node)', () => {
+    openLogic('en', 'number-trail');
+    start(1);
+    fireEvent.click(button('Next step'), { detail: 1 });
+    const live = document.querySelector<HTMLElement>('.trail-said')!;
+    expect(live).toHaveAttribute('aria-live', 'polite');
+    const said = live.textContent;
+    expect(said).toMatch(/^Next square: row \d, column \d/);
+    const first = live.firstChild;
+    const watch = new MutationObserver(() => {});
+    watch.observe(live, { childList: true, subtree: true, characterData: true });
+    fireEvent.click(button('Next step'), { detail: 1 });
+    const changes = watch.takeRecords();
+    watch.disconnect();
+    expect(changes.length).toBeGreaterThan(0);
+    expect(live.firstChild).not.toBe(first);
+    expect(live).toHaveTextContent(said!);
+  });
 });
 
 describe('solved, summary and points', () => {
@@ -276,6 +295,9 @@ describe('solved, summary and points', () => {
     const calls = fakeServer(() => reply({ error: 'not_signed_in' }, 401));
     openLogic('en', 'number-trail');
     start(1);
+    // Review I2: Next step was used, but a signed-out summary never talks about points.
+    fireEvent.click(button('Next step'), { detail: 1 });
+    expect(document.querySelector('.trail-practice')).toHaveAttribute('data-helped', 'true');
     solve(S4);
     expect(document.querySelector('.trail-board')).toHaveAttribute('data-solved', 'true');
     expect(document.querySelector('#answer-feedback')).toHaveTextContent('The trail is done!');
@@ -284,6 +306,8 @@ describe('solved, summary and points', () => {
     wait(TRAIL_SOLVED_MS);
     expect(document.querySelector('.summary')).toHaveTextContent('The trail is done!');
     expect(document.querySelector('.summary')).not.toHaveTextContent('Next step');
+    expect(document.querySelector('.summary')).not.toHaveTextContent(/points|fewer/i);
+    expect(document.querySelector('.trail-helped')).toBeNull();
     expect(button('Play again')).toBeInTheDocument();
     expect(finishes(calls)).toHaveLength(0);
   });

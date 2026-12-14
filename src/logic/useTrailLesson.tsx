@@ -22,6 +22,8 @@ export type TrailGame = {
   helped: boolean;
   /** The square Next step made glow (until the line changes). */
   hint: number | null;
+  /** Next step presses so far: each press says the glowing square again (review I3). */
+  asked: number;
   /** The line covers the board (solved); `done` follows after TRAIL_SOLVED_MS. */
   solved: boolean;
   done: boolean;
@@ -124,6 +126,7 @@ export function useTrailLesson(
       line: startLine(puzzle),
       helped: false,
       hint: null,
+      asked: 0,
       solved: false,
       done: false,
     });
@@ -144,7 +147,7 @@ export function useTrailLesson(
     void activateSound();
     const { keep, next } = showMe(before.puzzle, before.line);
     const line = keep < before.line.length ? before.line.slice(0, keep) : before.line;
-    setGame({ ...before, line, hint: next, helped: true });
+    setGame({ ...before, line, hint: next, helped: true, asked: before.asked + 1 });
   };
   // A new puzzle is a new screen: it starts at the top with focus on its heading.
   useEffect(() => {
