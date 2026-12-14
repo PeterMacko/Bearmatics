@@ -189,6 +189,29 @@ describe('drawing by taps and keys', () => {
     expect(square(0)).toHaveFocus();
   });
 
+  test('review M3: arrows right after Start move focus from the heading to the end; buttons keep it', () => {
+    openLogic('en', 'number-trail');
+    start(1);
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading).toHaveFocus();
+    fireEvent.keyDown(heading, { key: 'ArrowRight' });
+    expect(onLine()).toEqual([0, 1]);
+    expect(square(1)).toHaveFocus();
+    // Another non-button part of the lesson (the progress text): focus follows too.
+    const position = document.querySelector<HTMLElement>('.trail-practice .exercise-position')!;
+    position.tabIndex = -1;
+    position.focus();
+    fireEvent.keyDown(position, { key: 'ArrowDown' });
+    expect(onLine()).toEqual([0, 1, 5]);
+    expect(square(5)).toHaveFocus();
+    // A real button keeps focus (Start again, Next step, Show me).
+    button('Start again').focus();
+    fireEvent.keyDown(button('Start again'), { key: 'ArrowLeft' });
+    expect(onLine()).toEqual([0, 1, 4, 5]); // squares on the line (board order): 4 added
+    expect(square(4)).toHaveAttribute('data-end', 'true');
+    expect(button('Start again')).toHaveFocus();
+  });
+
   test('Start again clears the line to the "1"; a double tap is one press', () => {
     openLogic('en', 'number-trail');
     start(1);

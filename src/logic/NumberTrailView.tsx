@@ -117,8 +117,12 @@ export default function NumberTrailView({
 
   const keyChange = (next: Line) => {
     if (next === latestLine()) return;
-    const inBoard = !!boardRef.current?.contains(document.activeElement);
-    focusEnd.current = inBoard || document.activeElement === document.body;
+    // Focus follows the end from the board, from nowhere (body) and, review M3, from the heading
+    // or any other non-button part of the lesson (right after Start); real buttons keep it.
+    const active = document.activeElement;
+    const inBoard = !!boardRef.current?.contains(active);
+    const inLesson = !!active?.closest('.trail-practice') && !active.closest('button');
+    focusEnd.current = inBoard || active === document.body || inLesson;
     onLine(next);
   };
   useLessonKeys(keysActive && !locked, {
