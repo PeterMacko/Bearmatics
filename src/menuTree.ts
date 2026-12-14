@@ -41,7 +41,11 @@ export type GameData = {
 /** One game in a topic: its shown level and today's course + menu level that launch it. */
 export type TreeGame = GameData & { shown: number; course: Course; courseLevel: number };
 
-/** `oneGame`: one game per lesson, no exercise-count choice (also in Bear picks; SCRUM-413). */
+/**
+ * `oneGame`: one game per lesson, no exercise-count choice (SCRUM-413). Bear picks reads it for every
+ * topic; of the course menus only Logic does (`withoutSize: isOneGameLevel`, src/courseMenus.ts), so
+ * a one-game topic of another course also needs that course menu's `withoutSize`.
+ */
 export type TreeTopic = { id: Topic; games: readonly TreeGame[]; oneGame?: true };
 export type TreeSubject = { id: Subject; topics: readonly TreeTopic[] };
 
