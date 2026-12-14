@@ -25,13 +25,8 @@ export const SHOT_GROUPS = {
   signIn: ['app-bar', 'leaderboard'],
 } as const;
 
-/** Every screenshot name, in page order. */
-export const SHOTS = [
-  ...SHOT_GROUPS.home,
-  ...SHOT_GROUPS.courses,
-  ...SHOT_GROUPS.lesson,
-  ...SHOT_GROUPS.signIn,
-] as const;
+/** Every screenshot name, in page order (pure: dropped from the bundle, where only tests use it). */
+export const SHOTS = /* @__PURE__ */ Object.values(SHOT_GROUPS).flat();
 export type Shot = (typeof SHOTS)[number];
 
 /** Size of every screenshot (390 x 844 phone, portrait). */
