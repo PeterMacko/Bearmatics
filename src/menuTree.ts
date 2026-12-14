@@ -38,8 +38,11 @@ export type GameData = {
   points: PointsRule;
 };
 
-/** One game in a topic: its shown level and today's course + menu level that launch it. */
-export type TreeGame = GameData & { shown: number; course: Course; courseLevel: number };
+/** How a game is reached: its shown level in the topic and today's course + menu level. */
+export type GameLaunch = { shown: number; course: Course; courseLevel: number };
+
+/** One game in a topic: its launch and its data. */
+export type TreeGame = GameData & GameLaunch;
 
 /**
  * `oneGame`: one game per lesson, no exercise-count choice (SCRUM-413). Bear picks reads it for every
@@ -166,7 +169,8 @@ export const MENU_TREE: readonly TreeSubject[] = [
   },
 ];
 
-const TREE_TOPICS = MENU_TREE.flatMap((s) => s.topics);
+/** Every topic of the tree with its games, in tree order. */
+export const TREE_TOPICS: readonly TreeTopic[] = MENU_TREE.flatMap((s) => s.topics);
 
 /**
  * SCRUM-413: topics with one game per lesson (no exercise-count choice, also in Bear picks):
@@ -177,20 +181,18 @@ export const ONE_GAME_TOPICS: readonly Topic[] = TREE_TOPICS.filter((t) => t.one
 );
 
 /** Every game of the tree in tree order (30), with its subject and topic. */
-export const ALL_GAMES: readonly (Omit<TreeGame, keyof GameData> & {
-  subject: Subject;
-  topic: Topic;
-})[] = MENU_TREE.flatMap((subject) =>
-  subject.topics.flatMap((topic) =>
-    topic.games.map(({ shown, course, courseLevel }) => ({
-      subject: subject.id,
-      topic: topic.id,
-      shown,
-      course,
-      courseLevel,
-    })),
-  ),
-);
+export const ALL_GAMES: readonly (GameLaunch & { subject: Subject; topic: Topic })[] =
+  MENU_TREE.flatMap((subject) =>
+    subject.topics.flatMap((topic) =>
+      topic.games.map(({ shown, course, courseLevel }) => ({
+        subject: subject.id,
+        topic: topic.id,
+        shown,
+        course,
+        courseLevel,
+      })),
+    ),
+  );
 
 /** The subjects in Home order. */
 export const SUBJECTS: readonly Subject[] = MENU_TREE.map((subject) => subject.id);

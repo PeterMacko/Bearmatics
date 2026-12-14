@@ -2,7 +2,7 @@
 // show it as a small badge; the later mode "Bear picks a game" (SCRUM-309) picks games by it.
 // Ages are information only: they never hide a level, change points or the saved level choice.
 
-import { MENU_TREE, type Topic } from './menuTree';
+import { TREE_TOPICS, type Topic } from './menuTree';
 
 /** The app's youngest and oldest age; 9 means "9 and older". */
 export const MIN_AGE = 5;
@@ -23,10 +23,8 @@ type AgeRange = { from: number; to: number };
  * The approved table (Jira SCRUM-308): one row per game, 30 rows, in tree order. SCRUM-423: the ages
  * live with each level in the menu tree (src/menuTree.ts); levelAges.test.tsx pins every row.
  */
-export const LEVEL_AGES: readonly AgeRow[] = MENU_TREE.flatMap((subject) =>
-  subject.topics.flatMap((topic) =>
-    topic.games.map(({ shown, ages: [from, to] }) => ({ topic: topic.id, shown, from, to })),
-  ),
+export const LEVEL_AGES: readonly AgeRow[] = TREE_TOPICS.flatMap((topic) =>
+  topic.games.map(({ shown, ages: [from, to] }) => ({ topic: topic.id, shown, from, to })),
 );
 
 /** The age range of a game (topic + level as shown); undefined when the table has no row. */

@@ -3,7 +3,7 @@
 // 4-5, Multiply & divide, Small maths 3, Words 3, Pokémon names 2) gives more. SCRUM-423: each
 // level's rule is in the menu tree (`points`, src/menuTree.ts); the rows below are built from it
 // (code only, no settings screen).
-import { MENU_TREE, type PointsRule, type Topic } from '../menuTree';
+import { TREE_TOPICS, type PointsRule, type Topic } from '../menuTree';
 
 /** Allowed multipliers: whole points, half, quarter, one and a half. */
 export type Multiplier = 1 | 0.5 | 0.25 | 1.5;
@@ -32,8 +32,8 @@ const RULES: Record<PointsRule, (topic: Topic, shown: number) => MultiplierRow[]
 };
 
 /** The table (Jira SCRUM-202), keyed by topic + shown level: each level's rule, looked up once. */
-export const MULTIPLIER_ROWS: readonly MultiplierRow[] = MENU_TREE.flatMap((s) => s.topics).flatMap(
-  ({ id, games }) => games.flatMap((game) => RULES[game.points](id, game.shown)),
+export const MULTIPLIER_ROWS: readonly MultiplierRow[] = TREE_TOPICS.flatMap(({ id, games }) =>
+  games.flatMap((game) => RULES[game.points](id, game.shown)),
 );
 
 /**
