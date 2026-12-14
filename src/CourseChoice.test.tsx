@@ -26,7 +26,7 @@ test('Home: Bear picks, Maths, Logic, Memory, English, Games for two and nothing
   expect(cardTitles()).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
   expect(button('Maths')).toHaveAccessibleDescription('Count, add, subtract, multiply and divide');
   expect(button('Logic')).toHaveAccessibleDescription(
-    'Plan the way, find what comes next, find hidden words, draw a number trail',
+    'Plan the way, find what comes next, find hidden words, draw a trail',
   );
   expect(button('Memory')).toHaveAccessibleDescription('Find the pairs, remember the names');
   expect(button('English')).toHaveAccessibleDescription('Listen to English words and learn them');

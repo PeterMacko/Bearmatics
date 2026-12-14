@@ -62,7 +62,7 @@ test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, Wha
   // SCRUM-403: the subjects; SCRUM-368: "Games for two" (not a subject) is the last card.
   expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
   expect(button('Logic')).toHaveAccessibleDescription(
-    'Plan the way, find what comes next, find hidden words, draw a number trail',
+    'Plan the way, find what comes next, find hidden words, draw a trail',
   );
   expect(document.querySelector('.subject-logic .course-icon svg')).not.toBeNull();
   openSubject('logic', 'en');
@@ -77,7 +77,7 @@ test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, Wha
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
   expect(button('Logika')).toHaveAccessibleDescription(
-    'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli číselnú cestičku',
+    'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli cestičku',
   );
 });
 
