@@ -56,7 +56,7 @@ function go() {
   advance(STEP_MS * 7 + BACK_MS + 200);
 }
 
-test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, What comes next?, Word search', () => {
+test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, What comes next?, Word search, Number trail', () => {
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
   // SCRUM-403: the subjects; SCRUM-368: "Games for two" (not a subject) is the last card.
@@ -69,7 +69,8 @@ test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, Wha
   expect(heading()).toHaveTextContent('What shall we try?');
   expect(
     [...document.querySelectorAll('.course-title')].map((e) => e.firstChild!.textContent),
-  ).toEqual(['Honey hunt', 'What comes next?', 'Word search']);
+  ).toEqual(['Honey hunt', 'What comes next?', 'Word search', 'Number trail']);
+  expect(document.querySelector('.topic-number-trail .course-icon svg')).not.toBeNull();
   expect(document.querySelector('.topic-honey-hunt .course-icon svg')).not.toBeNull();
   fireEvent.click(button('Back'));
   fireEvent.click(button('Settings'));
