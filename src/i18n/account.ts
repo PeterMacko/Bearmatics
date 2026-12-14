@@ -131,7 +131,7 @@ export const accountCopy = {
         'Username and password account: we store the username, a scrambled check value of the password (never the password itself), the nickname, the look of your bear (five numbers: fur, background, head, neck and eyes), the time when "A parent knows" was ticked, and an email address only if you add one.',
         'Google account: we store only a number from Google that identifies the account – not your name, email or photo – plus the nickname, the look of your bear (the same five numbers) and the time when "A parent knows" was ticked.',
         'A cookie keeps you signed in on this device. It ends 30 days after your last visit, or when you sign out.',
-        'On this device the app remembers that the Logic demos (the bear’s way and the picture rows) were seen; nothing is sent.',
+        'On this device the app remembers that the Logic demos (the bear’s way, the picture rows and the number trail) were seen; nothing is sent.',
         'For “Bear picks a game” the app remembers on this device only your age (5 to 9+) and the last number of exercises; nothing is sent.',
         // SCRUM-390
         'For Matching pairs the app remembers on this device which set of cards was chosen. In a game with a friend the chosen set is also sent to the rooms server and kept only with that game.',
@@ -290,7 +290,7 @@ export const accountCopy = {
         'Účet s menom a heslom: ukladáme používateľské meno, zakódovanú kontrolnú hodnotu hesla (nikdy nie samotné heslo), prezývku, vzhľad tvojho medvedíka (päť čísel: srsť, pozadie, hlava, krk a oči), čas zaškrtnutia „Rodič vie“ a e-mail, len ak ho pridáš.',
         'Účet Google: ukladáme len číslo od Googlu, ktoré účet označuje – nie meno, e-mail ani fotku – a k tomu prezývku, vzhľad tvojho medvedíka (tých istých päť čísel) a čas zaškrtnutia „Rodič vie“.',
         'Súbor cookie drží tvoje prihlásenie na tomto zariadení. Platí 30 dní od poslednej návštevy alebo do odhlásenia.',
-        'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa a rady obrázkov) už boli pozreté; nič sa neodosiela.',
+        'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa, rady obrázkov a číselná cestička) už boli pozreté; nič sa neodosiela.',
         'Pre „Medveď vyberie hru“ si aplikácia pamätá len na tomto zariadení tvoj vek (5 až 9+) a posledný počet príkladov; nič sa neodosiela.',
         'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. Pri hre s kamarátom sa vybraná sada pošle aj na server hier a zostane uložená len pri tejto hre.',
         'Body: ukladáme jedno číslo, tvoj súčet bodov, a na 2 dni tvoje posledné lekcie (náhodné označenie, veľkosť, či to bola lekcia alebo hra s kamarátom, čas začiatku a konca), aby sa lekcia započítala len raz. Žiadne odpovede ani zoznamy lekcií.',

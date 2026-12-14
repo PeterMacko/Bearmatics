@@ -181,8 +181,8 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         .map((li) => li.textContent),
     ).toContain(
       language === 'en'
-        ? 'On this device the app remembers that the Logic demos (the bear’s way and the picture rows) were seen; nothing is sent.'
-        : 'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa a rady obrázkov) už boli pozreté; nič sa neodosiela.',
+        ? 'On this device the app remembers that the Logic demos (the bear’s way, the picture rows and the number trail) were seen; nothing is sent.'
+        : 'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa, rady obrázkov a číselná cestička) už boli pozreté; nič sa neodosiela.',
     );
   });
 
