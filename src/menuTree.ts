@@ -166,11 +166,11 @@ const TREE_TOPICS = MENU_TREE.flatMap((s) => s.topics);
 
 /**
  * SCRUM-413: topics with one game per lesson (no exercise-count choice, also in Bear picks):
- * Matching pairs and Number trail (sorted by id).
+ * Matching pairs and Number trail. Tree order; callers only ask `includes`.
  */
-export const ONE_GAME_TOPICS: readonly Topic[] = TREE_TOPICS.filter((t) => t.oneGame)
-  .map((t) => t.id)
-  .sort();
+export const ONE_GAME_TOPICS: readonly Topic[] = TREE_TOPICS.filter((t) => t.oneGame).map(
+  (t) => t.id,
+);
 
 /** Every game of the tree in tree order (30), with its subject and topic. */
 export const ALL_GAMES: readonly (Omit<TreeGame, keyof GameData> & {

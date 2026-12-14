@@ -257,7 +257,7 @@ test('multiplierFor: all 30 games at plays 1-6 and 20', () => {
 });
 
 test('ONE_GAME_TOPICS and isOneGameLevel for Logic levels 1-12', () => {
-  expect(ONE_GAME_TOPICS).toEqual(['matching-pairs', 'number-trail']);
+  expect(new Set(ONE_GAME_TOPICS)).toEqual(new Set(['matching-pairs', 'number-trail']));
   const levels = Array.from({ length: 12 }, (_, i) => i + 1);
   expect(levels.filter((level) => isOneGameLevel(level))).toEqual([6, 7, 8, 9, 10, 11, 12]);
 });
