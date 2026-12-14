@@ -75,3 +75,19 @@ describe('the Next-step glow ring (review I1)', () => {
     expect(block).not.toMatch(/border|opacity|display|visibility/);
   });
 });
+
+describe('Number trail CSS shares the Logic rules (review I5)', () => {
+  const logic = css('logic.css');
+  test('the action row and the disabled look come from logic.css (opacity 0.45, no copy)', () => {
+    expect(rule(logic, '.trail-actions')).toMatchObject({ display: 'flex', gap: '8px' });
+    expect(rule(logic, ".trail-actions button[aria-disabled='true']").opacity).toBe('0.45');
+    expect(trail).not.toMatch(/\n\.trail-actions \{/);
+    expect(trail).not.toMatch(/aria-disabled/);
+  });
+  test('one set of two-column numbers (the container rule)', () => {
+    expect(trail.match(/grid-template-columns:\s*minmax\(0, 1fr\) minmax\(/g)).toHaveLength(1);
+  });
+  test('page colours from the app variables, no copies', () => {
+    expect(trail).not.toMatch(/#fffdf8|#2e3550/i);
+  });
+});
