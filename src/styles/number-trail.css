@@ -378,6 +378,18 @@
   }
 }
 
+/* Large text on a phone (the lesson narrower than 16em: never at 100% text on the defined
+   devices): Show me leaves the top-right corner beside the bear (it would grow over the position
+   line) and joins the other buttons under the board, as in Honey hunt and What comes next (QA P4).
+   The position line keeps the shared size (0.8rem in the room the shared header keeps for it). */
+@container trail (max-width: 16em) {
+  .trail-actions .trail-show-me {
+    position: static !important;
+    max-width: none !important;
+    min-height: var(--target);
+  }
+}
+
 /* Phones (compact lessons), portrait: a small bear at the top centre beside the level and the
    count; the board fills the width under the instruction, the buttons under the board. */
 @media (orientation: portrait) {
@@ -386,10 +398,6 @@
   }
   .compact-practice .workspace:has(.trail-practice) .companion {
     z-index: 1;
-  }
-  .compact-practice .trail-practice .exercise-position {
-    font-size: 0.95rem;
-    min-height: 32px;
   }
   .compact-practice .trail-title {
     font-size: 1.1rem;

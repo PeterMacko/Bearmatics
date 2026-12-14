@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { canStep } from '../../src/logic/numberTrail';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
+import { bigText } from './support/layout';
 import { mockSignedOut } from './support/mockApi';
 import { endSquare, lineSquares, readPuzzle, skipTrailDemo } from './support/numberTrail';
 import { SETTLE_WAIT_MS } from './support/timing';
@@ -129,6 +130,51 @@ test.describe('the board is never under other elements (QA P1)', () => {
           }
           // The puzzle (Math.random 0) lets the line go down from the "1": a tap did draw.
           expect.soft(line.length, `${where}: taps extended the line`).toBeGreaterThan(1);
+        }
+    });
+});
+
+/** Pairs of the bear picture, the position line and the lesson buttons whose boxes overlap. */
+const headerOverlaps = (page: Page) =>
+  page.evaluate(() => {
+    const parts: [string, DOMRect][] = [
+      ['bear', document.querySelector('.companion .bear-scene')!.getBoundingClientRect()],
+      ['position', document.querySelector('.exercise-position')!.getBoundingClientRect()],
+      ...[...document.querySelectorAll<HTMLElement>('.trail-actions button')].map(
+        (b) => [b.textContent!.trim(), b.getBoundingClientRect()] as [string, DOMRect],
+      ),
+    ];
+    const out: string[] = [];
+    for (let i = 0; i < parts.length; i++)
+      for (let j = i + 1; j < parts.length; j++) {
+        const [a, b] = [parts[i][1], parts[j][1]];
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+          out.push(`${parts[i][0]} / ${parts[j][0]}`);
+      }
+    return out;
+  });
+
+// SCRUM-417 QA P4: at 200% text the bear, the position line ("n of N squares") and Show me /
+// Next step / Start again never overlap (Show me leaves the corner beside the bear, as in Honey
+// hunt). Negative control: TRAIL_NEGATIVE=header pulls the position line up under the bear.
+test.describe('200% text: bear, position line and buttons apart (QA P4)', () => {
+  for (const device of [DEVICE.phone, DEVICE.smallPhone])
+    test(`${device.width}x${device.height}`, async ({ page }) => {
+      await mockSignedOut(page, '401');
+      await skipTrailDemo(page);
+      await page.setViewportSize({ width: device.width, height: device.height });
+      for (const lang of ['en', 'sk'] as const)
+        for (const shown of [1, 4] as const) {
+          await page.goto(`/${lang}/logic/number-trail/${shown}`);
+          await bigText(page);
+          await page.locator('.start-button').click();
+          await expect(page.locator('.trail-square').first()).toBeVisible();
+          if (NEGATIVE === 'header')
+            await page.addStyleTag({
+              content: '.exercise-position { transform: translateY(-6px) !important; }',
+            });
+          await page.waitForTimeout(SETTLE_WAIT_MS);
+          expect.soft(await headerOverlaps(page), `${lang} L${shown}`).toEqual([]);
         }
     });
 });
