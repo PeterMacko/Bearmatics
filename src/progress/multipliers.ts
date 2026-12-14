@@ -18,31 +18,22 @@ export type MultiplierRow = {
   multiplier: Multiplier;
 };
 
-/** The rows of one rule for levels `from`-`to` of a topic. */
-const RULES: Record<PointsRule, (topic: Topic, from: number, to: number) => MultiplierRow[]> = {
+/** The rows of one level's rule (`levels` = that one level). */
+const RULES: Record<PointsRule, (topic: Topic, shown: number) => MultiplierRow[]> = {
   /** Anything without a row is x1. */
   none: () => [],
   /** Plays 3-4 give half points, play 5 and later a quarter (the easy levels of a topic). */
-  repeated: (topic, from, to) => [
-    { topic, levels: [from, to], plays: [3, 4], multiplier: 0.5 },
-    { topic, levels: [from, to], plays: [5, null], multiplier: 0.25 },
+  repeated: (topic, shown) => [
+    { topic, levels: [shown, shown], plays: [3, 4], multiplier: 0.5 },
+    { topic, levels: [shown, shown], plays: [5, null], multiplier: 0.25 },
   ],
   /** Harder levels: the first play of the day gives one and a half times the points, then x1. */
-  bonus: (topic, from, to) => [{ topic, levels: [from, to], plays: [1, 1], multiplier: 1.5 }],
+  bonus: (topic, shown) => [{ topic, levels: [shown, shown], plays: [1, 1], multiplier: 1.5 }],
 };
 
-/**
- * The table (Jira SCRUM-202), keyed by topic + shown level: one rule's rows per run of neighbouring
- * levels with the same rule (17 rows; multipliers.test.tsx maps every old course row).
- */
+/** The table (Jira SCRUM-202), keyed by topic + shown level: each level's rule, looked up once. */
 export const MULTIPLIER_ROWS: readonly MultiplierRow[] = MENU_TREE.flatMap((s) => s.topics).flatMap(
-  ({ id, games }) =>
-    games.flatMap((game, i) => {
-      if (games[i - 1]?.points === game.points) return [];
-      let last = i;
-      while (games[last + 1]?.points === game.points) last++;
-      return RULES[game.points](id, game.shown, games[last].shown);
-    }),
+  ({ id, games }) => games.flatMap((game) => RULES[game.points](id, game.shown)),
 );
 
 /**
