@@ -33,7 +33,7 @@ export const menuTreeCopy = {
         maths: { name: mathsCopy.en.mathCourse, line: 'Count, add, subtract, multiply and divide' },
         logic: {
           name: logicCopy.en.logicCourse,
-          line: 'Plan the way, find what comes next, find hidden words',
+          line: 'Plan the way, find what comes next, find hidden words, draw a trail',
         },
         memory: { name: 'Memory', line: 'Find the pairs, remember the names' },
         english: { name: englishCopy.en.englishCourse, line: englishCopy.en.englishCourseDetail },
@@ -51,6 +51,7 @@ export const menuTreeCopy = {
           name: wordsearchCopy.en.searchCourse,
           line: wordsearchCopy.en.searchCourseDetail,
         },
+        'number-trail': { name: 'Number trail', line: 'Draw one line through the numbers' },
         'matching-pairs': { name: 'Matching pairs', line: pairsEn },
         'pokemon-names': { name: 'Pokémon names', line: 'Which Pokémon is it? Tap its name' },
         words: { name: 'Words', line: 'Listen, choose and write English words' },
@@ -70,7 +71,7 @@ export const menuTreeCopy = {
         maths: { name: mathsCopy.sk.mathCourse, line: 'Počítaj, sčítaj, odčítaj, násob a deľ' },
         logic: {
           name: logicCopy.sk.logicCourse,
-          line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová',
+          line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli cestičku',
         },
         memory: { name: 'Pamäť', line: 'Nájdi dvojice, zapamätaj si mená' },
         english: { name: englishCopy.sk.englishCourse, line: englishCopy.sk.englishCourseDetail },
@@ -88,6 +89,7 @@ export const menuTreeCopy = {
           name: wordsearchCopy.sk.searchCourse,
           line: wordsearchCopy.sk.searchCourseDetail,
         },
+        'number-trail': { name: 'Číselná cestička', line: 'Nakresli jednu čiaru cez čísla' },
         'matching-pairs': { name: 'Pexeso', line: pairsSk },
         'pokemon-names': {
           name: 'Mená Pokémonov',

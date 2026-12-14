@@ -4,6 +4,7 @@ import App from '../App';
 import { aboutCopy } from '../about/aboutCopy';
 import { copy } from '../i18n';
 import { LEVEL_AGES } from '../levelAges';
+import { ONE_GAME_TOPICS } from '../menuTree';
 import * as math from '../math/engine';
 import SummaryPoints from '../progress/SummaryPoints';
 import { staticFrame } from '../progress/animation';
@@ -18,9 +19,10 @@ import { button, heading } from '../testing/ui';
 let now = 1000;
 // SCRUM-324: Pexeso games (Logic 6-8) have no exercise count, so the tests about the count
 // choice pick only from the other games; Pexeso in the mode has its own tests (end of file).
+// SCRUM-413: Number trail has no count either (one puzzle per lesson), so it is left out too.
 const realPickGame = picker.pickGame;
 const realPickAnother = picker.pickAnother;
-const NO_PEXESO = LEVEL_AGES.filter((r) => r.topic !== 'matching-pairs');
+const NO_PEXESO = LEVEL_AGES.filter((r) => !ONE_GAME_TOPICS.includes(r.topic));
 const withoutPexeso = () => {
   vi.spyOn(picker, 'pickGame').mockImplementation((age, exclude, rng) =>
     realPickGame(age, exclude, rng, NO_PEXESO),
@@ -520,5 +522,20 @@ describe('Pexeso in Bear picks a game', () => {
     settle();
     open();
     expect(screen.getByRole('radio', { name: '20 exercises' })).toBeChecked();
+  });
+});
+
+// SCRUM-413: the bear can pick Number trail (Logic topic, levels 1-4 by age); one puzzle per
+// lesson, so no count choice (as Pexeso).
+describe('Number trail in Bear picks a game', () => {
+  it('shows the topic and level name with no count choice', () => {
+    vi.mocked(picker.pickGame).mockReturnValue({ topic: 'number-trail', shown: 3 });
+    localStorage.setItem(BEAR_PICKS_KEY, JSON.stringify({ age: 7, size: 10 }));
+    render(<App />);
+    open();
+    expect(shownGame()).toBe('Number trail|Level 3 · 6×6');
+    expect(document.querySelector('.pick-game')).toHaveClass('topic-number-trail');
+    expect(document.querySelector('.pick-sizes')).toHaveClass('session-options-off');
+    expect(screen.queryByRole('radio', { name: /exercises$/ })).toBeNull();
   });
 });

@@ -5,7 +5,8 @@ import { backHome, openTopic, type Topic } from './course';
 
 /**
  * Ages per topic menu and level as shown (the approved table in src/levelAges.ts). SCRUM-403:
- * the 26 levels of today's 5 course menus, now in the 9 topic menus (same ages, same order).
+ * the 26 levels of today's 5 course menus, now in the 9 topic menus (same ages, same order);
+ * SCRUM-413: + Number trail 1-4 (30 levels, 10 menus).
  */
 export const AGES: Record<Topic, string[]> = {
   'small-maths': ['5–6', '5–7', '5–7'],
@@ -14,6 +15,7 @@ export const AGES: Record<Topic, string[]> = {
   'honey-hunt': ['5–7', '5–9'],
   'what-comes-next': ['5–6', '5–7', '5–8'],
   'word-search': ['5–9', '7–9', '8–9'],
+  'number-trail': ['5–6', '5–7', '5–8', '6–9'], // SCRUM-413
   'matching-pairs': ['5–9', '5–9', '5–9'],
   'pokemon-names': ['5–7', '5–8'],
   words: ['5–9', '5–9', '8–9'],

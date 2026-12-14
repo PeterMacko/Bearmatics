@@ -1,7 +1,7 @@
 import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course, type MenuLevel } from './courses';
 import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
 import type { Copy } from './i18n';
-import { LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
+import { isOneGameLevel, LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
 import { isPexesoLevel, type PexesoSet } from './logic/pexeso';
 import type { Level } from './math/engine';
 import { SEARCH_LEVELS, type SearchLevel } from './wordsearch/grid';
@@ -27,6 +27,11 @@ export type CourseMenu<L extends number> = {
    * (the registry's `satisfies` and `levelNames`).
    */
   withoutSize?(level: L): boolean;
+  /**
+   * SCRUM-413: levels without a count that show the Cards choice in its place (Pexeso; Number
+   * trail has neither). A method for the reason `withoutSize` is one.
+   */
+  withCards?(level: L): boolean;
 };
 
 /**
@@ -97,7 +102,8 @@ export const COURSE_MENU = {
     startType: 'button',
     levelName: 'logic-level',
     sizeName: 'logic-size',
-    withoutSize: isPexesoLevel,
+    withoutSize: isOneGameLevel,
+    withCards: isPexesoLevel,
   }),
   english: (t: Copy): CourseMenu<EnglishLevel> => ({
     className: 'selection english-home',

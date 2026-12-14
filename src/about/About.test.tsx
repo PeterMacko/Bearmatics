@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the fourteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu), lazily, sized and with alt text', () => {
+  it('shows the fifteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -89,13 +89,14 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'pexeso',
         'english',
         'wordsearch',
+        'number-trail',
         'bear-picks',
         'summary',
         'app-bar',
         'leaderboard',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(14);
+    expect(SHOTS).toHaveLength(15);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       expect(image).toHaveAttribute('width', '390');
@@ -103,7 +104,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(14);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(15);
   });
 
   it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {
@@ -138,7 +139,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
   it('names every level exactly as its level menu does, in the menu tree (SCRUM-403)', () => {
     render(<AboutPage language={language} />);
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
-    // All 26 games, numbered and named as their topic's level menu shows them (the app's own
+    // All 30 games, numbered and named as their topic's level menu shows them (the app's own
     // source, src/topicMenus.ts, review L6).
     for (const game of ALL_GAMES) {
       const detail = (a.topicDetails[game.topic] as Partial<Record<number, string>>)[game.shown];
@@ -180,8 +181,8 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         .map((li) => li.textContent),
     ).toContain(
       language === 'en'
-        ? 'On this device the app remembers that the Logic demos (the bear’s way and the picture rows) were seen; nothing is sent.'
-        : 'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa a rady obrázkov) už boli pozreté; nič sa neodosiela.',
+        ? 'On this device the app remembers that the Logic demos (the bear’s way, the picture rows and the number trail) were seen; nothing is sent.'
+        : 'Na tomto zariadení si aplikácia pamätá, že ukážky v Logike (cesta medveďa, rady obrázkov a číselná cestička) už boli pozreté; nič sa neodosiela.',
     );
   });
 
@@ -429,11 +430,11 @@ describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
   it.each([
     [
       'en',
-      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs and Number trail have no count: one board is one game).',
     ],
     [
       'sk',
-      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso a Číselná cestička nemajú počet: jedna hracia plocha je jedna hra).',
     ],
   ] as const)('%s: the path through the tree opens "How a lesson works"', (language, line) => {
     expect(aboutCopy[language].lesson[0]).toBe(line);
@@ -446,11 +447,16 @@ describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
 
   it('the points line names the harder levels by topic (same rule as the multiplier table)', () => {
     expect(aboutCopy.en.signIn[2]).toContain(
-      'The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs counts as an easy level here; Honey hunt, What comes next? and Word search always give whole points.',
+      'The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs and Number trail count as easy levels here; Honey hunt, What comes next? and Word search always give whole points.',
     );
     expect(aboutCopy.sk.signIn[2]).toContain(
-      'Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso sa tu počíta ako ľahká úroveň; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body.',
+      'Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso a Číselná cestička sa tu počítajú ako ľahké úrovne; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body.',
     );
+    // The easy levels it names drop like every repeated level (plays 3-4 half, 5+ a quarter).
+    for (const shown of [1, 2, 3, 4])
+      expect([1, 2, 3, 4, 5].map((play) => multiplierFor('number-trail', shown, play))).toEqual([
+        1, 1, 0.5, 0.5, 0.25,
+      ]);
     // The levels it calls harder are exactly the ★ rows of the table (first play × 1.5).
     const harder = ALL_GAMES.filter((g) => multiplierFor(g.topic, g.shown, 1) === 1.5).map(
       (g) => `${g.topic} ${g.shown}`,
@@ -465,6 +471,67 @@ describe('SCRUM-403: the About text follows the menu tree (AC8)', () => {
       'words 3',
     ]);
   });
+});
+
+describe('SCRUM-418: Number trail on the About page', () => {
+  const COPY = {
+    en: {
+      details: [
+        'Level 1: 4×4 (16 squares, ages 5–6)',
+        'Level 2: 4×4 with walls (walls block the way, ages 5–7)',
+        'Level 3: 6×6 (36 squares, ages 5–8)',
+        'Level 4: 6×6 with walls (walls block the way, ages 6–9)',
+      ],
+      lesson: [
+        'In Number trail, your child draws one line with a finger or the mouse through every square of the board, passing the numbers in order: 1, 2, 3 … On levels 2 and 4 walls block the way. Every board is new.',
+        'Dragging back along the line shortens it, a tap on the line cuts it back to that square, and a tap on a square next to its end adds that square; Start again clears the line. On a keyboard the arrow keys draw and Backspace takes back the last step.',
+        'Next step removes the wrong part of the line and lights up the next square; a board finished with its help gives fewer points. A short picture demo shows how at the first Number trail lesson on a device; Show me plays it again any time.',
+      ],
+      points:
+        'In Number trail a finished board gives 5 points on levels 1–2 and 10 points on levels 3–4; with Next step it gives 3 or 5 points.',
+    },
+    sk: {
+      details: [
+        'Úroveň 1: 4×4 (16 políčok, vek 5–6)',
+        'Úroveň 2: 4×4 so stenami (cez stenu sa nedá prejsť, vek 5–7)',
+        'Úroveň 3: 6×6 (36 políčok, vek 5–8)',
+        'Úroveň 4: 6×6 so stenami (cez stenu sa nedá prejsť, vek 6–9)',
+      ],
+      lesson: [
+        'V Číselnej cestičke dieťa prstom alebo myšou nakreslí jednu čiaru cez všetky políčka tabule a prejde pritom čísla po poradí: 1, 2, 3 … Na úrovniach 2 a 4 stoja v ceste steny. Každá tabuľa je nová.',
+        'Keď dieťa ťahá späť po čiare, čiara sa skracuje; ťuknutie na čiaru ju skráti po toto políčko a ťuknutie na políčko vedľa jej konca ho pridá; Začať znova čiaru zmaže. Na klávesnici kreslia šípky a Backspace vráti posledný krok.',
+        'Ďalší krok odstráni nesprávnu časť čiary a rozsvieti ďalšie políčko; tabuľa dokončená s jeho pomocou dá menej bodov. Krátka obrázková ukážka ukáže ako pri prvej lekcii Číselnej cestičky na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
+      ],
+      points:
+        'V Číselnej cestičke dá dokončená tabuľa 5 bodov na úrovniach 1–2 a 10 bodov na úrovniach 3–4; s pomocou Ďalšieho kroku 3 alebo 5 bodov.',
+    },
+  } as const;
+
+  it.each(['en', 'sk'] as const)(
+    '%s: the four levels with details, how to draw, Next step and points',
+    (language) => {
+      const c = COPY[language];
+      render(<AboutPage language={language} />);
+      const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+      for (const line of c.details) expect(items).toContain(line);
+      // After Word search, as in the menu tree; points after the Matching pairs points line.
+      const lesson = aboutCopy[language].lesson;
+      const at = lesson.indexOf(c.lesson[0]);
+      expect(lesson.slice(at, at + 3)).toEqual(c.lesson);
+      expect(lesson[at - 1]).toMatch(language === 'en' ? /^In Word search/ : /^V Osemsmerovke/);
+      for (const line of c.lesson) expect(items).toContain(line);
+      const signIn = aboutCopy[language].signIn;
+      expect(signIn[signIn.indexOf(c.points) - 1]).toMatch(
+        language === 'en' ? /^In Matching pairs a game/ : /^V Pexese dáva hra/,
+      );
+      expect(items).toContain(c.points);
+      // The names it uses are the app's own button names.
+      const trail = copy[language].trail;
+      expect(c.lesson[1]).toContain(trail.startAgain);
+      expect(c.lesson[2]).toContain(trail.nextStep);
+      expect(c.points).toContain(language === 'en' ? trail.nextStep : 'Ďalšieho kroku');
+    },
+  );
 });
 
 test.each([

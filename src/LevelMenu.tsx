@@ -34,6 +34,7 @@ export default function LevelMenu<L extends number>({
   headingRef,
   nextMultiplier,
   withoutSize,
+  withCards,
   cardSets,
   settleSince = null,
 }: CourseMenu<L> &
@@ -65,8 +66,9 @@ export default function LevelMenu<L extends number>({
   // The click a level row ignored (its radio's change and its age badge come from that click).
   const ignoredClick = useRef<Event | null>(null);
   const withoutCount = !!withoutSize?.(level);
-  // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box).
-  const cardChoice = withoutCount && cardSets;
+  // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box);
+  // SCRUM-413: Number trail levels have neither.
+  const cardChoice = withoutCount && !!withCards?.(level) && cardSets;
   const controlsRef = useCardSetSlot(!!cardChoice);
   // The menu shows the set remembered on this device each time it opens: the course reads it
   // while the menu renders; closing the menu (or another course's menu taking its place) makes

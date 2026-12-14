@@ -19,6 +19,11 @@ export type RunningLesson = {
   sounds?: 'answers' | 'fanfare-only';
   /** Focus options of the summary heading when the lesson ends (Pexeso: no scrolling). */
   summaryFocus?: FocusOptions;
+  /**
+   * SCRUM-417 review M1: the lesson is finished and saved, but its summary waits (Number trail's
+   * solved moment). Back leaves without asking; nothing is lost or saved twice.
+   */
+  finished?: boolean;
 };
 
 /** The lesson on screen: one summary, one position text and one Next label for every game. */

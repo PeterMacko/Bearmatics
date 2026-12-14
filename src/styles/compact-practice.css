@@ -131,6 +131,11 @@
 }
 
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  /* The room the left column takes (the app bar's buttons, the bear and the position line under
+     it, 98 px wide, + a 12 px gap): every lesson's play area starts after it (SCRUM-417 QA P1). */
+  .compact-practice {
+    --compact-side-clear: 110px;
+  }
   .compact-practice .practice-header {
     position: absolute;
     left: 0;
@@ -144,7 +149,7 @@
     grid-row: 2;
   }
   .compact-practice .practice form {
-    margin-left: 110px;
+    margin-left: var(--compact-side-clear);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 12px;

@@ -21,7 +21,7 @@ test('the About page opens from the real server and its screenshots are served',
     .evaluateAll((images) =>
       images.map((image) => (image as HTMLImageElement).getAttribute('src')!),
     );
-  expect(sources).toHaveLength(14); // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject screen, Matching pairs menu (replaces the Logic menu)
+  expect(sources).toHaveLength(15); // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject screen, Matching pairs menu (replaces the Logic menu); SCRUM-418: Number trail
   for (const source of sources) {
     const response = await page.request.get(source);
     expect(response.status(), source).toBe(200);

@@ -1,4 +1,4 @@
-// Logic: the bear path, patterns and Pexeso.
+// Logic: the bear path, patterns, Pexeso and Number trail.
 
 // SCRUM-386: the Pokémon card names are their official names, the same in both languages
 // (screen readers read them as the card's name). SCRUM-399: Pokémon names (English engine levels 4-5) shows the same names.
@@ -33,6 +33,11 @@ export const logicCopy = {
       6: 'Matching pairs',
       7: 'Matching pairs',
       8: 'Matching pairs',
+      // SCRUM-413: Number trail (Logic topic levels 1-4).
+      9: '4×4',
+      10: '4×4 with walls',
+      11: '6×6',
+      12: '6×6 with walls',
     },
     logicDetails: {
       1: 'Plan the way with arrows, up to 4 steps',
@@ -43,6 +48,10 @@ export const logicCopy = {
       6: '6 pictures: turn two cards and find the pairs',
       7: '10 pictures: turn two cards and find the pairs',
       8: '15 pictures: turn two cards and find the pairs',
+      9: 'Small board',
+      10: 'Small board',
+      11: 'Big board',
+      12: 'Big board',
     },
     logicStart: 'Let’s plan',
     logicQuestion: 'Guide the bear to the honey',
@@ -101,6 +110,36 @@ export const logicCopy = {
         left: 'arrow pointing left',
         right: 'arrow pointing right',
       },
+    },
+    // SCRUM-413: Number trail (Logic engine levels 9-12).
+    trail: {
+      instruction: 'Draw one line through every square: 1, 2, 3 …',
+      startAgain: 'Start again',
+      // One key for the help button's name (a rename is one line).
+      nextStep: 'Next step',
+      solved: 'The trail is done!',
+      helped: 'You used Next step: fewer points.',
+      board: 'Number trail board',
+      keys: 'Arrow keys draw the line from its end, Backspace removes the last step.',
+      demo: 'Demo: a finger draws one line from 1 through the squares to 2 and on',
+      number: 'number {n}',
+      onLine: 'on the line',
+      end: 'end of the line',
+      walls: {
+        up: 'wall above',
+        down: 'wall below',
+        left: 'wall on the left',
+        right: 'wall on the right',
+      },
+      /**
+       * "{n} of {total} squares": the squares on the line, counted against the board (review
+       * I7: a fixed word; Slovak after "z" is always the genitive plural, "políčok").
+       */
+      progress: '{n} of {total} squares',
+      nextSquare: 'Next square: {name}',
+      // The summary's time line: one puzzle, so no average.
+      timeLine: 'Time {time}',
+      timeSpoken: 'Time {time}',
     },
     // SCRUM-324: Matching pairs (Pexeso; Logic engine levels 6-8, Memory topic levels 1-3).
     pexeso: {
@@ -163,6 +202,10 @@ export const logicCopy = {
       6: 'Pexeso',
       7: 'Pexeso',
       8: 'Pexeso',
+      9: '4×4',
+      10: '4×4 so stenami',
+      11: '6×6',
+      12: '6×6 so stenami',
     },
     logicDetails: {
       1: 'Naplánuj cestu šípkami, najviac 4 kroky',
@@ -173,6 +216,10 @@ export const logicCopy = {
       6: '6 obrázkov: otoč dve karty a nájdi dvojice',
       7: '10 obrázkov: otoč dve karty a nájdi dvojice',
       8: '15 obrázkov: otoč dve karty a nájdi dvojice',
+      9: 'Malá tabuľa',
+      10: 'Malá tabuľa',
+      11: 'Veľká tabuľa',
+      12: 'Veľká tabuľa',
     },
     logicStart: 'Poďme plánovať',
     logicQuestion: 'Priveď medveďa k medu',
@@ -229,6 +276,29 @@ export const logicCopy = {
         left: 'šípka doľava',
         right: 'šípka doprava',
       },
+    },
+    trail: {
+      instruction: 'Nakresli jednu čiaru cez všetky políčka: 1, 2, 3 …',
+      startAgain: 'Začať znova',
+      nextStep: 'Ďalší krok',
+      solved: 'Cestička je hotová!',
+      helped: 'Pomohol ti Ďalší krok: menej bodov.',
+      board: 'Tabuľa číselnej cestičky',
+      keys: 'Šípky na klávesnici kreslia čiaru od jej konca, Backspace zmaže posledný krok.',
+      demo: 'Ukážka: prst kreslí jednu čiaru od 1 cez políčka k 2 a ďalej',
+      number: 'číslo {n}',
+      onLine: 'na čiare',
+      end: 'koniec čiary',
+      walls: {
+        up: 'stena hore',
+        down: 'stena dole',
+        left: 'stena vľavo',
+        right: 'stena vpravo',
+      },
+      progress: '{n} z {total} políčok',
+      nextSquare: 'Ďalšie políčko: {name}',
+      timeLine: 'Čas {time}',
+      timeSpoken: 'Čas {time}',
     },
     pexeso: {
       names: {

@@ -32,6 +32,7 @@ describe('screen addresses (SCRUM-380, SCRUM-403 menu tree)', () => {
       'logic/honey-hunt:2',
       'logic/what-comes-next:3',
       'logic/word-search:3',
+      'logic/number-trail:4',
       'memory/matching-pairs:3',
       'memory/pokemon-names:2',
       'english/words:3',

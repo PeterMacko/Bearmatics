@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { DEMO_MS } from '../lesson/PictureDemo';
 import { BALLOON_FADE_MS } from '../logic/useIdleBalloon';
+import { TRAIL_SOLVED_MS } from '../logic/useTrailLesson';
 import { BEAR_REACTION_MS, BEAR_TAP_MS } from '../useBearTap';
 import { FLASH_MS } from '../wordsearch/WordSearchView';
 
@@ -71,6 +72,31 @@ test('BEAR_REACTION_MS = the cheer, and the wave and think end within it', () =>
 test('the bear tap hop (1 s) ends within BEAR_TAP_MS', () => {
   expect(animation('bear-moods.css', '.bear[data-tap-hop] .bear-hop')).toBe(1000);
   expect(BEAR_TAP_MS).toBeGreaterThanOrEqual(1000);
+});
+
+// SCRUM-417 review I5: Number trail's timed animations.
+describe('Number trail', () => {
+  test.each([
+    ['number-trail.css', '.trail-demo-moving .trail-demo-line'],
+    ['number-trail.css', '.trail-demo-moving .trail-demo-finger'],
+  ])('DEMO_MS = %s %s', (file, selector) => {
+    expect(animation(file, selector)).toBe(DEMO_MS);
+  });
+  test('BALLOON_FADE_MS = the "?" balloon pop-in and fade-out', () => {
+    expect(animation('number-trail.css', '.trail-balloon')).toBe(BALLOON_FADE_MS);
+    expect(animation('number-trail.css', ".trail-balloon[data-phase='fading']")).toBe(
+      BALLOON_FADE_MS,
+    );
+  });
+  test('the solved glow (duration × count) ends exactly at TRAIL_SOLVED_MS (the summary)', () => {
+    const value = declaration(
+      'number-trail.css',
+      '.trail-board[data-solved] .trail-line',
+      'animation',
+    );
+    const count = Number(value.match(/\s(\d+)(\s|$)/)?.[1]);
+    expect(ms(value) * count).toBe(TRAIL_SOLVED_MS);
+  });
 });
 
 test('the reader finds times and refuses unknown rules', () => {

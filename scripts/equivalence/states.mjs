@@ -123,6 +123,8 @@ const SUBJECT_OF = {
   'matching-pairs': 'memory',
   'pokemon-names': 'memory',
   words: 'english',
+  // SCRUM-418: Number trail (Logic's 4th topic) gets its level menu state 'menu-number-trail'.
+  'number-trail': 'logic',
 };
 export const TOPICS = Object.keys(SUBJECT_OF);
 
@@ -1174,6 +1176,173 @@ Object.assign(STATES, {
   },
 });
 
+// ---------------------------------------------------------------------------------------------
+// SCRUM-418: Number trail (Logic topic 4, engine levels 9-12). Levels by their row's class
+// (`.level-<shown>`), buttons by their own class; never by position.
+
+/** Number trail's picture demo flag: set before the page loads to get the board at once. */
+export const TRAIL_DEMO_KEY = 'bearmatics-trail-demo-seen';
+
+/** Marks the trail demo as seen on this page's device (before `home`, which loads the page). */
+export const skipTrailDemo = (page) =>
+  page.addInitScript((key) => localStorage.setItem(key, '1'), TRAIL_DEMO_KEY);
+
+/**
+ * Logic -> Number trail, level `shown` (1-4), Start. The board ignores taps for its first
+ * 600 ms (the rest of the Start tap): move the clock on before drawing.
+ */
+export async function startTrail(page, shown) {
+  await openTopic(page, 'number-trail');
+  await page.locator(`.logic-home .level-${shown}`).click();
+  await page.locator('.logic-home .start-button').click();
+  await page.locator('.trail-practice').waitFor();
+}
+
+/**
+ * A full line for the board on screen: read from `data-number` / `data-wall` (as the child sees
+ * it) and solved by a small depth-first search from "1" (numbers in order, no wall crossed, the
+ * last number on the last square).
+ */
+export async function trailSolution(page) {
+  const { n, numbers, walls } = await page.locator('.trail-board').evaluate((board) => ({
+    n: Number(board.dataset.size),
+    numbers: [...board.querySelectorAll('.trail-square[data-number]')].map((b) => [
+      Number(b.dataset.square),
+      Number(b.dataset.number),
+    ]),
+    walls: [...board.querySelectorAll('.trail-wall')].map((w) => w.getAttribute('data-wall')),
+  }));
+  const numberAt = new Map(numbers);
+  const last = Math.max(...numberAt.values());
+  const blocked = new Set(walls.flatMap((w) => [w, w.split('-').reverse().join('-')]));
+  const first = numbers.find(([, number]) => number === 1)[0];
+  const line = [first];
+  const used = new Set(line);
+  const search = (want) => {
+    if (line.length === n * n) return true;
+    const at = line.at(-1);
+    const row = Math.floor(at / n);
+    const col = at % n;
+    for (const [dr, dc] of Object.values(MOVES)) {
+      const r = row + dr;
+      const c = col + dc;
+      const next = r * n + c;
+      if (r < 0 || r >= n || c < 0 || c >= n || used.has(next) || blocked.has(`${at}-${next}`))
+        continue;
+      const number = numberAt.get(next);
+      if (number !== undefined && number !== want) continue;
+      if (number === last && line.length + 1 !== n * n) continue;
+      line.push(next);
+      used.add(next);
+      if (search(number === undefined ? want : want + 1)) return true;
+      line.pop();
+      used.delete(next);
+    }
+    return false;
+  };
+  if (!search(2)) throw new Error('no line through the board on screen');
+  return line;
+}
+
+/** Draws `squares` (from the line's end) with the mouse: press, move through each, release. */
+export async function drawTrail(page, squares) {
+  const centre = async (square) => {
+    const box = await page.locator(`.trail-square[data-square="${square}"]`).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const start = await centre(squares[0]);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  for (const square of squares.slice(1)) {
+    const { x, y } = await centre(square);
+    await page.mouse.move(x, y, { steps: 3 });
+  }
+  await page.mouse.up();
+}
+
+/**
+ * A board with the demo seen; the board's 600 ms tap guard and the first puzzle's "?" balloon
+ * (3 s and its fade) run out on the clock, as for the bear path.
+ */
+async function trailBoard(page, lang, shown) {
+  await skipTrailDemo(page);
+  await home(page, lang);
+  await startTrail(page, shown);
+  await page.locator('.trail-board').waitFor();
+  await tick(page, 700);
+  await tick(page, 3_500);
+}
+
+/** The first half of a solving line drawn (8 of 16 squares on a 4 x 4 board). */
+async function halfTrail(page, lang, shown) {
+  await trailBoard(page, lang, shown);
+  const line = await trailSolution(page);
+  const half = line.slice(0, line.length / 2);
+  await drawTrail(page, half);
+  await page.locator(`.trail-square[data-end][data-square="${half.at(-1)}"]`).waitFor();
+  return line;
+}
+
+Object.assign(STATES, {
+  // A fresh device: the picture demo (reduced motion: still steps), clock paused before its end.
+  'trail1-demo': {
+    async steps(page, lang) {
+      await home(page, lang);
+      await openTopic(page, 'number-trail');
+      await tick(page, 700);
+      await pause(page);
+      await page.locator('.logic-home .start-button').click();
+      await page.locator('.trail-demo').waitFor();
+    },
+  },
+  'trail1-ready': { steps: (page, lang) => trailBoard(page, lang, 1) },
+  'trail2-ready': { steps: (page, lang) => trailBoard(page, lang, 2) },
+  'trail3-ready': { steps: (page, lang) => trailBoard(page, lang, 3) },
+  'trail4-ready': { steps: (page, lang) => trailBoard(page, lang, 4) },
+  'trail2-drawn': { steps: (page, lang) => halfTrail(page, lang, 2) },
+  // Next step after half a line: the next square glows (static ring, reduced motion).
+  'trail2-next': {
+    async steps(page, lang) {
+      await halfTrail(page, lang, 2);
+      await tick(page, 700);
+      await page.locator('.trail-next-step').click();
+      await page.locator('.trail-square[data-hint]').waitFor();
+    },
+  },
+  // Solved: the glowing line before the summary (the clock is paused so its 1.6 s cannot end it).
+  'trail2-solved': {
+    async steps(page, lang) {
+      await trailBoard(page, lang, 2);
+      const line = await trailSolution(page);
+      await pause(page);
+      await drawTrail(page, line);
+      await page.locator('.trail-practice[data-solved]').waitFor();
+    },
+  },
+  'trail1-summary': {
+    async steps(page, lang) {
+      await trailBoard(page, lang, 1);
+      await drawTrail(page, await trailSolution(page));
+      await tick(page, 2_000);
+      await page.locator('.summary').waitFor();
+      await tick(page, 3_000);
+    },
+  },
+  'in-trail3-summary': {
+    signedIn: true,
+    async steps(page, lang) {
+      await skipTrailDemo(page);
+      await signedInHome(page, lang);
+      await startTrail(page, 3);
+      await page.locator('.trail-board').waitFor();
+      await tick(page, 700);
+      await drawTrail(page, await trailSolution(page));
+      await tick(page, 2_000);
+      await savedSummary(page);
+    },
+  },
+});
+
 /** The same state with the page text at 200% (browser text-size setting). */
 function large(state) {
   return {
@@ -1204,5 +1373,7 @@ for (const id of [
   // SCRUM-335 W2c: an English lesson at 200%, and the 8-place pattern row
   'english1-lesson',
   'pattern4-ready',
+  // SCRUM-418: the 6 x 6 board with walls at 200% text
+  'trail4-ready',
 ])
   STATES[`${id}-200`] = large(STATES[id]);

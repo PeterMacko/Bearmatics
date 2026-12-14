@@ -16,7 +16,13 @@ import { extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { settle } from './equivalence/capture.mjs';
-import { initScript } from './equivalence/states.mjs';
+import {
+  drawTrail,
+  initScript,
+  skipTrailDemo,
+  startTrail,
+  trailSolution,
+} from './equivalence/states.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const demo = JSON.parse(readFileSync(join(root, 'scripts', 'about-demo.json'), 'utf8'));
@@ -32,6 +38,8 @@ const SHOTS = [
   'pexeso',
   'english',
   'wordsearch',
+  // SCRUM-418: a Number trail board (Level 2, 4 x 4 with walls) with half a line drawn.
+  'number-trail',
   'summary',
   'app-bar',
   'leaderboard',
@@ -102,6 +110,7 @@ const SUBJECT_OF = {
   'matching-pairs': 'memory',
   'pokemon-names': 'memory',
   words: 'english',
+  'number-trail': 'logic',
 };
 
 async function home(page, lang) {
@@ -205,7 +214,8 @@ async function solve(page) {
 /** How each screenshot is reached with real controls (selectors work in both languages). */
 const STEPS = {
   course: home,
-  // SCRUM-403: a subject's screen (Logic: Honey hunt, What comes next?, Word search, with ages).
+  // SCRUM-403: a subject's screen (Logic: Honey hunt, What comes next?, Word search, with ages;
+  // SCRUM-418: and Number trail).
   subject: async (page, lang) => {
     await home(page, lang);
     await openSubject(page, 'logic');
@@ -387,6 +397,20 @@ const STEPS = {
       await page.locator('.ws-cell').nth(first).click();
       await page.locator('.ws-cell').nth(last).click();
     }
+  },
+  // SCRUM-418: Number trail Level 2 (4 x 4 with walls), the picture demo already seen: the first
+  // half of a solving line drawn with the mouse (8 of 16 squares), no Next step glow.
+  'number-trail': async (page, lang) => {
+    await skipTrailDemo(page);
+    await home(page, lang);
+    await startTrail(page, 2);
+    await page.locator('.trail-board').waitFor();
+    await page.clock.runFor(4_000); // the board's 600 ms tap guard and the first "?" balloon (3 s)
+    const line = await trailSolution(page);
+    const half = line.slice(0, line.length / 2);
+    await drawTrail(page, half);
+    await page.locator(`.trail-square[data-end][data-square="${half.at(-1)}"]`).waitFor();
+    if (await page.locator('.trail-square[data-hint]').count()) throw new Error('Next step glow');
   },
   summary: async (page, lang) => {
     await home(page, lang);

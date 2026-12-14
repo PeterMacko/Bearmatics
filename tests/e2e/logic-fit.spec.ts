@@ -76,6 +76,18 @@ for (const { name, width, height } of [DEVICE.phone, DEVICE.smallPhone])
       await page.setViewportSize({ width, height });
       await openLogic(page, lang);
       await page.addStyleTag({ content: 'html{font-size:200% !important}' });
+      // QA420 P3: the menu re-measures after the text grows (it reads "contained" with the old
+      // fit for a moment): wait for the settled layout, a contained menu without page scroll or
+      // page flow, before judging it.
+      await expect
+        .poll(
+          async () => {
+            const state = await menuState(page);
+            return state.mode !== 'contained' || state.overflow <= 1;
+          },
+          { timeout: 3000 },
+        )
+        .toBe(true);
       // Menu: SCRUM-36 rule (contained = no page scroll, otherwise the page scrolls). The phone
       // keeps it contained like the other menus (QA271-02); the smallest phone uses page flow
       // at 200% text on every menu.

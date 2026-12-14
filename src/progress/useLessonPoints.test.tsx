@@ -33,7 +33,12 @@ const finished = (points: number, added: number, offer: Offer | null = null): Fi
   offer,
 });
 
-type Props = { account: Account | null; accountKnown: boolean; finishedFirstTry: number | null };
+type Props = {
+  account: Account | null;
+  accountKnown: boolean;
+  finishedFirstTry: number | null;
+  summaryShown?: boolean;
+};
 const setup = (initial: Props) => {
   const playBadge = vi.fn();
   const hook = renderHook((props: Props) => useLessonPoints({ ...props, playBadge }), {
@@ -218,6 +223,36 @@ describe('useLessonPoints', () => {
     act(() => result.current.closeOffer());
     expect(result.current.offerOpen).toBe(false);
     expect(result.current.offer).toBeNull();
+  });
+
+  it('SCRUM-417 review M1: saved before the summary shows, the fill and the offer wait for it', async () => {
+    vi.useFakeTimers();
+    const offer = { streak: 4, missed: 1, cost: 5 };
+    api.finishLesson.mockResolvedValue(finished(47, 7, offer));
+    const { result, rerender } = setup({
+      account: KID,
+      accountKnown: true,
+      finishedFirstTry: null,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => result.current.beginLesson(10));
+    // Number trail's solved moment: finished (saved) but no summary yet.
+    rerender({ account: KID, accountKnown: true, finishedFirstTry: 7, summaryShown: false });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(api.finishLesson).toHaveBeenCalledTimes(1);
+    expect(result.current.lessonSave?.state).toBe('saved');
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    // The bar still shows the total from before (no jump to 47), no offer over the board.
+    expect(result.current.shownFrame?.points).toBe(40);
+    expect(result.current.offerOpen).toBe(false);
+    rerender({ account: KID, accountKnown: true, finishedFirstTry: 7, summaryShown: true });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.shownFrame?.points).toBe(47);
+    await act(() => vi.advanceTimersByTimeAsync(899));
+    expect(result.current.offerOpen).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(result.current.offerOpen).toBe(true);
+    expect(api.finishLesson).toHaveBeenCalledTimes(1);
   });
 
   it('warming ends after 1.6 s', () => {

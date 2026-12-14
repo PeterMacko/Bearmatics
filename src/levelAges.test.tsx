@@ -3,6 +3,7 @@ import { MATH_LEVELS, SMALL_MATH_LEVELS } from './courses';
 import { ENGLISH_LEVELS } from './english/levels';
 import { LEVEL_AGES, MAX_AGE, MIN_AGE, ageRange, topicAges } from './levelAges';
 import { LOGIC_LEVELS } from './logic/bearPath';
+import { TRAIL_LEVELS } from './logic/numberTrail';
 import { PATTERN_LEVELS } from './logic/patterns';
 import { PEXESO_LEVELS } from './logic/pexeso';
 import { topicGame, TOPICS } from './menuTree';
@@ -15,7 +16,7 @@ import { SEARCH_LEVELS } from './wordsearch/grid';
 const MENU_LEVELS: Record<Course, readonly number[]> = {
   small: SMALL_MATH_LEVELS.map((l) => l.shown),
   math: MATH_LEVELS.map((l) => l.shown),
-  logic: [...LOGIC_LEVELS, ...PATTERN_LEVELS, ...PEXESO_LEVELS],
+  logic: [...LOGIC_LEVELS, ...PATTERN_LEVELS, ...PEXESO_LEVELS, ...TRAIL_LEVELS],
   english: ENGLISH_LEVELS,
   wordsearch: SEARCH_LEVELS,
 };
@@ -23,9 +24,10 @@ const menu = Object.entries(MENU_LEVELS).flatMap(([course, levels]) =>
   levels.map((level) => ({ course, level, game: topicGame(course as Course, level) })),
 );
 
-// SCRUM-324: 24 with Logic 6-8 (Pexeso); SCRUM-395: 26 with English 4-5 (Pokémon names).
-test('all 26 menu levels have exactly one age row, from <= to, both within 5-9', () => {
-  expect(menu).toHaveLength(26);
+// SCRUM-324: 24 with Logic 6-8 (Pexeso); SCRUM-395: 26 with English 4-5 (Pokémon names);
+// SCRUM-413: 30 with Logic 9-12 (Number trail).
+test('all 30 menu levels have exactly one age row, from <= to, both within 5-9', () => {
+  expect(menu).toHaveLength(30);
   for (const { course, level, game } of menu) {
     expect(game, `${course} ${level}`).toBeDefined();
     const rows = LEVEL_AGES.filter((r) => r.topic === game!.topic && r.shown === game!.shown);
@@ -40,7 +42,7 @@ test('all 26 menu levels have exactly one age row, from <= to, both within 5-9',
   expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
 });
 
-test('the table is the approved one (Jira SCRUM-308/324/395), keyed by topic (SCRUM-403)', () => {
+test('the table is the approved one (Jira SCRUM-308/324/395/413), keyed by topic (SCRUM-403)', () => {
   const text = LEVEL_AGES.map((r) => `${r.topic} ${r.shown}: ${r.from}-${r.to}`);
   expect(text).toEqual([
     'small-maths 1: 5-6',
@@ -61,6 +63,10 @@ test('the table is the approved one (Jira SCRUM-308/324/395), keyed by topic (SC
     'word-search 1: 5-9',
     'word-search 2: 7-9',
     'word-search 3: 8-9',
+    'number-trail 1: 5-6',
+    'number-trail 2: 5-7',
+    'number-trail 3: 5-8',
+    'number-trail 4: 6-9',
     'matching-pairs 1: 5-9',
     'matching-pairs 2: 5-9',
     'matching-pairs 3: 5-9',
@@ -73,15 +79,16 @@ test('the table is the approved one (Jira SCRUM-308/324/395), keyed by topic (SC
 });
 
 // SCRUM-395: English 4 (5-7) adds one game at ages 5, 6, 7; English 5 (5-8) one at 5, 6, 7, 8:
-// 14+2, 16+2, 17+2, 17+1, 14+0.
-test('games per age: 5 -> 16, 6 -> 18, 7 -> 19, 8 -> 18, 9 -> 14 (SCRUM-324: +3 Pexeso each; SCRUM-395: + English 4-5)', () => {
+// 14+2, 16+2, 17+2, 17+1, 14+0. SCRUM-413: Number trail 1 (5-6), 2 (5-7), 3 (5-8), 4 (6-9) add
+// 3, 4, 3, 2, 1.
+test('games per age: 5 -> 19, 6 -> 22, 7 -> 22, 8 -> 20, 9 -> 15 (SCRUM-324: +3 Pexeso each; SCRUM-395: + English 4-5; SCRUM-413: + Number trail)', () => {
   const perAge = Object.fromEntries(
     [5, 6, 7, 8, 9].map((age) => [
       age,
       LEVEL_AGES.filter((r) => r.from <= age && age <= r.to).length,
     ]),
   );
-  expect(perAge).toEqual({ 5: 16, 6: 18, 7: 19, 8: 18, 9: 14 });
+  expect(perAge).toEqual({ 5: 19, 6: 22, 7: 22, 8: 20, 9: 15 });
 });
 
 test('ageRange looks a game up by topic and level as shown', () => {
@@ -96,6 +103,8 @@ test('ageRange looks a game up by topic and level as shown', () => {
   expect(ageRange('honey-hunt', 0)).toBeUndefined();
   expect(ageRange('matching-pairs', 3)).toEqual({ from: 5, to: 9 });
   expect(ageRange('matching-pairs', 4)).toBeUndefined();
+  expect(ageRange('number-trail', 4)).toEqual({ from: 6, to: 9 });
+  expect(ageRange('number-trail', 5)).toBeUndefined();
 });
 
 // SCRUM-403: the tree table's "Ages" column = from-to of the topic's levels.
@@ -107,6 +116,7 @@ test('topic ages: the youngest to the oldest age of the topic', () => {
     'honey-hunt': { from: 5, to: 9 },
     'what-comes-next': { from: 5, to: 8 },
     'word-search': { from: 5, to: 9 },
+    'number-trail': { from: 5, to: 9 },
     'matching-pairs': { from: 5, to: 9 },
     'pokemon-names': { from: 5, to: 8 },
     words: { from: 5, to: 9 },

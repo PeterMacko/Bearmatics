@@ -30,6 +30,12 @@ const COURSES = [
     levels: 3,
   },
   { slug: 'logic/word-search', name: { en: 'Word search', sk: 'Osemsmerovka' }, levels: 3 },
+  // SCRUM-417 review I4: Number trail (Logic levels 1-4) like the other topics.
+  {
+    slug: 'logic/number-trail',
+    name: { en: 'Number trail', sk: 'Číselná cestička' },
+    levels: 4,
+  },
   { slug: 'memory/matching-pairs', name: { en: 'Matching pairs', sk: 'Pexeso' }, levels: 3 },
   { slug: 'memory/pokemon-names', name: { en: 'Pokémon names', sk: 'Mená Pokémonov' }, levels: 2 },
   { slug: 'english/words', name: { en: 'Words', sk: 'Slovíčka' }, levels: 3 },

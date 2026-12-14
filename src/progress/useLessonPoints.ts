@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
 import type { Offer } from './api';
@@ -21,11 +21,18 @@ export function useLessonPoints({
   account,
   accountKnown,
   finishedFirstTry,
+  summaryShown = finishedFirstTry !== null,
   playBadge,
 }: {
   account: Account | null;
   accountKnown: boolean;
   finishedFirstTry: number | null;
+  /**
+   * The summary is on screen (default: as soon as the lesson is finished). SCRUM-417 review M1:
+   * Number trail saves at solve time and shows its summary 1.6 s later; the points fill, the
+   * badge chime and the unlock offer wait for the summary.
+   */
+  summaryShown?: boolean;
   playBadge: () => void;
 }) {
   const { points, streak, showProgress, playDayNow } = useProgress(account);
@@ -61,12 +68,16 @@ export function useLessonPoints({
     streakAtStart.current = streak ? streak.streak : null;
     save.beginLesson(lessonSize, place, kind);
   };
+  useEffect(() => {
+    if (summaryShown) summaryShownAt.current = Date.now();
+  }, [summaryShown]);
   const { newBadge, animationRun, animated } = useSummaryAnimation(
     lessonSave,
     summaryShownAt,
     playBadge,
+    summaryShown,
   );
-  useOfferOpening(offer, lessonSave, setOfferOpen);
+  useOfferOpening(offer, summaryShown ? lessonSave : null, setOfferOpen);
   /** SCRUM-202: the multiplier the next play of a level gets; null when signed out. */
   const nextMultiplier = (place: TopicGame): Multiplier | null => {
     if (!account) return null;

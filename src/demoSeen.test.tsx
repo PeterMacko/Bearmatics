@@ -46,6 +46,7 @@ describe('show-once helper (any demo)', () => {
     expect(DEMO_KEYS).toEqual({
       'bear-path': 'bearmatics-logic-demo-seen',
       patterns: 'bearmatics-pattern-demo-seen',
+      'number-trail': 'bearmatics-trail-demo-seen', // SCRUM-417
     });
   });
 });

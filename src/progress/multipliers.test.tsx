@@ -8,6 +8,26 @@ import {
 } from './multipliers';
 import { PLAYS_KEY, addPlay, dayShift, playDay, playsAccountKey, playsToday } from './playCounts';
 
+// SCRUM-413 (AC6): Number trail, one puzzle per lesson saved as size 5 (levels 1-2) or 10
+// (levels 3-4); 3 / 5 after Next step. Plays 1-5 of one level on one day: x1 x1 x1/2 x1/2 x1/4.
+describe('Number trail points per play of the day (SCRUM-413)', () => {
+  it.each([
+    [1, 5, [5, 5, 3, 3, 2], [3, 3, 2, 2, 1]],
+    [2, 5, [5, 5, 3, 3, 2], [3, 3, 2, 2, 1]],
+    [3, 10, [10, 10, 5, 5, 3], [5, 5, 3, 3, 2]],
+    [4, 10, [10, 10, 5, 5, 3], [5, 5, 3, 3, 2]],
+  ] as const)('level %i (size %i)', (level, size, unhelped, helped) => {
+    const plays = [1, 2, 3, 4, 5];
+    expect(plays.map((play) => multiplierFor('number-trail', level, play))).toEqual([
+      1, 1, 0.5, 0.5, 0.25,
+    ]);
+    const points = (firstTry: number) =>
+      plays.map((play) => multipliedPoints(firstTry, multiplierFor('number-trail', level, play)));
+    expect(points(size)).toEqual(unhelped);
+    expect(points(Math.ceil(size / 2))).toEqual(helped);
+  });
+});
+
 describe('multiplier rows (SCRUM-202)', () => {
   const rows: MultiplierRow[] = [
     { topic: 'add-subtract', levels: [2, 4], plays: [2, 3], multiplier: 0.5 },
@@ -37,6 +57,7 @@ describe('multiplier rows (SCRUM-202)', () => {
       ['words', [1, 2]],
       ['pokemon-names', [1]], // SCRUM-395: 2 names
       ['matching-pairs', [1, 2, 3]], // SCRUM-324: repeat penalty only
+      ['number-trail', [1, 2, 3, 4]], // SCRUM-413: repeat penalty only
     ] as const;
     for (const [topic, levels] of easy)
       for (const level of levels)
@@ -60,7 +81,8 @@ describe('multiplier rows (SCRUM-202)', () => {
         `${topic} ${level}`,
       ).toEqual([1.5, 1, 1, 1, 1, 1, 1]);
     // SCRUM-403: old Maths 4-7 is now two rows (Add & subtract 4-5, Multiply & divide 1-2).
-    expect(MULTIPLIER_ROWS).toHaveLength(15);
+    // SCRUM-413: + the two Number trail repeat rows.
+    expect(MULTIPLIER_ROWS).toHaveLength(17);
   });
   it('levels outside the table stay x1', () => {
     expect(multiplierFor('small-maths', 4, 9)).toBe(1);
@@ -68,6 +90,7 @@ describe('multiplier rows (SCRUM-202)', () => {
     expect(multiplierFor('multiply-divide', 3, 1)).toBe(1);
     expect(multiplierFor('words', 4, 1)).toBe(1);
     expect(multiplierFor('matching-pairs', 4, 5)).toBe(1);
+    expect(multiplierFor('number-trail', 5, 5)).toBe(1);
   });
   // SCRUM-262/241: Honey hunt, What comes next? and Word search have no row: always x1.
   it('Honey hunt, What comes next? and Word search: always x1', () => {

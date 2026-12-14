@@ -9,6 +9,7 @@ export type Topic =
   | 'honey-hunt'
   | 'what-comes-next'
   | 'word-search'
+  | 'number-trail'
   | 'matching-pairs'
   | 'pokemon-names'
   | 'words';
@@ -20,6 +21,7 @@ export const SUBJECT_OF: Record<Topic, Subject> = {
   'honey-hunt': 'logic',
   'what-comes-next': 'logic',
   'word-search': 'logic',
+  'number-trail': 'logic',
   'matching-pairs': 'memory',
   'pokemon-names': 'memory',
   words: 'english',

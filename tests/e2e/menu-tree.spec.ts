@@ -78,6 +78,18 @@ const TOPICS: Record<Subject, { id: Topic; en: string; sk: string; levels: [stri
           ['', ''],
         ],
       },
+      // SCRUM-413: Number trail, Logic's 4th topic.
+      {
+        id: 'number-trail',
+        en: 'Number trail',
+        sk: 'Číselná cestička',
+        levels: [
+          ['4×4', '4×4'],
+          ['4×4 with walls', '4×4 so stenami'],
+          ['6×6', '6×6'],
+          ['6×6 with walls', '6×6 so stenami'],
+        ],
+      },
     ],
     memory: [
       {
@@ -119,6 +131,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('bearmatics-logic-demo-seen', '1');
     localStorage.setItem('bearmatics-pattern-demo-seen', '1');
+    localStorage.setItem('bearmatics-trail-demo-seen', '1');
   });
   await page.route('**/api/**', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"account":null,"available":false}' }),
@@ -242,6 +255,12 @@ const GAMES: Record<Subject, Game[]> = {
       check: (p: Page) =>
         expect(p.locator('.wordsearch-practice')).toHaveAttribute('data-level', String(level)),
     })),
+    ...[1, 2, 3, 4].map((level) => ({
+      topic: 'number-trail' as const,
+      level,
+      check: (p: Page) =>
+        expect(p.locator('.trail-practice')).toHaveAttribute('data-level', String(level + 8)),
+    })),
   ],
   memory: [
     ...[1, 2, 3].map((level) => ({
@@ -298,6 +317,10 @@ const ENGINE: Record<string, string> = {
   'word-search 1': 'wordsearch:1',
   'word-search 2': 'wordsearch:2',
   'word-search 3': 'wordsearch:3',
+  'number-trail 1': 'logic:9',
+  'number-trail 2': 'logic:10',
+  'number-trail 3': 'logic:11',
+  'number-trail 4': 'logic:12',
   'matching-pairs 1': 'logic:6',
   'matching-pairs 2': 'logic:7',
   'matching-pairs 3': 'logic:8',
@@ -309,9 +332,9 @@ const ENGINE: Record<string, string> = {
 };
 
 test.describe('AC3: every game starts from its new place into the right engine', () => {
-  test('the engine table has the 26 games', () => {
-    expect(Object.keys(ENGINE)).toHaveLength(26);
-    expect(new Set(Object.values(ENGINE)).size).toBe(26);
+  test('the engine table has the 30 games (SCRUM-413: + Number trail 1-4)', () => {
+    expect(Object.keys(ENGINE)).toHaveLength(30);
+    expect(new Set(Object.values(ENGINE)).size).toBe(30);
   });
   for (const subject of SUBJECT_IDS)
     test(`${subject}: ${GAMES[subject].length} games`, async ({ page }) => {
@@ -328,6 +351,10 @@ test.describe('AC3: every game starts from its new place into the right engine',
           // Cards choice on all 3 levels, no exercise-count choice (today's Logic 6-8).
           await expect(cards, where).toBeVisible();
           await expect(counts, where).toHaveCount(0);
+        } else if (game.topic === 'number-trail') {
+          // SCRUM-413: one puzzle per lesson, no count and no Cards choice.
+          await expect(cards, where).toHaveCount(0);
+          await expect(counts, where).toHaveCount(0);
         } else {
           await expect(cards, where).toHaveCount(0);
           await expect(counts, where).toHaveCount(3);
@@ -340,7 +367,14 @@ test.describe('AC3: every game starts from its new place into the right engine',
           ENGINE[where],
         );
         await game.check(page);
-        if (game.topic !== 'matching-pairs')
+        // The progress bar's max: exercises; Number trail counts its squares (SCRUM-417 review I4:
+        // 16 on the 4x4 boards of levels 1-2, 36 on the 6x6 boards of levels 3-4).
+        if (game.topic === 'number-trail')
+          await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
+            'max',
+            game.level <= 2 ? '16' : '36',
+          );
+        else if (game.topic !== 'matching-pairs')
           await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
             'max',
             '5',

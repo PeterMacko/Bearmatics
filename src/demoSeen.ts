@@ -7,6 +7,8 @@
 export const DEMO_KEYS = {
   'bear-path': 'bearmatics-logic-demo-seen',
   patterns: 'bearmatics-pattern-demo-seen',
+  // SCRUM-417: the Number trail demo (a finger draws the line).
+  'number-trail': 'bearmatics-trail-demo-seen',
 } as const;
 
 export type DemoName = keyof typeof DEMO_KEYS;

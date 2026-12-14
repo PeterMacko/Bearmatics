@@ -53,8 +53,8 @@ function subjectShares(counts: Map<string, number>) {
 }
 
 describe('games per age (SCRUM-308 table, SCRUM-403 tree)', () => {
-  it('pins the pool sizes 16 / 18 / 19 / 18 / 14; every subject has a game at every age', () => {
-    expect(AGES.map((age) => gamesForAge(age).length)).toEqual([16, 18, 19, 18, 14]);
+  it('pins the pool sizes 19 / 22 / 22 / 20 / 15 (SCRUM-413: + Number trail); every subject has a game at every age', () => {
+    expect(AGES.map((age) => gamesForAge(age).length)).toEqual([19, 22, 22, 20, 15]);
     expect([MIN_AGE, MAX_AGE]).toEqual([5, 9]);
     const per = (age: number) => {
       const out: Partial<Record<Subject, number>> = {};
@@ -65,12 +65,18 @@ describe('games per age (SCRUM-308 table, SCRUM-403 tree)', () => {
       return out;
     };
     expect(AGES.map(per)).toEqual([
-      { maths: 3, logic: 6, memory: 5, english: 2 },
-      { maths: 5, logic: 6, memory: 5, english: 2 },
-      { maths: 6, logic: 6, memory: 5, english: 2 },
-      { maths: 6, logic: 5, memory: 4, english: 3 },
-      { maths: 4, logic: 4, memory: 3, english: 3 },
+      { maths: 3, logic: 9, memory: 5, english: 2 },
+      { maths: 5, logic: 10, memory: 5, english: 2 },
+      { maths: 6, logic: 9, memory: 5, english: 2 },
+      { maths: 6, logic: 7, memory: 4, english: 3 },
+      { maths: 4, logic: 5, memory: 3, english: 3 },
     ]);
+    // SCRUM-413: Bear picks offers the Number trail levels only at their ages.
+    const trail = (age: number) =>
+      gamesForAge(age)
+        .filter((g) => g.topic === 'number-trail')
+        .map((g) => g.shown);
+    expect(AGES.map(trail)).toEqual([[1, 2, 3], [1, 2, 3, 4], [2, 3, 4], [3, 4], [4]]);
     // SCRUM-395: Bear picks offers the Pokémon names levels only at their ages.
     const names = (age: number) =>
       gamesForAge(age)
@@ -83,15 +89,16 @@ describe('games per age (SCRUM-308 table, SCRUM-403 tree)', () => {
 // SCRUM-403 A.4: a subject, then a topic, then a level, each with equal chance. Exact shares by
 // enumeration (fractions, not sampling).
 describe('exact shares: subject, then topic, then level', () => {
-  it('age 7 per topic: Words 1/4; Honey hunt, What comes next?, Word search 1/12; Small maths, Add & subtract, Matching pairs, Pokémon names 1/8', () => {
+  it('age 7 per topic: Words 1/4; Honey hunt, What comes next?, Word search, Number trail 1/16; Small maths, Add & subtract, Matching pairs, Pokémon names 1/8', () => {
     const counts = exactCounts(7);
     expect(topicShares(counts)).toEqual({
       'small-maths': '1/8',
       'add-subtract': '1/8',
       'multiply-divide': '0',
-      'honey-hunt': '1/12',
-      'what-comes-next': '1/12',
-      'word-search': '1/12',
+      'honey-hunt': '1/16',
+      'what-comes-next': '1/16',
+      'word-search': '1/16',
+      'number-trail': '1/16',
       'matching-pairs': '1/8',
       'pokemon-names': '1/8',
       words: '1/4',
@@ -109,9 +116,10 @@ describe('exact shares: subject, then topic, then level', () => {
         'small-maths': '1/4',
         'add-subtract': '0',
         'multiply-divide': '0',
-        'honey-hunt': '1/12',
-        'what-comes-next': '1/12',
-        'word-search': '1/12',
+        'honey-hunt': '1/16',
+        'what-comes-next': '1/16',
+        'word-search': '1/16',
+        'number-trail': '1/16',
         'matching-pairs': '1/8',
         'pokemon-names': '1/8',
         words: '1/4',
@@ -120,9 +128,10 @@ describe('exact shares: subject, then topic, then level', () => {
         'small-maths': '1/8',
         'add-subtract': '1/8',
         'multiply-divide': '0',
-        'honey-hunt': '1/12',
-        'what-comes-next': '1/12',
-        'word-search': '1/12',
+        'honey-hunt': '1/16',
+        'what-comes-next': '1/16',
+        'word-search': '1/16',
+        'number-trail': '1/16',
         'matching-pairs': '1/8',
         'pokemon-names': '1/8',
         words: '1/4',
@@ -131,9 +140,10 @@ describe('exact shares: subject, then topic, then level', () => {
         'small-maths': '0',
         'add-subtract': '1/8',
         'multiply-divide': '1/8',
-        'honey-hunt': '1/12',
-        'what-comes-next': '1/12',
-        'word-search': '1/12',
+        'honey-hunt': '1/16',
+        'what-comes-next': '1/16',
+        'word-search': '1/16',
+        'number-trail': '1/16',
         'matching-pairs': '1/8',
         'pokemon-names': '1/8',
         words: '1/4',
@@ -142,9 +152,10 @@ describe('exact shares: subject, then topic, then level', () => {
         'small-maths': '0',
         'add-subtract': '1/8',
         'multiply-divide': '1/8',
-        'honey-hunt': '1/8',
+        'honey-hunt': '1/12',
         'what-comes-next': '0',
-        'word-search': '1/8',
+        'word-search': '1/12',
+        'number-trail': '1/12',
         'matching-pairs': '1/4',
         'pokemon-names': '0',
         words: '1/4',
@@ -163,20 +174,27 @@ describe('exact shares: subject, then topic, then level', () => {
   });
 
   it('excluding the only game of a topic: that topic gets nothing, its subject keeps 1/4', () => {
-    // Age 5: Word search has only level 1. Turned down -> Honey hunt and What comes next? 1/8 each.
+    // Age 5: Word search has only level 1. Turned down -> Honey hunt, What comes next? and
+    // Number trail 1/12 each.
     const five = topicShares(exactCounts(5, [{ topic: 'word-search', shown: 1 }]));
     expect(five).toMatchObject({
-      'honey-hunt': '1/8',
-      'what-comes-next': '1/8',
+      'honey-hunt': '1/12',
+      'what-comes-next': '1/12',
+      'number-trail': '1/12',
       'word-search': '0',
       'small-maths': '1/4',
       'matching-pairs': '1/8',
       'pokemon-names': '1/8',
       words: '1/4',
     });
-    // Age 9: Honey hunt has only level 2; Logic's other topic (Word search) gets Logic's whole 1/4.
+    // Age 9: Honey hunt has only level 2; Logic's other topics (Word search, Number trail) share
+    // Logic's 1/4.
     const nine = exactCounts(9, [{ topic: 'honey-hunt', shown: 2 }]);
-    expect(topicShares(nine)).toMatchObject({ 'honey-hunt': '0', 'word-search': '1/4' });
+    expect(topicShares(nine)).toMatchObject({
+      'honey-hunt': '0',
+      'word-search': '1/8',
+      'number-trail': '1/8',
+    });
     expect(subjectShares(nine)).toEqual({
       maths: '1/4',
       logic: '1/4',
@@ -199,9 +217,10 @@ describe('exact shares: subject, then topic, then level', () => {
     });
     expect(topicShares(counts)).toMatchObject({
       'small-maths': '1/3',
-      'honey-hunt': '1/9',
-      'what-comes-next': '1/9',
-      'word-search': '1/9',
+      'honey-hunt': '1/12',
+      'what-comes-next': '1/12',
+      'word-search': '1/12',
+      'number-trail': '1/12',
       'matching-pairs': '1/6',
       'pokemon-names': '1/6',
     });

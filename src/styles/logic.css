@@ -246,7 +246,8 @@
   width: 26px;
   height: 26px;
 }
-.logic-practice button[aria-disabled='true'] {
+.logic-practice button[aria-disabled='true'],
+.trail-actions button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.45;
 }
@@ -294,13 +295,17 @@
   padding: 0;
   text-align: center;
 }
-.logic-actions {
-  grid-area: actions;
+/* The action row, shared with Number trail (its column has no grid areas). */
+.logic-actions,
+.trail-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   width: 100%;
+}
+.logic-actions {
+  grid-area: actions;
 }
 .logic-actions > button {
   flex: 1 1 auto;

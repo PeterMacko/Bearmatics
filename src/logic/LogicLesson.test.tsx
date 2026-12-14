@@ -56,27 +56,28 @@ function go() {
   advance(STEP_MS * 7 + BACK_MS + 200);
 }
 
-test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, What comes next?, Word search', () => {
+test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, What comes next?, Word search, Number trail', () => {
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
   // SCRUM-403: the subjects; SCRUM-368: "Games for two" (not a subject) is the last card.
   expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
   expect(button('Logic')).toHaveAccessibleDescription(
-    'Plan the way, find what comes next, find hidden words',
+    'Plan the way, find what comes next, find hidden words, draw a trail',
   );
   expect(document.querySelector('.subject-logic .course-icon svg')).not.toBeNull();
   openSubject('logic', 'en');
   expect(heading()).toHaveTextContent('What shall we try?');
   expect(
     [...document.querySelectorAll('.course-title')].map((e) => e.firstChild!.textContent),
-  ).toEqual(['Honey hunt', 'What comes next?', 'Word search']);
+  ).toEqual(['Honey hunt', 'What comes next?', 'Word search', 'Number trail']);
+  expect(document.querySelector('.topic-number-trail .course-icon svg')).not.toBeNull();
   expect(document.querySelector('.topic-honey-hunt .course-icon svg')).not.toBeNull();
   fireEvent.click(button('Back'));
   fireEvent.click(button('Settings'));
   fireEvent.click(button('Slovenčina'));
   fireEvent.click(button('Zavrieť nastavenia'));
   expect(button('Logika')).toHaveAccessibleDescription(
-    'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová',
+    'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli cestičku',
   );
 });
 

@@ -41,8 +41,11 @@ const rngAlways = (page: Page, value: number) =>
   page.addInitScript((v) => {
     Math.random = () => v;
   }, value);
-/** SCRUM-324: any game but Pexeso (Matching pairs has no exercise count on this screen). */
-const NOT_PEXESO = /^(?!Matching pairs\|)/;
+/**
+ * SCRUM-324: any game but Pexeso (Matching pairs has no exercise count on this screen);
+ * SCRUM-413: nor Number trail (one puzzle per lesson, no count either).
+ */
+const NOT_PEXESO = /^(?!Matching pairs\||Number trail\|)/;
 /** SCRUM-403: a Maths-engine game (the screen names the topic; age 9: Add & subtract 4-5, Multiply & divide 1-2). */
 const MATHS = /^(Add & subtract|Multiply & divide)\|/;
 

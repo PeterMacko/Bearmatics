@@ -426,7 +426,7 @@
    grid areas here are more specific. */
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
   .compact-practice .pattern-play {
-    margin-left: 110px;
+    margin-left: var(--compact-side-clear);
     margin-top: 0;
     grid-template-columns: minmax(0, 1fr) minmax(120px, max-content);
     grid-template-areas:
