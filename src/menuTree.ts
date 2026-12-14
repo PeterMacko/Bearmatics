@@ -172,10 +172,7 @@ export const MENU_TREE: readonly TreeSubject[] = [
 /** Every topic of the tree with its games, in tree order. */
 export const TREE_TOPICS: readonly TreeTopic[] = MENU_TREE.flatMap((s) => s.topics);
 
-/**
- * SCRUM-413: topics with one game per lesson (no exercise-count choice, also in Bear picks):
- * Matching pairs and Number trail. Tree order; callers only ask `includes`.
- */
+/** SCRUM-413: the topics flagged `oneGame`, in tree order (callers only ask `includes`). */
 export const ONE_GAME_TOPICS: readonly Topic[] = TREE_TOPICS.filter((t) => t.oneGame).map(
   (t) => t.id,
 );

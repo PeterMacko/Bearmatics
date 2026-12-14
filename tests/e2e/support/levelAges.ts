@@ -4,9 +4,9 @@ import { backHome, openTopic, type Topic } from './course';
 // SCRUM-308 age badges: layout and overlap checks shared by the signed-out and signed-in specs.
 
 /**
- * Ages per topic menu and level as shown (the approved table in src/levelAges.ts). SCRUM-403:
- * the 26 levels of today's 5 course menus, now in the 9 topic menus (same ages, same order);
- * SCRUM-413: + Number trail 1-4 (30 levels, 10 menus).
+ * Ages per topic menu and level as shown (the approved ages, set per level in src/menuTree.ts).
+ * SCRUM-403: the 26 levels of today's 5 course menus, now in the 9 topic menus (same ages, same
+ * order); SCRUM-413: + Number trail 1-4 (30 levels, 10 menus).
  */
 export const AGES: Record<Topic, string[]> = {
   'small-maths': ['5–6', '5–7', '5–7'],
