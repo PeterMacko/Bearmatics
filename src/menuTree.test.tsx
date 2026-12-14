@@ -5,6 +5,7 @@ import {
   ALL_GAMES,
   courseGame,
   MENU_TREE,
+  ONE_GAME_TOPICS,
   SUBJECTS,
   subjectOf,
   subjectTopics,
@@ -98,6 +99,11 @@ describe('the menu tree (SCRUM-403)', () => {
     ]);
     expect(subjectTopics('memory')).toEqual(['matching-pairs', 'pokemon-names']);
     expect(subjectTopics('english')).toEqual(['words']);
+  });
+
+  // SCRUM-424: moved from the SCRUM-423 pin; order is not observable (callers ask `includes`).
+  test('one-game topics: Matching pairs and Number trail (SCRUM-413), as a set', () => {
+    expect(new Set(ONE_GAME_TOPICS)).toEqual(new Set(['matching-pairs', 'number-trail']));
   });
 
   test("topic ages = from-to of the topic's levels in the age table", () => {
