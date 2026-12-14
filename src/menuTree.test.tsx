@@ -131,7 +131,10 @@ describe('the menu tree copy (SCRUM-403, approved verbatim)', () => {
     expect(t.subjectChoose).toBe('What shall we try?');
     expect(t.subjects).toEqual({
       maths: { name: 'Maths', line: 'Count, add, subtract, multiply and divide' },
-      logic: { name: 'Logic', line: 'Plan the way, find what comes next, find hidden words' },
+      logic: {
+        name: 'Logic',
+        line: 'Plan the way, find what comes next, find hidden words, draw a number trail',
+      },
       memory: { name: 'Memory', line: 'Find the pairs, remember the names' },
       english: { name: 'English', line: 'Listen to English words and learn them' },
     });
@@ -168,7 +171,7 @@ describe('the menu tree copy (SCRUM-403, approved verbatim)', () => {
       maths: { name: 'Matematika', line: 'Počítaj, sčítaj, odčítaj, násob a deľ' },
       logic: {
         name: 'Logika',
-        line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová',
+        line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli číselnú cestičku',
       },
       memory: { name: 'Pamäť', line: 'Nájdi dvojice, zapamätaj si mená' },
       english: { name: 'Angličtina', line: 'Počúvaj anglické slová a nauč sa ich' },

@@ -33,7 +33,7 @@ export const menuTreeCopy = {
         maths: { name: mathsCopy.en.mathCourse, line: 'Count, add, subtract, multiply and divide' },
         logic: {
           name: logicCopy.en.logicCourse,
-          line: 'Plan the way, find what comes next, find hidden words',
+          line: 'Plan the way, find what comes next, find hidden words, draw a number trail',
         },
         memory: { name: 'Memory', line: 'Find the pairs, remember the names' },
         english: { name: englishCopy.en.englishCourse, line: englishCopy.en.englishCourseDetail },
@@ -71,7 +71,7 @@ export const menuTreeCopy = {
         maths: { name: mathsCopy.sk.mathCourse, line: 'Počítaj, sčítaj, odčítaj, násob a deľ' },
         logic: {
           name: logicCopy.sk.logicCourse,
-          line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová',
+          line: 'Naplánuj cestu, nájdi, čo príde ďalej, hľadaj skryté slová, kresli číselnú cestičku',
         },
         memory: { name: 'Pamäť', line: 'Nájdi dvojice, zapamätaj si mená' },
         english: { name: englishCopy.sk.englishCourse, line: englishCopy.sk.englishCourseDetail },
