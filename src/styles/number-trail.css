@@ -153,13 +153,14 @@
   border: 3px solid var(--trail-coral);
 }
 /* Next step: the square to go to glows (a static ring and a soft pulse; reduced motion: the
-   ring only). */
+   ring only). Review I1: the ring is the Next step button's blue (>= 3:1 against the page and
+   an empty square, styles/trailCss.test.tsx) and dashed, a cue that is not colour alone. */
 .trail-square[data-hint] {
   background: #fff3b8;
 }
 .trail-square[data-hint]::after {
   inset: -5px;
-  border: 4px solid #f2b705;
+  border: 4px dashed var(--blue);
   box-shadow: 0 0 0 3px #fffdf8;
   animation: trail-hint 1.2s ease-in-out infinite alternate;
 }
