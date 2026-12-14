@@ -21,7 +21,8 @@ import { SETTLE_WAIT_MS } from './support/timing';
 // SCRUM-413 / SCRUM-417: Number trail (Logic topic, levels 1-4 = Logic 9-12): the menu (AC1),
 // drawing by finger, mouse and keys (AC4, AC7), no page scroll while drawing, Next step (AC6),
 // reduced motion (AC8), the demo once per device, and the fit at the defined devices (AC5).
-// Negative controls for the layout checks: TRAIL_NEGATIVE=small|scroll|touch (injected CSS).
+// Negative controls (injected CSS): TRAIL_NEGATIVE=small|scroll|touch for the layout checks,
+// TRAIL_NEGATIVE=motion for the reduced-motion check.
 
 const NEGATIVE = process.env.TRAIL_NEGATIVE ?? '';
 const NICK = 'Abcdefghijkl'; // 12 characters (the widest app bar)
@@ -37,6 +38,12 @@ async function injectNegative(page: Page) {
   if (NEGATIVE === 'touch')
     await page.addStyleTag({
       content: '.trail-board, .trail-square { touch-action: auto !important; }',
+    });
+  // Review I4: an animation that ignores reduced motion; the reduced-motion test must fail.
+  if (NEGATIVE === 'motion')
+    await page.addStyleTag({
+      content:
+        '@media (prefers-reduced-motion: reduce) { .trail-square[data-hint]::after, .trail-board[data-solved] .trail-line { animation: trail-hint 1.2s ease-in-out infinite alternate !important; } }',
     });
 }
 
@@ -167,32 +174,40 @@ test.describe('drawing', () => {
     await expect(summary(page)).toBeVisible({ timeout: 5000 });
   });
 
-  test('Next step trims a wrong detour and the glowing square leads to a finished board', async ({
+  test('Next step trims a known dead end and the glowing square leads to a finished board', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/en/');
-    await startTrail(page, 4);
+    await startTrail(page, 2);
     const puzzle = await readPuzzle(page);
-    const right = await solutionOnScreen(page);
-    // Wander: always take an allowed neighbour that is NOT the solver's next square, 8 times.
-    let line = [puzzle.clues[0]];
-    for (let k = 0; k < 8; k++) {
-      const end = line[line.length - 1];
-      const n = puzzle.size;
-      const options = [end - n, end + n, end % n ? end - 1 : -1, (end + 1) % n ? end + 1 : -1]
-        .filter((s) => s >= 0 && s < n * n && canStep(puzzle, line, s))
-        .filter((s) => s !== right[line.length]);
-      if (options.length === 0) break;
-      const { x, y } = await squareCentre(page, options[0]);
-      await page.mouse.click(x, y);
-      line = [...line, options[0]];
+    // Review I4: a known dead end. The shortest allowed line (at least 3 squares) from the "1"
+    // that the solver cannot finish (4x4: the search is quick).
+    const n = puzzle.size;
+    const steps = (s: number) =>
+      [s - n, s + n, s % n ? s - 1 : -1, (s + 1) % n ? s + 1 : -1].filter(
+        (t) => t >= 0 && t < n * n,
+      );
+    let line: number[] | null = null;
+    const queue: number[][] = [[puzzle.clues[0]]];
+    while (queue.length > 0 && !line) {
+      const now = queue.shift()!;
+      if (now.length >= 3 && solveTrail(puzzle, now) === null) line = now;
+      else if (now.length < 9)
+        for (const t of steps(now[now.length - 1]))
+          if (canStep(puzzle, now, t)) queue.push([...now, t]);
     }
-    expect((await lineSquares(page)).length).toBe(line.length);
+    expect(line, 'a dead end within 9 squares').not.toBeNull();
+    for (const s of line!.slice(1)) {
+      const { x, y } = await squareCentre(page, s);
+      await page.mouse.click(x, y);
+    }
+    expect([...(await lineSquares(page))].sort()).toEqual([...line!].sort());
     await page.getByRole('button', { name: 'Next step' }).click();
     const kept = await lineSquares(page);
-    expect(kept.length).toBeLessThanOrEqual(line.length);
-    const prefix = line.slice(0, kept.length);
+    // The line got shorter: the dead part went.
+    expect(kept.length).toBeLessThan(line!.length);
+    const prefix = line!.slice(0, kept.length);
     expect([...kept].sort()).toEqual([...prefix].sort());
     const hint = await page
       .locator('.trail-square[data-hint]')
@@ -209,6 +224,7 @@ test.describe('drawing', () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto('/en/');
     await startTrail(page, 1);
+    await injectNegative(page);
     const animations = () =>
       page.evaluate(
         () =>

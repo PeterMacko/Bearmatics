@@ -367,7 +367,14 @@ test.describe('AC3: every game starts from its new place into the right engine',
           ENGINE[where],
         );
         await game.check(page);
-        if (game.topic !== 'matching-pairs' && game.topic !== 'number-trail')
+        // The progress bar's max: exercises; Number trail counts its squares (SCRUM-417 review I4:
+        // 16 on the 4x4 boards of levels 1-2, 36 on the 6x6 boards of levels 3-4).
+        if (game.topic === 'number-trail')
+          await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
+            'max',
+            game.level <= 2 ? '16' : '36',
+          );
+        else if (game.topic !== 'matching-pairs')
           await expect(page.locator('progress.viewport-progress'), where).toHaveAttribute(
             'max',
             '5',
