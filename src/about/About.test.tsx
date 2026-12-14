@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the fourteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu), lazily, sized and with alt text', () => {
+  it('shows the fifteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -89,13 +89,14 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'pexeso',
         'english',
         'wordsearch',
+        'number-trail',
         'bear-picks',
         'summary',
         'app-bar',
         'leaderboard',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(14);
+    expect(SHOTS).toHaveLength(15);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       expect(image).toHaveAttribute('width', '390');
@@ -103,7 +104,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(14);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(15);
   });
 
   it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {

@@ -211,6 +211,7 @@ export default function AboutPage({ language }: { language: Language }) {
               'pexeso',
               'english',
               'wordsearch',
+              'number-trail',
             ]}
           />
         </section>

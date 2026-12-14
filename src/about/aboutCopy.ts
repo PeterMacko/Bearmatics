@@ -14,6 +14,8 @@ export const SHOTS = [
   'pexeso',
   'english',
   'wordsearch',
+  // SCRUM-418: a Number trail board with half a line.
+  'number-trail',
   // SCRUM-309: the next-game screen of "Bear picks a game" (in "How a lesson works").
   'bear-picks',
   'summary',
@@ -161,7 +163,7 @@ export const aboutCopy = {
       },
       subject: {
         caption: 'A subject and its topics',
-        alt: 'The Logic screen with its three topics Honey hunt, What comes next? and Word search, each with a short line and its suggested ages.',
+        alt: 'The Logic screen with its four topics Honey hunt, What comes next?, Word search and Number trail, each with a short line and its suggested ages.',
       },
       'bear-picks': {
         caption: 'Bear picks a game',
@@ -198,6 +200,10 @@ export const aboutCopy = {
       wordsearch: {
         caption: 'Word search: find the words',
         alt: 'A Word search exercise: a 6 by 6 grid of capital letters with two found words coloured, and the five words below it, two of them struck through.',
+      },
+      'number-trail': {
+        caption: 'Number trail: draw one line through the numbers',
+        alt: 'A Number trail level 2 game: a 4 by 4 board with the numbers 1 to 4 and walls, a line drawn from 1 past 2 through 8 of the 16 squares, and the buttons Next step, Start again and Show me.',
       },
       summary: {
         caption: 'Lesson summary',
@@ -326,7 +332,7 @@ export const aboutCopy = {
       },
       subject: {
         caption: 'Predmet a jeho témy',
-        alt: 'Obrazovka Logiky s jej tromi témami Cesta k medu, Čo príde ďalej? a Osemsmerovka, každá s krátkym popisom a odporúčaným vekom.',
+        alt: 'Obrazovka Logiky s jej štyrmi témami Cesta k medu, Čo príde ďalej?, Osemsmerovka a Číselná cestička, každá s krátkym popisom a odporúčaným vekom.',
       },
       'bear-picks': {
         caption: 'Medveď vyberie hru',
@@ -363,6 +369,10 @@ export const aboutCopy = {
       wordsearch: {
         caption: 'Osemsmerovka: nájdi slová',
         alt: 'Úloha z Osemsmerovky: mriežka 6 krát 6 s veľkými písmenami, dve nájdené slová vyfarbené a pod ňou päť slov, dve z nich prečiarknuté.',
+      },
+      'number-trail': {
+        caption: 'Číselná cestička: nakresli jednu čiaru cez čísla',
+        alt: 'Hra z Číselnej cestičky, úroveň 2: tabuľa 4 krát 4 s číslami 1 až 4 a so stenami, čiara od 1 cez 2 nakreslená na 8 zo 16 políčok a tlačidlá Ďalší krok, Začať znova a Ukáž mi.',
       },
       summary: {
         caption: 'Koniec lekcie',

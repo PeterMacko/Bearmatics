@@ -122,8 +122,9 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
   const boxes = await page
     .locator('main figure img')
     .evaluateAll((images) => images.map((image) => image.getBoundingClientRect().toJSON()));
-  // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject, Matching pairs menu.
-  expect(boxes).toHaveLength(14);
+  // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject, Matching pairs menu;
+  // SCRUM-418: Number trail.
+  expect(boxes).toHaveLength(15);
   for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(260);
     expect(box.width).toBeLessThanOrEqual(300);
@@ -135,7 +136,7 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
 /** Scrolls every screenshot into view (they load lazily) and waits until each has loaded. */
 async function expectImagesLoaded(page: Page, lang: AboutLang) {
   const images = page.locator('main img');
-  await expect(images).toHaveCount(14);
+  await expect(images).toHaveCount(15);
   for (const image of await images.all()) {
     await image.scrollIntoViewIfNeeded();
     await expect
@@ -219,9 +220,9 @@ for (const lang of LANGS)
     const links = await page
       .locator('a[href]')
       .evaluateAll((list) => list.map((a) => a.getAttribute('href')));
-    // Bearmatics, Slovenčina, English, play (bar), the 14 full-size screenshots (SCRUM-241: Word
+    // Bearmatics, Slovenčina, English, play (bar), the 15 full-size screenshots (SCRUM-241: Word
     // search; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the
-    // Matching pairs menu), What we store, e-mail.
+    // Matching pairs menu; SCRUM-418: Number trail), What we store, e-mail.
     const shots = [
       'course',
       'subject',
@@ -233,6 +234,7 @@ for (const lang of LANGS)
       'pexeso',
       'english',
       'wordsearch',
+      'number-trail',
       'bear-picks',
       'summary',
       'app-bar',
@@ -244,9 +246,9 @@ for (const lang of LANGS)
       `/?lang=${lang}`,
       ...[...shots, 'leaderboard'].map((shot) => `/about/${lang}/${shot}.webp`),
       '#about-store',
-      links[19],
+      links[20],
     ]);
-    expect(links[19]).toMatch(/^mailto:/);
+    expect(links[20]).toMatch(/^mailto:/);
     const reached: (string | null)[] = [];
     // WebKit-style "Tab skips links" does not apply to Chromium/Firefox on Linux.
     for (let i = 0; i < links.length; i++) {
