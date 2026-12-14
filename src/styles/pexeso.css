@@ -388,7 +388,7 @@
     --card-gap: 4px;
     --status-width: 104px;
     position: relative;
-    margin-left: 110px;
+    margin-left: var(--compact-side-clear);
   }
   .compact-practice .pexeso-practice .practice-header {
     position: absolute;
