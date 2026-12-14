@@ -1,8 +1,9 @@
 // SCRUM-202: daily points multipliers per level. Playing the same easy level again and again
 // on one day gives fewer points; the first play of the day of the harder levels (Add & subtract
-// 4-5, Multiply & divide, Small maths 3, Words 3, Pokémon names 2) gives more. The rows below are the whole configuration
+// 4-5, Multiply & divide, Small maths 3, Words 3, Pokémon names 2) gives more. SCRUM-423: each
+// level's rule is in the menu tree (`points`, src/menuTree.ts); the rows below are built from it
 // (code only, no settings screen).
-import type { Topic } from '../menuTree';
+import { MENU_TREE, type PointsRule, type Topic } from '../menuTree';
 
 /** Allowed multipliers: whole points, half, quarter, one and a half. */
 export type Multiplier = 1 | 0.5 | 0.25 | 1.5;
@@ -17,41 +18,32 @@ export type MultiplierRow = {
   multiplier: Multiplier;
 };
 
-/** Plays 3-4 give half points, play 5 and later a quarter (the easy levels of a topic). */
-const repeated = (topic: Topic, from: number, to: number): MultiplierRow[] => [
-  { topic, levels: [from, to], plays: [3, 4], multiplier: 0.5 },
-  { topic, levels: [from, to], plays: [5, null], multiplier: 0.25 },
-];
-
-/** Harder levels: the first play of the day gives one and a half times the points, then x1. */
-const bonus = (topic: Topic, from: number, to: number): MultiplierRow => ({
-  topic,
-  levels: [from, to],
-  plays: [1, 1],
-  multiplier: 1.5,
-});
+/** The rows of one rule for levels `from`-`to` of a topic. */
+const RULES: Record<PointsRule, (topic: Topic, from: number, to: number) => MultiplierRow[]> = {
+  /** Anything without a row is x1. */
+  none: () => [],
+  /** Plays 3-4 give half points, play 5 and later a quarter (the easy levels of a topic). */
+  repeated: (topic, from, to) => [
+    { topic, levels: [from, to], plays: [3, 4], multiplier: 0.5 },
+    { topic, levels: [from, to], plays: [5, null], multiplier: 0.25 },
+  ],
+  /** Harder levels: the first play of the day gives one and a half times the points, then x1. */
+  bonus: (topic, from, to) => [{ topic, levels: [from, to], plays: [1, 1], multiplier: 1.5 }],
+};
 
 /**
- * The table (Jira SCRUM-202; Peter's revision: main's Maths levels 4-7, now Add & subtract 4-5
- * and Multiply & divide 1-2, all get the first-play bonus and are never reduced). Anything
- * without a row is x1 (Honey hunt and What comes next?,
- * SCRUM-262; Word search, SCRUM-241). SCRUM-324: Matching pairs gets the repeat penalty only.
- * SCRUM-403: keyed by topic + shown level, same multipliers for every game as before
- * (multipliers.test.tsx maps every old course row).
+ * The table (Jira SCRUM-202), keyed by topic + shown level: one rule's rows per run of neighbouring
+ * levels with the same rule (17 rows; multipliers.test.tsx maps every old course row).
  */
-export const MULTIPLIER_ROWS: readonly MultiplierRow[] = [
-  ...repeated('small-maths', 1, 2),
-  ...repeated('add-subtract', 1, 3),
-  ...repeated('words', 1, 2),
-  ...repeated('pokemon-names', 1, 1), // SCRUM-395: 2 names
-  ...repeated('matching-pairs', 1, 3), // SCRUM-324
-  ...repeated('number-trail', 1, 4), // SCRUM-413
-  bonus('small-maths', 3, 3),
-  bonus('add-subtract', 4, 5),
-  bonus('multiply-divide', 1, 2),
-  bonus('words', 3, 3),
-  bonus('pokemon-names', 2, 2), // SCRUM-395: 4 names
-];
+export const MULTIPLIER_ROWS: readonly MultiplierRow[] = MENU_TREE.flatMap((s) => s.topics).flatMap(
+  ({ id, games }) =>
+    games.flatMap((game, i) => {
+      if (games[i - 1]?.points === game.points) return [];
+      let last = i;
+      while (games[last + 1]?.points === game.points) last++;
+      return RULES[game.points](id, game.shown, games[last].shown);
+    }),
+);
 
 /**
  * The multiplier for one play: `play` is its number that day (1 for the first), i.e. the
