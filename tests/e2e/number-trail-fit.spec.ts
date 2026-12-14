@@ -1,9 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import { canStep } from '../../src/logic/numberTrail';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
-import { bigText } from './support/layout';
-import { mockSignedOut } from './support/mockApi';
-import { endSquare, lineSquares, readPuzzle, skipTrailDemo } from './support/numberTrail';
+import { bigText, pageScroll } from './support/layout';
+import { finishLesson, startMaths } from './support/lessonButtons';
+import { mockAccount, mockLessonApi, mockSignedOut } from './support/mockApi';
+import {
+  endSquare,
+  lineSquares,
+  mouseDraw,
+  readPuzzle,
+  skipTrailDemo,
+  solutionOnScreen,
+} from './support/numberTrail';
 import { SETTLE_WAIT_MS } from './support/timing';
 
 // SCRUM-417 QA P1 (SCRUM-420): the Number trail board never lies under another element (the app
@@ -177,4 +185,57 @@ test.describe('200% text: bear, position line and buttons apart (QA P4)', () => 
           expect.soft(await headerOverlaps(page), `${lang} L${shown}`).toEqual([]);
         }
     });
+});
+
+// SCRUM-417 QA P5: at 568x320 the Number trail summary scrolls no more than the Maths summary
+// (the shared summary; it scrolled there before, buttons.spec SUMMARY_SCROLLED_BEFORE) with the
+// same account answers: signed out, and signed in with Next step used (its extra line).
+// Negative control: TRAIL_NEGATIVE=summary makes the solved line 60 px taller.
+test.describe('summary at 568x320: no more scroll than the Maths summary (QA P5)', () => {
+  for (const account of ['out', 'in'] as const)
+    for (const lang of ['en', 'sk'] as const)
+      test(`signed ${account} ${lang}`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const view = { points: 1234, streak: 5, frozen: false, today: true };
+        if (account === 'out') await mockSignedOut(page, '401');
+        else
+          await mockLessonApi(page, {
+            account: mockAccount('Abcdefghijkl'),
+            progress: view,
+            lessonId: 'a'.repeat(32),
+            lessonStatus: 201,
+            finish: { ...view, points: 1244, added: 10, offer: null },
+          });
+        await skipTrailDemo(page);
+        await page.setViewportSize({ width: 568, height: 320 });
+        const settledScroll = async () => {
+          await expect(page.locator('.summary')).toBeVisible({ timeout: 8000 });
+          await page.waitForTimeout(2500); // the points count up, streak and time lines settle
+          return (await pageScroll(page)).y;
+        };
+        await page.goto(`/${lang}/`);
+        if (account === 'in')
+          await expect(page.locator('.account-button')).toContainText('Abcdefghijkl');
+        await startMaths(page, lang);
+        await finishLesson(page);
+        const maths = await settledScroll();
+
+        await page.goto(`/${lang}/logic/number-trail/3`);
+        await page.locator('.start-button').click();
+        await expect(page.locator('.trail-square').first()).toBeVisible();
+        await page.waitForTimeout(SETTLE_WAIT_MS);
+        if (account === 'in') await page.locator('.trail-next-step').click();
+        await mouseDraw(page, await solutionOnScreen(page));
+        await expect(page.locator('.summary')).toBeVisible({ timeout: 8000 });
+        if (NEGATIVE === 'summary')
+          await page.addStyleTag({
+            content: '.trail-summary-done { margin-bottom: 60px !important; }',
+          });
+        if (account === 'in') await expect(page.locator('.trail-helped')).toBeVisible();
+        const trail = await settledScroll();
+        console.log(
+          `SUMMARY 568x320 ${account} ${lang}: Maths ${maths} px, Number trail ${trail} px`,
+        );
+        expect(trail).toBeLessThanOrEqual(maths);
+      });
 });
