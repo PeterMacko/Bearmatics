@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent, type RefObjec
 import { fill, type Copy } from '../i18n';
 import { tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { hasWall, numberAt, type TrailPuzzle } from './numberTrail';
-import { dragTo, press, TRAIL_GAP, type Line } from './trailBoard';
+import { dragTo, press, TRAIL_GAP, type BoardPoint, type Line } from './trailBoard';
 
 /** How long after a pointer press its own click is ignored (the press already acted). */
 const CLICK_AFTER_PRESS_MS = 800;
@@ -67,7 +67,7 @@ export default function NumberTrailBoard({
   const extent = n + (n - 1) * TRAIL_GAP;
   const x = (s: number) => (s % n) * unit + 0.5;
   const y = (s: number) => Math.floor(s / n) * unit + 0.5;
-  const drag = useRef<{ pointer: number; last: number } | null>(null);
+  const drag = useRef<{ pointer: number; last: number; at: BoardPoint } | null>(null);
   const pressedAt = useRef(-Infinity);
   // SCRUM-417 choice 14: the board appears under the finger that pressed Start; that tap's second
   // press must not act on a square.
@@ -77,8 +77,8 @@ export default function NumberTrailBoard({
     if (locked) drag.current = null;
   }, [locked]);
 
-  /** The square under a point of the page, or null outside the board. */
-  const squareAt = (px: number, py: number): number | null => {
+  /** A point of the page in board square units (column, row), or null outside the board. */
+  const pointAt = (px: number, py: number): BoardPoint | null => {
     const grid = boardRef.current;
     if (!grid) return null;
     const rect = grid.getBoundingClientRect();
@@ -87,10 +87,11 @@ export default function NumberTrailBoard({
     const bx = (px - rect.left) / cell;
     const by = (py - rect.top) / cell;
     if (bx < 0 || by < 0 || bx >= extent || by >= extent) return null;
-    const col = Math.min(n - 1, Math.floor(bx / unit));
-    const row = Math.min(n - 1, Math.floor(by / unit));
-    return row * n + col;
+    return { x: bx / unit, y: by / unit };
   };
+  /** The square under a board point. */
+  const squareOf = (point: BoardPoint) =>
+    Math.min(n - 1, Math.floor(point.y)) * n + Math.min(n - 1, Math.floor(point.x));
   const change = (next: Line) => {
     if (next !== latestLine()) onLine(next);
   };
@@ -100,21 +101,27 @@ export default function NumberTrailBoard({
     event.preventDefault();
     pressedAt.current = performance.now();
     if (tooSoonAfter(appeared.current)) return;
-    const square = squareAt(event.clientX, event.clientY);
-    if (square === null) return;
+    const point = pointAt(event.clientX, event.clientY);
+    if (point === null) return;
+    const square = squareOf(point);
     const result = press(puzzle, latestLine(), square);
     change(result.line);
     if (!result.drag) return;
-    drag.current = { pointer: event.pointerId, last: square };
+    drag.current = { pointer: event.pointerId, last: square, at: point };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const now = drag.current;
     if (!now || now.pointer !== event.pointerId || locked) return;
-    const square = squareAt(event.clientX, event.clientY);
-    if (square === null || square === now.last) return;
+    const point = pointAt(event.clientX, event.clientY);
+    if (point === null) return;
+    // The previous point tells which side of a cut corner the finger crossed (review M2).
+    const from = now.at;
+    now.at = point;
+    const square = squareOf(point);
+    if (square === now.last) return;
     now.last = square;
-    change(dragTo(puzzle, latestLine(), square));
+    change(dragTo(puzzle, latestLine(), square, from));
   };
   const stop = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer === event.pointerId) drag.current = null;

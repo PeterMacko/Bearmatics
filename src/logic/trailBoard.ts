@@ -60,14 +60,54 @@ export function press(
   return { line, drag: false };
 }
 
+/** A point on the board in square units (column, row; a square's centre is at +0.5). */
+export type BoardPoint = { x: number; y: number };
+
+/**
+ * SCRUM-417 review M2: a finger that cuts a corner lands diagonally next to the end. The line
+ * goes round through one of the two squares both share, if both steps are allowed: the one the
+ * pointer crossed (nearer its previous position `from`), else along the row first. Null when
+ * `square` is not diagonally next to the end or neither way is allowed.
+ */
+function aroundCorner(
+  puzzle: TrailPuzzle,
+  line: Line,
+  square: number,
+  from?: BoardPoint,
+): Line | null {
+  const end = line[line.length - 1];
+  const [r0, c0, r1, c1] = [
+    rowOf(puzzle, end),
+    colOf(puzzle, end),
+    rowOf(puzzle, square),
+    colOf(puzzle, square),
+  ];
+  if (Math.abs(r1 - r0) !== 1 || Math.abs(c1 - c0) !== 1) return null;
+  const rowFirst = r0 * puzzle.size + c1; // along the end's row, then down/up
+  const colFirst = r1 * puzzle.size + c0; // along the end's column, then left/right
+  const centreDistance = (s: number) =>
+    from ? Math.hypot(colOf(puzzle, s) + 0.5 - from.x, rowOf(puzzle, s) + 0.5 - from.y) : 0;
+  const order =
+    from && centreDistance(colFirst) < centreDistance(rowFirst)
+      ? [colFirst, rowFirst]
+      : [rowFirst, colFirst];
+  for (const via of order) {
+    const first = [...line, via];
+    if (canStep(puzzle, line, via) && canStep(puzzle, first, square)) return [...first, square];
+  }
+  return null;
+}
+
 /**
  * The pointer of a drag entered `square`. The square before the end: the end comes off (drag
  * back, repeatable). A square the line may grow onto: it is added. A fast drag that skipped
  * squares in a straight row or column steps through the squares between as long as every step is
  * allowed (forward) or they are the line's own last squares (backward), and stops at the last
- * allowed one. Anything else (a diagonal, a used square, a wall, a number not next) is ignored.
+ * allowed one. A square diagonally next to the end (a cut corner) is reached round the corner
+ * when both steps are allowed (`from`: the pointer's previous point picks the side it crossed).
+ * Anything else (a far diagonal, a used square, a wall, a number not next) is ignored.
  */
-export function dragTo(puzzle: TrailPuzzle, line: Line, square: number): Line {
+export function dragTo(puzzle: TrailPuzzle, line: Line, square: number, from?: BoardPoint): Line {
   const end = line[line.length - 1];
   if (square === end) return line;
   const at = line.indexOf(square);
@@ -83,7 +123,7 @@ export function dragTo(puzzle: TrailPuzzle, line: Line, square: number): Line {
     }
     return keep === line.length ? line : line.slice(0, keep);
   }
-  if (!path) return line;
+  if (!path) return aroundCorner(puzzle, line, square, from) ?? line;
   let next = line;
   for (const s of [...path, square]) {
     if (!canStep(puzzle, next, s)) break;

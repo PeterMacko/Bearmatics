@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { TrailPuzzle } from './numberTrail';
+import { canStep, generateTrail, type TrailLevel, type TrailPuzzle } from './numberTrail';
 import {
   backStep,
   dragTo,
@@ -8,6 +8,7 @@ import {
   startLine,
   TRAIL_LESSON_SIZE,
   trailPoints,
+  type Line,
 } from './trailBoard';
 
 // SCRUM-417: the drawing rules over the engine. Board (4×4, squares r*4+c):
@@ -97,13 +98,70 @@ describe('dragTo (the pointer enters a square while drawing)', () => {
   });
   test('diagonal, walls, used squares and numbers out of turn are ignored', () => {
     const line = [0, 1, 5, 9];
-    expect(dragTo(puzzle, line, 14)).toBe(line); // diagonal
+    expect(dragTo(puzzle, line, 15)).toBe(line); // a far diagonal (not next to the end)
+    expect(dragTo(puzzle, [0], 10)).toEqual([0]); // two squares diagonally away
     expect(dragTo(puzzle, line, 13)).toBe(line); // through the wall 9|13
     expect(dragTo(puzzle, [0, 1, 5, 4], 0)).toEqual([0, 1, 5, 4]); // the "1" again (used)
     expect(dragTo(puzzle, [0, 4], 8)).toEqual([0, 4]); // "3" before "2"
     // The last number only as the last empty square.
     const early = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 13];
     expect(dragTo(puzzle, early, 12)).toBe(early);
+  });
+});
+
+describe('dragTo: a cut corner (review M2)', () => {
+  test('diagonally next to the end: round the corner, row first without a pointer path', () => {
+    expect(dragTo(puzzle, [0], 5)).toEqual([0, 1, 5]);
+  });
+  test('both ways allowed: the side the pointer crossed (nearer its previous point)', () => {
+    // From the "1" (0) down into 4's half, then on to 5: through 4.
+    expect(dragTo(puzzle, [0], 5, { x: 0.5, y: 1.2 })).toEqual([0, 4, 5]);
+    // Along the row into 1's half, then on to 5: through 1.
+    expect(dragTo(puzzle, [0], 5, { x: 1.2, y: 0.5 })).toEqual([0, 1, 5]);
+  });
+  test('a wall blocks one way: the other one, even when the pointer crossed the blocked side', () => {
+    // 9 -> 14: through 13 crosses the wall 9|13, so through 10.
+    expect(dragTo(puzzle, [0, 1, 5, 9], 14, { x: 1.5, y: 3.2 })).toEqual([0, 1, 5, 9, 10, 14]);
+  });
+  test('a number out of turn blocks one way: the other one', () => {
+    // 4 -> 9: through 8 would reach "3" before "2", so through 5.
+    expect(dragTo(puzzle, [0, 4], 9, { x: 0.5, y: 2.2 })).toEqual([0, 4, 5, 9]);
+  });
+  test('blocked ways: a used square or wall on one side; both blocked: nothing', () => {
+    // 4 -> 9: 5 is used, 8 is "3" before "2".
+    const line = [0, 1, 5, 4];
+    expect(dragTo(puzzle, line, 9)).toBe(line);
+    // 1 -> 4: through 0 is used, so through 5.
+    expect(dragTo(puzzle, [0, 1], 4, { x: 0.8, y: 0.5 })).toEqual([0, 1, 5, 4]);
+    // 9 -> 12: 8 is used and 9|13 is a wall.
+    const early = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9];
+    expect(dragTo(puzzle, early, 12)).toEqual(early);
+  });
+  test('random drags with corners never add a forbidden step or jump a wall', () => {
+    let seed = 4242;
+    const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    let bad = 0;
+    let corners = 0;
+    for (let p = 0; p < 150; p++) {
+      const level = (9 + (p % 4)) as TrailLevel;
+      const game = generateTrail(level, rand);
+      const n = game.size;
+      let line: Line = [game.clues[0]];
+      for (let k = 0; k < 150; k++) {
+        const target = Math.floor(rand() * n * n);
+        const from = { x: rand() * n, y: rand() * n };
+        const before = line;
+        line = dragTo(game, line, target, from);
+        if (line.length === before.length + 2) corners++;
+        if (line.length > before.length) {
+          for (let j = before.length; j < line.length; j++)
+            if (!canStep(game, line.slice(0, j), line[j])) bad++;
+          if (line.slice(0, before.length).join() !== before.join()) bad++;
+        }
+      }
+    }
+    expect(bad).toBe(0);
+    expect(corners).toBeGreaterThan(0);
   });
 });
 
