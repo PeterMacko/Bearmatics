@@ -88,13 +88,20 @@ export const aboutCopy = {
         2: '20 cards',
         3: '30 cards',
       },
+      // SCRUM-413: the board sizes are the level names; ages as in the level menu.
+      'number-trail': {
+        1: '16 squares, ages 5–6',
+        2: 'walls block the way, ages 5–7',
+        3: '36 squares, ages 5–8',
+        4: 'walls block the way, ages 6–9',
+      },
       'pokemon-names': {},
       words: {},
     },
     lessonTitle: 'How a lesson works',
     lesson: [
       // SCRUM-403: the menu tree (Home → subject → topic → levels).
-      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs has no count: one board is one game).',
+      'On the home screen choose a subject, then a topic, then a level and 5, 10 or 20 exercises (Matching pairs and Number trail have no count: one board is one game).',
       // SCRUM-308: the age badge in the level menus.
       'Every level in the level menu shows a suggested age, for example 5–7. It is only a guide: every level can always be chosen.',
       // SCRUM-309
@@ -110,6 +117,10 @@ export const aboutCopy = {
       // SCRUM-395
       'In Pokémon names, your child sees a Pokémon picture and taps its name: 2 names to choose from on level 1, 4 on level 2. A name is spoken when it is tapped; nothing plays by itself.',
       'In Word search, your child taps the first and then the last letter of a word. Each grid hides 5 words; a lesson of 5, 10 or 20 words has 1, 2 or 4 new grids. A word counts on the first try when no wrong pair was tapped before it.',
+      // SCRUM-413
+      'In Number trail, your child draws one line with a finger or the mouse through every square of the board, passing the numbers in order: 1, 2, 3 … On levels 2 and 4 walls block the way. Every board is new.',
+      'Dragging back along the line shortens it, a tap on the line cuts it back to that square, and a tap on a square next to its end adds that square; Start again clears the line. On a keyboard the arrow keys draw and Backspace takes back the last step.',
+      'Next step removes the wrong part of the line and lights up the next square; a board finished with its help gives fewer points. A short picture demo shows how at the first Number trail lesson on a device; Show me plays it again any time.',
       'Exercises that needed more tries come back in a short review round.',
       'The summary shows how many were right on the first try without hints.',
       'It also shows how long the lesson took and about how long one exercise took. The time is not saved anywhere.',
@@ -119,9 +130,11 @@ export const aboutCopy = {
     signIn: [
       'Everything works without an account.',
       'Sign in with Google or a username and password to collect points: 1 point for each exercise right on the first try in a finished lesson.',
-      'An easy level played again on one day gives fewer points: from the 3rd play half, from the 5th play a quarter (rounded up). The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs counts as an easy level here; Honey hunt, What comes next? and Word search always give whole points. A small sign in the level menu shows this for the next play: ★, 1/2 or 1/4.',
+      'An easy level played again on one day gives fewer points: from the 3rd play half, from the 5th play a quarter (rounded up). The first play of the day of a harder level gives 1.5 times the points: levels 4–5 of Add & subtract, both levels of Multiply & divide, level 3 of Small maths and of Words, and level 2 of Pokémon names. Matching pairs and Number trail count as easy levels here; Honey hunt, What comes next? and Word search always give whole points. A small sign in the level menu shows this for the next play: ★, 1/2 or 1/4.',
       // SCRUM-324
       'In Matching pairs a game gives as many points as it has pairs. Memory counts, not luck: a miss costs a point only when the matching card of the first card turned had already been seen; the first 1, 2 or 3 such misses (the hearts) are free, and a game always gives at least 1 point.',
+      // SCRUM-413
+      'In Number trail a finished board gives 5 points on levels 1–2 and 10 points on levels 3–4; with Next step it gives 3 or 5 points.',
       'Points grow your bear badge. Play every day to build a streak; missed days freeze it and points can unlock it.',
       'A leaderboard shows nickname, bear, bear badge, streak and points of players; you can hide yourself in the profile.',
       'The profile is only a nickname and a bear your child dresses from parts (fur, background, something for the head, neck and eyes); the bear look is stored as five numbers, no photo or real name. The account can be deleted any time.',
@@ -251,12 +264,18 @@ export const aboutCopy = {
         2: '20 kariet',
         3: '30 kariet',
       },
+      'number-trail': {
+        1: '16 políčok, vek 5–6',
+        2: 'cez stenu sa nedá prejsť, vek 5–7',
+        3: '36 políčok, vek 5–8',
+        4: 'cez stenu sa nedá prejsť, vek 6–9',
+      },
       'pokemon-names': {},
       words: {},
     },
     lessonTitle: 'Ako prebieha lekcia',
     lesson: [
-      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso nemá počet: jedna hracia plocha je jedna hra).',
+      'Na úvodnej obrazovke vyber predmet, potom tému, potom úroveň a 5, 10 alebo 20 príkladov (Pexeso a Číselná cestička nemajú počet: jedna hracia plocha je jedna hra).',
       'Každá úroveň v ponuke úrovní ukazuje odporúčaný vek, napríklad 5–7. Je to len pomôcka: vybrať sa dá vždy každá úroveň.',
       'Alebo nech vyberie medveď: „Medveď vyberie hru“ sa raz opýta na vek dieťaťa (5, 6, 7, 8 alebo 9+) a potom ponúka jednu náhodnú hru pre tento vek za druhou, nikdy nie tú istú dvakrát po sebe. „Vyber inú“ ukáže inú hru; tam si dieťa vyberie aj 5, 10 alebo 20 príkladov. S prihlásením dávajú tieto lekcie 1,5-násobok bodov, navyše k dennému pravidlu nižšie.',
       'Odpoveď napíš číselníkom na obrazovke alebo klávesnicou. Nesprávnu odpoveď môžeš skúsiť znova.',
@@ -267,6 +286,9 @@ export const aboutCopy = {
       'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
       'V Menách Pokémonov dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 1 vyberá z 2 mien, na úrovni 2 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
+      'V Číselnej cestičke dieťa prstom alebo myšou nakreslí jednu čiaru cez všetky políčka tabule a prejde pritom čísla po poradí: 1, 2, 3 … Na úrovniach 2 a 4 stoja v ceste steny. Každá tabuľa je nová.',
+      'Keď dieťa ťahá späť po čiare, čiara sa skracuje; ťuknutie na čiaru ju skráti po toto políčko a ťuknutie na políčko vedľa jej konca ho pridá; Začať znova čiaru zmaže. Na klávesnici kreslia šípky a Backspace vráti posledný krok.',
+      'Ďalší krok odstráni nesprávnu časť čiary a rozsvieti ďalšie políčko; tabuľa dokončená s jeho pomocou dá menej bodov. Krátka obrázková ukážka ukáže ako pri prvej lekcii Číselnej cestičky na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'Príklady, ktoré potrebovali viac pokusov, sa vrátia v krátkom opakovaní.',
       'Na konci vidíš, koľko príkladov bolo správne na prvý pokus bez pomôcky.',
       'Uvidíš aj, ako dlho lekcia trvala a koľko asi trval jeden príklad. Čas sa nikam neukladá.',
@@ -276,8 +298,9 @@ export const aboutCopy = {
     signIn: [
       'Všetko funguje aj bez účtu.',
       'Prihlásenie cez Google alebo menom a heslom zbiera body: 1 bod za každý príklad správne na prvý pokus v dokončenej lekcii.',
-      'Ľahká úroveň zahraná v jeden deň znova dáva menej bodov: od 3. hry polovicu, od 5. hry štvrtinu (zaokrúhlené nahor). Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso sa tu počíta ako ľahká úroveň; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body. Malá značka v ponuke úrovní to ukazuje pre ďalšiu hru: ★, 1/2 alebo 1/4.',
+      'Ľahká úroveň zahraná v jeden deň znova dáva menej bodov: od 3. hry polovicu, od 5. hry štvrtinu (zaokrúhlené nahor). Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso a Číselná cestička sa tu počítajú ako ľahké úrovne; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body. Malá značka v ponuke úrovní to ukazuje pre ďalšiu hru: ★, 1/2 alebo 1/4.',
       'V Pexese dáva hra toľko bodov, koľko má dvojíc. Počíta sa pamäť, nie šťastie: chyba stojí bod, len keď dieťa druhú kartu k prvej otočenej karte už predtým videlo; prvé 1, 2 alebo 3 také chyby (srdiečka) sú zadarmo a hra dá vždy aspoň 1 bod.',
+      'V Číselnej cestičke dá dokončená tabuľa 5 bodov na úrovniach 1–2 a 10 bodov na úrovniach 3–4; s pomocou Ďalšieho kroku 3 alebo 5 bodov.',
       'Body zväčšujú medvedí odznak. Hraj každý deň a buduj sériu; vynechané dni ju zmrazia a body ju môžu odomknúť.',
       'Rebríček ukazuje prezývku, medveďa, medvedí odznak, sériu a body hráčov; v profile sa môžeš skryť.',
       'Profil je len prezývka a medvedík, ktorého si dieťa oblečie z dielikov (srsť, pozadie, niečo na hlavu, krk a oči); vzhľad medvedíka sa ukladá ako päť čísel, žiadna fotka ani skutočné meno. Účet sa dá kedykoľvek zmazať.',

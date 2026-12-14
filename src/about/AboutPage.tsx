@@ -179,11 +179,7 @@ export default function AboutPage({ language }: { language: Language }) {
                 <ul>
                   {subject.topics.map((topic) => {
                     const lead = (a.topicLeads as Partial<Record<Topic, string>>)[topic.id];
-                    // SCRUM-413: a topic without About details yet (Number trail) lists names only.
-                    const details: Partial<Record<number, string>> =
-                      (a.topicDetails as Partial<Record<Topic, Record<number, string>>>)[
-                        topic.id
-                      ] ?? {};
+                    const details = a.topicDetails[topic.id] as Partial<Record<number, string>>;
                     return (
                       <li key={topic.id}>
                         <strong>{t.tree.topics[topic.id].name}</strong>
