@@ -135,7 +135,7 @@ export function dragTo(puzzle: TrailPuzzle, line: Line, square: number, from?: B
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 /** The square next to `square` in a direction, or null at the board's edge. */
-export function neighbourIn(puzzle: TrailPuzzle, square: number, direction: Direction) {
+function neighbourIn(puzzle: TrailPuzzle, square: number, direction: Direction) {
   const r = rowOf(puzzle, square);
   const c = colOf(puzzle, square);
   const n = puzzle.size;

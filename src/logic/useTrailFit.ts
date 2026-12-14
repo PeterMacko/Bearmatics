@@ -2,9 +2,9 @@ import { inCompactLesson, shrinkToFit, useSectionFit } from '../lesson/fitToPage
 import { TRAIL_GAP } from './trailBoard';
 
 /** Squares are never smaller than this (AC5: 48 px, also 6×6 on a 320 px phone). */
-export const MIN_SQUARE = 48;
+const MIN_SQUARE = 48;
 /** Largest square: phones (compact lessons) and larger windows (as the Honey hunt board). */
-export const MAX_SQUARE = { compact: 76, wide: 96 } as const;
+const MAX_SQUARE = { compact: 76, wide: 96 } as const;
 
 /**
  * Sizes the Number trail board (`--cell` on the lesson section) to the room the screen has: the

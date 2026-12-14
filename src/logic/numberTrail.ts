@@ -33,7 +33,7 @@ export type TrailPuzzle = {
 };
 
 /** Whether two squares are side by side (up, down, left or right) on a size x size board. */
-export function isNeighbour(size: number, a: number, b: number): boolean {
+function isNeighbour(size: number, a: number, b: number): boolean {
   const n = size * size;
   if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a >= n || b >= n) {
     return false;
@@ -219,18 +219,18 @@ export function fallbackLine(size: number, random: () => number): number[] {
   return random() < 0.5 ? line : line.reverse();
 }
 
-/** Generator counters (for tests and reports): line-search restarts and snake fallbacks. */
-export const trailGeneratorStats = { restarts: 0, fallbacks: 0 };
+/** Generator counters a caller may pass in (the bulk test's report): restarts and fallbacks. */
+export type TrailGeneratorStats = { restarts: number; fallbacks: number };
 
 /** A random line through every square (bounded: restarts with a cap, then the fallback). */
-export function randomFullLine(size: number, random: () => number = Math.random): number[] {
+function randomFullLine(size: number, random: () => number, stats?: TrailGeneratorStats): number[] {
   for (let attempt = 0; attempt < LINE_RESTARTS; attempt++) {
     const line = searchLine(size, random);
     // A random direction: the search's start is uniform, its end is not, so this adds variety.
     if (line) return random() < 0.5 ? line : line.reverse();
-    trailGeneratorStats.restarts++;
+    if (stats) stats.restarts++;
   }
-  trailGeneratorStats.fallbacks++;
+  if (stats) stats.fallbacks++;
   return fallbackLine(size, random);
 }
 
@@ -281,9 +281,14 @@ function chooseWalls(
   return walls.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
 }
 
-export function generateTrail(level: TrailLevel, random: () => number = Math.random): TrailPuzzle {
+/** A puzzle of the level; `stats` (optional) counts the line search's restarts and fallbacks. */
+export function generateTrail(
+  level: TrailLevel,
+  random: () => number = Math.random,
+  stats?: TrailGeneratorStats,
+): TrailPuzzle {
   const { size, numbers, walls } = TRAIL_SPECS[level];
-  const solution = randomFullLine(size, random);
+  const solution = randomFullLine(size, random, stats);
   const clues = cluePositions(solution.length, numbers, random).map((p) => solution[p]);
   return { level, size, clues, walls: chooseWalls(size, solution, walls, random), solution };
 }
@@ -293,8 +298,8 @@ export function generateTrail(level: TrailLevel, random: () => number = Math.ran
 
 /** Budget of one Show me search (all prefixes together): search nodes and milliseconds,
  *  whichever runs out first (20,000 nodes take ~20 ms in desktop Node, more on a slow phone). */
-export const SHOW_ME_NODE_BUDGET = 20_000;
-export const SHOW_ME_TIME_BUDGET_MS = 30;
+const SHOW_ME_NODE_BUDGET = 20_000;
+const SHOW_ME_TIME_BUDGET_MS = 30;
 
 type Board = {
   size: number;

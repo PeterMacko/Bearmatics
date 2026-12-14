@@ -9,7 +9,7 @@ import {
   isSolved,
   TRAIL_LEVELS,
   TRAIL_SPECS,
-  trailGeneratorStats,
+  type TrailGeneratorStats,
   type TrailPuzzle,
 } from './numberTrail';
 
@@ -46,13 +46,13 @@ function problems(p: TrailPuzzle): string[] {
 for (const level of TRAIL_LEVELS) {
   test(`level ${level}: ${COUNT} seeded puzzles without a failure`, () => {
     const random = seeded(41600 + level);
-    trailGeneratorStats.restarts = 0;
-    trailGeneratorStats.fallbacks = 0;
+    // Counters passed in (review I6: no counter in production code).
+    const stats: TrailGeneratorStats = { restarts: 0, fallbacks: 0 };
     const started = performance.now();
     const failures: string[] = [];
     const lines = new Set<string>();
     for (let i = 0; i < COUNT; i++) {
-      const p = generateTrail(level, random);
+      const p = generateTrail(level, random, stats);
       const found = problems(p);
       if (found.length > 0 && failures.length < 5) failures.push(`#${i}: ${found.join(', ')}`);
       if (i < 1000) lines.add(p.solution.join(','));
@@ -61,7 +61,7 @@ for (const level of TRAIL_LEVELS) {
     process.stdout.write(
       `Number trail level ${level}: ${COUNT} puzzles in ${seconds} s, ` +
         `${lines.size} distinct lines in the first 1,000, ` +
-        `${trailGeneratorStats.restarts} search restarts, ${trailGeneratorStats.fallbacks} snake fallbacks\n`,
+        `${stats.restarts} search restarts, ${stats.fallbacks} snake fallbacks\n`,
     );
     expect(failures).toEqual([]);
     // variety: well over half of the 552 possible 4x4 lines, not just snakes

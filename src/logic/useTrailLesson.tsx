@@ -30,7 +30,7 @@ export type TrailGame = {
 };
 
 /** The game as the shell sees a lesson: progress = squares on the line; points at the end. */
-export function trailProgress(game: TrailGame): LessonProgress {
+function trailProgress(game: TrailGame): LessonProgress {
   const squares = game.puzzle.size * game.puzzle.size;
   const size = TRAIL_LESSON_SIZE[game.puzzle.level];
   return {
