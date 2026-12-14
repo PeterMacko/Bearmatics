@@ -3,7 +3,7 @@ import { copy, type Language } from '../i18n';
 import { MENU_TREE, type Topic } from '../menuTree';
 import { topicLevelName } from '../topicMenus';
 import { PrivacyList } from '../account/PrivacyList';
-import { aboutCopy, SHOT_SIZE, type Shot } from './aboutCopy';
+import { aboutCopy, SHOT_GROUPS, SHOT_SIZE, type Shot } from './aboutCopy';
 import { aboutHref, appHref } from './aboutRoute';
 import './about.css';
 
@@ -136,7 +136,7 @@ function Screenshot({ language, shot }: { language: Language; shot: Shot }) {
   );
 }
 
-function Shots({ language, shots }: { language: Language; shots: Shot[] }) {
+function Shots({ language, shots }: { language: Language; shots: readonly Shot[] }) {
   return (
     <div className="about-shots">
       {shots.map((shot) => (
@@ -166,7 +166,7 @@ export default function AboutPage({ language }: { language: Language }) {
         <p className="about-intro">{a.intro}</p>
         <p>{a.addresses}</p>
         {/* SCRUM-403: Home and a subject's screen, the first two steps of the menu tree. */}
-        <Shots language={language} shots={['course', 'subject']} />
+        <Shots language={language} shots={SHOT_GROUPS.home} />
 
         {/* SCRUM-403: the menu tree, subject → topic → levels, in Home order. */}
         <section aria-labelledby="about-courses">
@@ -200,20 +200,7 @@ export default function AboutPage({ language }: { language: Language }) {
               </li>
             ))}
           </ul>
-          <Shots
-            language={language}
-            shots={[
-              'small-maths',
-              'take-away',
-              'logic',
-              'patterns',
-              'matching-pairs-menu',
-              'pexeso',
-              'english',
-              'wordsearch',
-              'number-trail',
-            ]}
-          />
+          <Shots language={language} shots={SHOT_GROUPS.courses} />
         </section>
 
         <section aria-labelledby="about-lesson">
@@ -223,7 +210,7 @@ export default function AboutPage({ language }: { language: Language }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <Shots language={language} shots={['bear-picks', 'summary']} />
+          <Shots language={language} shots={SHOT_GROUPS.lesson} />
         </section>
 
         <section aria-labelledby="about-sign-in">
@@ -233,7 +220,7 @@ export default function AboutPage({ language }: { language: Language }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <Shots language={language} shots={['app-bar', 'leaderboard']} />
+          <Shots language={language} shots={SHOT_GROUPS.signIn} />
         </section>
 
         <section aria-labelledby="about-friend">

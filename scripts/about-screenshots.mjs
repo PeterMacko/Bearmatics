@@ -26,30 +26,13 @@ import {
 
 const root = resolve(import.meta.dirname, '..');
 const demo = JSON.parse(readFileSync(join(root, 'scripts', 'about-demo.json'), 'utf8'));
-const SHOTS = [
-  'course',
-  'subject',
-  'bear-picks',
-  'small-maths',
-  'take-away',
-  'logic',
-  'patterns',
-  'matching-pairs-menu',
-  'pexeso',
-  'english',
-  'wordsearch',
-  // SCRUM-418: a Number trail board (Level 2, 4 x 4 with walls) with half a line drawn.
-  'number-trail',
-  'summary',
-  'app-bar',
-  'leaderboard',
-];
 const { values: args } = parseArgs({
   options: {
     dist: { type: 'string', default: join(root, 'dist') },
     out: { type: 'string', default: join(root, 'public', 'about') },
     langs: { type: 'string', default: 'en,sk' },
-    shots: { type: 'string', default: SHOTS.join(',') },
+    // Default: every screenshot in STEPS (SCRUM-423: the one list here).
+    shots: { type: 'string' },
   },
 });
 const VIEWPORT = { width: 390, height: 844 };
@@ -509,7 +492,7 @@ const browser = await chromium.launch();
 const results = [];
 try {
   for (const lang of args.langs.split(','))
-    for (const name of args.shots.split(',')) {
+    for (const name of args.shots?.split(',') ?? Object.keys(STEPS)) {
       if (!STEPS[name]) throw new Error(`unknown screenshot ${name}`);
       const result = await shoot(browser, url, lang, name);
       results.push(result);

@@ -8,6 +8,7 @@ A child-friendly math practice web app for ages **5–9**, in **Slovak and Engli
 
 Since [SCRUM-403](https://project-22.atlassian.net/browse/SCRUM-403) the menus are a tree: **Home → subject → topic → level menu**. Home shows the **Bear picks a game** button, the four subjects **Maths, Logic, Memory and English**, and **Games for two** (unchanged). A subject screen (title "What shall we try?" / "Čo skúsime?") shows its topic cards (icon, name, one line and the topic's age range); a topic opens the level menu as before (age badges, ★ ½ ¼ signs, 5 / 10 / 20 exercises or the Cards choice, Start), with the levels numbered from 1. English has one topic for now (Words) but uses the same path. The tree is defined once in `src/menuTree.ts`: every game points to the engine level and launch path it had before, so engines, internal level IDs and rules are unchanged; its copy (subject/topic names, card lines and the 4 renamed levels) is in `src/i18n/menuTree.ts`.
 
+<!-- generated:menu-tree -->
 | Subject | Topic (address word) | Levels | Ages | Daily points (signed in) |
 | --- | --- | --- | --- | --- |
 | Maths | Small maths (`small-maths`) | 1 Count the pictures · 2 Take away · 3 Up to 12 | 5–7 | 1–2 repeat rule, 3 ★ |
@@ -20,11 +21,13 @@ Since [SCRUM-403](https://project-22.atlassian.net/browse/SCRUM-403) the menus a
 | Memory | Matching pairs (`matching-pairs`) | 1 6 pictures · 2 10 pictures · 3 15 pictures | 5–9 | 1–3 repeat rule |
 | | Pokémon names (`pokemon-names`) | 1 2 names · 2 4 names | 5–8 | 1 repeat rule, 2 ★ |
 | English | Words (`words`) | 1 Listen and choose · 2 Listen and choose: similar-sounding words · 3 Listen and write | 5–9 | 1–2 repeat rule, 3 ★ |
+<!-- /generated:menu-tree -->
 
-Slovak names: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie a delenie), Logika (Cesta k medu, Čo príde ďalej?, Osemsmerovka, Číselná cestička), Pamäť (Pexeso, Mená Pokémonov), Angličtina (Slovíčka). Ages are the from–to range of the topic's levels; each level's own range is in `src/levelAges.ts`. Daily points ([SCRUM-202](https://project-22.atlassian.net/browse/SCRUM-202), `src/progress/multipliers.ts`): the repeat rule gives plays 3–4 of a level on one day ×½ and plays 5+ ×¼; ★ = the first play of the day gives ×1.5; ×1 = always whole points; Bear picks adds ×1.5 on top. The age table, the points table and the device play counts (`bearmatics-plays`, key `<topic>:<level>`) are keyed by topic + shown level; counts stored before SCRUM-403 are ignored.
+Slovak names: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie a delenie), Logika (Cesta k medu, Čo príde ďalej?, Osemsmerovka, Číselná cestička), Pamäť (Pexeso, Mená Pokémonov), Angličtina (Slovíčka). Ages are the from–to range of the topic's levels; each level's own range and points rule are set with the level in `src/menuTree.ts` (`ages`, `points`; SCRUM-423), `src/levelAges.ts` and `src/progress/multipliers.ts` build their tables from it. Daily points ([SCRUM-202](https://project-22.atlassian.net/browse/SCRUM-202), `src/progress/multipliers.ts`): the repeat rule gives plays 3–4 of a level on one day ×½ and plays 5+ ×¼; ★ = the first play of the day gives ×1.5; ×1 = always whole points; Bear picks adds ×1.5 on top. The age table, the points table and the device play counts (`bearmatics-plays`, key `<topic>:<level>`) are keyed by topic + shown level; counts stored before SCRUM-403 are ignored.
 
 **Bear picks a game** ([SCRUM-309](https://project-22.atlassian.net/browse/SCRUM-309), `src/bearPicks/picker.ts`): it first removes the last game and the one just turned down, then picks a subject, a topic and a level, each with an equal chance among those that still have a game for the child's age. Each subject gets **1/4 at every age 5–9**; levels inside a topic are equal. Topic shares:
 
+<!-- generated:topic-shares -->
 | Topic | 5 | 6 | 7 | 8 | 9+ |
 | --- | --- | --- | --- | --- | --- |
 | Small maths | 1/4 | 1/8 | 1/8 | 0 | 0 |
@@ -37,8 +40,9 @@ Slovak names: Matematika (Malá matematika, Sčítanie a odčítanie, Násobenie
 | Matching pairs | 1/8 | 1/8 | 1/8 | 1/8 | 1/4 |
 | Pokémon names | 1/8 | 1/8 | 1/8 | 1/8 | 0 |
 | Words | 1/4 | 1/4 | 1/4 | 1/4 | 1/4 |
+<!-- /generated:topic-shares -->
 
-Games per age: 19 / 22 / 22 / 20 / 15 (SCRUM-413 added Number trail), so "never the same game twice in a row" always has a choice.
+Games per age: <!-- generated:games-per-age -->19 / 22 / 22 / 20 / 15<!-- /generated:games-per-age --> (SCRUM-413 added Number trail), so "never the same game twice in a row" always has a choice.
 
 ## Learning levels and mistake review
 
@@ -257,6 +261,8 @@ npm run test:server
 `npm run test:server` runs the server tests in Node: handler unit tests, a configuration guard (previews never point at the live database, TOML matches JSONC, only `/api` reaches the script) and an integration test that starts the real Worker runtime with an empty local D1, applies the migrations twice and checks `/api/health`, the JSON 404 and unchanged app files. It needs a built `dist/` (`npm run build` first). The developer browser suite also runs `tests/e2e-accounts` (projects `accounts-chromium`/`accounts-firefox`) against `scripts/accounts-server.sh`, which starts `wrangler dev` on port 4187 with a fresh, migrated local database. To run the server locally: `npm run build`, `npm run db:migrate:local`, then `npx wrangler dev` and open `http://localhost:8787/api/health`. After changing bindings in `wrangler.jsonc`, run `npm run types:worker` to regenerate `worker/worker-configuration.d.ts`.
 
 Code is formatted with Prettier (pinned dev dependency; `.prettierrc.json`, 100-character lines). Run `npm run format` before committing; `format:check` must pass. Markdown docs, generated output and Cloudflare config are excluded in `.prettierignore`. The one-time reformat commit is listed in `.git-blame-ignore-revs`; use `git config blame.ignoreRevsFile .git-blame-ignore-revs` for useful blame.
+
+The README's menu tree, Bear picks topic shares and games-per-age tables are checked against the code by `src/readmeTables.test.tsx` (part of `npm test`; the text between the `<!-- generated:<name> -->` markers); after changing the tree, ages, points or level names, run `UPDATE_README=1 npx vitest run src/readmeTables.test.tsx` to rewrite them.
 
 Code is linted with oxlint (pinned dev dependency; `.oxlintrc.json`): correctness rules, TypeScript and React rules, React hook rules and unused variables/imports, all as errors. `npm run lint` must pass with zero findings. If a rule conflicts with intended behaviour, keep the code and add `// oxlint-disable-next-line <rule> -- <reason>`; never change hook dependencies without a test proving behaviour is unchanged.
 

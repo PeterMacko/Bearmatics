@@ -1,27 +1,32 @@
 import type { Language } from '../i18n';
 
-/** Screenshot names: public/about/<language>/<name>.webp (made by scripts/about-screenshots.mjs). */
-export const SHOTS = [
-  'course',
-  // SCRUM-403: a subject's screen (Logic and its three topics), next to Home.
-  'subject',
-  'small-maths',
-  'take-away',
-  'logic',
-  'patterns',
-  // SCRUM-324: a Pexeso board; SCRUM-403: the Matching pairs level menu (Memory) with Cards.
-  'matching-pairs-menu',
-  'pexeso',
-  'english',
-  'wordsearch',
-  // SCRUM-418: a Number trail board with half a line.
-  'number-trail',
+/**
+ * Screenshot names by About page section, in page order: public/about/<language>/<name>.webp (made
+ * by scripts/about-screenshots.mjs). SCRUM-423: the page shows these groups, SHOTS joins them.
+ */
+export const SHOT_GROUPS = {
+  // SCRUM-403: Home and a subject's screen (Logic and its three topics).
+  home: ['course', 'subject'],
+  courses: [
+    'small-maths',
+    'take-away',
+    'logic',
+    'patterns',
+    // SCRUM-324: a Pexeso board; SCRUM-403: the Matching pairs level menu (Memory) with Cards.
+    'matching-pairs-menu',
+    'pexeso',
+    'english',
+    'wordsearch',
+    // SCRUM-418: a Number trail board with half a line.
+    'number-trail',
+  ],
   // SCRUM-309: the next-game screen of "Bear picks a game" (in "How a lesson works").
-  'bear-picks',
-  'summary',
-  'app-bar',
-  'leaderboard',
-] as const;
+  lesson: ['bear-picks', 'summary'],
+  signIn: ['app-bar', 'leaderboard'],
+} as const;
+
+/** Every screenshot name, in page order (pure: dropped from the bundle, where only tests use it). */
+export const SHOTS = /* @__PURE__ */ Object.values(SHOT_GROUPS).flat();
 export type Shot = (typeof SHOTS)[number];
 
 /** Size of every screenshot (390 x 844 phone, portrait). */
