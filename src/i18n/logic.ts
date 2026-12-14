@@ -131,9 +131,11 @@ export const logicCopy = {
         left: 'wall on the left',
         right: 'wall on the right',
       },
-      /** "{squares} of {total}": the squares on the line, counted against the board. */
-      progress: '{n} of {total}',
-      squares: ['square', 'squares', 'squares'],
+      /**
+       * "{n} of {total} squares": the squares on the line, counted against the board (review
+       * I7: a fixed word; Slovak after "z" is always the genitive plural, "políčok").
+       */
+      progress: '{n} of {total} squares',
       nextSquare: 'Next square: {name}',
       // The summary's time line: one puzzle, so no average.
       timeLine: 'Time {time}',
@@ -293,8 +295,7 @@ export const logicCopy = {
         left: 'stena vľavo',
         right: 'stena vpravo',
       },
-      progress: '{n} z {total}',
-      squares: ['políčko', 'políčka', 'políčok'],
+      progress: '{n} z {total} políčok',
       nextSquare: 'Ďalšie políčko: {name}',
       timeLine: 'Čas {time}',
       timeSpoken: 'Čas {time}',

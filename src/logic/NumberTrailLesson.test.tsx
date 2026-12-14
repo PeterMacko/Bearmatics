@@ -7,7 +7,8 @@ import { openTopic } from '../testing/openMathematics';
 import { button, tap } from '../testing/ui';
 import * as engine from './numberTrail';
 import type { TrailLevel, TrailPuzzle } from './numberTrail';
-import { TRAIL_SOLVED_MS } from './useTrailLesson';
+import { TRAIL_SOLVED_MS, trailCount } from './useTrailLesson';
+import { copy } from '../i18n';
 
 // SCRUM-417: Number trail in the app: menu, drawing by taps and keys, Start again, Next step,
 // solved, summary, points (5 / 10, 3 / 5 after Next step), one save per puzzle, leaving saves none.
@@ -150,6 +151,13 @@ describe('menu and board', () => {
     press(1);
     expect(square(0)).toHaveAccessibleName('riadok 1, stĺpec 1, číslo 1, na čiare');
     expect(document.querySelector('.exercise-position')).toHaveTextContent('2 z 16 políčok');
+  });
+  test('review I7: the count word is fixed (SK genitive plural after "z"; EN "squares")', () => {
+    expect(trailCount(copy.sk, 1, 4)).toBe('1 z 4 políčok');
+    expect(trailCount(copy.sk, 2, 16)).toBe('2 z 16 políčok');
+    expect(trailCount(copy.sk, 5, 36)).toBe('5 z 36 políčok');
+    expect(trailCount(copy.en, 1, 16)).toBe('1 of 16 squares');
+    expect(trailCount(copy.en, 5, 36)).toBe('5 of 36 squares');
   });
 });
 

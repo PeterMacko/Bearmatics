@@ -3,7 +3,7 @@
 // useTrailLesson after the sound and run pieces it starts with. One puzzle per lesson.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { demoSeen } from '../demoSeen';
-import { fill, pointsText, type Copy } from '../i18n';
+import { fill, type Copy } from '../i18n';
 import type { LessonKind, RunningLesson } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import type { LessonProgress } from '../session';
@@ -190,6 +190,6 @@ export function useTrailLesson(
   return { kind, start };
 }
 
-/** "5 of 16 squares" / "5 z 16 políčok" (the live progress text). */
+/** "5 of 16 squares" / "5 z 16 políčok" (the live progress text; review I7: a fixed word). */
 export const trailCount = (t: Copy, n: number, total: number) =>
-  fill(t.trail.progress, { n, total: pointsText(t.trail.squares, total) });
+  fill(t.trail.progress, { n, total });
