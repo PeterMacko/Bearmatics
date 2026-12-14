@@ -35,7 +35,8 @@ export function trailProgress(game: TrailGame): LessonProgress {
     exercises: Array.from({ length: squares }, (_, i) => i),
     // The progress bar: squares on the line after the "1" (solved: all of them).
     index: game.line.length - 1,
-    firstTry: game.done ? trailPoints(size, game.helped) : 0,
+    // Known at solve time: the lesson is saved then (review M1), the summary follows later.
+    firstTry: game.solved ? trailPoints(size, game.helped) : 0,
     attempts: game.solved ? 1 : 0,
     solved: game.solved,
     done: game.done,
@@ -50,7 +51,13 @@ export function useTrailState() {
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const running = useMemo<RunningLesson | null>(
-    () => game && { progress: trailProgress(game), summaryFocus: { preventScroll: true } },
+    () =>
+      game && {
+        progress: trailProgress(game),
+        summaryFocus: { preventScroll: true },
+        // Solved counts as finished for saving at once, as Pexeso's last pair (review M1).
+        finished: game.solved,
+      },
     [game],
   );
   const setGame = (next: TrailGame | null) => {

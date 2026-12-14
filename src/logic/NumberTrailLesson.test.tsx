@@ -307,6 +307,46 @@ describe('solved, summary and points', () => {
     expect(finishes(calls)[1].body).toMatchObject({ size: 10, points: 10 });
   });
 
+  test('review M1: leaving in the solved moment asks nothing and keeps the one save', async () => {
+    const calls = signedInServer();
+    await openSignedIn();
+    start(1);
+    solve(S4);
+    wait(300);
+    fireEvent.click(button('Choose level'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Where Back goes: the level menu (no board, no summary).
+    expect(document.querySelector('.trail-board')).toBeNull();
+    expect(document.querySelector('.summary')).toBeNull();
+    expect(screen.getByRole('radio', { name: /^Level 1 ·/ })).toBeInTheDocument();
+    wait(TRAIL_SOLVED_MS * 2);
+    timers(false);
+    await waitFor(() => expect(finishes(calls)).toHaveLength(1));
+    await act(async () => {});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(finishes(calls)).toHaveLength(1);
+    expect(finishes(calls)[0].body).toMatchObject({ size: 5, points: 5 });
+  });
+
+  test('review M1: saved at solve time; staying shows the summary, still one save', async () => {
+    const calls = signedInServer();
+    await openSignedIn();
+    start(1);
+    solve(S4);
+    // The save goes out now, while the line still glows (promises only: the timer stays put).
+    for (let i = 0; i < 10; i++) await act(async () => {});
+    expect(finishes(calls)).toHaveLength(1);
+    expect(document.querySelector('.summary')).toBeNull();
+    expect(document.querySelector('.trail-board')).toHaveAttribute('data-solved', 'true');
+    wait(TRAIL_SOLVED_MS);
+    expect(document.querySelector('.summary')).toHaveTextContent('The trail is done!');
+    timers(false);
+    await act(async () => {});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(finishes(calls)).toHaveLength(1);
+    expect(finishes(calls)[0].body).toMatchObject({ size: 5, points: 5 });
+  });
+
   test('leaving mid-puzzle asks first and saves nothing', async () => {
     const calls = signedInServer();
     await openSignedIn();

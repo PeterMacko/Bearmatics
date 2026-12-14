@@ -71,6 +71,26 @@ test('with Next step: 3 (level 1) and 5 (level 3), and the summary says why', as
   await expect(page.locator('.points-added')).toHaveText('+5 points');
 });
 
+test('review M1: leaving in the solved moment keeps the play and its points', async ({ page }) => {
+  await page.locator('.level-option.level-2').click();
+  await page.locator('.start-button').click();
+  await expect(page.locator('.trail-square').first()).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
+  await mouseDraw(page, await solutionOnScreen(page));
+  // The line glows for 1.6 s before the summary: Back now asks nothing and loses nothing.
+  await expect(page.locator('.trail-board[data-solved]')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose level' }).first().click();
+  await expect(page.locator('.level-options')).toBeVisible();
+  await expect(page.locator('.leave-dialog')).toHaveCount(0);
+  await expect(page.locator('.summary')).toHaveCount(0);
+  // It was saved as a play: the next full play is the second (still +5), and then the level
+  // shows the 1/2 sign (two saved plays today).
+  await play(page, 2);
+  await expect(page.locator('.points-added')).toHaveText('+5 points');
+  await backToLevels(page);
+  await expect(page.locator('.level-2 .next-play')).toHaveText('1/2');
+});
+
 test('leaving mid-puzzle saves nothing', async ({ page }) => {
   await page.locator('.level-option.level-2').click();
   await page.locator('.start-button').click();

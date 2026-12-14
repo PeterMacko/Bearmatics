@@ -226,7 +226,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   // SCRUM-148: the leaderboard window (from the points + bar button).
   const [boardOpen, setBoardOpen] = useState(false);
   const boardTrigger = useRef<HTMLButtonElement | null>(null);
-  const finishedFirstTry = active?.done ? active.firstTry : null;
+  // A lesson whose summary waits (Number trail's solved moment) is saved already (review M1).
+  const finishedFirstTry = active && (active.done || running?.finished) ? active.firstTry : null;
   const {
     points,
     streak,
@@ -248,6 +249,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     account,
     accountKnown,
     finishedFirstTry,
+    summaryShown: !!active?.done,
     playBadge: () => play('badge'),
   });
   const modalOpen = leaveBlocked || offerOpen || boardOpen;

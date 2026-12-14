@@ -47,7 +47,9 @@ export function useLeaveQuestion({
   const inLesson = !!active && !active.done;
   // What to open after leaving a lesson (the profile button asks like Back, then opens it).
   const afterLeave = useRef<(() => void) | null>(null);
-  const hasWork = !!lessonKind && hasProgress(lessonKind.progress, lessonKind.hasWork);
+  // A finished lesson whose summary still waits is saved: leaving loses nothing (review M1).
+  const hasWork =
+    !!lessonKind && !lessonKind.finished && hasProgress(lessonKind.progress, lessonKind.hasWork);
   const requestLeave = (then: (() => void) | null = null) => {
     if (blocked) return;
     afterLeave.current = then;

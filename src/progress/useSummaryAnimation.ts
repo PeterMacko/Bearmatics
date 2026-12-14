@@ -13,6 +13,8 @@ export function useSummaryAnimation(
   lessonSave: LessonSave | null,
   shownAt: RefObject<number>,
   playBadge: () => void,
+  /** The summary is on screen: the fill starts only then (the bar holds `before` until then). */
+  shown = true,
 ) {
   const chimeTimer = useRef(0);
   const [newBadge, setNewBadge] = useState(0);
@@ -25,7 +27,7 @@ export function useSummaryAnimation(
           delay: SUMMARY_FILL_DELAY_MS,
         }
       : null;
-  const animated = usePointsAnimation(animationRun, (badge) => {
+  const animated = usePointsAnimation(shown ? animationRun : null, (badge) => {
     setNewBadge(badge);
     // The chime never cuts the completion fanfare (about 2 s after the summary appears).
     window.clearTimeout(chimeTimer.current);
