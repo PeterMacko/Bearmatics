@@ -367,10 +367,13 @@
    on the left, the feedback line and the buttons in a column on the right. */
 @container trail (min-width: 520px) {
   .trail-play {
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
+    grid-template-columns: minmax(0, 1fr) minmax(
+        var(--trail-side-min, 150px),
+        var(--trail-side-max, 220px)
+      );
     align-items: center;
     justify-content: center;
-    column-gap: 16px;
+    column-gap: var(--trail-column-gap, 16px);
   }
   .trail-actions {
     flex-direction: column;
@@ -421,19 +424,21 @@
 /* Short landscape phones: the bear, the position line and the app bar's buttons stay in the left
    column (shared compact rules); the board and the button column start right of it, as in the
    other Logic games (QA P1: the board lay under Back, Settings and the bear at 568x320 and
-   733x500). A narrower button column (labels wrap) leaves room for 48 px 6x6 squares at 568 px. */
+   733x500). A narrower button column (labels wrap) leaves room for 48 px 6x6 squares at 568 px;
+   the column sizes go to the container rule above as variables (one set of column numbers). */
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
   .compact-practice .trail-play {
+    --trail-side-max: 200px;
+    --trail-column-gap: 8px;
     margin-left: var(--compact-side-clear);
     margin-top: 4px;
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 200px);
-    column-gap: 8px;
   }
 }
 /* The narrowest short landscape phones (568x320): a 120 px button column (labels wrap). */
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 700px) {
   .compact-practice .trail-play {
-    grid-template-columns: minmax(0, 1fr) 120px;
+    --trail-side-min: 120px;
+    --trail-side-max: 120px;
   }
   .compact-practice .trail-actions button {
     padding-inline: 8px;
