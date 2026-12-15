@@ -1370,7 +1370,7 @@ export const LOBBY_GAMES = [
 /** Defined devices where the hub shows the list on the page (signed out, 100% text). */
 export const DUO_INLINE = [
   '390x844',
-  '369x700',
+  // Not 369x700: there the list only just fits, inline in Chromium but compact in Firefox (EN).
   '820x1180',
   '1180x820',
   '884x1004',
