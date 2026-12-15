@@ -502,7 +502,7 @@ for (const device of ALL_DEVICES)
         }
   });
 
-test('200% text (320x568, 390x844, 1280x520): compact, the start buttons stay on one row, nothing sideways', async ({
+test('200% text (320x568, 390x844, 1280x520): compact; Private and Public stack (they do not fit side by side), nothing sideways', async ({
   browser,
 }) => {
   for (const [w, h] of [
@@ -519,7 +519,14 @@ test('200% text (320x568, 390x844, 1280x520): compact, the start buttons stay on
       const m = await hubNumbers(page);
       const where = `${w}x${h} 200% ${sk ? 'sk' : 'en'}`;
       expect(m.mode, where).toBe('compact');
-      expect(m.oneRow, `${where} start row`).toBe(true);
+      // Brief choice 1: one row unless the words cannot fit; at 200% they stack, Private first.
+      const [pr, pu] = await Promise.all(
+        ['.duo-start-private', '.duo-start-public'].map((sel) =>
+          page.locator(sel).evaluate((e) => e.getBoundingClientRect().toJSON()),
+        ),
+      );
+      expect(pr.bottom, `${where} Private above Public`).toBeLessThanOrEqual(pu.top + 1);
+      expect(Math.round(pr.width), where).toBe(Math.round(pu.width));
       expect(m.side, `${where} side scroll`).toBe(0);
       expect(m.smallest, where).toBeGreaterThanOrEqual(48);
       await page.context().close();

@@ -710,3 +710,13 @@
     height: 1.3rem;
   }
 }
+/* Very large text in a narrow panel (200% text on phones and 1280x520): Private and Public
+   would not fit side by side, so they stack (at 100% text they always share one row). */
+.duo-start-group {
+  container-type: inline-size;
+}
+@container (max-width: 15em) {
+  .duo-start-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
