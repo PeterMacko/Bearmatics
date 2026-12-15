@@ -14,6 +14,13 @@ import { SETTLE_WAIT_MS } from './support/timing';
 
 test.describe.configure({ timeout: 120_000 });
 
+// rv-app #8a: every context a test opened closes with it (a creator left connected stays listed
+// in the shared local lobby, and only 12 games are sent: leaked games could push a later test's
+// own game off the list).
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+});
+
 /** How long a listed change may take to reach another hub (AC 3, 4: within 2 s). */
 const LIST_WAIT_MS = 2000;
 
@@ -42,14 +49,26 @@ async function hub(
 /**
  * A deliberate tap on this game's row. Other workers' public games share the list: when one
  * above leaves just before the tap, the row moves and the app ignores the tap (by design, a row
- * must stay at its place 300 ms); a child would tap again, and so does this helper.
+ * must stay at its place 300 ms); a child would tap again, and so does this helper, but only
+ * then (rv-app #8b): a tap on a row whose list did not change at all is never retried, so a
+ * swallowed deliberate tap fails the test.
  */
 async function tapRow(page: Page, code: string) {
+  const list = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.duo-public-row')]
+        .map((r) => `${r.dataset.code}@${Math.round(r.getBoundingClientRect().top)}`)
+        .join(' '),
+    );
   for (let i = 0; i < 3; i++) {
+    const before = await list();
     await page.waitForTimeout(SETTLE_WAIT_MS);
+    const atTap = await list();
     await row(page, code).click();
     await page.waitForTimeout(800);
     if (!(await row(page, code).count())) return;
+    if (before === atTap && atTap === (await list()))
+      throw new Error(`a deliberate tap on row ${code} of a stable list was ignored`);
   }
   throw new Error(`row ${code} never joined`);
 }
@@ -548,4 +567,240 @@ test('negative control: the no-scroll and one-row checks catch a taller compact 
   });
   expect(await pageScroll(page)).toBeGreaterThan(0);
   expect(await top('.duo-start-private')).not.toBe(await top('.duo-start-public'));
+});
+
+// SCRUM-430 review fixes (rv-app findings 1-8; the lobby is faked unless noted).
+test.describe('review fixes (rv-app)', () => {
+  /** A hub with a faked lobby in a fresh context (optionally a touch screen). */
+  async function fakeHub(
+    browser: Browser,
+    { width = 390, height = 844, games = 2, sk = false, touch = false } = {},
+  ) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
+    await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+    const page = await context.newPage();
+    await mockSignedOut(page, '401');
+    const lobby = await fakeLobby(page, GAMES(games));
+    await openHub(page, { sk });
+    return { page, lobby };
+  }
+  const sizeChecked = (page: Page) =>
+    page
+      .locator('.duo-sizes input')
+      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked));
+
+  for (const how of ['mouse double click', 'two touch taps 150 ms apart'] as const)
+    test(`#1: a double tap on the window's × at 320x568 closes it and changes nothing under it (${how})`, async ({
+      browser,
+    }) => {
+      const touch = how !== 'mouse double click';
+      const { page } = await fakeHub(browser, { width: 320, height: 568, touch });
+      expect(await sizeChecked(page)).toEqual([true, false, false]);
+      const opener = page.locator('.duo-public-open');
+      if (touch) {
+        const o = (await opener.boundingBox())!;
+        await page.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2);
+      } else await opener.click();
+      const dialog = page.getByRole('dialog', { name: 'Public games' });
+      await expect(dialog).toBeVisible();
+      await page.waitForTimeout(SETTLE_WAIT_MS);
+      const x = (await dialog.getByRole('button', { name: 'Close public games' }).boundingBox())!;
+      const [cx, cy] = [x.x + x.width / 2, x.y + x.height / 2];
+      if (touch) {
+        await page.touchscreen.tap(cx, cy);
+        await page.waitForTimeout(150);
+        await page.touchscreen.tap(cx, cy);
+      } else await page.mouse.dblclick(cx, cy);
+      await expect(dialog).toHaveCount(0);
+      // What the window uncovered under the × (the review found the "15 pictures" radio).
+      console.log(
+        `[#1 ${how}] under the x:`,
+        await page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.closest('label')?.textContent ?? 'no label',
+          [cx, cy],
+        ),
+      );
+      await page.waitForTimeout(SETTLE_WAIT_MS);
+      expect(await sizeChecked(page)).toEqual([true, false, false]);
+      await expect(page.locator('.duo-hub')).toBeVisible();
+    });
+
+  test('#2: list rows look the same inline (390x844) and in the window (320x568): light blue, not the native button', async ({
+    browser,
+  }) => {
+    const LOOK = [
+      'backgroundColor',
+      'color',
+      'borderTopWidth',
+      'borderTopStyle',
+      'borderTopColor',
+      'borderBottomWidth',
+      'borderRadius',
+      'fontSize',
+      'fontWeight',
+      'lineHeight',
+      'fontFamily',
+    ] as const;
+    const look = (page: Page, sel: string) =>
+      page
+        .locator(sel)
+        .first()
+        .evaluate(
+          (el, props) => {
+            const cs = getComputedStyle(el);
+            const size = getComputedStyle(el.querySelector('.duo-public-size')!);
+            return {
+              ...Object.fromEntries(props.map((p) => [p, cs[p as keyof CSSStyleDeclaration]])),
+              sizeWeight: size.fontWeight,
+            };
+          },
+          [...LOOK] as string[],
+        );
+    const inline = await fakeHub(browser);
+    const a = await look(inline.page, '.duo-public-inline .duo-public-row');
+    const compact = await fakeHub(browser, { width: 320, height: 568 });
+    await compact.page.locator('.duo-public-open').click();
+    const b = await look(compact.page, '.hint-dialog .duo-public-row');
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({
+      backgroundColor: 'rgb(222, 237, 255)',
+      borderTopWidth: '1px',
+      borderTopStyle: 'solid',
+      borderTopColor: 'rgb(145, 175, 210)',
+      borderRadius: '10px',
+      sizeWeight: '700',
+    });
+    // Hover: its own hover look (not the native one).
+    await inline.page.locator('.duo-public-inline .duo-public-row').first().hover();
+    expect(
+      await inline.page
+        .locator('.duo-public-inline .duo-public-row')
+        .first()
+        .evaluate((e) => getComputedStyle(e).backgroundColor),
+    ).toBe('rgb(207, 227, 251)');
+  });
+
+  for (const [w, h] of [
+    [390, 844],
+    [820, 1180],
+    [1366, 900],
+  ] as const)
+    test(`#3: ${w}x${h} inline: Join private game stays put with 0, 1, 2, 12 games (the list scrolls inside)`, async ({
+      browser,
+    }) => {
+      for (const sk of [false, true]) {
+        const { page, lobby } = await fakeHub(browser, { width: w, height: h, games: 0, sk });
+        const join = page.locator('.duo-join');
+        const at: number[] = [];
+        for (const n of [0, 1, 2, 12, 1, 0]) {
+          lobby.send(GAMES(n));
+          await expect(page.locator('.duo-public-inline .duo-public-row')).toHaveCount(n);
+          await page.waitForTimeout(100);
+          at.push((await join.boundingBox())!.y);
+          expect(await pageScroll(page), `${w}x${h} ${n} games`).toBe(0);
+        }
+        console.log(`[#3 ${w}x${h} ${sk ? 'sk' : 'en'}] Join private game top: ${at.join(', ')}`);
+        expect(new Set(at.map((y) => Math.round(y))).size, at.join(', ')).toBe(1);
+        await page.context().close();
+      }
+    });
+
+  test('#3 #8b: a single deliberate click on a stable row starts the join at once (no retry)', async ({
+    browser,
+  }) => {
+    const { page } = await fakeHub(browser, { games: 2 });
+    const joins: string[] = [];
+    await page.routeWebSocket(/\/ws\?/, (ws) => {
+      joins.push(ws.url());
+    });
+    const target = page.locator('.duo-public-inline .duo-public-row').nth(1);
+    await expect(target).toBeVisible();
+    await page.waitForTimeout(SETTLE_WAIT_MS);
+    const code = await target.getAttribute('data-code');
+    await target.click();
+    await expect.poll(() => joins.length, { timeout: 2000 }).toBe(1);
+    expect(joins[0]).toContain(`code=${code}`);
+    expect(joins[0]).toContain('from=list');
+  });
+
+  test('#4: Private and Public keep one row at 320 px (EN/SK) with 1.4em locks; Public has the open lock', async ({
+    browser,
+  }) => {
+    for (const sk of [false, true]) {
+      const { page } = await fakeHub(browser, { width: 320, height: 568, sk });
+      const m = await hubNumbers(page);
+      expect(m.oneRow, sk ? 'sk' : 'en').toBe(true);
+      expect(m.side).toBe(0);
+      for (const sel of ['.duo-start-private', '.duo-start-public']) {
+        const r = await page.locator(sel).evaluate((b) => {
+          const icon = b.querySelector('svg')!;
+          return {
+            em: icon.getBoundingClientRect().width / parseFloat(getComputedStyle(b).fontSize),
+            icon: icon.dataset.icon,
+            overflow: b.scrollWidth - b.clientWidth,
+          };
+        });
+        expect(r.em, sel).toBeCloseTo(1.4, 2);
+        expect(r.overflow, sel).toBe(0);
+        expect(r.icon).toBe(sel === '.duo-start-public' ? 'lockOpen' : 'lock');
+      }
+      await page.context().close();
+    }
+  });
+
+  test('#5: at 390 wide the hub switches from compact to inline once as the window grows (600-800 px, EN/SK)', async ({
+    browser,
+  }) => {
+    test.setTimeout(400_000);
+    for (const sk of [false, true]) {
+      const modes: string[] = [];
+      for (let h = 600; h <= 800; h += 10) {
+        const { page } = await fakeHub(browser, { width: 390, height: h, sk });
+        await expect(page.locator('.duo-public-status, .duo-public-open')).not.toHaveCount(0);
+        const m = await hubNumbers(page);
+        expect(m.scroll, `390x${h}`).toBe(0);
+        modes.push(`${h}:${m.mode[0]}`);
+        await page.context().close();
+      }
+      const seq = modes.map((s) => s.slice(-1)).join('');
+      console.log(`[#5 ${sk ? 'sk' : 'en'}] ${modes.join(' ')}`);
+      expect(seq, modes.join(' ')).toMatch(/^c*i*$/);
+      expect(seq.endsWith('i'), 'inline by 800 px').toBe(true);
+    }
+  });
+
+  test('#6: growing from compact to inline with the window open: the window closes, focus goes to the list heading', async ({
+    browser,
+  }) => {
+    const { page } = await fakeHub(browser, { width: 320, height: 568 });
+    await page.locator('.duo-public-open').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const heading = page.getByRole('region', { name: 'Public games' }).getByRole('heading');
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('#7 (real rooms server): a Public game keeps "in the list" after a reload of its code screen', async ({
+    browser,
+  }) => {
+    const a = await hub(browser);
+    const code = await start(a, 'public');
+    const line = a.locator('.duo-public-line');
+    await expect(line).toHaveText('Your game is in the list of public games.');
+    await a.reload();
+    await expect(a.locator('.duo-code')).toBeVisible();
+    expect(await codeOf(a)).toBe(code);
+    await expect(line).toHaveText('Your game is in the list of public games.');
+    // A private one stays without the line after a reload.
+    await a.getByRole('button', { name: 'Back' }).click();
+    await expect(a.locator('.duo-hub')).toBeVisible();
+    await a.waitForTimeout(SETTLE_WAIT_MS);
+    await start(a, 'private');
+    await a.reload();
+    await expect(a.locator('.duo-code')).toBeVisible();
+    await expect(a.locator('.duo-code .duo-tiles')).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
 });

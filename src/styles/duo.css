@@ -525,11 +525,18 @@
   gap: 8px;
   padding-inline: 8px;
 }
-/* rv-app #4: bigger lock pictures in Private / Public (pre-readers tell them apart by the lock). */
+/* rv-app #4: bigger lock pictures in Private / Public (pre-readers tell them apart by the lock).
+   The row's gap is the only space between lock and word, and the side padding is a little
+   smaller, so "Súkromná" still fits inside its button at 320 px (Firefox's wider text too). */
+.duo-start-row > button {
+  gap: 6px;
+  padding-inline: 6px;
+}
 .duo-start-row > button > .button-icon {
   width: 1.4em;
   height: 1.4em;
   margin-block: calc((1lh - 1.4em) / 2);
+  margin-inline-end: 0;
 }
 .duo-public {
   display: flex;
