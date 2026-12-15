@@ -3,7 +3,7 @@
 // limiter race (S1), no storage writes for no-op messages + the per-socket message limit (S2),
 // the create limit and fast expiry of abandoned waiting rooms (S3), and the stripped internal
 // header (S8).
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOSE,
   ROOMS_PROTOCOL_VERSION,
@@ -12,6 +12,16 @@ import {
 } from '../shared/roomsProtocol';
 import { PEXESO_SETS, SET_PICTURES } from '../src/logic/pexeso';
 import { TAP_GAP_MS } from '../src/tapGuard';
+import {
+  codeOf,
+  firstMsg,
+  load,
+  tab,
+  tick,
+  installFakeRuntime,
+  type FakeResponse,
+  type FakeWs,
+} from './testRuntime';
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -23,181 +33,7 @@ vi.mock('cloudflare:workers', () => ({
 }));
 
 const v = ROOMS_PROTOCOL_VERSION;
-
-// ------------------------------------------------------------------ fake Cloudflare runtime
-
-class FakeWs {
-  readyState = 1;
-  sent: string[] = [];
-  closedWith: number | undefined;
-  tags: string[] = [];
-  private att: unknown;
-  peer: FakeWs | null = null;
-  accept() {}
-  send(t: string) {
-    if (this.readyState !== 1) throw new Error('closed');
-    this.sent.push(t);
-  }
-  close(code?: number) {
-    if (this.closedWith === undefined) this.closedWith = code ?? 1000;
-    this.readyState = 3;
-  }
-  serializeAttachment(a: unknown) {
-    this.att = a;
-  }
-  deserializeAttachment() {
-    return this.att;
-  }
-  /** Messages the browser end received (sent by the server end). */
-  get got(): { t: string }[] {
-    return (this.peer?.sent ?? []).map((s) => JSON.parse(s));
-  }
-}
-
-class FakeResponse {
-  status: number;
-  headers: Headers;
-  webSocket: FakeWs | null;
-  constructor(
-    _body: unknown,
-    init: { status?: number; headers?: HeadersInit; webSocket?: FakeWs },
-  ) {
-    this.status = init.status ?? 200;
-    this.headers = new Headers(init.headers);
-    this.webSocket = init.webSocket ?? null;
-  }
-  static json(body: unknown, init?: { headers?: HeadersInit }) {
-    return Object.assign(new FakeResponse(null, { status: 200, ...init }), { body });
-  }
-}
-
-const RealResponse = globalThis.Response;
-beforeEach(() => {
-  Object.assign(globalThis, {
-    WebSocketPair: class {
-      0: FakeWs;
-      1: FakeWs;
-      constructor() {
-        this[0] = new FakeWs();
-        this[1] = new FakeWs();
-        this[0].peer = this[1];
-        this[1].peer = this[0];
-      }
-    },
-    WebSocketRequestResponsePair: class {},
-    Response: FakeResponse,
-  });
-});
-afterEach(() => {
-  globalThis.Response = RealResponse;
-  vi.useRealTimers();
-});
-
-class FakeStorage {
-  data = new Map<string, unknown>();
-  writes = 0;
-  alarm: number | null = null;
-  async get<T>(k: string) {
-    return this.data.get(k) as T | undefined;
-  }
-  async put(k: string, val: unknown) {
-    this.writes++;
-    this.data.set(k, structuredClone(val));
-  }
-  async setAlarm(t: number) {
-    this.writes++;
-    this.alarm = t;
-  }
-  async deleteAlarm() {
-    this.alarm = null;
-  }
-  async deleteAll() {
-    this.data.clear();
-  }
-}
-
-class FakeCtx {
-  storage = new FakeStorage();
-  sockets: FakeWs[] = [];
-  setWebSocketAutoResponse() {}
-  ready: Promise<void> = Promise.resolve();
-  /** Like Cloudflare: no event reaches the object before this finished. */
-  blockConcurrencyWhile(fn: () => Promise<void>) {
-    this.ready = fn();
-    return this.ready;
-  }
-  acceptWebSocket(ws: FakeWs, tags: string[]) {
-    ws.tags = tags;
-    this.sockets.push(ws);
-  }
-  getWebSockets(tag?: string) {
-    return this.sockets.filter((w) => !tag || w.tags.includes(tag));
-  }
-}
-
-const tick = () => new Promise((r) => setTimeout(r, 1));
-
-async function load() {
-  const mod = await import('./index');
-  const rooms = new Map<string, { room: InstanceType<typeof mod.Room>; ctx: FakeCtx }>();
-  let roomCalls = 0;
-  const env = {
-    ROOMS_ENV: 'preview' as const,
-    ROOM: {
-      idFromName: (n: string) => n,
-      get: (id: string) => ({
-        fetch: async (req: Request) => {
-          roomCalls++;
-          await tick(); // a Durable Object call takes a moment
-          let r = rooms.get(id);
-          if (!r) {
-            const ctx = new FakeCtx();
-            r = { ctx, room: new mod.Room(ctx as never, env as never) };
-            rooms.set(id, r);
-          }
-          await r.ctx.ready;
-          return r.room.fetch(req);
-        },
-      }),
-    },
-    GUARD: undefined as unknown,
-  };
-  // The Guard as RPC: every call is async and takes a moment, like a real stub.
-  const guard = new mod.Guard({} as never, env as never);
-  env.GUARD = {
-    idFromName: (n: string) => n,
-    get: () =>
-      new Proxy(
-        {},
-        {
-          get:
-            (_t, name: string) =>
-            async (...args: unknown[]) => {
-              await tick();
-              return (guard as unknown as Record<string, (...a: unknown[]) => unknown>)[name](
-                ...args,
-              );
-            },
-        },
-      ),
-  };
-  const call = (query: string, ip = '203.0.113.7') =>
-    mod.default.fetch(
-      new Request(`https://rooms.test/ws?v=${v}&${query}`, {
-        headers: {
-          Upgrade: 'websocket',
-          Origin: 'http://localhost:5173',
-          'CF-Connecting-IP': ip,
-        },
-      }),
-      env as never,
-    ) as unknown as Promise<FakeResponse>;
-  return { mod, env, rooms, call, roomCalls: () => roomCalls };
-}
-
-let n = 0;
-const tab = () => `tab${String(++n).padStart(13, '0')}`;
-const firstMsg = (r: FakeResponse) => r.webSocket!.got[0]?.t;
+installFakeRuntime();
 
 // ------------------------------------------------------------------ tests
 
@@ -246,10 +82,6 @@ describe('S8: the internal result header never reaches the browser', () => {
     expect(wrong.headers.get('x-room-result')).toBeNull();
   });
 });
-
-/** The code of a create answer. */
-const codeOf = (r: FakeResponse) =>
-  (r.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
 
 /** Start a game and leave its waiting room right away (Start, Back): frees the waiting place. */
 async function createAndLeave(w: Awaited<ReturnType<typeof load>>, ip?: string) {

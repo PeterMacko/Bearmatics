@@ -506,7 +506,7 @@ describe('room: expiry and privacy (AC8)', () => {
     expect(admit(s, A, T0 + ROOM_MAX_AGE_MS)).toEqual({ kind: 'expired' });
   });
 
-  it('stores only board, card set, turn, scores, phase, times and the two tab ids', () => {
+  it('stores only board, card set, public flag, turn, scores, phase, times and the two tab ids', () => {
     const s = started();
     expect(Object.keys(s).sort()).toEqual(
       [
@@ -521,6 +521,7 @@ describe('room: expiry and privacy (AC8)', () => {
         'left',
         'phase',
         'present',
+        'public',
         'scores',
         'set',
         'size',

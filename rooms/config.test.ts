@@ -18,13 +18,17 @@ describe('rooms Worker configuration', () => {
     expect(preview.vars).toEqual({ ROOMS_ENV: 'preview' });
   });
 
-  it('has only the two Durable Objects (SQLite, free plan): no assets, no database', () => {
+  it('has only the three Durable Objects (SQLite, free plan): no assets, no database', () => {
     for (const c of [live, preview]) {
       expect(c.durable_objects.bindings).toEqual([
         { name: 'ROOM', class_name: 'Room' },
         { name: 'GUARD', class_name: 'Guard' },
+        { name: 'LOBBY', class_name: 'Lobby' },
       ]);
-      expect(c.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Room', 'Guard'] }]);
+      expect(c.migrations).toEqual([
+        { tag: 'v1', new_sqlite_classes: ['Room', 'Guard'] },
+        { tag: 'v2', new_sqlite_classes: ['Lobby'] },
+      ]);
       expect(c.assets).toBeUndefined();
       expect(c.d1_databases).toEqual([]);
       expect(c.kv_namespaces).toEqual([]);
