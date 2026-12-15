@@ -190,9 +190,18 @@ describe('codes', () => {
 describe('connect query (checked before any room is touched)', () => {
   it('round-trips create (with every card set) and join', () => {
     for (const set of PEXESO_SETS) {
-      const query = connectQuery({ op: 'create', size: 10, set, tab: TAB });
-      expect(q(query).get('set')).toBe(set);
-      expect(parseConnectQuery(q(query))).toEqual({ op: 'create', size: 10, set, tab: TAB });
+      for (const pub of [false, true]) {
+        const query = connectQuery({ op: 'create', size: 10, set, public: pub, tab: TAB });
+        expect(q(query).get('set')).toBe(set);
+        expect(q(query).get('public')).toBe(pub ? '1' : '0');
+        expect(parseConnectQuery(q(query))).toEqual({
+          op: 'create',
+          size: 10,
+          set,
+          public: pub,
+          tab: TAB,
+        });
+      }
     }
     expect(parseConnectQuery(q(connectQuery({ op: 'join', code: '0007', tab: TAB })))).toEqual({
       op: 'join',
@@ -210,22 +219,22 @@ describe('connect query (checked before any room is touched)', () => {
       `v=${v}&op=join&code=12345&tab=${TAB}`,
       `v=${v}&op=join&code=1234&tab=short`,
       `v=${v}&op=join&code=1234&tab=UPPERCASEUPPERCASE`,
-      `v=${v}&op=create&size=8&set=classic&tab=${TAB}`,
-      `v=${v}&op=create&size=06&set=classic&tab=${TAB}`,
+      `v=${v}&op=create&size=8&set=classic&public=0&tab=${TAB}`,
+      `v=${v}&op=create&size=06&set=classic&public=0&tab=${TAB}`,
       `v=${v}&op=delete&code=1234&tab=${TAB}`,
     ])
       expect(parseConnectQuery(q(bad))).toBe('bad');
   });
 
   it('SCRUM-391 (protocol 3): create needs exactly one known card set (missing, unknown, case variant = bad)', () => {
-    expect(ROOMS_PROTOCOL_VERSION).toBe(3);
     const v = ROOMS_PROTOCOL_VERSION;
-    const create = (rest: string) => q(`v=${v}&op=create&size=6&tab=${TAB}${rest}`);
+    const create = (rest: string) => q(`v=${v}&op=create&size=6&public=0&tab=${TAB}${rest}`);
     for (const set of PEXESO_SETS)
       expect(parseConnectQuery(create(`&set=${set}`))).toEqual({
         op: 'create',
         size: 6,
         set,
+        public: false,
         tab: TAB,
       });
     for (const bad of [
@@ -254,6 +263,51 @@ describe('connect query (checked before any room is touched)', () => {
       code: '1234',
       tab: TAB,
     });
+  });
+
+  it('SCRUM-429 (protocol 4): create needs exactly one public=0|1; join takes only from=list', () => {
+    expect(ROOMS_PROTOCOL_VERSION).toBe(4);
+    const v = ROOMS_PROTOCOL_VERSION;
+    const create = (rest: string) => q(`v=${v}&op=create&size=6&set=classic&tab=${TAB}${rest}`);
+    expect(parseConnectQuery(create('&public=1'))).toEqual({
+      op: 'create',
+      size: 6,
+      set: 'classic',
+      public: true,
+      tab: TAB,
+    });
+    for (const bad of [
+      '',
+      '&public=',
+      '&public=true',
+      '&public=2',
+      '&public=0&public=0',
+      '&public=1&public=0',
+      '&public=%201',
+    ])
+      expect(parseConnectQuery(create(bad)), bad).toBe('bad');
+    const join = (rest: string) => q(`v=${v}&op=join&code=1234&tab=${TAB}${rest}`);
+    expect(parseConnectQuery(join('&from=list'))).toEqual({
+      op: 'join',
+      code: '1234',
+      tab: TAB,
+      listed: true,
+    });
+    expect(parseConnectQuery(join(''))).toEqual({ op: 'join', code: '1234', tab: TAB });
+    for (const bad of ['&from=', '&from=List', '&from=keypad', '&from=list&from=list'])
+      expect(parseConnectQuery(join(bad)), bad).toBe('bad');
+    expect(connectQuery({ op: 'join', code: '0042', tab: TAB, listed: true })).toBe(
+      `v=${v}&op=join&tab=${TAB}&code=0042&from=list`,
+    );
+    expect(connectQuery({ op: 'join', code: '0042', tab: TAB, listed: false })).toBe(
+      `v=${v}&op=join&tab=${TAB}&code=0042`,
+    );
+  });
+
+  it('SCRUM-429: a protocol 3 app (create without public) gets the version answer, not bad', () => {
+    expect(parseConnectQuery(q(`v=3&op=create&size=6&set=classic&tab=${TAB}`))).toBe('version');
+    expect(parseConnectQuery(q(`v=3&op=join&code=1234&tab=${TAB}`))).toBe('version');
+    expect(parseClientMessage(JSON.stringify({ v: 3, t: 'flip', i: 0 }))).toBe('version');
   });
 
   it('SCRUM-391: an app of protocol 2 (create without a set) gets the version answer, not bad', () => {

@@ -5,10 +5,18 @@
 // "hb" -> "hb-ok" (answered by Cloudflare without waking the room), not a JSON message.
 // Protocol 3 (SCRUM-391): the creator's card set (`set`, SCRUM-386) is part of the create
 // address and of every state message; the server deals that set's pictures.
+// Protocol 4 (SCRUM-426/429): a create says `public=0|1`; public waiting games are listed to
+// every open hub over one lobby socket (`/lobby?v=4`, see LobbyMessage); a join tapped in that
+// list says `from=list` (a listed code never counts as a wrong join).
 import { isPexesoSet, type PexesoSet } from '../src/logic/pexeso';
 
 /** Bump on every incompatible change of the messages or the game rules. */
-export const ROOMS_PROTOCOL_VERSION = 3;
+export const ROOMS_PROTOCOL_VERSION = 4;
+/** At most this many public games are sent to hubs (longest waiting first). */
+export const LOBBY_MAX_SHOWN = 12;
+/** Public waiting games per client / in total; one more public create = `slow-down`. */
+export const PUBLIC_WAITING_PER_CLIENT = 3;
+export const PUBLIC_WAITING_TOTAL = 30;
 
 /** Room codes: exactly 4 digits 0000-9999. */
 export const ROOM_CODE_RE = /^[0-9]{4}$/;
@@ -65,12 +73,13 @@ export const CLOSE = {
 } as const;
 
 /**
- * `?op=create&size=6&set=classic` or `?op=join&code=1234` (also used to come back to one's own
- * seat). Joining needs no set: the room has the creator's.
+ * `?op=create&size=6&set=classic&public=0` or `?op=join&code=1234` (also used to come back to
+ * one's own seat). Joining needs no set: the room has the creator's. A join tapped in the public
+ * games list adds `from=list` (`listed: true`); a rejoin after a reload is never listed.
  */
 export type ConnectParams =
-  | Readonly<{ op: 'create'; size: RoomSize; set: PexesoSet; tab: string }>
-  | Readonly<{ op: 'join'; code: string; tab: string }>;
+  | Readonly<{ op: 'create'; size: RoomSize; set: PexesoSet; public: boolean; tab: string }>
+  | Readonly<{ op: 'join'; code: string; tab: string; listed?: boolean }>;
 
 /** Query string for the WebSocket address `/ws?...` (includes the protocol version). */
 export function connectQuery(p: ConnectParams): string {
@@ -78,7 +87,11 @@ export function connectQuery(p: ConnectParams): string {
   if (p.op === 'create') {
     q.set('size', String(p.size));
     q.set('set', p.set);
-  } else q.set('code', p.code);
+    q.set('public', p.public ? '1' : '0');
+  } else {
+    q.set('code', p.code);
+    if (p.listed) q.set('from', 'list');
+  }
   return q.toString();
 }
 
@@ -94,13 +107,88 @@ export function parseConnectQuery(search: URLSearchParams): ConnectParams | 'ver
     // Exactly one `set`, exactly one of PEXESO_SETS (missing, unknown or `Classic` = bad).
     const sets = search.getAll('set');
     const set = sets[0];
-    return sets.length === 1 && isPexesoSet(set) ? { op, size, set, tab } : 'bad';
+    if (sets.length !== 1 || !isPexesoSet(set)) return 'bad';
+    // Exactly one `public`, `0` or `1` (missing, repeated or anything else = bad).
+    const pub = search.getAll('public');
+    if (pub.length !== 1 || (pub[0] !== '0' && pub[0] !== '1')) return 'bad';
+    return { op, size, set, public: pub[0] === '1', tab };
   }
   if (op === 'join') {
     const code = search.get('code') ?? '';
-    return ROOM_CODE_RE.test(code) ? { op, code, tab } : 'bad';
+    if (!ROOM_CODE_RE.test(code)) return 'bad';
+    // `from` is either absent or exactly one `list`.
+    const from = search.getAll('from');
+    if (from.length === 0) return { op, code, tab };
+    return from.length === 1 && from[0] === 'list' ? { op, code, tab, listed: true } : 'bad';
   }
   return 'bad';
+}
+
+// ---------------------------------------------------------------- lobby (public games list)
+
+/** One listed public game: its join code, size and card set. Nothing else, ever (AC8). */
+export type LobbyGame = Readonly<{ code: string; size: RoomSize; set: PexesoSet }>;
+
+/** Lobby address query: `v=4`. */
+export function lobbyQuery(): string {
+  return new URLSearchParams({ v: String(ROOMS_PROTOCOL_VERSION) }).toString();
+}
+
+/** Strict parse of the lobby query: exactly `v=<version>`, nothing else. */
+export function parseLobbyQuery(search: URLSearchParams): 'ok' | 'version' | 'bad' {
+  if (search.get('v') !== String(ROOMS_PROTOCOL_VERSION)) return 'version';
+  const keys = [...search.keys()];
+  return keys.length === 1 ? 'ok' : 'bad';
+}
+
+/**
+ * Server -> hub, the ONLY lobby message besides `version`: the full list of shown games in
+ * order (longest waiting first), at most LOBBY_MAX_SHOWN.
+ */
+export type LobbyMessage = Readonly<{ v: number; t: 'lobby'; games: readonly LobbyGame[] }>;
+
+/** `{"v":4,"t":"lobby","games":[{"code","size","set"}]}` with exactly these keys. */
+export function encodeLobby(games: readonly LobbyGame[]): string {
+  return JSON.stringify({
+    v: ROOMS_PROTOCOL_VERSION,
+    t: 'lobby',
+    games: games.map((g) => ({ code: g.code, size: g.size, set: g.set })),
+  });
+}
+
+const sameKeys = (o: object, keys: readonly string[]) => {
+  const k = Object.keys(o);
+  return k.length === keys.length && keys.every((x) => Object.hasOwn(o, x));
+};
+
+/** Strict parse on the client: exact keys, valid code/size/set, <= LOBBY_MAX_SHOWN games; else null. */
+export function parseLobbyMessage(raw: unknown): LobbyMessage | 'version' | null {
+  if (typeof raw !== 'string' || raw.length > 4000) return null;
+  let m: unknown;
+  try {
+    m = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) return null;
+  const o = m as Record<string, unknown>;
+  if (o.t === 'version') return 'version';
+  if (o.v !== ROOMS_PROTOCOL_VERSION) return typeof o.t === 'string' ? 'version' : null;
+  if (o.t !== 'lobby' || !sameKeys(o, ['v', 't', 'games'])) return null;
+  const list = o.games;
+  if (!Array.isArray(list) || list.length > LOBBY_MAX_SHOWN) return null;
+  const games: LobbyGame[] = [];
+  const seen = new Set<string>();
+  for (const g of list as unknown[]) {
+    if (typeof g !== 'object' || g === null || Array.isArray(g)) return null;
+    const x = g as Record<string, unknown>;
+    if (!sameKeys(x, ['code', 'size', 'set'])) return null;
+    if (typeof x.code !== 'string' || !ROOM_CODE_RE.test(x.code) || seen.has(x.code)) return null;
+    if (!isRoomSize(x.size) || !isPexesoSet(x.set)) return null;
+    seen.add(x.code);
+    games.push({ code: x.code, size: x.size, set: x.set });
+  }
+  return { v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games };
 }
 
 // ---------------------------------------------------------------- client -> server

@@ -338,7 +338,7 @@ export function useDuoState() {
     setPublicGame(PUBLIC_START_WIRED && isPublic);
     setListedJoin(false);
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size, cardSet));
+    connect((c) => c.create(size, cardSet, false));
   };
   const openJoin = () => {
     setListedJoin(false);

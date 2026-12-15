@@ -101,8 +101,10 @@ afterEach(() => vi.useRealTimers());
 describe('room client: create, join, messages', () => {
   it('creates a room, then reconnects with the code it got (same tab id)', () => {
     const { client, sockets, events, last } = setup();
-    client.create(10, 'classic');
-    expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=10&set=classic`);
+    client.create(10, 'classic', false);
+    expect(last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=10&set=classic&public=0`,
+    );
     last().accept();
     last().receive({ v, t: 'state', s: snap(), now: 1 });
     expect(client.state?.code).toBe('0042');
@@ -116,8 +118,10 @@ describe('room client: create, join, messages', () => {
   it('SCRUM-391: create sends the card set; a state without a known set is dropped', () => {
     for (const set of PEXESO_SETS) {
       const { client, last, events } = setup();
-      client.create(15, set);
-      expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=15&set=${set}`);
+      client.create(15, set, true);
+      expect(last().url).toBe(
+        `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=15&set=${set}&public=1`,
+      );
       last().accept();
       last().receive({ v, t: 'state', s: snap({ set: 'Classic' as never }), now: 1 });
       last().receive({ v, t: 'state', s: { ...snap(), set: undefined }, now: 1 });
@@ -131,6 +135,24 @@ describe('room client: create, join, messages', () => {
       expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
       client.close();
     }
+  });
+
+  it('SCRUM-429: a join from the public list sends from=list once; reconnects are plain rejoins', () => {
+    const { client, last } = setup();
+    client.join('0042', { listed: true });
+    expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042&from=list`);
+    last().accept();
+    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2 }), now: 1 });
+    last().drop();
+    vi.advanceTimersByTime(250);
+    expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
+    client.close();
+    // a keypad join (and a rejoin after reload) is never listed
+    const t = setup();
+    t.client.join('1234');
+    expect(t.last().url).not.toContain('from=');
+    t.client.join('1234', { listed: false });
+    expect(t.last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=1234`);
   });
 
   it('sends flips, play again and leave with the protocol version', () => {
@@ -283,7 +305,7 @@ describe('room client: reconnect rules from the spike', () => {
   it('SCRUM-371: never sends create again when no state arrived (no orphan rooms)', () => {
     // (1) opened, then dropped before the first state
     let t = setup();
-    t.client.create(6, 'classic');
+    t.client.create(6, 'classic', false);
     t.last().accept();
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
@@ -292,20 +314,20 @@ describe('room client: reconnect rules from the spike', () => {
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (2) refused before it opened
     t = setup();
-    t.client.create(6, 'classic');
+    t.client.create(6, 'classic', false);
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (3) connect timeout
     t = setup();
-    t.client.create(6, 'classic');
+    t.client.create(6, 'classic', false);
     vi.advanceTimersByTime(CONNECT_TIMEOUT_MS + 30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (4) open but silent (heartbeat gives up): no second create either
     t = setup();
-    t.client.create(6, 'classic');
+    t.client.create(6, 'classic', false);
     t.last().accept();
     vi.advanceTimersByTime(SILENCE_MS + HEARTBEAT_MS * 2);
     expect(t.sockets).toHaveLength(1);

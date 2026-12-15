@@ -87,12 +87,15 @@ export type RoomClientOptions = Readonly<{
 
 export type RoomClient = {
   /**
-   * Start a new room with 6/10/15 pictures of the card set `set`; the code arrives in the first
-   * `state`.
+   * Start a new room with 6/10/15 pictures of the card set `set`, public (listed in the public
+   * games list while it waits) or private; the code arrives in the first `state`.
    */
-  create(size: RoomSize, set: PexesoSet): void;
-  /** Join a friend's room (or come back to one's own seat after a reload). */
-  join(code: string): void;
+  create(size: RoomSize, set: PexesoSet, isPublic: boolean): void;
+  /**
+   * Join a friend's room (or come back to one's own seat after a reload). `listed`: the code was
+   * tapped in the public games list (sent once as `from=list`; reconnects never send it).
+   */
+  join(code: string, opts?: Readonly<{ listed?: boolean }>): void;
   flip(index: number): void;
   playAgain(): void;
   /** Leave for good (the friend gets friend-left), then stop. */
@@ -120,7 +123,7 @@ const REASON_BY_CLOSE: Record<number, EndReason> = {
   [CLOSE.bad]: 'bad',
 };
 
-const browserSocket: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
+export const browserSocket: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
 
 /** visibilitychange (visible) and online, when running in a browser. */
 export const browserPage: PageHooks | null =
@@ -251,7 +254,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       case 'state':
         state = m.s;
         // From now on (re)connect to this room's code with the same tab id.
-        if (params?.op === 'create') params = { op: 'join', code: m.s.code, tab: opts.tab };
+        // A listed join reconnects as a plain rejoin too (never `from=list` again).
+        if (params?.op === 'create' || (params?.op === 'join' && params.listed))
+          params = { op: 'join', code: m.s.code, tab: opts.tab };
         emit(m.ev ? { type: 'state', state: m.s, ev: m.ev } : { type: 'state', state: m.s });
         return;
       case 'friend-away':
@@ -365,8 +370,14 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   };
 
   return {
-    create: (size, set) => start({ op: 'create', size, set, tab: opts.tab }),
-    join: (code) => start({ op: 'join', code, tab: opts.tab }),
+    create: (size, set, isPublic) =>
+      start({ op: 'create', size, set, public: isPublic, tab: opts.tab }),
+    join: (code, o) =>
+      start(
+        o?.listed
+          ? { op: 'join', code, tab: opts.tab, listed: true }
+          : { op: 'join', code, tab: opts.tab },
+      ),
     flip: (i) => send({ t: 'flip', i }),
     playAgain: () => send({ t: 'again' }),
     leave() {
