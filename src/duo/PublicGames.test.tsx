@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copy } from '../i18n';
+import { closeTopWindow } from '../routing/backWindows';
 import DuoScreens from './DuoScreens';
 import type { LobbyGame, LobbyView } from './lobbyView';
 import { compactName, gameName, LOBBY_LOADING_DELAY_MS, statusText } from './PublicGames';
@@ -331,6 +332,63 @@ describe('compact button and window (AC 6, 11)', () => {
     tap(within(dialog).getByRole('button', { name: 'Close public games' }), 2);
     tap(within(dialog).getByRole('button', { name: 'Close public games' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+  test('a tap outside closes it (not in its first 600 ms, not a second tap); browser Back closes it; focus back on the button', () => {
+    shortLandscape = true;
+    hub('en', { lobby: open(G('1234')) });
+    wait(700);
+    const opener = screen.getByRole('button', { name: 'Public games, 1 waiting' });
+    const shadeTap = (detail = 1) => {
+      const shade = document.querySelector('.hint-backdrop')!;
+      fireEvent.pointerDown(shade);
+      fireEvent.pointerUp(shade);
+      fireEvent.click(shade, { detail });
+    };
+    tap(opener);
+    shadeTap(); // the rest of the opening tap
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    wait(700);
+    shadeTap(2);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    shadeTap();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
+    wait(700);
+    tap(opener);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => void closeTopWindow());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+  test('keyboard: the window holds × then the rows in list order, × focused; Enter on a row joins at once', () => {
+    shortLandscape = true;
+    hub('en', { lobby: open(G('1111'), G('2222')) });
+    wait(700);
+    fireEvent.click(screen.getByRole('button', { name: 'Public games, 2 waiting' }), { detail: 0 });
+    const dialog = screen.getByRole('dialog', { name: 'Public games' });
+    const buttons = within(dialog).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Close public games',
+      gameName(copy.en, G('1111')),
+      gameName(copy.en, G('2222')),
+    ]);
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.click(buttons[2], { detail: 0 }); // keyboard: at once
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  test('growing to inline (rotation) closes the window; the list stays on the page', () => {
+    shortLandscape = true;
+    const { update } = hub('en', { lobby: open(G('1111')) });
+    wait(700);
+    tap(screen.getByRole('button', { name: 'Public games, 1 waiting' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    shortLandscape = false;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    act(() => vi.advanceTimersByTime(50));
+    update({});
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Public games' })).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
   });
   test('a row in the window closes it and joins', () => {
     shortLandscape = true;
