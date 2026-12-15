@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useRef, type MouseEvent, type RefObject } from 'react';
 import { ROOM_SIZES, type RoomSize } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
@@ -9,6 +9,9 @@ import CardSetChoice from '../logic/CardSetChoice';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
 import type { PexesoSet } from '../logic/pexeso';
 import { digitName } from './codePictures';
+import type { LobbyView } from './lobbyView';
+import { PublicGamesArea } from './PublicGames';
+import { useCompactList } from './useCompactList';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 
 /**
@@ -110,8 +113,18 @@ type Props = {
   onPexeso: () => void;
   onSize: (size: RoomSize) => void;
   onCardSet: (set: PexesoSet) => void;
-  onCreate: () => void;
+  /** SCRUM-430: Private (false) or Public (true). */
+  onCreate: (isPublic: boolean) => void;
   onJoin: () => void;
+  /** SCRUM-430: the code screen's game is in the public list. */
+  publicGame: boolean;
+  /** SCRUM-430: the public games list (the hub's lobby subscription). */
+  lobby: LobbyView;
+  /** SCRUM-430: a tap on a row of the public list joins that game. */
+  onJoinListed: (code: string) => void;
+  /** SCRUM-430: the full/no-game message came from a listed join: its button goes to the hub. */
+  listedJoin: boolean;
+  onHub: () => void;
   onDigit: (digit: number) => void;
   onErase: () => void;
   onRetry: () => void;
@@ -200,17 +213,36 @@ export default function DuoScreens(props: Props) {
             className="duo-card-sets"
             onChange={props.onCardSet}
           />
-          <div className="duo-actions">
-            <button
-              type="button"
-              className="primary duo-start"
-              onClick={(event) => {
-                if (!guard(event, shownAt.current)) props.onCreate();
-              }}
-            >
-              <Icon name="play" />
+          {/* SCRUM-430: Start a game: Private (the filled default) or Public, one row. */}
+          <div className="duo-start-group" role="group" aria-labelledby="duo-start-label">
+            <p id="duo-start-label" className="duo-start-label">
               {d.startGame}
-            </button>
+            </p>
+            <div className="duo-start-row">
+              <button
+                type="button"
+                className="primary duo-start duo-start-private"
+                onClick={(event) => {
+                  if (!guard(event, shownAt.current)) props.onCreate(false);
+                }}
+              >
+                <Icon name="lock" />
+                {d.startPrivate}
+              </button>
+              <button
+                type="button"
+                className="secondary duo-start-public"
+                onClick={(event) => {
+                  if (!guard(event, shownAt.current)) props.onCreate(true);
+                }}
+              >
+                <Icon name="unlock" />
+                {d.startPublic}
+              </button>
+            </div>
+          </div>
+          <HubPublicGames {...props} hubShownAt={shownAt} />
+          <div className="duo-actions">
             <button
               type="button"
               className="secondary duo-join"
@@ -218,6 +250,7 @@ export default function DuoScreens(props: Props) {
                 if (!guard(event, shownAt.current)) props.onJoin();
               }}
             >
+              <Icon name="lock" />
               {d.joinGame}
             </button>
           </div>
@@ -242,6 +275,9 @@ export default function DuoScreens(props: Props) {
               label={fill(d.codeLabel, { code: spokenCode(t, props.code) })}
             />
           )}
+          {screen.kind === 'code' && props.publicGame && (
+            <p className="duo-public-line">{d.codePublic}</p>
+          )}
           <p className="duo-wait-line" role="status" aria-live="polite">
             {screen.kind === 'rejoin' ? '' : props.code ? d.waitingFriend : d.codeWaiting}
           </p>
@@ -252,6 +288,27 @@ export default function DuoScreens(props: Props) {
   if (screen.kind === 'message')
     return <MessageScreen {...props} message={screen.message} guardAt={shownAt} />;
   return null;
+}
+
+/** The hub's public games: inline or compact (measured live), one lobby view for both. */
+function HubPublicGames({
+  t,
+  lobby,
+  onJoinListed,
+  hubShownAt,
+}: Props & { hubShownAt: { current: number | null } }) {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const compact = useCompactList(areaRef);
+  return (
+    <PublicGamesArea
+      t={t}
+      view={lobby}
+      compact={compact}
+      areaRef={areaRef}
+      hubShownAt={hubShownAt}
+      onJoin={onJoinListed}
+    />
+  );
 }
 
 /**
@@ -388,9 +445,12 @@ function MessageScreen({
   headingRef,
   guardAt,
   onCreate,
+  publicGame,
   onRetry,
   onPlayAlone,
   onMenu,
+  onHub,
+  listedJoin,
 }: Props & { message: DuoMessage; guardAt: { current: number | null } }) {
   const d = t.duo;
   const m = MESSAGES[message];
@@ -433,11 +493,23 @@ function MessageScreen({
               type="button"
               className="primary duo-start"
               onClick={(event) => {
-                if (!guard(event, guardAt.current)) onCreate();
+                if (!guard(event, guardAt.current)) onCreate(publicGame);
               }}
             >
               <Icon name="play" />
               {d.startGame}
+            </button>
+          ) : listedJoin && (message === 'full' || message === 'no-game') ? (
+            // SCRUM-430: a game tapped in the public list was taken or ended: another one.
+            <button
+              type="button"
+              className="primary duo-another"
+              onClick={(event) => {
+                if (!guard(event, guardAt.current)) onHub();
+              }}
+            >
+              <Icon name="list" />
+              {d.chooseAnother}
             </button>
           ) : (
             <button

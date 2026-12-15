@@ -10,6 +10,7 @@ type IconName =
   | 'play'
   | 'door'
   | 'unlock'
+  | 'lock'
   | 'cross'
   | 'tick'
   | 'back'
@@ -49,6 +50,13 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <rect x="4.5" y="11" width="15" height="9.5" rx="2" />
       <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />
+    </>
+  ),
+  // Closed padlock (SCRUM-430): the private game buttons. The open padlock with its shackle down.
+  lock: (
+    <>
+      <rect x="4.5" y="11" width="15" height="9.5" rx="2" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
     </>
   ),
   // Cross: No thanks.

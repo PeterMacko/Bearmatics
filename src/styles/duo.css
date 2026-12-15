@@ -495,3 +495,136 @@
     line-height: 1.25;
   }
 }
+
+/* SCRUM-430: Start a game = Private (filled, the default) and Public side by side on one row,
+   then the public games (inline list or the compact button), then Join private game. */
+.duo-start-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.duo-start-label {
+  margin: 0;
+  font-weight: 800;
+}
+.duo-start-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.duo-start-row > button {
+  min-height: var(--target);
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 8px;
+}
+.duo-public {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+  /* useCompactList: the room the list may take without page scroll (it scrolls inside). */
+  max-height: var(--duo-public-room, none);
+}
+.duo-public-heading {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.duo-public-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.duo-public-rows {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: grid;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.duo-public-row {
+  width: 100%;
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  text-align: start;
+}
+.duo-public-tiles {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.duo-public-tile {
+  display: grid;
+  justify-items: center;
+  width: 1.9rem;
+}
+.duo-public-digit {
+  font-size: 0.95rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--blue-ink);
+}
+.duo-public-art {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.duo-public-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.duo-public-size {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+}
+.duo-public-back {
+  --card: 36px;
+  flex: none;
+}
+.duo-public-back .pexeso-face {
+  animation: none;
+}
+.duo-public-status {
+  margin: 0;
+}
+.duo-public-open {
+  width: 100%;
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.duo-public-badge {
+  display: inline-grid;
+  place-items: center;
+  place-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding-inline: 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--blue-ink);
+  color: #fff;
+  font-weight: 900;
+  line-height: 1;
+}
+.duo-public-line {
+  margin: 0;
+  font-weight: 700;
+}

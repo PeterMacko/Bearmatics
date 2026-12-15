@@ -19,9 +19,14 @@ import {
 } from '../rooms/roomClient';
 import { roomsUrl, tabId } from '../rooms/roomsUrl';
 import type { LessonProgress } from '../session';
+import type { LobbyView } from './lobbyView';
 
 /** The room code of the game this tab is in (a reload comes back to it; cleared on leave/end). */
 export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
+/** SCRUM-430 step 1: Public starts like Private until the rooms client takes the kind. */
+const PUBLIC_START_WIRED = false;
+/** SCRUM-430 step 1: no lobby subscription yet. */
+const NO_LOBBY: LobbyView = { status: 'unavailable', games: [] };
 /** No answer from the rooms server this long after Start/Join: "doesn't work right now". */
 export const DUO_GIVE_UP_MS = 8000;
 
@@ -321,11 +326,36 @@ export function useDuoState() {
     setCardSet(set);
     writeCardSet(set);
   };
-  const create = () => {
+  /**
+   * SCRUM-430: the last Start's kind (Private/Public): the code screen's "in the list" line and
+   * the expired/busy screens' Start again. Kept in memory only (nothing is remembered).
+   */
+  const [publicGame, setPublicGame] = useState(false);
+  /** SCRUM-430: the current join came from a tap in the public list (full/no-game → the hub). */
+  const [listedJoin, setListedJoin] = useState(false);
+  const create = (isPublic: boolean) => {
+    // Until the rooms client takes the kind (SCRUM-430 step 2) every game is private.
+    setPublicGame(PUBLIC_START_WIRED && isPublic);
+    setListedJoin(false);
     setScreen({ kind: 'code' });
     connect((c) => c.create(size, cardSet));
   };
-  const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
+  const openJoin = () => {
+    setListedJoin(false);
+    setScreen({ kind: 'join', digits: '', joining: false });
+  };
+  /** SCRUM-430: a row of the public list: join that game (no keypad). */
+  const joinListed = (code: string) => {
+    if (!ROOM_CODE_RE.test(code)) return;
+    setListedJoin(true);
+    setScreen({ kind: 'join', digits: code, joining: true });
+    connect((c) => c.join(code));
+  };
+  /** SCRUM-430: "Choose another game" after a listed join that was full or gone: the hub. */
+  const toHub = () => {
+    setListedJoin(false);
+    setScreen({ kind: 'hub' });
+  };
   // Stable (the keypad's hardware-key listener subscribes once per screen).
   const typeDigit = useCallback(
     (digit: number) => {
@@ -407,6 +437,12 @@ export function useDuoState() {
     openHub,
     toGames,
     create,
+    publicGame,
+    listedJoin,
+    joinListed,
+    toHub,
+    /** SCRUM-430: the hub's public games list (step 2 subscribes to the lobby). */
+    lobby: NO_LOBBY,
     openJoin,
     typeDigit,
     erase,

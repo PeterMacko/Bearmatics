@@ -204,7 +204,7 @@ describe('menu and Start (AC 1, 2)', () => {
     expect(heading()).toHaveFocus();
     expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('radio', { name: /^10 pictures/ }));
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
     send(snap({ phase: 'waiting', size: 10, board: [] }));
@@ -229,8 +229,8 @@ describe('menu and Start (AC 1, 2)', () => {
     openGamesForTwo();
     wait(700);
     click(button('Matching pairs'));
-    fireEvent.click(button('Start a game'), { detail: 2 });
-    click(button('Start a game')); // within 600 ms of the screen change
+    fireEvent.click(button('Private'), { detail: 2 });
+    click(button('Private')); // within 600 ms of the screen change
     expect(h.clients).toHaveLength(0);
   });
 });
@@ -238,7 +238,7 @@ describe('menu and Start (AC 1, 2)', () => {
 describe('Join keypad (AC 2, 11)', () => {
   test('every key has number + picture names; typing by number, picture and hardware keys', () => {
     toHub(6, 'sk');
-    click(button('Pripojiť sa'));
+    click(button('Pripojiť sa k súkromnej hre'));
     expect(heading()).toHaveTextContent('Napíš kód od kamaráta');
     wait(700); // the keypad ignores taps in its first 600 ms (the rest of the Join tap)
     const keypad = screen.getByRole('group', { name: 'Klávesy kódu' });
@@ -283,7 +283,7 @@ describe('Join keypad (AC 2, 11)', () => {
 describe('messages (AC 6, 9)', () => {
   const join = () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     for (const k of '1234') fireEvent.keyDown(window, { key: k });
   };
   test.each([
@@ -302,7 +302,7 @@ describe('messages (AC 6, 9)', () => {
   });
   test('cannot connect (no answer in 8 s or a version mismatch): Play alone / Back to menu', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     wait(DUO_GIVE_UP_MS);
     expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
     expect(client().calls).toContain('close');
@@ -319,7 +319,7 @@ describe('messages (AC 6, 9)', () => {
   });
   test('the friend leaves: "Your friend left", Back to menu shows the game list', () => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap());
     act(() => client().emit({ type: 'friend', status: 'left' }));
     expect(heading()).toHaveTextContent('Your friend left');
@@ -334,7 +334,7 @@ describe('messages (AC 6, 9)', () => {
 describe('the game (AC 3, 4, 7, 11)', () => {
   const play = (o: Partial<RoomSnapshot> = {}) => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap(o), { k: 'joined' });
     wait(700);
   };
@@ -489,7 +489,7 @@ describe('the game (AC 3, 4, 7, 11)', () => {
   });
   test('Slovak: Back in the game and on the end screen says "Vyber si hru"', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap(), { k: 'joined' });
     wait(700);
     expect(screen.queryByRole('button', { name: 'Vybrať úroveň' })).toBeNull();
@@ -536,7 +536,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       expect(within(group).getByRole('radio', { name: setName(lang, 'classic') })).toBeChecked();
       // after the picture count, before Start / Join (DOM = visual = keyboard order)
       const sizes = screen.getByRole('group', { name: copy[lang].duo.pictures });
-      const start = button(copy[lang].duo.startGame);
+      const start = button(copy[lang].duo.startPrivate);
       expect(sizes.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(group.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(stored()).toBeNull(); // opening the hub writes nothing
@@ -547,7 +547,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(SECOND));
     toHub(10);
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 10 ${SECOND}`]);
   });
 
@@ -559,13 +559,13 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     click(screen.getByRole('radio', { name: setName('en', 'classic') }));
     expect(stored()).toBe(JSON.stringify('classic'));
     click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
     // Back from the code to the hub keeps the choice; a later Start sends it again
     click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     wait(700);
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
   });
 
@@ -586,7 +586,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     expect(screen.getByRole('radio', { name: setName('en', 'classic') })).toBeChecked();
     click(screen.getByRole('radio', { name: setName('en', SECOND) }));
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
   });
 
@@ -598,7 +598,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       localStorage.setItem(CARD_SET_KEY, JSON.stringify(mine));
       toHub();
       expect(screen.getByRole('radio', { name: setName('en', mine) })).toBeChecked();
-      click(button('Join a game'));
+      click(button('Join private game'));
       wait(700);
       for (const d of '3061') fireEvent.keyDown(window, { key: d });
       expect(client().calls).toEqual(['join 3061']); // no set when joining
@@ -629,7 +629,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('both seats: every card back and face of the board is the room set (also the end state)', () => {
     for (const set of PEXESO_SETS) {
       toHub();
-      click(button('Start a game'));
+      click(button('Private'));
       send(snap({ set, phase: 'waiting', board: [] }));
       send(snap({ set }), { k: 'joined' });
       const downs = faces();
@@ -662,7 +662,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('the room set starts loading its card pictures once, when the board first shows that set', () => {
     const preload = vi.spyOn(art, 'preloadSetArt');
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ set: SECOND, phase: 'waiting', board: [] }));
     expect(preload).toHaveBeenCalledTimes(1);
     expect(preload).toHaveBeenLastCalledWith(SECOND, SET_PICTURES[SECOND]);
@@ -675,7 +675,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('Classic and the second set have different backs on the board', () => {
     const backOf = (set: (typeof PEXESO_SETS)[number]) => {
       toHub();
-      click(button('Start a game'));
+      click(button('Private'));
       send(snap({ set }), { k: 'joined' });
       const html = faces()[0].innerHTML;
       act(() => client().emit({ type: 'ended', reason: 'expired' }));
@@ -687,7 +687,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
 
   test('a snapshot without a known set is dropped (the screen stays as it was)', () => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send({ ...snap({ phase: 'waiting', board: [] }), set: 'Classic' as never });
     send({ ...snap({ phase: 'waiting', board: [] }), set: undefined as never });
     expect(screen.queryByRole('list', { name: /^Game code/ })).toBeNull();
@@ -708,7 +708,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     };
     const flip = { k: 'flip', i: 0, seat: 1 } as const;
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ set: SECOND }), { k: 'joined' });
     expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set([SECOND]));
     // The same room with the other set (and a Classic face): dropped, the board stays as it was.
@@ -785,7 +785,7 @@ describe('points (AC 13)', () => {
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
     fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap({ you, size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'joined' });
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
@@ -847,7 +847,7 @@ describe('points (AC 13)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
@@ -881,7 +881,7 @@ describe('points (AC 13)', () => {
     render(<App />);
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
     const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
     send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 } }), {
@@ -897,7 +897,7 @@ describe('points (AC 13)', () => {
 describe('code review fixes (SCRUM-373)', () => {
   const play = (o: Partial<RoomSnapshot> = {}) => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap(o), { k: 'joined' });
     wait(700);
   };
@@ -968,7 +968,7 @@ describe('code review fixes (SCRUM-373)', () => {
   );
   test('A2: Slovak: the end screen says "Kamarát odišiel"', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap(), { k: 'joined' });
     ended();
     act(() => client().emit({ type: 'friend', status: 'left' }));
@@ -1021,7 +1021,7 @@ describe('code review fixes (SCRUM-373)', () => {
   const typed = () => document.querySelector('.duo-tiles')!.getAttribute('aria-label');
   test('A5: the rest of the Join tap (double tap, quick second tap) types nothing', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     fireEvent.click(screen.getByRole('button', { name: '7, owl' }), { detail: 2 });
     click(screen.getByRole('button', { name: '4, duck' }));
     expect(typed()).toBe('No number typed yet');
@@ -1033,7 +1033,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('A5: after "Type the code again" too; then fast repeated taps type 1111', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     for (const k of '1234') fireEvent.keyDown(window, { key: k });
     act(() => client().emit({ type: 'ended', reason: 'no-game' }));
     wait(700);
@@ -1051,7 +1051,7 @@ describe('code review fixes (SCRUM-373)', () => {
 
   test('keys: a held-down key (auto-repeat) types once; nothing is typed behind Settings', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     fireEvent.keyDown(window, { key: '1' });
     for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: '1', repeat: true });
     expect(typed()).toBe('Code typed so far: 1, dog');
@@ -1097,7 +1097,7 @@ describe('code review fixes (SCRUM-373)', () => {
 
   test('the starter’s waiting room runs out: a gentle line and Start a game (not "No game")', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ phase: 'waiting', size: 10, board: [] }));
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('That took too long');
@@ -1118,7 +1118,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('a refused Start (many games starting on this connection): its own gentle line and Start a game', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
     expect(heading()).toHaveTextContent('Let’s wait a moment');
     const text = document.querySelector('.duo-screen')!.textContent;
@@ -1133,7 +1133,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('Slovak: a refused Start', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
     expect(heading()).toHaveTextContent('Chvíľku počkajme');
     expect(document.querySelector('.duo-screen')).toHaveTextContent(
@@ -1142,7 +1142,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('Slovak: the starter’s waiting room runs out', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap({ phase: 'waiting', board: [] }));
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('Trvalo to pridlho');
