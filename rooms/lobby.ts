@@ -1,9 +1,10 @@
 // SCRUM-429: the one `Lobby` Durable Object (`idFromName('lobby')`): the public games that wait
 // for player 2, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=4`).
 // Storage holds per public room ONLY its code, size, card set, created time and whether it is
-// listed now (its creator is connected). No addresses, tab ids or anything else; sockets carry a
-// tag with the client's hashed limiter key (Cloudflare keeps tags with the socket, never in our
-// storage). Nothing is logged.
+// shown now (its creator is connected), plus one random salt for socket tags (a random secret,
+// not about any player). No addresses, tab ids or anything else; sockets carry a tag with a
+// salted hash of the client's limiter address (Cloudflare keeps tags with the socket, never in
+// our storage). Nothing is logged.
 import { DurableObject } from 'cloudflare:workers';
 import {
   CLOSE,
@@ -34,12 +35,27 @@ export const LOBBY_PURGE_MS = ROOM_WAIT_MS + 5000;
 export const LOBBY_SEEN_MS = 2 * 60_000;
 /** A create's place in the total (reserve -> release) frees itself after this (a lost release). */
 export const LOBBY_RESERVE_MS = 60_000;
-/** Open hub sockets per client / in total; one more is refused (`slow-down`). */
-export const LOBBY_SOCKETS_PER_CLIENT = 10;
+/** Open hub sockets per client / in total; one more is refused (`slow-down`). A class or family
+ * behind one IPv4 shares one client (SCRUM-426 review #2: 10 was too few); the total protects
+ * the Lobby. */
+export const LOBBY_SOCKETS_PER_CLIENT = 50;
 export const LOBBY_SOCKETS_TOTAL = 2000;
-/** Internal headers from the Worker (never from a browser: the Worker builds the request). */
-export const LOBBY_CLIENT_HEADER = 'x-lobby-client';
+/**
+ * Internal headers from the Worker (never from a browser: the Worker builds the request). The
+ * address header carries the client's limiter address (IPv4, or an IPv6 /64) only for this call:
+ * the Lobby turns it into a salted hash for the socket tag at once and never stores it.
+ */
+export const LOBBY_ADDRESS_HEADER = 'x-lobby-addr';
 export const LOBBY_FREE_HEADER = 'x-lobby-free';
+/** Storage key of the random salt for socket tags (a random secret, not about any player). */
+export const LOBBY_SALT_KEY = 'salt';
+/** A Room whose Lobby call failed tells the Lobby again after this (Room alarm). */
+export const ROOM_LOBBY_RETRY_MS = 5000;
+/**
+ * A restarted Room (deploy, eviction) that is listed per storage but has no creator socket waits
+ * this long for the creator to reconnect, then unlists itself (Room alarm).
+ */
+export const ROOM_RESTART_GRACE_MS = 30_000;
 
 const OPEN = 1;
 const KEY = 'g';
@@ -67,6 +83,8 @@ export class Lobby extends DurableObject<Env> {
   private lastSent = encodeLobby([]);
   /** The alarm as set now (null = none). */
   private alarmAt: number | null = null;
+  /** The socket-tag salt (from storage, made on the first hub; see `tagOf`). */
+  private salt: Promise<Uint8Array> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -83,12 +101,44 @@ export class Lobby extends DurableObject<Env> {
     return this.ctx.getWebSockets(tag).filter((ws) => ws.readyState === OPEN);
   }
 
+  /**
+   * The socket tag for a client address: SHA-256 of a random 32-byte salt + the address,
+   * shortened. The salt is made once and kept in storage, so tags stay the same after a Lobby
+   * restart (the per-client cap still counts hibernated sockets) but cannot be reversed by
+   * hashing all IPv4 addresses (SCRUM-426 review #7).
+   */
+  private async tagOf(address: string): Promise<string> {
+    // One promise, so parallel first hubs cannot make two salts (a failed load is tried again).
+    this.salt ??= this.loadSalt().catch((e: unknown) => {
+      this.salt = null;
+      throw e;
+    });
+    const salt = await this.salt;
+    const addr = new TextEncoder().encode(address);
+    const data = new Uint8Array(salt.length + addr.length);
+    data.set(salt);
+    data.set(addr, salt.length);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /** The stored salt, or a new random one (stored once, kept for good). */
+  private async loadSalt(): Promise<Uint8Array> {
+    let hex = await this.ctx.storage.get<string>(LOBBY_SALT_KEY);
+    if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      await this.ctx.storage.put(LOBBY_SALT_KEY, hex);
+    }
+    return new Uint8Array(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  }
+
   /** A hub connects (the Worker checked origin and version and set the internal headers). */
   async fetch(req: Request): Promise<Response> {
-    const client = req.headers.get(LOBBY_CLIENT_HEADER) ?? '';
+    const address = req.headers.get(LOBBY_ADDRESS_HEADER) ?? '';
     const free = req.headers.get(LOBBY_FREE_HEADER) === '1';
     const pair = new WebSocketPair();
-    const tag = `c:${client}`;
+    const tag = `c:${await this.tagOf(address)}`;
     const full =
       this.sockets().length >= LOBBY_SOCKETS_TOTAL ||
       (!free && this.sockets(tag).length >= LOBBY_SOCKETS_PER_CLIENT);

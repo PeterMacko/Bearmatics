@@ -32,7 +32,13 @@ import {
   WaitingRooms,
   type RoomsEnvName,
 } from './guard';
-import { Lobby, LOBBY_CLIENT_HEADER, LOBBY_FREE_HEADER } from './lobby';
+import {
+  Lobby,
+  LOBBY_ADDRESS_HEADER,
+  LOBBY_FREE_HEADER,
+  ROOM_LOBBY_RETRY_MS,
+  ROOM_RESTART_GRACE_MS,
+} from './lobby';
 import {
   admit,
   connect,
@@ -107,6 +113,12 @@ const CREATE_TRIES = 8;
 const toBrowser = (res: Response): Response =>
   res.webSocket ? new Response(null, { status: 101, webSocket: res.webSocket }) : res;
 
+/**
+ * Room -> Worker on a seat answer (internal, dropped by `toBrowser` like `x-room-result`):
+ * `unknown` = the Room could not tell the Lobby about itself (it tries again by alarm).
+ */
+const ROOM_LOBBY_HEADER = 'x-room-lobby';
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -130,12 +142,15 @@ export default {
     if (url.pathname === '/lobby') {
       const q = parseLobbyQuery(url.searchParams);
       if (q !== 'ok') return refuse(q);
-      // The client key is only a socket tag in the Lobby (per-client socket cap), never stored.
+      // The address goes to the Lobby only for this call; it keeps a salted hash of it as the
+      // socket's tag (per-client socket cap) and never stores it.
       const res = await lobbyOf(env).fetch(
         new Request('https://lobby/connect', {
           headers: {
             Upgrade: 'websocket',
-            [LOBBY_CLIENT_HEADER]: await clientKey(req),
+            [LOBBY_ADDRESS_HEADER]: limiterAddress(
+              req.headers.get('CF-Connecting-IP') ?? 'unknown',
+            ),
             [LOBBY_FREE_HEADER]: free ? '1' : '0',
           },
         }),
@@ -179,6 +194,10 @@ export default {
           if (res.headers.get('x-room-result') === 'seat') {
             made = true;
             if (!free) await guard.created(key, code, p.public);
+            // The room has a seat but could not tell the Lobby (no row yet): keep the reserved
+            // place (it frees itself after LOBBY_RESERVE_MS) so the 30 in total still holds
+            // while the Room tells the Lobby again.
+            if (res.headers.get(ROOM_LOBBY_HEADER) === 'unknown') reserved = false;
           }
           return toBrowser(res);
         }
@@ -299,6 +318,10 @@ export class Room extends DurableObject<Env> {
   private listedCode: string | null = null;
   /** One stub for every Lobby call: calls through one stub arrive in the order they were made. */
   private lobbyStub: ReturnType<typeof lobbyOf> | null = null;
+  /** A failed Lobby call: tell the Lobby again at this time (Room alarm; memory only). */
+  private lobbyRetryAt: number | null = null;
+  /** Restarted while listed with no creator socket: reconcile at this time (Room alarm). */
+  private graceAt: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -307,12 +330,35 @@ export class Room extends DurableObject<Env> {
       this.state = (await ctx.storage.get<RoomState>('s')) ?? null;
       this.listing = listingOf(this.state);
       this.listedCode = this.state?.code ?? null;
+      // Review #4: restarted (deploy, eviction) while listed, but the creator's socket is gone:
+      // give the creator a short grace to reconnect, then the alarm's reconcile unlists it.
+      if (this.listing === 'listed' && this.sockets(1).length === 0) {
+        this.graceAt = Date.now() + ROOM_RESTART_GRACE_MS;
+        await this.syncAlarm();
+      }
     });
+  }
+
+  /** The room's next alarm: its own deadline, or an earlier Lobby retry / restart grace. */
+  private deadline(): number | null {
+    const times = [this.lobbyRetryAt, this.graceAt];
+    if (this.state) times.push(nextDeadline(this.state));
+    const due = times.filter((t): t is number => t !== null);
+    return due.length ? Math.min(...due) : null;
+  }
+
+  /** Set the alarm to `deadline()`; no write when it is already set to that. */
+  private async syncAlarm(): Promise<void> {
+    const want = this.deadline();
+    if (want === null || want === (await this.ctx.storage.getAlarm())) return;
+    await this.ctx.storage.setAlarm(want);
   }
 
   /**
    * Tell the Lobby when this room's listing changed (listed / unlisted / gone). Reads the
    * current state synchronously, so interleaved handlers always end with the latest listing.
+   * A failed call leaves `unknown` (tried again on the next change and by an alarm in ~5 s) and
+   * drops the stub: a stub broken by an error throws on every later call.
    */
   private async syncLobby(): Promise<void> {
     const s = this.state;
@@ -327,9 +373,17 @@ export class Room extends DurableObject<Env> {
       if (s && want !== 'none') {
         await this.lobbyStub.update(code, s.size, roomSet(s), s.created, want === 'listed');
       } else await this.lobbyStub.remove(code);
+      // (a parallel call through the same stub may have failed meanwhile: keep its retry)
+      if ((this.listing as Listing | 'unknown') !== 'unknown') this.lobbyRetryAt = null;
     } catch {
-      // Tell it again on the next change; the Lobby purges a lost room after the wait anyway.
+      this.lobbyStub = null;
       this.listing = 'unknown';
+      this.lobbyRetryAt = Date.now() + ROOM_LOBBY_RETRY_MS;
+      try {
+        await this.syncAlarm();
+      } catch {
+        // The Lobby purges a lost room after the wait anyway.
+      }
     }
   }
 
@@ -368,6 +422,7 @@ export class Room extends DurableObject<Env> {
       }
     }
     this.state = null;
+    this.graceAt = this.lobbyRetryAt = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.syncLobby();
@@ -382,7 +437,8 @@ export class Room extends DurableObject<Env> {
     const joined = this.state?.phase === 'waiting' && step.state.phase !== 'waiting';
     this.state = step.state;
     await this.ctx.storage.put('s', step.state);
-    await this.ctx.storage.setAlarm(nextDeadline(step.state));
+    // The room's deadline, or an earlier Lobby retry / restart grace (no write when unchanged).
+    await this.syncAlarm();
     for (const note of step.notes) this.send(note.to, encode({ t: note.t }));
     if (step.changed) {
       const now = Date.now();
@@ -441,7 +497,10 @@ export class Room extends DurableObject<Env> {
     return new Response(null, {
       status: 101,
       webSocket: pair[0],
-      headers: { 'x-room-result': 'seat' },
+      headers: {
+        'x-room-result': 'seat',
+        ...(this.listing === 'unknown' ? { [ROOM_LOBBY_HEADER]: 'unknown' } : {}),
+      },
     });
   }
 
@@ -507,11 +566,18 @@ export class Room extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    const now = Date.now();
+    // A due Lobby retry / restart grace is handled now (the fired alarm is gone).
+    if (this.lobbyRetryAt !== null && this.lobbyRetryAt <= now) this.lobbyRetryAt = null;
+    if (this.graceAt !== null && this.graceAt <= now) this.graceAt = null;
     if (!this.state) {
       await this.ctx.storage.deleteAll();
+      // A deleted room whose `remove` failed: tell the Lobby again (re-arms on failure).
+      await this.syncLobby();
       return;
     }
-    const now = Date.now();
+    // reconcile: a creator who did not come back after a restart is away (unlisted); apply
+    // (force) sets the next alarm and tells the Lobby again if its last call failed.
     await this.apply(tick(reconcile(this.state, this.connectedSeats(), now), now), true, true);
   }
 }

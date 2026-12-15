@@ -14,6 +14,13 @@ import {
   createLobbyClient,
   LOBBY_BACKOFF_MAX_MS,
   LOBBY_HEAL_MS,
+  LOBBY_HEARTBEAT_MS,
+  LOBBY_HIDDEN_CLOSE_MS,
+  LOBBY_REFUSED_AFTER_FAILED_OPENS,
+  LOBBY_REFUSED_BACKOFF_MAX_MS,
+  LOBBY_REFUSED_BACKOFF_MS,
+  LOBBY_SILENCE_MS,
+  lobbyJitter,
   type LobbyView,
 } from './lobbyClient';
 import {
@@ -23,6 +30,9 @@ import {
   WAKE_ANSWER_MS,
   type SocketLike,
 } from './roomClient';
+
+/** Math.random value that makes the jitter wait the full delay (0.5 + r/2 rounds to 1). */
+const FULL = 0.999999;
 
 const v = ROOMS_PROTOCOL_VERSION;
 
@@ -61,9 +71,11 @@ class FakeSocket implements SocketLike {
 const G1: LobbyGame = { code: '3701', size: 10, set: 'classic' };
 const G2: LobbyGame = { code: '0042', size: 6, set: 'pokemon' };
 
-function setup(baseUrl = 'wss://rooms.test/') {
+function setup(baseUrl = 'wss://rooms.test/', startHidden = false) {
   const sockets: FakeSocket[] = [];
   let wake: (() => void) | undefined;
+  let hide: (() => void) | undefined;
+  let hidden = startHidden;
   const views: LobbyView[] = [];
   const client = createLobbyClient({
     baseUrl,
@@ -77,6 +89,11 @@ function setup(baseUrl = 'wss://rooms.test/') {
         wake = fn;
         return () => (wake = undefined);
       },
+      onHide(fn) {
+        hide = fn;
+        return () => (hide = undefined);
+      },
+      hidden: () => hidden,
     },
   });
   client.subscribe((view) => views.push(view));
@@ -85,13 +102,42 @@ function setup(baseUrl = 'wss://rooms.test/') {
     sockets,
     views,
     last: () => sockets[sockets.length - 1],
+    /** `online` (the page may still be hidden). */
     wake: () => wake?.(),
     hasWake: () => wake !== undefined,
+    hasHide: () => hide !== undefined,
+    /** The page becomes hidden (visibilitychange). */
+    hidePage: () => {
+      hidden = true;
+      hide?.();
+    },
+    /** The page becomes visible (visibilitychange). */
+    showPage: () => {
+      hidden = false;
+      wake?.();
+    },
   };
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+/** Waits until a new socket is made (50 ms steps, at most `max` ms); returns the wait. */
+function waitForSocket(sockets: FakeSocket[], max = 400_000) {
+  const n = sockets.length;
+  let waited = 0;
+  while (sockets.length === n && waited < max) {
+    vi.advanceTimersByTime(50);
+    waited += 50;
+  }
+  return waited;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(FULL);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('lobby messages (protocol 4)', () => {
   it('lobby address query is exactly v=4', () => {
@@ -204,28 +250,33 @@ describe('lobby client', () => {
     expect(client.view).toEqual({ status: 'open', games: [] });
   });
 
-  it('refused before it opened (HTTP error) = unavailable at once; retries back off up to 10 s', () => {
+  it('closed before it opened = unavailable at once; 2 short retries, then a refusal: 60 s, 5 min', () => {
     const { client, sockets, last } = setup();
     const gaps: number[] = [];
-    for (let k = 0; k < 9; k++) {
+    for (let k = 0; k < 6; k++) {
       last().drop(1006);
       expect(client.view).toEqual({ status: 'unavailable', games: [] });
-      const n = sockets.length;
-      let waited = 0;
-      while (sockets.length === n) {
-        vi.advanceTimersByTime(50);
-        waited += 50;
-      }
-      gaps.push(waited);
+      gaps.push(waitForSocket(sockets));
     }
-    expect(gaps).toEqual([250, 500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]);
-    expect(LOBBY_BACKOFF_MAX_MS).toBe(10_000);
+    expect(LOBBY_REFUSED_AFTER_FAILED_OPENS).toBe(3);
+    expect(gaps).toEqual([250, 500, 60_000, 300_000, 300_000, 300_000]);
     last().accept();
     last().list([G1]);
     expect(client.view).toEqual({ status: 'open', games: [G1] });
-    last().drop(1006); // success reset the backoff
-    vi.advanceTimersByTime(250);
-    expect(sockets).toHaveLength(11);
+    last().drop(1006); // a list reset every backoff
+    expect(waitForSocket(sockets)).toBe(250);
+  });
+
+  it('a normal drop after open backs off 250 ms doubling up to 10 s', () => {
+    const { sockets, last } = setup();
+    const gaps: number[] = [];
+    for (let k = 0; k < 9; k++) {
+      last().accept(); // opened, then dropped: never a refusal
+      last().drop(1006);
+      gaps.push(waitForSocket(sockets));
+    }
+    expect(gaps).toEqual([250, 500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]);
+    expect(LOBBY_BACKOFF_MAX_MS).toBe(10_000);
   });
 
   it('a drop healed within ~5 s stays open; not healed = unavailable with no games', () => {
@@ -251,13 +302,65 @@ describe('lobby client', () => {
     expect(client.view).toEqual({ status: 'open', games: [G2] });
   });
 
-  it('slow-down close = unavailable, keeps retrying', () => {
+  it('slow-down close = unavailable, refusal backoff 60 s then 5 min (cap)', () => {
     const { client, sockets, last } = setup();
     last().accept();
     last().drop(CLOSE.slowDown);
     expect(client.view.status).toBe('unavailable');
-    vi.advanceTimersByTime(250);
+    expect(LOBBY_REFUSED_BACKOFF_MS).toBe(60_000);
+    expect(LOBBY_REFUSED_BACKOFF_MAX_MS).toBe(300_000);
+    expect(waitForSocket(sockets)).toBe(60_000);
+    last().accept();
+    last().drop(CLOSE.slowDown);
+    expect(waitForSocket(sockets)).toBe(300_000);
+    last().accept();
+    last().drop(CLOSE.slowDown);
+    expect(waitForSocket(sockets)).toBe(300_000);
+  });
+
+  it('wake (visible/online) does not cut a refusal backoff short, but does after a normal drop', () => {
+    const { sockets, last, wake } = setup();
+    last().accept();
+    last().drop(CLOSE.slowDown);
+    wake();
+    vi.advanceTimersByTime(30_000);
+    wake();
+    expect(sockets).toHaveLength(1);
+    vi.advanceTimersByTime(30_000);
     expect(sockets).toHaveLength(2);
+    // a normal drop: wake reconnects at once
+    last().accept();
+    last().list([]);
+    last().drop(1006);
+    expect(sockets).toHaveLength(2);
+    wake();
+    expect(sockets).toHaveLength(3);
+  });
+
+  it('jitter: every reconnect waits between half and all of its delay', () => {
+    expect(lobbyJitter(1000, () => 0)).toBe(500);
+    expect(lobbyJitter(1000, () => 0.5)).toBe(750);
+    expect(lobbyJitter(1000, () => FULL)).toBe(1000);
+    for (let k = 0; k < 200; k++) {
+      const j = lobbyJitter(60_000);
+      expect(j).toBeGreaterThanOrEqual(30_000);
+      expect(j).toBeLessThanOrEqual(60_000);
+    }
+    vi.mocked(Math.random).mockReturnValue(0);
+    const { sockets, last } = setup();
+    last().accept();
+    last().drop(1006);
+    expect(waitForSocket(sockets)).toBe(150); // 125 ms, in 50 ms steps
+    last().accept();
+    last().drop(CLOSE.slowDown);
+    expect(waitForSocket(sockets)).toBe(30_000);
+    last().drop(1006); // not opened: still refused -> 5 min, jittered to 2.5 min
+    expect(waitForSocket(sockets)).toBe(150_000);
+    vi.mocked(Math.random).mockReturnValue(0.5);
+    last().accept();
+    last().list([]);
+    last().drop(1006);
+    expect(waitForSocket(sockets)).toBe(200); // 187.5 ms
   });
 
   it.each([
@@ -278,17 +381,22 @@ describe('lobby client', () => {
     expect(hasWake()).toBe(false);
   });
 
-  it('heartbeat every 4 s; 9 s of silence drops and reconnects', () => {
+  it('heartbeat every 30 s; 70 s of silence drops and reconnects (not the room client 4 s / 9 s)', () => {
+    expect([LOBBY_HEARTBEAT_MS, LOBBY_SILENCE_MS]).toEqual([30_000, 70_000]);
+    expect([HEARTBEAT_MS, SILENCE_MS]).toEqual([4000, 9000]); // roomClient unchanged
     const { sockets, last } = setup();
     const first = last();
     first.accept();
     first.list([]);
-    vi.advanceTimersByTime(HEARTBEAT_MS);
+    vi.advanceTimersByTime(LOBBY_HEARTBEAT_MS - 1);
+    expect(first.sent).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(first.sent).toEqual(['hb']);
-    first.receive('hb-ok');
-    vi.advanceTimersByTime(HEARTBEAT_MS * 2);
+    first.receive('hb-ok'); // heard at 30 s
+    vi.advanceTimersByTime(LOBBY_HEARTBEAT_MS * 2); // 60 s and 90 s: 60 s quiet, still fine
+    expect(first.sent).toEqual(['hb', 'hb', 'hb']);
     expect(sockets).toHaveLength(1);
-    vi.advanceTimersByTime(SILENCE_MS - HEARTBEAT_MS * 2 + HEARTBEAT_MS);
+    vi.advanceTimersByTime(LOBBY_HEARTBEAT_MS); // 120 s: 90 s quiet > 70 s
     expect(sockets).toHaveLength(2);
     expect(first.closed).toBe(1000);
   });
@@ -309,6 +417,111 @@ describe('lobby client', () => {
     expect(sockets).toHaveLength(2);
     wake();
     expect(sockets).toHaveLength(3);
+  });
+
+  describe('hidden page', () => {
+    it('closes the socket after 30 s hidden, never reconnects while hidden, reconnects at once when visible', () => {
+      expect(LOBBY_HIDDEN_CLOSE_MS).toBe(30_000);
+      const { client, sockets, last, views, hidePage, showPage, wake } = setup();
+      last().accept();
+      last().list([G1]);
+      hidePage();
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS - 1);
+      expect(sockets[0].closed).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(sockets[0].closed).toBe(1000);
+      expect(client.view).toEqual({ status: 'connecting', games: [] });
+      wake(); // `online` while hidden: nothing
+      const sentAtClose = sockets[0].sent.length;
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(sockets).toHaveLength(1);
+      expect(sockets[0].sent).toHaveLength(sentAtClose); // no hb after the close
+      expect(client.view.status).toBe('connecting');
+      showPage();
+      expect(sockets).toHaveLength(2);
+      last().accept();
+      last().list([G2]);
+      expect(views.map((x) => x.status)).toEqual(['open', 'connecting', 'open']);
+      expect(client.view).toEqual({ status: 'open', games: [G2] });
+    });
+
+    it('visible again within 30 s keeps the socket (only a quick hb check)', () => {
+      const { sockets, last, hidePage, showPage } = setup();
+      last().accept();
+      last().list([G1]);
+      hidePage();
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS - 1000);
+      showPage();
+      expect(last().sent).toEqual(['hb']);
+      last().receive('hb-ok');
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS * 2);
+      expect(sockets).toHaveLength(1);
+      expect(sockets[0].closed).toBeUndefined();
+    });
+
+    it('a reconnect that falls due while hidden waits for visible', () => {
+      const { client, sockets, last, hidePage, showPage } = setup();
+      last().accept();
+      last().list([G1]);
+      hidePage();
+      last().drop(1006);
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.view).toEqual({ status: 'connecting', games: [] });
+      showPage();
+      expect(sockets).toHaveLength(2);
+      expect(client.view.status).toBe('connecting');
+      vi.advanceTimersByTime(CONNECT_TIMEOUT_MS); // no list in time: unavailable as usual
+      expect(client.view.status).toBe('unavailable');
+    });
+
+    it('silence while hidden does not reconnect (throttled timers)', () => {
+      const { sockets, last, hidePage, showPage } = setup();
+      last().accept();
+      last().list([]);
+      hidePage();
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS - 1); // socket still open, hb unanswered
+      showPage();
+      hidePage();
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS);
+      expect(sockets).toHaveLength(1);
+      vi.advanceTimersByTime(30 * 60_000);
+      expect(sockets).toHaveLength(1);
+    });
+
+    it('a refusal backoff keeps running through hidden/visible and never connects while hidden', () => {
+      const { client, sockets, last, hidePage, showPage } = setup();
+      last().accept();
+      last().drop(CLOSE.slowDown);
+      hidePage();
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS);
+      expect(client.view.status).toBe('unavailable');
+      showPage(); // 30 s into a 60 s refusal backoff: wake does not shorten it
+      expect(sockets).toHaveLength(1);
+      hidePage();
+      vi.advanceTimersByTime(60_000); // backoff ends while hidden: no attempt
+      expect(sockets).toHaveLength(1);
+      showPage(); // backoff is over: connect now
+      expect(sockets).toHaveLength(2);
+    });
+
+    it('starting in a hidden page closes after 30 s too', () => {
+      const { sockets, last, showPage } = setup(undefined, true);
+      last().accept();
+      last().list([]);
+      vi.advanceTimersByTime(LOBBY_HIDDEN_CLOSE_MS);
+      expect(sockets[0].closed).toBe(1000);
+      showPage();
+      expect(sockets).toHaveLength(2);
+    });
+
+    it('close() removes the hide hook and its timer', () => {
+      const { client, hasHide, hidePage } = setup();
+      hidePage();
+      client.close();
+      expect(hasHide()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('close() stops for good: socket closed, no retry, no more views', () => {
