@@ -156,7 +156,7 @@ for (let g = 0; g < GAMES; g++) {
       throw new Error(`set ${when}: A ${seen[0]}, B ${seen[1]}, wanted ${r.set}`);
   };
   try {
-    A.c.create(SIZE, r.set);
+    A.c.create(SIZE, r.set, false);
     const w = await A.waitFor((e) => isState(e) && e.phase === 'waiting', 10000);
     void w;
     r.code = A.c.state.code;

@@ -1,16 +1,20 @@
 // SCRUM-368: `bearmatics-rooms` Worker. One Durable Object `Room` per 4-digit code
 // (`idFromName`), WebSocket Hibernation (idle rooms cost nothing), heartbeat "hb" -> "hb-ok"
 // answered by Cloudflare without waking the room. The game rules live in `room.ts` (pure).
-// Privacy: storage holds only the board, card set, turn, scores, phase, times and two random tab ids;
-// no names, accounts or addresses. Nothing is logged (observability off, no console output).
+// Privacy: storage holds only the board, card set, public flag, turn, scores, phase, times and two
+// random tab ids; no names, accounts or addresses. Nothing is logged (observability off, no
+// console output). SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object
+// (`lobby.ts`); the Room tells it every change of its listing (listed / unlisted / gone).
 import { DurableObject } from 'cloudflare:workers';
 import { isPexesoSet } from '../src/logic/pexeso';
 import {
   CLOSE,
   CREATES_PER_MINUTE,
+  PUBLIC_WAITING_PER_CLIENT,
   encode,
   parseClientMessage,
   parseConnectQuery,
+  parseLobbyQuery,
   type Seat,
   ROOM_WAIT_MS,
   type TerminalReason,
@@ -28,6 +32,7 @@ import {
   WaitingRooms,
   type RoomsEnvName,
 } from './guard';
+import { Lobby, LOBBY_CLIENT_HEADER, LOBBY_FREE_HEADER } from './lobby';
 import {
   admit,
   connect,
@@ -39,6 +44,7 @@ import {
   nextDeadline,
   playAgain,
   reconcile,
+  roomSet,
   snapshot,
   tick,
   type RoomState,
@@ -48,6 +54,7 @@ import {
 export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   GUARD: DurableObjectNamespace<Guard>;
+  LOBBY: DurableObjectNamespace<Lobby>;
   ROOMS_ENV: RoomsEnvName;
   /** Local Playwright rooms server only (`wrangler dev --var`); never set in wrangler.jsonc. */
   ROOMS_LOCAL_NO_LIMITS?: string;
@@ -88,6 +95,11 @@ const internalUrl = (q: Record<string, string>) =>
 /** The one Guard object (its name predates the create limits). */
 const guardOf = (env: Env) => env.GUARD.get(env.GUARD.idFromName('wrong-joins'));
 
+/** The one Lobby object (public games list). */
+const lobbyOf = (env: Env) => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+
+export { Lobby };
+
 /** Codes tried per create before giving up (each try is one room call). */
 const CREATE_TRIES = 8;
 
@@ -104,30 +116,61 @@ export default {
         { headers: { 'cache-control': 'no-store' } },
       );
     }
-    if (url.pathname !== '/ws') return new Response('not found', { status: 404 });
+    if (url.pathname !== '/ws' && url.pathname !== '/lobby') {
+      return new Response('not found', { status: 404 });
+    }
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('expected websocket', { status: 426 });
     }
     if (!originAllowed(req.headers.get('Origin'), env.ROOMS_ENV)) {
       return new Response('forbidden', { status: 403 });
     }
+    // Local Playwright rooms server only (see `limitsOff`): no per-client counting.
+    const free = limitsOff(env, req.headers.get('CF-Connecting-IP'));
+    if (url.pathname === '/lobby') {
+      const q = parseLobbyQuery(url.searchParams);
+      if (q !== 'ok') return refuse(q);
+      // The client key is only a socket tag in the Lobby (per-client socket cap), never stored.
+      const res = await lobbyOf(env).fetch(
+        new Request('https://lobby/connect', {
+          headers: {
+            Upgrade: 'websocket',
+            [LOBBY_CLIENT_HEADER]: await clientKey(req),
+            [LOBBY_FREE_HEADER]: free ? '1' : '0',
+          },
+        }),
+      );
+      return toBrowser(res);
+    }
     const p = parseConnectQuery(url.searchParams);
     if (p === 'version' || p === 'bad') return refuse(p);
     const key = await clientKey(req);
     const guard = guardOf(env);
-    // Local Playwright rooms server only (see `limitsOff`): no Guard counting at all.
-    const free = limitsOff(env, req.headers.get('CF-Connecting-IP'));
     if (p.op === 'create') {
-      // One atomic Guard call: a waiting-room place and a create of this minute.
-      if (!free && !(await guard.create(key))) return refuse('slow-down');
+      // One atomic Guard call: a waiting-room place (and a public one), a create of this minute.
+      if (!free && !(await guard.create(key, p.public))) return refuse('slow-down');
       let made = false;
+      // A public create also takes a place in the Lobby's total (one atomic call, even when free).
+      let reserved = false;
+      const lobby = p.public ? lobbyOf(env) : null;
       try {
+        if (lobby) {
+          reserved = await lobby.reserve();
+          if (!reserved) return refuse('slow-down');
+        }
         for (let k = 0; k < CREATE_TRIES; k++) {
           const code = randomCode(cryptoRandom);
           const stub = env.ROOM.get(env.ROOM.idFromName(code));
           const res = await stub.fetch(
             new Request(
-              internalUrl({ op: 'create', code, size: String(p.size), set: p.set, tab: p.tab }),
+              internalUrl({
+                op: 'create',
+                code,
+                size: String(p.size),
+                set: p.set,
+                public: p.public ? '1' : '0',
+                tab: p.tab,
+              }),
               req,
             ),
           );
@@ -135,19 +178,23 @@ export default {
           if (res.status === 409) continue;
           if (res.headers.get('x-room-result') === 'seat') {
             made = true;
-            if (!free) await guard.created(key, code);
+            if (!free) await guard.created(key, code, p.public);
           }
           return toBrowser(res);
         }
         return refuse('bad');
       } finally {
+        // The room (if any) is in the Lobby by now: the reserved place is not needed any more.
+        if (reserved) await lobby?.release().catch(() => undefined);
         // No room was made (codes taken, the room call failed): the create does not count.
-        if (!made && !free) await guard.createFailed(key).catch(() => undefined);
+        if (!made && !free) await guard.createFailed(key, p.public).catch(() => undefined);
       }
     }
     // Counted BEFORE the room call (one atomic Guard call). Only a real wrong code stays
     // counted (no-game / expired): a seat (also coming back to one's own seat), a full room,
-    // an error answer or a failed room call are refunded (SCRUM-371 re-review #5).
+    // an error answer or a failed room call are refunded (SCRUM-371 re-review #5). A code tapped
+    // in the public list (`from=list`) that is gone by now is refunded too, but only when the
+    // Lobby listed that code within the last 2 min (no bypass of the guess limit).
     if (!free && !(await guard.join(key))) return refuse('slow-down');
     let outcome: string | null = null;
     try {
@@ -158,8 +205,15 @@ export default {
       outcome = res.headers.get('x-room-result');
       return toBrowser(res);
     } finally {
-      if (!free && outcome !== 'no-game' && outcome !== 'expired') {
-        await guard.refund(key).catch(() => undefined);
+      if (!free) {
+        const wrong = outcome === 'no-game' || outcome === 'expired';
+        const listed =
+          wrong && p.listed === true
+            ? await lobbyOf(env)
+                .wasListed(p.code)
+                .catch(() => false)
+            : false;
+        if (!wrong || listed) await guard.refund(key).catch(() => undefined);
       }
     }
   },
@@ -175,6 +229,8 @@ export class Guard extends DurableObject<Env> {
   private readonly joins = new SlidingLimiter(WRONG_JOINS_PER_MINUTE);
   private readonly creates = new SlidingLimiter(CREATES_PER_MINUTE);
   private readonly waiting = new WaitingRooms(WAITING_ROOMS_PER_CLIENT, ROOM_WAIT_MS);
+  /** SCRUM-429: public waiting rooms per client (a subset of `waiting`). */
+  private readonly publicWaiting = new WaitingRooms(PUBLIC_WAITING_PER_CLIENT, ROOM_WAIT_MS);
 
   /** A join attempt: false = refuse with slow-down. Counted as wrong until `refund`. */
   join(key: string): boolean {
@@ -187,48 +243,94 @@ export class Guard extends DurableObject<Env> {
   }
 
   /**
-   * A create: false = refuse with slow-down (WAITING_ROOMS_PER_CLIENT rooms already wait, or
-   * more than CREATES_PER_MINUTE). Takes a waiting place until `created` / `createFailed`.
+   * A create: false = refuse with slow-down (WAITING_ROOMS_PER_CLIENT rooms already wait, a
+   * public create and PUBLIC_WAITING_PER_CLIENT public rooms already wait, or more than
+   * CREATES_PER_MINUTE). Checks and takes every place in this one call; they are held until
+   * `created` / `createFailed`.
    */
-  create(key: string): boolean {
+  create(key: string, isPublic = false): boolean {
     const now = Date.now();
     if (!this.waiting.reserve(key, now)) return false;
+    if (isPublic && !this.publicWaiting.reserve(key, now)) {
+      this.waiting.cancel(key);
+      return false;
+    }
     if (this.creates.attempt(key, now)) return true;
     this.waiting.cancel(key);
+    if (isPublic) this.publicWaiting.cancel(key);
     return false;
   }
 
-  /** The create made the room `code`: its place waits until `roomDone(code)` or 10 min. */
-  created(key: string, code: string): void {
-    this.waiting.bind(key, code, Date.now());
+  /** The create made the room `code`: its places wait until `roomDone(code)` or 10 min. */
+  created(key: string, code: string, isPublic = false): void {
+    const now = Date.now();
+    this.waiting.bind(key, code, now);
+    if (isPublic) this.publicWaiting.bind(key, code, now);
   }
 
-  /** The create made no room: neither the place nor the create counts. */
-  createFailed(key: string): void {
+  /** The create made no room: neither the places nor the create count. */
+  createFailed(key: string, isPublic = false): void {
     this.waiting.cancel(key);
+    if (isPublic) this.publicWaiting.cancel(key);
     this.creates.refund(key);
   }
 
-  /** The room `code` stopped waiting (a friend joined, or it was deleted): its place is free. */
+  /** The room `code` stopped waiting (a friend joined, or it was deleted): its places are free. */
   roomDone(code: string): void {
     this.waiting.release(code);
+    this.publicWaiting.release(code);
   }
 }
 
 type Attachment = { seat: Seat };
 const OPEN = 1;
 
+/** How the Lobby should show a room: listed, waiting but unlisted (creator away), or not at all. */
+type Listing = 'listed' | 'unlisted' | 'none';
+const listingOf = (s: RoomState | null): Listing =>
+  !s || s.public !== true || s.phase !== 'waiting' ? 'none' : s.present[0] ? 'listed' : 'unlisted';
+
 export class Room extends DurableObject<Env> {
   private state: RoomState | null = null;
   /** Message limit per open socket (memory only; a hibernated room starts fresh, accepted). */
   private readonly rates = new WeakMap<WebSocket, MessageRate>();
+  /** SCRUM-429: what the Lobby was last told about this room (memory; from storage on start). */
+  private listing: Listing | 'unknown' = 'none';
+  private listedCode: string | null = null;
+  /** One stub for every Lobby call: calls through one stub arrive in the order they were made. */
+  private lobbyStub: ReturnType<typeof lobbyOf> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('hb', 'hb-ok'));
     void ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get<RoomState>('s')) ?? null;
+      this.listing = listingOf(this.state);
+      this.listedCode = this.state?.code ?? null;
     });
+  }
+
+  /**
+   * Tell the Lobby when this room's listing changed (listed / unlisted / gone). Reads the
+   * current state synchronously, so interleaved handlers always end with the latest listing.
+   */
+  private async syncLobby(): Promise<void> {
+    const s = this.state;
+    const want = listingOf(s);
+    if (want === this.listing) return;
+    const code = s?.code ?? this.listedCode;
+    this.listing = want;
+    if (code === null) return;
+    this.listedCode = code;
+    this.lobbyStub ??= lobbyOf(this.env);
+    try {
+      if (s && want !== 'none') {
+        await this.lobbyStub.update(code, s.size, roomSet(s), s.created, want === 'listed');
+      } else await this.lobbyStub.remove(code);
+    } catch {
+      // Tell it again on the next change; the Lobby purges a lost room after the wait anyway.
+      this.listing = 'unknown';
+    }
   }
 
   private sockets(seat?: Seat): WebSocket[] {
@@ -268,6 +370,7 @@ export class Room extends DurableObject<Env> {
     this.state = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    await this.syncLobby();
     if (waiting !== null) await this.doneWaiting(waiting);
   }
 
@@ -281,13 +384,15 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.put('s', step.state);
     await this.ctx.storage.setAlarm(nextDeadline(step.state));
     for (const note of step.notes) this.send(note.to, encode({ t: note.t }));
-    if (!step.changed) return;
-    const now = Date.now();
-    for (const seat of [1, 2] as const) {
-      const s = snapshot(step.state, seat);
-      this.send(seat, encode({ t: 'state', s, ...(step.ev ? { ev: step.ev } : {}), now }));
+    if (step.changed) {
+      const now = Date.now();
+      for (const seat of [1, 2] as const) {
+        const s = snapshot(step.state, seat);
+        this.send(seat, encode({ t: 'state', s, ...(step.ev ? { ev: step.ev } : {}), now }));
+      }
     }
-    // After the snapshots (a joined friend sees the board without waiting for the Guard).
+    // After the snapshots (a joined friend sees the board without waiting for the Lobby/Guard).
+    await this.syncLobby();
     if (joined) await this.doneWaiting(step.state.code);
   }
 
@@ -313,7 +418,8 @@ export class Room extends DurableObject<Env> {
       const size = Number(q.get('size')) as RoomState['size'];
       // The Worker checked the set (parseConnectQuery); an unknown one here deals Classic.
       const set = q.get('set');
-      this.state = createRoom(code, size, isPexesoSet(set) ? set : 'classic', tab, now);
+      const isPublic = q.get('public') === '1';
+      this.state = createRoom(code, size, isPexesoSet(set) ? set : 'classic', tab, now, isPublic);
     }
     const a = admit(this.state, tab, now);
     if (a.kind !== 'seat') {

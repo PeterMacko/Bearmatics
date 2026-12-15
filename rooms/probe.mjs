@@ -7,6 +7,12 @@
 // Protocol 3 (SCRUM-391): room 1 is created with the second card set, room 2 with Classic; both
 // seats must get the room's set in every state and see only its pictures (Play again too); a
 // create with a missing, unknown or differently written set is refused (`bad`).
+// Protocol 4 (SCRUM-429): public games list (`/lobby?v=4`, the app's lobbyClient module): a
+// public create is listed on another hub within 2 s with the exact message shape, a private one
+// never; a listed join removes it; the creator's disconnect unlists it and a reconnect within
+// the wait relists it; the 4th public waiting game of one client is refused (`slow-down`; run
+// against a server WITHOUT ROOMS_LOCAL_NO_LIMITS); a v3 hub gets `version`.
+// Env PROBE_ONLY=lobby runs only the public games part.
 // Prints one JSON object with the results; exit code 1 when a check failed.
 import { build } from 'esbuild';
 import net from 'node:net';
@@ -30,7 +36,8 @@ const bundled = await build({
   stdin: {
     contents: [
       "export { createRoomClient } from './src/rooms/roomClient.ts';",
-      "export { ROOMS_PROTOCOL_VERSION, CLOSE } from './shared/roomsProtocol.ts';",
+      "export { createLobbyClient } from './src/rooms/lobbyClient.ts';",
+      "export { ROOMS_PROTOCOL_VERSION, CLOSE, PUBLIC_WAITING_PER_CLIENT } from './shared/roomsProtocol.ts';",
       "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
     ].join('\n'),
     resolveDir: root,
@@ -43,9 +50,15 @@ const bundled = await build({
 });
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'rooms-probe-'));
 writeFileSync(join(dir, 'client.mjs'), bundled.outputFiles[0].text);
-const { createRoomClient, ROOMS_PROTOCOL_VERSION, CLOSE, PEXESO_SETS, SET_PICTURES } = await import(
-  pathToFileURL(join(dir, 'client.mjs')).href
-);
+const {
+  createRoomClient,
+  createLobbyClient,
+  ROOMS_PROTOCOL_VERSION,
+  CLOSE,
+  PUBLIC_WAITING_PER_CLIENT,
+  PEXESO_SETS,
+  SET_PICTURES,
+} = await import(pathToFileURL(join(dir, 'client.mjs')).href);
 const V = ROOMS_PROTOCOL_VERSION;
 /** The set that is not Classic (room 1). */
 const SECOND = PEXESO_SETS.find((s) => s !== 'classic');
@@ -189,7 +202,7 @@ async function pairUp(size, set) {
   const A = player('A');
   const B = player('B', { viaProxy: true });
   const t0 = now();
-  A.c.create(size, set);
+  A.c.create(size, set, false);
   const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting');
   const code = w.state.code;
   const created = now() - t0;
@@ -299,6 +312,176 @@ async function playGame(R, illegal) {
     if (flips > 400) throw new Error('game did not end');
   }
   return { flips, final: st };
+}
+
+// ---- SCRUM-429: public games list
+/** A hub on the app's lobby client; keeps every view with its time. */
+function hubClient(name) {
+  const c = createLobbyClient({ baseUrl: base, socket: socket(false), page: null });
+  const h = { name, c, log: [{ at: now(), view: c.view }] };
+  c.subscribe((view) => h.log.push({ at: now(), view }));
+  h.codes = () => h.c.view.games.map((g) => g.code);
+  /** Time from `t0` until `pred(view)` holds (ms), or null after `timeout`. */
+  h.until = async (pred, t0, timeout = 5000) => {
+    for (;;) {
+      if (pred(h.c.view)) return +(now() - t0).toFixed(0);
+      if (now() - t0 > timeout) return null;
+      await sleep(5);
+    }
+  };
+  return h;
+}
+/** A raw lobby socket: every message as text. */
+function rawHub(query = `v=${V}`) {
+  const ws = new WebSocket(`${base}/lobby?${query}`, { headers: { Origin: ORIGIN } });
+  const r = { ws, msgs: [], close: null };
+  ws.onmessage = (e) => r.msgs.push(String(e.data));
+  ws.onclose = (e) => (r.close = e.code);
+  return r;
+}
+const has = (code) => (v) => v.status === 'open' && v.games.some((g) => g.code === code);
+const hasNot = (code) => (v) => v.status === 'open' && !v.games.some((g) => g.code === code);
+
+async function lobbyChecks() {
+  const L = (out.lobby = {});
+  const H1 = hubClient('H1');
+  const H2 = hubClient('H2');
+  const raw = rawHub();
+  L.hubOpenMs = await H1.until((v) => v.status === 'open', now(), 8000);
+  await H2.until((v) => v.status === 'open', now(), 8000);
+  check('lobbyOpens', L.hubOpenMs !== null, { ms: L.hubOpenMs, status: H1.c.view.status });
+
+  // private: never listed
+  const Pv = player('Pv');
+  Pv.c.create(6, 'classic', false);
+  const pv = (await Pv.waitFor((e) => isState(e))).state.code;
+  await sleep(2500);
+  check('privateNeverListed', !H1.codes().includes(pv) && !H2.codes().includes(pv), { code: pv });
+  Pv.c.leave();
+
+  // public: listed on another hub within 2 s, exact shape
+  const P = player('P');
+  const tP = now();
+  P.c.create(10, SECOND, true);
+  const pc = (await P.waitFor((e) => isState(e))).state.code;
+  const listedMs = await H2.until(has(pc), tP);
+  await sleep(200);
+  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","size":10,"set":"${SECOND}"}]}`;
+  const rawHit = raw.msgs.find((m) => m.includes(`"${pc}"`));
+  check('publicListedWithin2s', listedMs !== null && listedMs <= 2000, { code: pc, ms: listedMs });
+  check('lobbyMessageExactShape', rawHit === exact, { got: rawHit, want: exact });
+
+  // a listed join: both play, removed from the hubs within 2 s
+  const J = player('J');
+  const tJ = now();
+  J.c.join(pc, { listed: true });
+  await J.waitFor((e) => isState(e) && e.state.phase === 'playing');
+  const goneMs = await H1.until(hasNot(pc), tJ);
+  check('listedJoinPlaysAndRemoves', goneMs !== null && goneMs <= 2000, { ms: goneMs });
+  P.c.close();
+  J.c.close();
+
+  // creator disconnects -> unlisted; reconnects (same tab id) within the wait -> listed again
+  const Q = player('Q');
+  Q.c.create(6, 'classic', true);
+  const qc = (await Q.waitFor((e) => isState(e))).state.code;
+  await H1.until(has(qc), now());
+  const tD = now();
+  Q.c.close(); // socket closes without leave (phone locked)
+  const unlistMs = await H1.until(hasNot(qc), tD);
+  const Q2 = player('Q2', { id: Q.id });
+  const tR = now();
+  Q2.c.join(qc);
+  await Q2.waitFor((e) => isState(e));
+  const relistMs = await H1.until(has(qc), tR);
+  check(
+    'disconnectUnlistsReconnectRelists',
+    unlistMs !== null && unlistMs <= 2000 && relistMs !== null && relistMs <= 2000,
+    { unlistMs, relistMs },
+  );
+  const tL = now();
+  Q2.c.leave();
+  const leaveMs = await H1.until(hasNot(qc), tL);
+  check('creatorLeaveRemoves', leaveMs !== null && leaveMs <= 2000, { ms: leaveMs });
+
+  // limits: the 4th public waiting game of this client is refused
+  const Ps = [];
+  for (let k = 0; k < PUBLIC_WAITING_PER_CLIENT; k++) {
+    const p = player(`Pub${k}`);
+    p.c.create(6, 'classic', true);
+    await p.waitFor((e) => isState(e) || e.type === 'ended');
+    Ps.push(p);
+  }
+  const P4 = player('Pub4');
+  P4.c.create(6, 'classic', true);
+  const p4 = await P4.waitFor((e) => isState(e) || e.type === 'ended');
+  const okFirst = Ps.every((p) => p.c.state?.phase === 'waiting');
+  check('fourthPublicRefused', okFirst && p4.type === 'ended' && p4.reason === 'slow-down', {
+    firstThree: okFirst,
+    fourth: p4.type === 'ended' ? p4.reason : 'created',
+  });
+  await H1.until((v) => Ps.every((p) => v.games.some((g) => g.code === p.c.state?.code)), now());
+  L.listedAtOnce = H1.c.view.games.length;
+  for (const p of Ps) p.c.leave();
+  if (p4.type !== 'ended') P4.c.leave();
+  await H1.until((v) => v.status === 'open' && v.games.length === 0, now());
+
+  // old app (protocol 3) on /lobby: version; bad origin: 403
+  const old = rawHub('v=3');
+  await sleep(1500);
+  check(
+    'lobbyV3GetsVersion',
+    old.msgs.length === 1 && JSON.parse(old.msgs[0]).t === 'version' && old.close === CLOSE.version,
+    { msgs: old.msgs, close: old.close },
+  );
+  const status = await upgradeStatus('/lobby?v=' + V, 'https://evil.example');
+  check('lobbyBadOrigin403', status === 403, { status });
+  L.hubViews = H1.log.length;
+  L.rawMessages = raw.msgs.length;
+  H1.c.close();
+  H2.c.close();
+  raw.ws.close();
+}
+
+/** HTTP status of a WebSocket upgrade to `path` with `origin`. */
+function upgradeStatus(path, origin) {
+  return new Promise((resolve) => {
+    const lib = secure ? https : http;
+    const req = lib.request(
+      {
+        host: target.hostname,
+        port: tPort,
+        path,
+        headers: {
+          Origin: origin,
+          Upgrade: 'websocket',
+          Connection: 'Upgrade',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version': '13',
+        },
+      },
+      (res) => resolve(res.statusCode),
+    );
+    req.on('upgrade', (res, s) => {
+      s.destroy();
+      resolve(res.statusCode);
+    });
+    req.on('error', (e) => resolve(String(e)));
+    req.end();
+  });
+}
+
+if (process.env.PROBE_ONLY === 'lobby') {
+  try {
+    await lobbyChecks();
+  } catch (e) {
+    out.error = String(e?.stack ?? e);
+    out.problems.push('error');
+  }
+  out.ok = out.problems.length === 0;
+  proxy.close();
+  console.log(JSON.stringify(out, null, 1));
+  process.exit(out.ok ? 0 : 1);
 }
 
 try {
@@ -561,7 +744,7 @@ try {
     ['caseVariant', '&set=Classic'],
     ['twoSets', `&set=classic&set=${SECOND}`],
   ])
-    badSets[name] = await firstAnswer(`v=${V}&op=create&size=6${q}&tab=${tab()}`);
+    badSets[name] = await firstAnswer(`v=${V}&op=create&size=6&public=0${q}&tab=${tab()}`);
   check(
     'badSetRefused',
     Object.values(badSets).every((a) => a?.msg === 'bad' && a?.close === CLOSE.bad),
@@ -569,6 +752,9 @@ try {
   );
   const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
   check('protocol2CreateGetsVersion', v2?.msg === 'version' && v2?.close === CLOSE.version, v2);
+
+  // 8b. SCRUM-429: public games list (before the wrong-code limit blocks this address).
+  await lobbyChecks();
 
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);
