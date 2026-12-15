@@ -131,7 +131,7 @@ export class FakeCtx {
 export const tick = () => new Promise((r) => setTimeout(r, 1));
 
 /** An RPC-style stub: every call is async and takes a moment, like a real one. */
-function rpc(target: () => Promise<object>, onCall?: (name: string) => void) {
+function rpc(target: (name: string) => Promise<object>, onCall?: (name: string) => void) {
   return new Proxy(
     {},
     {
@@ -140,7 +140,7 @@ function rpc(target: () => Promise<object>, onCall?: (name: string) => void) {
         async (...args: unknown[]) => {
           onCall?.(name);
           await tick();
-          const obj = (await target()) as Record<string, (...a: unknown[]) => unknown>;
+          const obj = (await target(name)) as Record<string, (...a: unknown[]) => unknown>;
           return obj[name](...args);
         },
     },
@@ -181,21 +181,56 @@ export async function load() {
   };
   const lobbyCtx = new FakeCtx();
   const lobby = { ctx: lobbyCtx, obj: new mod.Lobby(lobbyCtx as never, env as never) };
+  /**
+   * Lobby faults. `fail(name)` true = that call throws, and (like Cloudflare) the stub it went
+   * through is broken for good: every later call through it throws until a new `get()`.
+   * `gate` (for calls where `gated(name)`) holds calls in flight, in the order they were made.
+   */
+  const lobbyFault = {
+    fail: null as ((name: string) => boolean) | null,
+    gets: 0,
+    brokenCalls: 0,
+    gate: null as Promise<void> | null,
+    gated: (_name: string) => true,
+  };
   env.LOBBY = {
     idFromName: (n: string) => n,
-    get: () =>
-      rpc(
-        async () => {
+    get: () => {
+      lobbyFault.gets++;
+      let broken = false;
+      return rpc(
+        async (name) => {
+          if (lobbyFault.gate && lobbyFault.gated(name)) await lobbyFault.gate;
+          if (broken || lobbyFault.fail?.(name)) {
+            broken = true;
+            lobbyFault.brokenCalls++;
+            throw new Error('Durable Object stub disconnected');
+          }
           await lobby.ctx.ready;
           return lobby.obj;
         },
         (name) => lobbyCalls.push(name),
-      ),
+      );
+    },
   };
   /** Restart the Lobby object (eviction/redeploy): memory gone, storage and sockets kept. */
   const restartLobby = async () => {
     lobby.obj = new mod.Lobby(lobbyCtx as never, env as never);
     await lobbyCtx.ready;
+  };
+  /**
+   * Restart the Room `code` (deploy/eviction): memory gone, storage kept. A deploy also drops
+   * every socket (`keepSockets` = a plain hibernation wake-up keeps them).
+   */
+  const restartRoom = async (code: string, keepSockets = false) => {
+    const r = rooms.get(code)!;
+    if (!keepSockets) {
+      for (const ws of r.ctx.sockets) ws.readyState = 3;
+      r.ctx.sockets = [];
+    }
+    r.room = new mod.Room(r.ctx as never, env as never);
+    await r.ctx.ready;
+    return r;
   };
   const call = (query: string, ip = '203.0.113.7') =>
     mod.default.fetch(
@@ -226,7 +261,9 @@ export async function load() {
     rooms,
     lobby,
     lobbyCalls,
+    lobbyFault,
     restartLobby,
+    restartRoom,
     call,
     hub,
     roomCalls: () => roomCalls,

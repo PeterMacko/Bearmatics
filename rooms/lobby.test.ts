@@ -12,9 +12,13 @@ import {
 } from '../shared/roomsProtocol';
 import {
   LOBBY_PURGE_MS,
+  LOBBY_RESERVE_MS,
+  LOBBY_SALT_KEY,
   LOBBY_SEEN_MS,
   LOBBY_SOCKETS_PER_CLIENT,
   LOBBY_SOCKETS_TOTAL,
+  ROOM_LOBBY_RETRY_MS,
+  ROOM_RESTART_GRACE_MS,
   type LobbyEntry,
 } from './lobby';
 import {
@@ -113,12 +117,13 @@ describe('AC2/AC4: listing rules', () => {
   it('a private game is never listed and never calls the Lobby', async () => {
     const w = await load();
     const hub = await w.hub();
+    const writes = w.lobby.ctx.storage.writes; // the tag salt, made for the first hub
     const a = await create(w, false);
     await disconnectCreator(w, codeOf(a));
     await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`, '192.0.2.5');
     expect(raw(hub)).toHaveLength(1);
     expect(w.lobbyCalls.filter((c) => c !== 'fetch')).toEqual([]);
-    expect(w.lobby.ctx.storage.writes).toBe(0);
+    expect(w.lobby.ctx.storage.writes).toBe(writes);
   });
 
   it('listed while waiting + creator connected; unlisted on disconnect, relisted on reconnect, removed on join', async () => {
@@ -480,6 +485,48 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     expect(ws.tags[0]).not.toContain('198');
   });
 
+  it('review #7: the tag is SHA-256 of a random stored salt + the address; stable across Lobby restarts', async () => {
+    const w = await load();
+    const ip = '198.51.100.44';
+    await Promise.all([w.hub(`v=${v}`, ip), w.hub(`v=${v}`, ip)]); // parallel first hubs: one salt
+    const salt = w.lobby.ctx.storage.data.get(LOBBY_SALT_KEY) as string;
+    expect(salt).toMatch(/^[0-9a-f]{64}$/);
+    expect(w.lobby.ctx.storage.writes).toBe(1);
+    const [tagA, tagB] = w.lobby.ctx.sockets.map((s) => s.tags[0]);
+    expect(tagA).toBe(tagB);
+    const sha = async (bytes: BufferSource) =>
+      Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join('');
+    const saltBytes = Uint8Array.from(salt.match(/../g)!.map((h) => parseInt(h, 16)));
+    const addr = new TextEncoder().encode(ip);
+    expect(tagA).toBe(`c:${await sha(new Uint8Array([...saltBytes, ...addr]))}`);
+    // not the old unsalted hash (reversible over all IPv4 addresses)
+    expect(tagA).not.toBe(`c:${await sha(new TextEncoder().encode(`bearmatics-rooms:${ip}`))}`);
+    expect(tagA).not.toBe(`c:${await sha(addr)}`);
+    // the address itself is never stored; the salt is the only new key
+    expect([...w.lobby.ctx.storage.data.keys()]).toEqual([LOBBY_SALT_KEY]);
+    expect(JSON.stringify([...w.lobby.ctx.storage.data.values()])).not.toContain('198.51');
+    // after a restart the same address gets the same tag (salt from storage, not re-made)
+    await w.restartLobby();
+    await w.hub(`v=${v}`, ip);
+    expect(w.lobby.ctx.sockets[2].tags[0]).toBe(tagA);
+    expect(w.lobby.ctx.storage.data.get(LOBBY_SALT_KEY)).toBe(salt);
+    // another Lobby (another salt) gives another tag for the same address
+    const w2 = await load();
+    await w2.hub(`v=${v}`, ip);
+    expect(w2.lobby.ctx.sockets[0].tags[0]).not.toBe(tagA);
+  });
+
+  it('review #7: the per-client cap still counts hibernated sockets after a Lobby restart', async () => {
+    const w = await load();
+    for (let k = 0; k < LOBBY_SOCKETS_PER_CLIENT; k++)
+      expect(firstMsg(await w.hub(`v=${v}`, '198.51.100.7'))).toBe('lobby');
+    await w.restartLobby();
+    expect(firstMsg(await w.hub(`v=${v}`, '198.51.100.7'))).toBe('slow-down');
+    expect(firstMsg(await w.hub(`v=${v}`, '198.51.100.8'))).toBe('lobby');
+  });
+
   it('any message besides the auto-answered hb closes the socket as bad', async () => {
     const w = await load();
     const hub = await w.hub();
@@ -489,7 +536,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     expect(hub.webSocket!.got.at(-1)).toEqual({ v, t: 'bad' });
   });
 
-  it('the 11th socket of one client and the 2,001st in total get slow-down', async () => {
+  it('review #2: the 51st socket of one client and the 2,001st in total get slow-down', async () => {
+    expect(LOBBY_SOCKETS_PER_CLIENT).toBe(50);
+    expect(LOBBY_SOCKETS_TOTAL).toBe(2000);
     const w = await load();
     for (let k = 0; k < LOBBY_SOCKETS_PER_CLIENT; k++)
       expect((await w.hub()).webSocket!.got[0].t).toBe('lobby');
@@ -527,5 +576,193 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     await disconnectCreator(w, code);
     expect(codes(hubs[1])).toEqual([]);
     expect(codes(hubs[0])).toEqual([code]);
+  });
+});
+
+/** Cloudflare drops a fired alarm, then runs the Room's handler. */
+async function fireRoomAlarm(w: W, code: string) {
+  const r = w.rooms.get(code)!;
+  r.ctx.storage.alarm = null;
+  await r.room.alarm();
+}
+const row = (w: W, code: string) => stored(w).find((e) => e.code === code);
+const roomAlarm = (w: W, code: string) => w.rooms.get(code)!.ctx.storage.alarm;
+
+describe('review #3/#4/#9: Room -> Lobby failures, replaced sockets, restarts', () => {
+  it('a failing update leaves the listing unknown: a new stub, retried by a Room alarm in 5 s', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    w.lobbyFault.fail = (name) => name === 'update';
+    const code = codeOf(await create(w, true));
+    expect(row(w, code)).toBeUndefined();
+    expect(codes(hub)).toEqual([]);
+    // the retry is the earliest deadline (the room's own wait ends much later)
+    expect(ROOM_LOBBY_RETRY_MS).toBe(5000);
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_LOBBY_RETRY_MS);
+    w.lobbyFault.fail = null;
+    const gets = w.lobbyFault.gets;
+    const broken = w.lobbyFault.brokenCalls;
+    vi.setSystemTime(T0 + ROOM_LOBBY_RETRY_MS);
+    await fireRoomAlarm(w, code);
+    expect(row(w, code)).toMatchObject({ code, listed: true });
+    expect(codes(hub)).toEqual([code]);
+    // the broken stub was dropped: a new one was made and nothing went through the old one
+    expect(w.lobbyFault.gets).toBe(gets + 1);
+    expect(w.lobbyFault.brokenCalls).toBe(broken);
+    // back to the room's own deadline (end of the wait)
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+  });
+
+  it('while the Lobby keeps failing the Room keeps retrying; the next change resyncs too', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    w.lobbyFault.fail = (name) => name === 'update' || name === 'remove';
+    const creator = tab();
+    const code = codeOf(await create(w, true, undefined, creator));
+    vi.setSystemTime(T0 + ROOM_LOBBY_RETRY_MS);
+    await fireRoomAlarm(w, code);
+    expect(roomAlarm(w, code)).toBe(T0 + 2 * ROOM_LOBBY_RETRY_MS);
+    // the Lobby is back; before the next retry the creator disconnects: that change resyncs
+    w.lobbyFault.fail = null;
+    await disconnectCreator(w, code);
+    expect(row(w, code)).toMatchObject({ code, listed: false });
+    expect(codes(hub)).toEqual([]);
+    await w.call(`op=join&code=${code}&tab=${creator}`);
+    expect(row(w, code)).toMatchObject({ code, listed: true });
+    expect(codes(hub)).toEqual([code]);
+    // the old retry alarm is harmless: it fires, nothing changes, the room deadline is set again
+    const sent = raw(hub).length;
+    vi.setSystemTime(T0 + 2 * ROOM_LOBBY_RETRY_MS);
+    await fireRoomAlarm(w, code);
+    expect(raw(hub)).toHaveLength(sent);
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+  });
+
+  it('a failing remove (creator left) is retried by alarm: no ghost row for 10 min', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const code = codeOf(await create(w, true));
+    expect(codes(hub)).toEqual([code]);
+    w.lobbyFault.fail = (name) => name === 'remove';
+    const { room, ctx } = w.rooms.get(code)!;
+    await room.webSocketMessage(ctx.sockets[0] as never, JSON.stringify({ v, t: 'leave' }));
+    expect(ctx.storage.data.size).toBe(0); // the room is deleted
+    expect(codes(hub)).toEqual([code]); // ... but the Lobby did not hear it
+    expect(ctx.storage.alarm).toBe(T0 + ROOM_LOBBY_RETRY_MS);
+    w.lobbyFault.fail = null;
+    vi.setSystemTime(T0 + ROOM_LOBBY_RETRY_MS);
+    await fireRoomAlarm(w, code);
+    expect(codes(hub)).toEqual([]);
+    expect(row(w, code)).toBeUndefined();
+    expect(ctx.storage.data.size).toBe(0);
+  });
+
+  it('a public create whose Lobby row is missing keeps its place in the 30 (frees itself after 60 s)', async () => {
+    const w = await load();
+    for (let k = 0; k < PUBLIC_WAITING_TOTAL - 1; k++)
+      expect(firstMsg(await create(w, true, `198.51.100.${Math.floor(k / 3)}`))).toBe('state');
+    w.lobbyFault.fail = (name) => name === 'update';
+    const ghost = await create(w, true, '192.0.2.50');
+    expect(firstMsg(ghost)).toBe('state');
+    expect(row(w, codeOf(ghost))).toBeUndefined();
+    expect(ghost.headers.get('x-room-lobby')).toBeNull(); // internal header never reaches browsers
+    w.lobbyFault.fail = null;
+    // 29 rows + the kept place = 30: full
+    expect(firstMsg(await create(w, true, '192.0.2.51'))).toBe('slow-down');
+    // the Room's retry adds its row: still 30
+    vi.setSystemTime(T0 + ROOM_LOBBY_RETRY_MS);
+    await fireRoomAlarm(w, codeOf(ghost));
+    expect(row(w, codeOf(ghost))).toMatchObject({ listed: true });
+    expect(firstMsg(await create(w, true, '192.0.2.52'))).toBe('slow-down');
+    // the kept place frees itself after LOBBY_RESERVE_MS; the 30 rows still fill the total
+    vi.setSystemTime(T0 + LOBBY_RESERVE_MS);
+    expect(firstMsg(await create(w, true, '192.0.2.53'))).toBe('slow-down');
+    await w.call(`op=join&code=${codeOf(ghost)}&tab=${tab()}`, '192.0.2.5');
+    expect(firstMsg(await create(w, true, '192.0.2.54'))).toBe('state');
+  });
+
+  it('a creator socket replaced by a same-tab rejoin stays listed, even when the old close comes after the new accept', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const creator = tab();
+    const code = codeOf(await create(w, true, undefined, creator));
+    const { room, ctx } = w.rooms.get(code)!;
+    const old = ctx.sockets[0];
+    const updates = w.lobbyCalls.filter((c) => c === 'update').length;
+    const back = await w.call(`op=join&code=${code}&tab=${creator}`);
+    expect(back.webSocket!.got[0]).toMatchObject({ t: 'state', s: { you: 1 } });
+    expect(old.closedWith).toBe(CLOSE.replaced);
+    // the old socket's close event arrives only now
+    await room.webSocketClose(old as never, CLOSE.replaced);
+    expect(codes(hub)).toEqual([code]);
+    expect(row(w, code)).toMatchObject({ listed: true });
+    expect(w.lobbyCalls.filter((c) => c === 'update')).toHaveLength(updates); // nothing to tell
+    // the new socket closes: unlisted
+    const now = ctx.sockets.find((s) => s !== old)!;
+    now.readyState = 3;
+    await room.webSocketClose(now as never, 1006);
+    expect(codes(hub)).toEqual([]);
+    expect(row(w, code)).toMatchObject({ listed: false });
+  });
+
+  it('a disconnect while update(listed) is in flight ends unlisted (calls keep their order)', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    let open!: () => void;
+    w.lobbyFault.gate = new Promise<void>((r) => (open = r));
+    w.lobbyFault.gated = (name) => name === 'update';
+    const creating = create(w, true);
+    while (!w.lobbyCalls.includes('update')) await tick();
+    const [code] = [...w.rooms.keys()];
+    const closing = disconnectCreator(w, code);
+    await tick();
+    expect(w.lobbyCalls.filter((c) => c === 'update')).toHaveLength(2);
+    open();
+    await Promise.all([creating, closing]);
+    expect(row(w, code)).toMatchObject({ code, listed: false });
+    expect(codes(hub)).toEqual([]);
+    // the list did show it in between (in order: listed, then unlisted)
+    expect(raw(hub).map((m) => (JSON.parse(m) as { games: unknown[] }).games.length)).toEqual([
+      0, 1, 0,
+    ]);
+  });
+
+  it('review #4: a Room restarted while listed with no creator socket unlists itself after 30 s', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const code = codeOf(await create(w, true));
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+    vi.setSystemTime(T0 + 1000);
+    await w.restartRoom(code); // deploy: sockets gone, storage says the creator is present
+    expect(ROOM_RESTART_GRACE_MS).toBe(30_000);
+    expect(roomAlarm(w, code)).toBe(T0 + 1000 + ROOM_RESTART_GRACE_MS);
+    expect(codes(hub)).toEqual([code]); // grace for a normal reconnect
+    vi.setSystemTime(T0 + 1000 + ROOM_RESTART_GRACE_MS);
+    await fireRoomAlarm(w, code);
+    expect(codes(hub)).toEqual([]);
+    expect(row(w, code)).toMatchObject({ listed: false }); // still waiting: counts in the total
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+  });
+
+  it('review #4: the creator who reconnects within the grace stays listed; a hibernation wake-up sets no alarm', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const creator = tab();
+    const code = codeOf(await create(w, true, undefined, creator));
+    // hibernation wake-up: sockets kept, nothing to do
+    const writes = w.rooms.get(code)!.ctx.storage.writes;
+    await w.restartRoom(code, true);
+    expect(w.rooms.get(code)!.ctx.storage.writes).toBe(writes);
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+    // deploy, the creator comes back in 5 s
+    await w.restartRoom(code);
+    vi.setSystemTime(T0 + 5000);
+    await w.call(`op=join&code=${code}&tab=${creator}`);
+    vi.setSystemTime(T0 + ROOM_RESTART_GRACE_MS);
+    const sent = raw(hub).length;
+    await fireRoomAlarm(w, code);
+    expect(codes(hub)).toEqual([code]);
+    expect(raw(hub)).toHaveLength(sent);
+    expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
   });
 });
