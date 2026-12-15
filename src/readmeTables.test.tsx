@@ -3,16 +3,27 @@
 // `<!-- /generated:<name> -->` markers; `UPDATE_README=1 npx vitest run src/readmeTables.test.tsx`
 // rewrites them from the code.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { gamesForAge } from './bearPicks/picker';
 import { copy } from './i18n';
 import { MAX_AGE, MIN_AGE, topicAges } from './levelAges';
-import { MENU_TREE, subjectOf, SUBJECTS, subjectTopics, TOPICS, type Topic } from './menuTree';
-import { multiplierFor } from './progress/multipliers';
+import {
+  MENU_TREE,
+  subjectOf,
+  SUBJECTS,
+  subjectTopics,
+  TOPICS,
+  type PointsRule,
+  type Topic,
+  type TreeGame,
+} from './menuTree';
 import { topicLevelName } from './topicMenus';
 
-const README = resolve(__dirname, '..', 'README.md');
+const README = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'README.md');
+/** Only `UPDATE_README=1` rewrites the README. */
+const UPDATE = process.env.UPDATE_README === '1';
 const t = copy.en;
 const AGES = Array.from({ length: MAX_AGE - MIN_AGE + 1 }, (_, i) => MIN_AGE + i);
 const span = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
@@ -21,19 +32,14 @@ const row = (cells: readonly string[]) => `|${cells.map((c) => (c ? ` ${c} ` : '
 const table = (head: readonly string[], rows: readonly (readonly string[])[]) =>
   [row(head), row(head.map(() => '---')), ...rows.map(row)].join('\n');
 
-/** A level's daily points (signed in): ★ first-play bonus, repeat rule, or ×1. */
-const pointsSign = (topic: Topic, shown: number) =>
-  multiplierFor(topic, shown, 1) === 1.5
-    ? '★'
-    : multiplierFor(topic, shown, 3) === 0.5
-      ? 'repeat rule'
-      : '×1';
+/** A level's daily points (signed in), by its rule: ★ first-play bonus, repeat rule, or ×1. */
+const POINTS_SIGN: Record<PointsRule, string> = { bonus: '★', repeated: 'repeat rule', none: '×1' };
 
 /** "1–2 repeat rule, 3 ★"; a topic that is ×1 throughout is just "×1". */
-function topicPoints(topic: Topic, levels: readonly number[]) {
+function topicPoints(games: readonly TreeGame[]) {
   const runs: { from: number; to: number; sign: string }[] = [];
-  for (const shown of levels) {
-    const sign = pointsSign(topic, shown);
+  for (const { shown, points } of games) {
+    const sign = POINTS_SIGN[points];
     const last = runs.at(-1);
     if (last?.sign === sign) last.to = shown;
     else runs.push({ from: shown, to: shown, sign });
@@ -54,7 +60,7 @@ const menuTree = () =>
           `${t.tree.topics[topic.id].name} (\`${topic.id}\`)`,
           levels.map((shown) => `${shown} ${topicLevelName(t, topic.id, shown)}`).join(' · '),
           span(ages.from, ages.to),
-          topicPoints(topic.id, levels),
+          topicPoints(topic.games),
         ];
       }),
     ),
@@ -93,7 +99,7 @@ test('the README tables (menu tree, Bear picks topic shares, games per age) matc
   for (const [name, make] of Object.entries(SECTIONS)) {
     const found = marked(name).exec(readme);
     expect(found, `README markers for ${name}`).not.toBeNull();
-    if (!process.env.UPDATE_README)
+    if (!UPDATE)
       expect(
         found![2],
         `${name} is stale: UPDATE_README=1 npx vitest run src/readmeTables.test.tsx`,
@@ -103,5 +109,5 @@ test('the README tables (menu tree, Bear picks topic shares, games per age) matc
       (_, open: string, __, close: string) => open + make() + close,
     );
   }
-  if (process.env.UPDATE_README) writeFileSync(README, updated);
+  if (UPDATE && updated !== readme) writeFileSync(README, updated);
 });

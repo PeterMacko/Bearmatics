@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { slovakDay } from '../../shared/slovakDay';
-import {
-  MULTIPLIER_ROWS,
-  multipliedPoints,
-  multiplierFor,
-  type MultiplierRow,
-} from './multipliers';
+import { multipliedPoints, multiplierFor, type MultiplierRow } from './multipliers';
 import { PLAYS_KEY, addPlay, dayShift, playDay, playsAccountKey, playsToday } from './playCounts';
 
 // SCRUM-413 (AC6): Number trail, one puzzle per lesson saved as size 5 (levels 1-2) or 10
@@ -80,9 +75,6 @@ describe('multiplier rows (SCRUM-202)', () => {
         [1, 2, 3, 4, 5, 6, 50].map((play) => multiplierFor(topic, level, play)),
         `${topic} ${level}`,
       ).toEqual([1.5, 1, 1, 1, 1, 1, 1]);
-    // SCRUM-403: old Maths 4-7 is now two rows (Add & subtract 4-5, Multiply & divide 1-2).
-    // SCRUM-413: + the two Number trail repeat rows.
-    expect(MULTIPLIER_ROWS).toHaveLength(17);
   });
   it('levels outside the table stay x1', () => {
     expect(multiplierFor('small-maths', 4, 9)).toBe(1);

@@ -5,12 +5,14 @@ import {
   ALL_GAMES,
   courseGame,
   MENU_TREE,
+  ONE_GAME_TOPICS,
   SUBJECTS,
   subjectOf,
   subjectTopics,
   topicGame,
   topicLevels,
   TOPICS,
+  type GameData,
   type Topic,
 } from './menuTree';
 
@@ -98,6 +100,21 @@ describe('the menu tree (SCRUM-403)', () => {
     ]);
     expect(subjectTopics('memory')).toEqual(['matching-pairs', 'pokemon-names']);
     expect(subjectTopics('english')).toEqual(['words']);
+  });
+
+  // SCRUM-424: moved from the SCRUM-423 pin; order is not observable (callers ask `includes`).
+  test('one-game topics: Matching pairs and Number trail (SCRUM-413), as a set', () => {
+    expect(new Set(ONE_GAME_TOPICS)).toEqual(new Set(['matching-pairs', 'number-trail']));
+  });
+
+  // SCRUM-423 AC5, kept by the compiler (tsc -p tsconfig.json checks this file): a level needs
+  // both its ages and its points rule. Each line fails tsc as unused once the field is written.
+  test('a level without ages or without points does not compile', () => {
+    // @ts-expect-error a level without ages
+    const noAges: GameData = { points: 'none' };
+    // @ts-expect-error a level without a points rule
+    const noPoints: GameData = { ages: [5, 9] };
+    expect([noAges, noPoints]).toHaveLength(2);
   });
 
   test("topic ages = from-to of the topic's levels in the age table", () => {
