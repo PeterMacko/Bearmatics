@@ -1357,6 +1357,86 @@ Object.assign(STATES, {
   },
 });
 
+// SCRUM-426: the Pexeso-with-a-friend hub with Private / Public, the public games list and Join
+// private game. The rooms server's lobby socket is faked (no rooms server needed, the same list
+// every run); the About screenshots (scripts/about-screenshots.mjs) use the same steps.
+
+/** The made-up public games list (protocol 4 lobby message, exact keys); Classic only. */
+export const LOBBY_GAMES = [
+  { code: '3701', size: 10, set: 'classic' },
+  { code: '5248', size: 6, set: 'classic' },
+];
+
+/** Defined devices where the hub shows the list on the page (signed out, 100% text). */
+export const DUO_INLINE = [
+  '390x844',
+  '369x700',
+  '820x1180',
+  '1180x820',
+  '884x1004',
+  '884x838',
+  '884x600',
+  '742x702',
+  '1366x900',
+];
+/** Defined devices where the hub shows the compact Public games button instead. */
+export const DUO_COMPACT = ['360x640', '320x568', '844x390', '568x320', '1280x520', '733x500'];
+
+/**
+ * Opens the hub at its address with Classic cards chosen and the lobby socket answering
+ * LOBBY_GAMES at once (heartbeats answered), waits for the list and past the hub's tap guard.
+ * mode: 'inline' (the list on the page), 'compact' (the button with the count) or 'window' (the
+ * button tapped: the public games window open); a hub in the other mode fails the state.
+ */
+export async function duoHub(page, lang, mode, games = LOBBY_GAMES) {
+  await page.routeWebSocket(/\/lobby\?/, (ws) => {
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    ws.send(JSON.stringify({ v: 4, t: 'lobby', games }));
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('bearmatics-pexeso-cards', '"classic"');
+    localStorage.setItem('bearmatics-logic-demo-seen', '1');
+  });
+  await page.goto(`/${lang}/games-for-two/pexeso`);
+  if (LARGE.has(page)) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.locator('.duo-hub').waitFor();
+  await page.locator('.duo-public-row, .duo-public-badge').first().waitFor();
+  await tick(page, 1_000); // the hub ignores taps in its first 600 ms
+  const inline = (await page.locator('.duo-public-inline').count()) > 0;
+  if (inline !== (mode === 'inline'))
+    throw new Error(`duoHub: expected ${mode}, the hub is ${inline ? 'inline' : 'compact'}`);
+  if (inline) {
+    await page
+      .locator('.duo-public-inline .duo-public-row')
+      .nth(games.length - 1)
+      .waitFor();
+    return;
+  }
+  await page
+    .locator('.duo-public-compact .duo-public-badge')
+    .filter({ hasText: String(games.length) })
+    .waitFor();
+  if (mode !== 'window') return;
+  await page.locator('.duo-public-open').click();
+  await page
+    .locator('[role=dialog] .duo-public-row')
+    .nth(games.length - 1)
+    .waitFor();
+  await tick(page, 1_000);
+}
+
+Object.assign(STATES, {
+  // Only on the devices where the hub has that mode (run.mjs skips the others).
+  'duo-hub-inline': { devices: DUO_INLINE, steps: (page, lang) => duoHub(page, lang, 'inline') },
+  'duo-hub-compact': {
+    devices: DUO_COMPACT,
+    steps: (page, lang) => duoHub(page, lang, 'compact'),
+  },
+  'duo-hub-window': { devices: DUO_COMPACT, steps: (page, lang) => duoHub(page, lang, 'window') },
+});
+
 /** The same state with the page text at 200% (browser text-size setting). */
 function large(state) {
   return {

@@ -23,14 +23,24 @@ export const SHOT_GROUPS = {
   // SCRUM-309: the next-game screen of "Bear picks a game" (in "How a lesson works").
   lesson: ['bear-picks', 'summary'],
   signIn: ['app-bar', 'leaderboard'],
+  // SCRUM-426: the Pexeso-with-a-friend hub with the public games list (inline), the compact
+  // Public games button of a small phone and its window.
+  friend: ['duo-hub', 'duo-compact', 'duo-public-games'],
 } as const;
 
 /** Every screenshot name, in page order (pure: dropped from the bundle, where only tests use it). */
 export const SHOTS = /* @__PURE__ */ Object.values(SHOT_GROUPS).flat();
 export type Shot = (typeof SHOTS)[number];
 
-/** Size of every screenshot (390 x 844 phone, portrait). */
+/** Size of every screenshot (390 x 844 phone, portrait) except SMALL_SHOTS. */
 export const SHOT_SIZE = { width: 390, height: 844 } as const;
+/**
+ * SCRUM-426: the compact Public games button and its window only exist on small phones, so these
+ * shots are 320 x 568 (the same list in scripts/about-screenshots.mjs).
+ */
+export const SMALL_SHOT_SIZE = { width: 320, height: 568 } as const;
+export const SMALL_SHOTS: readonly Shot[] = ['duo-compact', 'duo-public-games'];
+export const shotSize = (shot: Shot) => (SMALL_SHOTS.includes(shot) ? SMALL_SHOT_SIZE : SHOT_SIZE);
 
 type ShotCopy = { caption: string; alt: string };
 
@@ -223,6 +233,18 @@ export const aboutCopy = {
         caption: 'Leaderboard',
         alt: 'The leaderboard with made-up players and their bear badges: places 1 to 10, two players sharing place 3, then places 12 to 14 with the test player Demo Bear at place 13.',
       },
+      'duo-hub': {
+        caption: 'Matching pairs with a friend: public games',
+        alt: 'The Matching pairs with a friend screen on a phone: Pictures 6, 10 or 15, the Cards choice with Classic chosen, Start a game with the buttons Private and Public, the list of public games with two waiting games (each shows its 4-digit code with an animal picture for every digit, its number of pictures and the card back), 2 games waiting, and Join private game.',
+      },
+      'duo-compact': {
+        caption: 'On a small phone: the Public games button',
+        alt: 'The same screen on a small phone: instead of the list, a Public games button with the number 2 for two waiting games, below the Private and Public buttons and above Join private game.',
+      },
+      'duo-public-games': {
+        caption: 'The public games window',
+        alt: 'The public games window open over the screen on a small phone: two waiting games, each a button with its 4-digit code and animal pictures, its number of pictures and the card back, the line 2 games waiting and a close button.',
+      },
     } satisfies Record<Shot, ShotCopy>,
   },
   sk: {
@@ -391,6 +413,18 @@ export const aboutCopy = {
       leaderboard: {
         caption: 'Rebríček',
         alt: 'Rebríček s vymyslenými hráčmi a ich medvedími odznakmi: miesta 1 až 10, dvaja hráči na spoločnom 3. mieste, potom miesta 12 až 14 s testovacím hráčom Demo Bear na 13. mieste.',
+      },
+      'duo-hub': {
+        caption: 'Pexeso s kamarátom: verejné hry',
+        alt: 'Obrazovka Pexesa s kamarátom na mobile: Obrázky 6, 10 alebo 15, výber Kariet s vybranými Klasickými, Začať hru s tlačidlami Súkromná a Verejná, zoznam verejných hier s dvoma čakajúcimi hrami (každá ukazuje svoj 4-miestny kód s obrázkom zvieratka pri každej číslici, počet obrázkov a rub kariet), Čakajú 2 hry a Pripojiť sa k súkromnej hre.',
+      },
+      'duo-compact': {
+        caption: 'Na malom mobile: tlačidlo Verejné hry',
+        alt: 'Tá istá obrazovka na malom mobile: namiesto zoznamu tlačidlo Verejné hry s číslom 2 za dve čakajúce hry, pod tlačidlami Súkromná a Verejná a nad Pripojiť sa k súkromnej hre.',
+      },
+      'duo-public-games': {
+        caption: 'Okno verejných hier',
+        alt: 'Okno verejných hier otvorené nad obrazovkou na malom mobile: dve čakajúce hry, každá ako tlačidlo so svojím 4-miestnym kódom a obrázkami zvieratiek, počtom obrázkov a rubom kariet, riadok Čakajú 2 hry a tlačidlo na zatvorenie.',
       },
     } satisfies Record<Shot, ShotCopy>,
   },
