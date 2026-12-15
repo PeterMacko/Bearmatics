@@ -1375,12 +1375,23 @@ export const DUO_INLINE = [
   '1180x820',
   '884x1004',
   '884x838',
-  '884x600',
   '742x702',
   '1366x900',
 ];
-/** Defined devices where the hub shows the compact Public games button instead. */
-export const DUO_COMPACT = ['360x640', '320x568', '844x390', '568x320', '1280x520', '733x500'];
+/**
+ * Defined devices where the hub shows the compact Public games button instead. 884x600 (the
+ * foldable in Vivaldi) since the SCRUM-426 review: an always-full inline list there would put
+ * the hub's title under the app bar.
+ */
+export const DUO_COMPACT = [
+  '360x640',
+  '320x568',
+  '844x390',
+  '568x320',
+  '1280x520',
+  '733x500',
+  '884x600',
+];
 
 /**
  * Opens the hub at its address with Classic cards chosen and the lobby socket answering
