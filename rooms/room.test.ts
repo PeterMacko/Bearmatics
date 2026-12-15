@@ -211,8 +211,8 @@ describe('room: turns (AC3)', () => {
       expect(snapshot(s, you).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 2 });
       expect(snapshot(s, you).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 2 });
     }
-    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set
-    expect(ROOMS_PROTOCOL_VERSION).toBe(3);
+    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set; 4 (SCRUM-429) public games
+    expect(ROOMS_PROTOCOL_VERSION).toBe(4);
   });
 
   it('a miss: both cards stay open 1.5 s, then close and the turn passes', () => {

@@ -323,7 +323,7 @@ export function useDuoState() {
   };
   const create = () => {
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size, cardSet));
+    connect((c) => c.create(size, cardSet, false));
   };
   const openJoin = () => setScreen({ kind: 'join', digits: '', joining: false });
   // Stable (the keypad's hardware-key listener subscribes once per screen).
