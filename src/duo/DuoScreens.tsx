@@ -9,9 +9,9 @@ import CardSetChoice from '../logic/CardSetChoice';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
 import type { PexesoSet } from '../logic/pexeso';
 import { digitName } from './codePictures';
-import type { LobbyView } from './lobbyView';
 import { PublicGamesArea } from './PublicGames';
 import { useCompactList } from './useCompactList';
+import { usePublicGames } from './usePublicGames';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 
 /**
@@ -118,8 +118,6 @@ type Props = {
   onJoin: () => void;
   /** SCRUM-430: the code screen's game is in the public list. */
   publicGame: boolean;
-  /** SCRUM-430: the public games list (the hub's lobby subscription). */
-  lobby: LobbyView;
   /** SCRUM-430: a tap on a row of the public list joins that game. */
   onJoinListed: (code: string) => void;
   /** SCRUM-430: the full/no-game message came from a listed join: its button goes to the hub. */
@@ -290,13 +288,16 @@ export default function DuoScreens(props: Props) {
   return null;
 }
 
-/** The hub's public games: inline or compact (measured live), one lobby view for both. */
+/**
+ * The hub's public games: inline or compact (measured live), one lobby subscription for both
+ * (it lives as long as the hub: switching modes keeps it).
+ */
 function HubPublicGames({
   t,
-  lobby,
   onJoinListed,
   hubShownAt,
 }: Props & { hubShownAt: { current: number | null } }) {
+  const lobby = usePublicGames();
   const areaRef = useRef<HTMLDivElement>(null);
   const compact = useCompactList(areaRef);
   return (

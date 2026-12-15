@@ -7,7 +7,11 @@ import type { LobbyGame, LobbyView } from './lobbyView';
 import { compactName, gameName, LOBBY_LOADING_DELAY_MS, statusText } from './PublicGames';
 
 // SCRUM-430: the hub's Private / Public start, the public games list (inline and in the compact
-// button's window) and Join private game.
+// button's window) and Join private game. The lobby view comes from a fake usePublicGames (its
+// connection is tested in Duo.test.tsx and src/rooms/lobbyClient.test.tsx).
+
+const lobby = vi.hoisted(() => ({ view: { status: 'open', games: [] } as LobbyView }));
+vi.mock('./usePublicGames', () => ({ usePublicGames: () => lobby.view }));
 
 let now = 1000;
 const wait = (ms: number) => {
@@ -40,7 +44,7 @@ const G = (code: string, size: 6 | 10 | 15 = 10, set: LobbyGame['set'] = 'classi
 });
 const open = (...games: LobbyGame[]): LobbyView => ({ status: 'open', games });
 
-type Over = Partial<Parameters<typeof DuoScreens>[0]>;
+type Over = Partial<Parameters<typeof DuoScreens>[0]> & { lobby?: LobbyView };
 function props(lang: 'en' | 'sk', over: Over = {}) {
   const base = {
     t: copy[lang],
@@ -63,17 +67,24 @@ function props(lang: 'en' | 'sk', over: Over = {}) {
     onPlayAlone: vi.fn(),
     onMenu: vi.fn(),
     publicGame: false,
-    lobby: open(),
     onJoinListed: vi.fn(),
     listedJoin: false,
     onHub: vi.fn(),
   };
   return { ...base, ...over } as typeof base;
 }
-function hub(lang: 'en' | 'sk' = 'en', over: Over = {}) {
+function hub(lang: 'en' | 'sk' = 'en', { lobby: games = open(), ...over }: Over = {}) {
+  lobby.view = games;
   const p = props(lang, over);
   const view = render(<DuoScreens {...p} />);
-  return { p, ...view, update: (o: Over) => view.rerender(<DuoScreens {...p} {...o} />) };
+  return {
+    p,
+    ...view,
+    update: ({ lobby: next, ...o }: Over) => {
+      if (next) lobby.view = next;
+      view.rerender(<DuoScreens {...p} {...o} />);
+    },
+  };
 }
 const tap = (el: Element, detail = 1) => fireEvent.click(el, { detail });
 const rows = () => screen.queryAllByRole('button', { name: /^(Join game|Pripojiť sa k hre) / });

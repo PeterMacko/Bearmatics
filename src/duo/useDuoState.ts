@@ -19,14 +19,9 @@ import {
 } from '../rooms/roomClient';
 import { roomsUrl, tabId } from '../rooms/roomsUrl';
 import type { LessonProgress } from '../session';
-import type { LobbyView } from './lobbyView';
 
 /** The room code of the game this tab is in (a reload comes back to it; cleared on leave/end). */
 export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
-/** SCRUM-430 step 1: Public starts like Private until the rooms client takes the kind. */
-const PUBLIC_START_WIRED = false;
-/** SCRUM-430 step 1: no lobby subscription yet. */
-const NO_LOBBY: LobbyView = { status: 'unavailable', games: [] };
 /** No answer from the rooms server this long after Start/Join: "doesn't work right now". */
 export const DUO_GIVE_UP_MS = 8000;
 
@@ -334,11 +329,10 @@ export function useDuoState() {
   /** SCRUM-430: the current join came from a tap in the public list (full/no-game → the hub). */
   const [listedJoin, setListedJoin] = useState(false);
   const create = (isPublic: boolean) => {
-    // Until the rooms client takes the kind (SCRUM-430 step 2) every game is private.
-    setPublicGame(PUBLIC_START_WIRED && isPublic);
+    setPublicGame(isPublic);
     setListedJoin(false);
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size, cardSet, false));
+    connect((c) => c.create(size, cardSet, isPublic));
   };
   const openJoin = () => {
     setListedJoin(false);
@@ -349,7 +343,7 @@ export function useDuoState() {
     if (!ROOM_CODE_RE.test(code)) return;
     setListedJoin(true);
     setScreen({ kind: 'join', digits: code, joining: true });
-    connect((c) => c.join(code));
+    connect((c) => c.join(code, { listed: true }));
   };
   /** SCRUM-430: "Choose another game" after a listed join that was full or gone: the hub. */
   const toHub = () => {
@@ -441,8 +435,6 @@ export function useDuoState() {
     listedJoin,
     joinListed,
     toHub,
-    /** SCRUM-430: the hub's public games list (step 2 subscribes to the lobby). */
-    lobby: NO_LOBBY,
     openJoin,
     typeDigit,
     erase,

@@ -606,7 +606,6 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             onCreate={duoState.create}
             onJoin={duoState.openJoin}
             publicGame={duoState.publicGame}
-            lobby={duoState.lobby}
             onJoinListed={duoState.joinListed}
             listedJoin={duoState.listedJoin}
             onHub={duoState.toHub}
