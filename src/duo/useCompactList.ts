@@ -27,21 +27,61 @@ export function neededPx(): number {
   return Math.ceil(1.3 * rem + 1.55 * rem + 2 * row + 3 * 6 + 4);
 }
 
-/** How tall the area may be without the page scrolling (one forced layout). */
+/** Space kept between the app bar and the hub's title (rv-app #3 follow-up). */
+export const BAR_GAP_PX = 4;
+
+/**
+ * How far (px) the hub's title (h2) sits under the app bar, including the gap; 0 when clear or
+ * when they do not share columns (the bar is a side column on short landscape phones).
+ */
+function underBar(area: HTMLElement): number {
+  const bar = document.querySelector('.app-bar')?.getBoundingClientRect();
+  const head = area.closest('.duo-hub')?.querySelector('.menu-heading h2')?.getBoundingClientRect();
+  if (!bar || !head || head.right <= bar.left || head.left >= bar.right) return 0;
+  if (bar.bottom <= bar.top) return 0;
+  return Math.max(0, bar.bottom + BAR_GAP_PX - head.top);
+}
+
+/**
+ * How tall the area may be without the page scrolling (forced layouts, nothing painted).
+ * rv-app #3: the inline area is always this tall, so it must also keep the hub's heading clear
+ * of the app bar: on vertically centred hubs (tablets, desktops) a taller area grows upwards
+ * too, and the room by page scroll alone put the heading under the floating bar.
+ */
 export function roomFor(area: HTMLElement): number {
   const root = document.documentElement;
   const { height, minHeight, maxHeight, overflow } = area.style;
   const room = area.style.getPropertyValue('--duo-public-room');
+  const tall = (px: number) => {
+    area.style.height = `${px}px`;
+    area.style.minHeight = `${px}px`;
+  };
   area.style.setProperty('--duo-public-room', 'none');
-  area.style.height = `${PROBE_PX}px`;
-  area.style.minHeight = `${PROBE_PX}px`;
   area.style.maxHeight = 'none';
   area.style.overflow = 'hidden';
-  const excess = root.scrollHeight - root.clientHeight;
+  // Under the bar already with no room at all: not this area's doing (never held against it).
+  tall(0);
+  const before = underBar(area);
+  tall(PROBE_PX);
+  let fits = PROBE_PX - (root.scrollHeight - root.clientHeight);
+  tall(fits);
+  if (fits > 0 && underBar(area) > before) {
+    // The tallest area that keeps the heading where it was clear: the heading only moves up as
+    // the area grows, so halve the step until it is within a pixel.
+    let low = 0;
+    let high = fits;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      tall(mid);
+      if (underBar(area) > before) high = mid;
+      else low = mid;
+    }
+    fits = low;
+  }
   Object.assign(area.style, { height, minHeight, maxHeight, overflow });
   if (room) area.style.setProperty('--duo-public-room', room);
   else area.style.removeProperty('--duo-public-room');
-  return PROBE_PX - excess;
+  return fits;
 }
 
 export function useCompactList(areaRef: RefObject<HTMLElement | null>): boolean {

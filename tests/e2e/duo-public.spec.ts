@@ -463,6 +463,16 @@ const hubNumbers = (page: Page) =>
       ),
     ].map((e) => e.offsetHeight);
     const rows = document.querySelector('.duo-public-rows');
+    // rv-app #3 follow-up: the title never under the app bar (the inline area grows upwards on
+    // vertically centred hubs).
+    const h2 = box('.duo-hub h2')!;
+    const bar = box('.app-bar');
+    const underBar =
+      !!bar &&
+      h2.left < bar.right &&
+      bar.left < h2.right &&
+      h2.top < bar.bottom &&
+      bar.top < h2.bottom;
     return {
       scroll: d.scrollHeight - d.clientHeight,
       side: d.scrollWidth - d.clientWidth,
@@ -470,6 +480,7 @@ const hubNumbers = (page: Page) =>
       mode: document.querySelector('.duo-public-compact') ? 'compact' : 'inline',
       smallest: Math.min(...heights),
       listScroll: rows ? rows.scrollHeight - rows.clientHeight : null,
+      underBar,
     };
   });
 
@@ -511,6 +522,7 @@ for (const device of ALL_DEVICES)
           const m = await hubNumbers(page);
           expect(m.scroll, `${where} page scroll`).toBe(0);
           expect(m.side, `${where} side scroll`).toBe(0);
+          expect(m.underBar, `${where} title under the app bar`).toBe(false);
           expect(m.oneRow, `${where} start row`).toBe(true);
           expect(m.smallest, `${where} smallest button`).toBeGreaterThanOrEqual(48);
           if (INLINE.includes(device.name)) expect(m.mode, where).toBe('inline');
