@@ -151,6 +151,23 @@ async function pause(page) {
 /** Moves the fake clock on (runs due timers and frames): taps that wait out a guard time. */
 const tick = (page, ms) => page.clock.runFor(ms);
 
+/**
+ * SCRUM-425: taps a level row and makes sure its radio is checked before Start. A tap within the
+ * menu's settle time (600 ms after it opens) is ignored, and before pause() the fake clock runs
+ * in real time, so under load the tap can land inside that window and Start opens the default
+ * level (one false difference in SCRUM-424). If the radio is not checked, move the clock past
+ * the settle time and tap again; fail loudly after 3 tries.
+ */
+async function pickLevel(page, row) {
+  const radio = row.locator('input[type="radio"]');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await row.click();
+    if (await radio.isChecked()) return;
+    await tick(page, 700);
+  }
+  throw new Error('pickLevel: the level row stayed unselected after 3 taps');
+}
+
 async function home(page, lang) {
   await page.goto('/');
   // 200% text only once the document exists: an init script cannot style <html> in Chromium.
@@ -184,7 +201,7 @@ async function openTopic(page, topic) {
 /** A topic's lesson: level row `levelIndex` (0 = the topic's Level 1) and the exercise count. */
 async function startLesson(page, topic, levelIndex, size = 5) {
   await openTopic(page, topic);
-  await page.locator('.level-option').nth(levelIndex).click();
+  await pickLevel(page, page.locator('.level-option').nth(levelIndex));
   await page
     .locator('.session-options label')
     .filter({ hasText: new RegExp(`^${size}\\b`) })
@@ -520,7 +537,7 @@ async function startLogic(page, level, size = 5) {
         ? ['what-comes-next', level - 2]
         : ['matching-pairs', level - 5];
   await openTopic(page, topic);
-  await page.locator(`.logic-home .level-${shown}`).click();
+  await pickLevel(page, page.locator(`.logic-home .level-${shown}`));
   if (level < 6)
     await page
       .locator('.logic-home .session-options label')
@@ -712,10 +729,7 @@ const SEARCH_WORDS = [
 /** Opens Logic -> Word search and starts a level (1-3); 5 words = one grid. */
 async function startSearch(page, level, size = 5) {
   await openTopic(page, 'word-search');
-  await page
-    .locator('.wordsearch-home .level-option')
-    .nth(level - 1)
-    .click();
+  await pickLevel(page, page.locator('.wordsearch-home .level-option').nth(level - 1));
   await page
     .locator('.wordsearch-home .session-options label')
     .filter({ hasText: new RegExp(`^${size}\\b`) })
@@ -1193,7 +1207,7 @@ export const skipTrailDemo = (page) =>
  */
 export async function startTrail(page, shown) {
   await openTopic(page, 'number-trail');
-  await page.locator(`.logic-home .level-${shown}`).click();
+  await pickLevel(page, page.locator(`.logic-home .level-${shown}`));
   await page.locator('.logic-home .start-button').click();
   await page.locator('.trail-practice').waitFor();
 }
