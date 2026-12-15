@@ -17,19 +17,14 @@ const PROBE_PX = 10000;
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /**
- * The height the inline area needs: heading + status line + two rows (measured when they are on
- * the page, else in rem: the rows are 3.5rem + 2 × 6 px, the heading and status ~1.5rem each).
+ * The height the inline area needs: heading + status line + two rows + gaps, from the text size
+ * (the same number with 0, 2 or 12 games, so the mode never depends on how many games wait).
+ * Rows: 48 px or the tiles (0.95rem digit + 1.5rem picture) + padding and border.
  */
-function neededPx(area: HTMLElement): number {
+export function neededPx(): number {
   const rem = remPx();
-  const heading = area.querySelector<HTMLElement>('.duo-public-heading');
-  const status = area.querySelector<HTMLElement>('.duo-public-status');
-  const row = area.querySelector<HTMLElement>('.duo-public-row');
-  const rowPx = row ? row.offsetHeight : 3.5 * rem + 4;
-  const headingPx = heading ? heading.offsetHeight : 1.5 * rem;
-  const statusPx = status ? status.offsetHeight : 1.5 * rem;
-  // Gaps: heading → list, between rows, list → status (CSS: 6 px each).
-  return Math.ceil(headingPx + statusPx + 2 * rowPx + 3 * 6);
+  const row = Math.max(49, 2.45 * rem + 10);
+  return Math.ceil(1.3 * rem + 1.55 * rem + 2 * row + 3 * 6 + 4);
 }
 
 /** How tall the area may be without the page scrolling (one forced layout). */
@@ -54,7 +49,6 @@ export function useCompactList(areaRef: RefObject<HTMLElement | null>): boolean 
     () => typeof window !== 'undefined' && !!window.matchMedia?.(SHORT_LANDSCAPE).matches,
   );
   const compactRef = useRef(compact);
-  const need = useRef<number | null>(null);
   const measure = useCallback(() => {
     const area = areaRef.current;
     if (!area) return;
@@ -62,9 +56,7 @@ export function useCompactList(areaRef: RefObject<HTMLElement | null>): boolean 
     if (window.matchMedia?.(SHORT_LANDSCAPE).matches) next = true;
     else {
       const room = roomFor(area);
-      // The inline area's own numbers when it is on the page; the last known (or rem) else.
-      if (!compactRef.current || need.current === null) need.current = neededPx(area);
-      const required = need.current + (compactRef.current ? COMPACT_HYSTERESIS_PX : 0);
+      const required = neededPx() + (compactRef.current ? COMPACT_HYSTERESIS_PX : 0);
       next = room < required;
       if (!next) area.style.setProperty('--duo-public-room', `${Math.floor(room)}px`);
     }

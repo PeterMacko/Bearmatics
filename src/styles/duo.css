@@ -503,9 +503,12 @@
   gap: 6px;
   min-width: 0;
 }
+/* Like the Pictures / Cards legends above it. */
 .duo-start-label {
   margin: 0;
-  font-weight: 800;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 .duo-start-row {
   display: grid;
@@ -514,6 +517,7 @@
 }
 .duo-start-row > button {
   min-height: var(--target);
+  padding-block: 4px;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -602,9 +606,11 @@
 .duo-public-status {
   margin: 0;
 }
-.duo-public-open {
+/* Not the 2-column icon grid of `button:has(> .button-icon)`: icon, words and badge on one line. */
+.duo-public .duo-public-open {
   width: 100%;
   min-height: var(--target);
+  padding-block: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -614,9 +620,9 @@
   display: inline-grid;
   place-items: center;
   place-content: center;
-  min-width: 1.75rem;
-  height: 1.75rem;
-  padding-inline: 6px;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 5px;
   box-sizing: border-box;
   border-radius: 999px;
   background: var(--blue-ink);
@@ -627,4 +633,84 @@
 .duo-public-line {
   margin: 0;
   font-weight: 700;
+}
+
+/* Short windows (small phones, short landscape, short tablets/laptops): the Cards choice as the
+   low tiles (a 40 px back beside the name, 48 px high; SCRUM-390's compact look), so the start
+   row, the public games and Join private game fit without page scroll. */
+@media (max-height: 700px) and (orientation: portrait),
+  (min-height: 501px) and (max-height: 700px) {
+  .duo-hub .card-sets {
+    --card: 40px;
+    align-content: flex-start;
+  }
+  .duo-hub .card-sets .card-set {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: var(--target);
+    padding: 3px 8px 3px 3px;
+  }
+  .duo-hub .card-sets .card-set-name {
+    text-align: start;
+  }
+}
+
+/* Short landscape phones (568x320, 844x390) and small upright phones (320x568): the menus'
+   compact heading (the intro stays for screen readers only, like the course menus when space is
+   short) and the legends of Pictures / Cards leave the screen (the radios say "6 pictures" and
+   the set names; the groups keep their names), so the start row, the public games button and
+   Join private game fit without page scroll. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-shell .duo-hub .pick-panel {
+    row-gap: 4px;
+  }
+  /* Signed in, the points note is two lines in Firefox (one in Chromium): a little tighter. */
+  .menu-shell .duo-hub .duo-points-note {
+    line-height: 1.15;
+  }
+  /* Beside the start row (568x320) the compact button takes the Cards column's width, and Join
+     private game (across both columns) does not widen it either: the Pictures radios keep one
+     row, as before. */
+  .menu-shell .duo-hub .duo-public-compact,
+  .menu-shell .duo-hub .pick-panel > .duo-actions {
+    contain: inline-size;
+  }
+  .menu-shell .duo-hub .duo-public .duo-public-open {
+    padding-inline: 6px;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .menu-shell .duo-hub .menu-heading .intro,
+  .menu-shell .duo-hub .pick-panel > fieldset legend,
+  .menu-shell .duo-hub .duo-start-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .menu-shell .duo-hub .pick-panel {
+    row-gap: 4px;
+  }
+  .menu-shell .duo-hub .duo-start-group {
+    gap: 4px;
+  }
+  .menu-shell .duo-hub .menu-heading .intro {
+    font-size: 0.85rem;
+    line-height: 1.2;
+  }
+  /* Signed in (the points note): the Cards legend too, like the Pictures one (above). */
+  .menu-shell .duo-hub:has(.duo-points-note) .duo-card-sets legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
