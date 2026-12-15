@@ -525,6 +525,12 @@
   gap: 8px;
   padding-inline: 8px;
 }
+/* rv-app #4: bigger lock pictures in Private / Public (pre-readers tell them apart by the lock). */
+.duo-start-row > button > .button-icon {
+  width: 1.4em;
+  height: 1.4em;
+  margin-block: calc((1lh - 1.4em) / 2);
+}
 .duo-public {
   display: flex;
   flex-direction: column;
@@ -699,9 +705,20 @@
     white-space: nowrap;
   }
 }
-@media (max-height: 700px) and (orientation: portrait) {
+/* rv-app #5: upright windows up to 840 px high get the short-window spacing of 700 px windows
+   (the app's `max-height: 700px` menu rule: smaller heading, no panel bottom padding; plus the
+   hub's 4 px gaps). With it only up to 700 px, a 700 px window had more room for the list than a
+   710-770 px one, and the hub went inline, compact, inline as the window grew (Firefox EN/SK,
+   Chromium SK). Now the room only grows with the height, so the mode switches once. Taller
+   upright windows (390x844 and up) are unchanged. */
+@media (max-height: 840px) and (orientation: portrait) {
+  .menu-shell .duo-hub .menu-heading h2 {
+    font-size: 1.5rem;
+    line-height: 1.15;
+  }
   .menu-shell .duo-hub .pick-panel {
     row-gap: 4px;
+    padding-bottom: 0;
   }
   .menu-shell .duo-hub .duo-start-group {
     gap: 4px;

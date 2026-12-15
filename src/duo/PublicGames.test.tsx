@@ -125,7 +125,15 @@ describe('hub order and names (AC 1)', () => {
       expect(privateBtn).toHaveClass('primary');
       expect(publicBtn).toHaveClass('secondary');
       expect(privateBtn.querySelector('svg')).toHaveAttribute('data-icon', 'lock');
-      expect(publicBtn.querySelector('svg')).toHaveAttribute('data-icon', 'unlock');
+      expect(publicBtn.querySelector('svg')).toHaveAttribute('data-icon', 'lockOpen');
+      // rv-app #4: the open lock is a different drawing (shackle swung out), not the closed one.
+      expect(publicBtn.querySelector('svg')!.innerHTML).not.toBe(
+        privateBtn.querySelector('svg')!.innerHTML,
+      );
+      expect(publicBtn.querySelector('svg path')).toHaveAttribute(
+        'd',
+        'M12 11V5.8a3.5 3.5 0 0 0-7 0v2.4',
+      );
       const joinBtn = screen.getByRole('button', { name: join });
       expect(joinBtn).toHaveClass('secondary');
       expect(joinBtn.querySelector('svg')).toHaveAttribute('data-icon', 'lock');

@@ -234,7 +234,7 @@ export default function DuoScreens(props: Props) {
                   if (!guard(event, shownAt.current)) props.onCreate(true);
                 }}
               >
-                <Icon name="unlock" />
+                <Icon name="lockOpen" />
                 {d.startPublic}
               </button>
             </div>

@@ -17,7 +17,7 @@ import { openGamesForTwo, openLogic } from '../testing/openCourse';
 import { COURSE_MENU } from '../courseMenus';
 import { button } from '../testing/ui';
 import { CODE_PICTURES, digitName } from './codePictures';
-import { DUO_GIVE_UP_MS, DUO_ROOM_KEY } from './useDuoState';
+import { DUO_GIVE_UP_MS, DUO_ROOM_KEY, DUO_ROOM_PUBLIC_KEY } from './useDuoState';
 
 // SCRUM-372/373: Pexeso with a friend in the app, against a fake rooms client (the server's
 // rules are tested in rooms/; here: screens, code pictures, keypad, turn lock, messages,
@@ -1357,5 +1357,58 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     wait(700);
     click(button('Vyber si inú hru'));
     expect(heading()).toHaveTextContent('Hraj s kamarátom');
+  });
+  test.each([
+    ['Public', '1', 'create 6 classic public', true],
+    ['Private', null, 'create 6 classic', false],
+  ] as const)(
+    'rv-app #7: %s is kept with the stored room: after a reload the code screen line and Start again keep the kind',
+    (start, stored, again, line) => {
+      toHub();
+      click(button(start));
+      send(snap({ phase: 'waiting', board: [] }));
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
+      expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBe(stored);
+      // Reload: the tab comes back to its room and still knows the kind.
+      cleanup();
+      render(<App />);
+      expect(client().calls).toEqual(['join 3061']);
+      send(snap({ phase: 'waiting', board: [] }));
+      expect(heading()).toHaveTextContent('Your game code');
+      const listed = 'Your game is in the list of public games.';
+      if (line) expect(document.querySelector('.duo-code')).toHaveTextContent(listed);
+      else expect(document.querySelector('.duo-code')).not.toHaveTextContent(listed);
+      // Nobody came: Start a game starts the same kind again; the stored room is forgotten.
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+      wait(700);
+      click(button('Start a game'));
+      expect(client().calls).toEqual([again]);
+    },
+  );
+  test('rv-app #7: Back forgets the kind; a join (keypad or list) is never stored as Public', () => {
+    toHub();
+    click(button('Public'));
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBe('1');
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+    // A left-over mark (no room) never survives a join: the keypad...
+    sessionStorage.setItem(DUO_ROOM_PUBLIC_KEY, '1');
+    wait(700);
+    click(button('Join private game'));
+    wait(700);
+    for (const n of [3, 7, 0, 1])
+      click(screen.getByRole('button', { name: digitName(copy.en.duo.names, n) }));
+    expect(client().calls).toEqual(['join 3701']);
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+    // ...and a row of the list.
+    click(screen.getByRole('button', { name: 'Back' }));
+    act(() => lobby().set({ status: 'open', games: [G('3701')] }));
+    wait(700);
+    sessionStorage.setItem(DUO_ROOM_PUBLIC_KEY, '1');
+    click(row('3701'));
+    expect(client().calls).toEqual(['join 3701 listed']);
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
   });
 });

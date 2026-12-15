@@ -22,6 +22,12 @@ import type { LessonProgress } from '../session';
 
 /** The room code of the game this tab is in (a reload comes back to it; cleared on leave/end). */
 export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
+/**
+ * rv-app #7: "1" while this tab's stored room is a game it started with Public (missing =
+ * Private or joined). Next to the code, so a reload keeps the code screen's "in the list" line
+ * and Start again on the expired/busy screens starts the same kind. Cleared with the code.
+ */
+export const DUO_ROOM_PUBLIC_KEY = 'bearmatics-rooms-room-public';
 /** No answer from the rooms server this long after Start/Join: "doesn't work right now". */
 export const DUO_GIVE_UP_MS = 8000;
 
@@ -73,9 +79,28 @@ function storage(): Storage | null {
 const storeCode = (code: string | null) => {
   try {
     if (code) storage()?.setItem(DUO_ROOM_KEY, code);
-    else storage()?.removeItem(DUO_ROOM_KEY);
+    else {
+      storage()?.removeItem(DUO_ROOM_KEY);
+      storage()?.removeItem(DUO_ROOM_PUBLIC_KEY);
+    }
   } catch {
     // blocked storage: a reload simply does not come back to the game
+  }
+};
+/** rv-app #7: the kind of the game this tab starts (Public = "1"; Private and joins: none). */
+const storePublic = (isPublic: boolean) => {
+  try {
+    if (isPublic) storage()?.setItem(DUO_ROOM_PUBLIC_KEY, '1');
+    else storage()?.removeItem(DUO_ROOM_PUBLIC_KEY);
+  } catch {
+    // blocked storage: after a reload the game counts as private on this screen
+  }
+};
+const storedPublic = () => {
+  try {
+    return storage()?.getItem(DUO_ROOM_PUBLIC_KEY) === '1';
+  } catch {
+    return false;
   }
 };
 const storedRoomCode = () => {
@@ -323,9 +348,10 @@ export function useDuoState() {
   };
   /**
    * SCRUM-430: the last Start's kind (Private/Public): the code screen's "in the list" line and
-   * the expired/busy screens' Start again. Kept in memory only (nothing is remembered).
+   * the expired/busy screens' Start again. rv-app #7: kept with the tab's stored room (a reload
+   * of a Public game's code screen keeps it).
    */
-  const [publicGame, setPublicGame] = useState(false);
+  const [publicGame, setPublicGame] = useState(() => storedRoomCode() !== null && storedPublic());
   /** SCRUM-430: the current join came from a tap in the public list (full/no-game → the hub). */
   const [listedJoin, setListedJoin] = useState(false);
   const create = (isPublic: boolean) => {
@@ -333,6 +359,8 @@ export function useDuoState() {
     setListedJoin(false);
     setScreen({ kind: 'code' });
     connect((c) => c.create(size, cardSet, isPublic));
+    // After connect (it drops the old room): this tab's new room is Public or Private.
+    storePublic(isPublic);
   };
   const openJoin = () => {
     setListedJoin(false);
@@ -344,6 +372,7 @@ export function useDuoState() {
     setListedJoin(true);
     setScreen({ kind: 'join', digits: code, joining: true });
     connect((c) => c.join(code, { listed: true }));
+    storePublic(false);
   };
   /** SCRUM-430: "Choose another game" after a listed join that was full or gone: the hub. */
   const toHub = () => {
@@ -359,7 +388,10 @@ export function useDuoState() {
       const next = { kind: 'join', digits, joining: digits.length === 4 } as const;
       screenRef.current = next;
       setScreenState(next);
-      if (digits.length === 4) connect((c) => c.join(digits));
+      if (digits.length === 4) {
+        connect((c) => c.join(digits));
+        storePublic(false);
+      }
     },
     [connect],
   );
