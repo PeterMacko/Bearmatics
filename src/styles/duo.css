@@ -689,3 +689,24 @@
     white-space: nowrap;
   }
 }
+/* Narrow list (the window on small phones, 200% text): smaller tiles so a row never runs past
+   the window's edge; the picture count wraps under itself ("10 / pictures"). */
+.duo-public-list {
+  container-type: inline-size;
+}
+@container (max-width: 19rem) {
+  .duo-public-row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .duo-public-tiles {
+    gap: 2px;
+  }
+  .duo-public-tile {
+    width: 1.6rem;
+  }
+  .duo-public-art {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+}
