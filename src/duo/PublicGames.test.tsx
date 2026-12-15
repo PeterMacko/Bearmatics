@@ -3,6 +3,7 @@ import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copy } from '../i18n';
 import { closeTopWindow } from '../routing/backWindows';
+import { releaseStrayTaps } from '../useShadeClose';
 import DuoScreens from './DuoScreens';
 import type { LobbyGame, LobbyView } from './lobbyView';
 import { compactName, gameName, LOBBY_LOADING_DELAY_MS, statusText } from './PublicGames';
@@ -33,6 +34,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  releaseStrayTaps();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -307,6 +309,10 @@ describe('compact button and window (AC 6, 11)', () => {
     tap(within(dialog).getByRole('button', { name: 'Close public games' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(opener).toHaveFocus();
+    // rv-app #1: a pointer × close swallows taps for a moment (the rest of a double tap).
+    tap(opener);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    wait(700);
     tap(opener);
     update({ lobby: open(G('1234'), G('5678')) });
     expect(
@@ -389,6 +395,10 @@ describe('compact button and window (AC 6, 11)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('region', { name: 'Public games' })).toBeInTheDocument();
     expect(rows()).toHaveLength(1);
+    // rv-app #6: the opener left with compact mode; focus goes to the list's heading, not body.
+    const heading = screen.getByRole('heading', { name: 'Public games' });
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toHaveFocus();
   });
   test('a row in the window closes it and joins', () => {
     shortLandscape = true;

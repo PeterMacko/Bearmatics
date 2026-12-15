@@ -534,6 +534,12 @@
   /* useCompactList: the room the list may take without page scroll (it scrolls inside). */
   max-height: var(--duo-public-room, none);
 }
+/* rv-app #3: inline, the area is always as tall as its measured room (at least the heading, the
+   status line and two rows), so Join private game below it never moves as games come and go; the
+   rows scroll inside. */
+.duo-public-inline {
+  height: var(--duo-public-room, auto);
+}
 .duo-public-heading {
   margin: 0;
   font-size: 1rem;
@@ -556,14 +562,36 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.duo-public-row {
+/* rv-app #2: its own look, the same inline and in the window (not the browser's native button
+   look inline, nor `.hint-dialog button` in the window): the window's light blue button. Two
+   classes, so `.hint-dialog button` (class + element) does not win in the window. */
+.duo-public-list .duo-public-row {
+  box-sizing: border-box;
   width: 100%;
   min-height: var(--target);
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 3px 8px;
+  border: 1px solid #91afd2;
+  border-radius: 10px;
+  background: #deedff;
+  color: var(--blue-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.2;
   text-align: start;
+}
+.duo-public-list .duo-public-row:hover {
+  background: #cfe3fb;
+  border-color: var(--blue-ink);
+}
+/* Inside the scrolling list: the ring is drawn inside the row so the list's edge cannot clip it. */
+.duo-public-list .duo-public-row:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
 }
 .duo-public-tiles {
   display: flex;
@@ -695,7 +723,7 @@
   container-type: inline-size;
 }
 @container (max-width: 19rem) {
-  .duo-public-row {
+  .duo-public-list .duo-public-row {
     gap: 6px;
     padding-inline: 6px;
   }

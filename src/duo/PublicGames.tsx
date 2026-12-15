@@ -205,6 +205,20 @@ export function PublicGamesArea({
   // The window belongs to compact mode: growing to inline closes it (the list is on the page).
   if (open && !compact) setOpen(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** rv-app #6: the window was open when the hub was last compact. */
+  const openWhileCompact = useRef(false);
+  // Closed by growing to inline, its opener left with the compact button and focus would drop
+  // to body: the inline list's heading takes it instead (focusable by script only).
+  useLayoutEffect(() => {
+    if (compact) {
+      openWhileCompact.current = open;
+      return;
+    }
+    if (!openWhileCompact.current) return;
+    openWhileCompact.current = false;
+    heading.current?.focus({ preventScroll: true });
+  }, [compact, open]);
   const count = shownGames(view).length;
   if (!compact)
     return (
@@ -213,7 +227,7 @@ export function PublicGamesArea({
         className="duo-public duo-public-inline"
         aria-labelledby="duo-public-heading"
       >
-        <h3 id="duo-public-heading" className="duo-public-heading">
+        <h3 ref={heading} id="duo-public-heading" className="duo-public-heading" tabIndex={-1}>
           {d.publicTitle}
         </h3>
         <PublicGamesList t={t} view={view} onJoin={onJoin} />
