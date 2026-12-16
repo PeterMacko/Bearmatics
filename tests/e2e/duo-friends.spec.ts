@@ -400,6 +400,15 @@ test('negative control: the layout checks catch a taller waiting room, wrapped f
     return word.right <= frame.right;
   });
   expect(inside).toBe(false);
+  // Smaller bears, a lower Start and the code pushed below the window are caught too.
+  await page.addStyleTag({
+    content:
+      '.seat-bear-you{position:static !important} .seat-places{--seat-bear:30px !important} .duo-room-start{min-height:30px !important;height:30px !important} .duo-tiles{margin-top:900px !important}',
+  });
+  const bad = await probe(page);
+  expect(bad.bear).toBeLessThan(40);
+  expect(bad.start!.h).toBeLessThan(48);
+  expect(bad.tilesBottom).toBeGreaterThan(bad.viewport);
 });
 
 test('the public row with "2/4" keeps its height (the count removed from the same row for comparison)', async ({
