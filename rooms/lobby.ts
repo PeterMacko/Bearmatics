@@ -57,6 +57,17 @@ export const ROOM_LOBBY_RETRY_MS = 5000;
  */
 export const ROOM_RESTART_GRACE_MS = 30_000;
 
+/**
+ * A restarted (deployed, evicted) Room is only constructed again when something wakes it, so its
+ * restart grace never starts while its creator stays away (QA L3, SCRUM-432). At its start the
+ * Lobby therefore asks every row that is listed then (at most LOBBY_CHECK_MAX) this much later,
+ * once, to check itself against its live sockets (`Room.check`): a creator who did not come back
+ * by then is unlisted. Longer than the Room's own grace, so a reconnecting creator always wins.
+ */
+export const LOBBY_RESTART_CHECK_MS = 35_000;
+/** At most this many rooms are checked per Lobby start (the public total). */
+export const LOBBY_CHECK_MAX = PUBLIC_WAITING_TOTAL;
+
 const OPEN = 1;
 const KEY = 'g';
 const SEEN_MAX = 2000;
@@ -85,6 +96,10 @@ export class Lobby extends DurableObject<Env> {
   private alarmAt: number | null = null;
   /** The socket-tag salt (from storage, made on the first hub; see `tagOf`). */
   private salt: Promise<Uint8Array> | null = null;
+  /** QA L3: when the rooms listed at this start check themselves (memory; null = none due). */
+  private checkAt: number | null = null;
+  /** Their codes; a room that told the Lobby something since then is dropped (it is awake). */
+  private readonly checkCodes = new Set<string>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -94,6 +109,18 @@ export class Lobby extends DurableObject<Env> {
       this.alarmAt = (await ctx.storage.getAlarm()) ?? null;
       // Hubs connected before a restart got this list last.
       this.lastSent = encodeLobby(shownGames(this.games));
+      // QA L3: a listed room whose creator never comes back after a restart is never woken;
+      // ask each one to check itself a little later (one alarm, nothing else stored). A
+      // restart drops every hub socket; a wake-up from hibernation keeps them (nothing
+      // restarted: no check). The Lobby also starts again for its own alarm, so an alarm that
+      // is not the purge time is a check still due: keep it (never push it further out).
+      const listed = this.games.filter((g) => g.listed).slice(0, LOBBY_CHECK_MAX);
+      const pending = this.alarmAt !== null && this.alarmAt !== this.purgeAt();
+      if (listed.length && (pending || this.ctx.getWebSockets().length === 0)) {
+        for (const e of listed) this.checkCodes.add(e.code);
+        this.checkAt = pending ? this.alarmAt : Date.now() + LOBBY_RESTART_CHECK_MS;
+        await this.syncAlarm();
+      }
     });
   }
 
@@ -201,6 +228,7 @@ export class Lobby extends DurableObject<Env> {
     listed: boolean,
   ): Promise<void> {
     const now = Date.now();
+    this.checkCodes.delete(code); // the room is awake and tells us itself
     const old = this.games.find((e) => e.code === code);
     if (
       old &&
@@ -217,6 +245,7 @@ export class Lobby extends DurableObject<Env> {
 
   /** The room stopped waiting (joined, left, expired, deleted). */
   async remove(code: string): Promise<void> {
+    this.checkCodes.delete(code);
     const old = this.games.find((e) => e.code === code);
     if (!old) return;
     if (old.listed) this.seen.set(code, Date.now());
@@ -232,14 +261,47 @@ export class Lobby extends DurableObject<Env> {
     return t !== undefined && now - t < LOBBY_SEEN_MS;
   }
 
-  /** Purge rows a lost notification left behind. */
+  /** Purge rows a lost notification left behind; QA L3: rooms listed at the start check themselves. */
   async alarm(): Promise<void> {
     this.alarmAt = null; // a fired alarm is gone
+    if (this.checkAt !== null && this.checkAt <= Date.now()) {
+      this.checkAt = null;
+      await this.checkRooms();
+    }
     const now = Date.now();
     const keep = this.games.filter((e) => e.created + LOBBY_PURGE_MS > now);
     for (const e of this.games) if (e.listed && !keep.includes(e)) this.seen.set(e.code, now);
     if (keep.length !== this.games.length) await this.save(keep);
     else await this.syncAlarm();
+  }
+
+  /**
+   * QA L3: one `check` call per room still listed since the start (in parallel, at most
+   * LOBBY_CHECK_MAX). The Room reconciles with its live sockets and tells the Lobby itself as
+   * usual (unlisted when its creator's socket is gone); its answer also fixes the row here when
+   * that call got lost, and removes a row whose room is gone. A failed check changes nothing
+   * (the purge after the wait still ends the row). No write when nothing changed.
+   */
+  private async checkRooms(): Promise<void> {
+    const codes = [...this.checkCodes].filter((c) =>
+      this.games.some((e) => e.code === c && e.listed),
+    );
+    this.checkCodes.clear();
+    const answers = await Promise.allSettled(
+      codes.map(async (code) => {
+        const listing = await this.env.ROOM.get(this.env.ROOM.idFromName(code)).check();
+        return { code, listing };
+      }),
+    );
+    for (const a of answers) {
+      if (a.status !== 'fulfilled') continue;
+      const { code, listing } = a.value;
+      const e = this.games.find((g) => g.code === code);
+      if (!e) continue;
+      if (listing === 'none') await this.remove(code);
+      else if (listing === 'unlisted' && e.listed)
+        await this.update(code, e.size, e.set, e.created, false);
+    }
   }
 
   private pruneSeen(now: number): void {
@@ -261,10 +323,17 @@ export class Lobby extends DurableObject<Env> {
     await this.syncAlarm();
   }
 
-  private async syncAlarm(): Promise<void> {
-    const want = this.games.length
+  /** The earliest purge of a stored row (null: no rows). */
+  private purgeAt(): number | null {
+    return this.games.length
       ? Math.min(...this.games.map((e) => e.created + LOBBY_PURGE_MS))
       : null;
+  }
+
+  private async syncAlarm(): Promise<void> {
+    const purge = this.purgeAt();
+    const want =
+      this.checkAt === null ? purge : purge === null ? this.checkAt : Math.min(purge, this.checkAt);
     if (want === this.alarmAt) return;
     this.alarmAt = want;
     if (want === null) await this.ctx.storage.deleteAlarm();

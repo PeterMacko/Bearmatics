@@ -305,7 +305,7 @@ type Attachment = { seat: Seat };
 const OPEN = 1;
 
 /** How the Lobby should show a room: listed, waiting but unlisted (creator away), or not at all. */
-type Listing = 'listed' | 'unlisted' | 'none';
+export type Listing = 'listed' | 'unlisted' | 'none';
 const listingOf = (s: RoomState | null): Listing =>
   !s || s.public !== true || s.phase !== 'waiting' ? 'none' : s.present[0] ? 'listed' : 'unlisted';
 
@@ -563,6 +563,25 @@ export class Room extends DurableObject<Env> {
 
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws, 1011);
+  }
+
+  /**
+   * QA L3 (Lobby -> Room, once per Lobby start for each room listed then): a Room restarted by
+   * a deploy is only constructed again when something wakes it, so a creator who never came
+   * back stayed listed until the wait ended. Reconcile with the live sockets now (no creator
+   * socket = away, unlisted; the Lobby is told as on any change) and answer the listing. No
+   * write when nothing changed.
+   */
+  async check(): Promise<Listing> {
+    const state = this.state;
+    if (!state) return 'none';
+    const next = reconcile(state, this.connectedSeats(), Date.now());
+    if (next !== state) {
+      // The restart grace (if this start set one) is done by this check.
+      this.graceAt = null;
+      await this.apply({ state: next, changed: true, notes: [] });
+    } else if (this.listing === 'unknown') await this.syncLobby();
+    return listingOf(this.state);
   }
 
   async alarm(): Promise<void> {

@@ -151,6 +151,20 @@ export async function load() {
   const mod = await import('./index');
   const rooms = new Map<string, { room: InstanceType<typeof mod.Room>; ctx: FakeCtx }>();
   let roomCalls = 0;
+  /** QA L3: `check` calls to Rooms (Lobby -> Room), by code. */
+  const roomChecks: string[] = [];
+  /** Rooms restarted and not woken yet (Cloudflare builds a Durable Object on its next event). */
+  const evicted = new Set<string>();
+  const roomOf = async (id: string) => {
+    let r = rooms.get(id);
+    if (!r) {
+      const ctx = new FakeCtx();
+      r = { ctx, room: new mod.Room(ctx as never, env as never) };
+      rooms.set(id, r);
+    } else if (evicted.delete(id)) r.room = new mod.Room(r.ctx as never, env as never);
+    await r.ctx.ready;
+    return r;
+  };
   const lobbyCalls: string[] = [];
   const env = {
     ROOMS_ENV: 'preview' as 'preview' | 'live',
@@ -160,14 +174,12 @@ export async function load() {
         fetch: async (req: Request) => {
           roomCalls++;
           await tick(); // a Durable Object call takes a moment
-          let r = rooms.get(id);
-          if (!r) {
-            const ctx = new FakeCtx();
-            r = { ctx, room: new mod.Room(ctx as never, env as never) };
-            rooms.set(id, r);
-          }
-          await r.ctx.ready;
-          return r.room.fetch(req);
+          return (await roomOf(id)).room.fetch(req);
+        },
+        check: async () => {
+          roomChecks.push(id);
+          await tick();
+          return (await roomOf(id)).room.check();
         },
       }),
     },
@@ -213,8 +225,15 @@ export async function load() {
       );
     },
   };
-  /** Restart the Lobby object (eviction/redeploy): memory gone, storage and sockets kept. */
-  const restartLobby = async () => {
+  /**
+   * Restart the Lobby object: memory gone, storage kept. Hub sockets are kept (a wake-up from
+   * hibernation) unless `dropSockets` (a deploy/restart closes them).
+   */
+  const restartLobby = async (dropSockets = false) => {
+    if (dropSockets) {
+      for (const ws of lobbyCtx.sockets) ws.readyState = 3;
+      lobbyCtx.sockets = [];
+    }
     lobby.obj = new mod.Lobby(lobbyCtx as never, env as never);
     await lobbyCtx.ready;
   };
@@ -231,6 +250,16 @@ export async function load() {
     r.room = new mod.Room(r.ctx as never, env as never);
     await r.ctx.ready;
     return r;
+  };
+  /**
+   * QA L3: a deploy/restart of the Room `code` (sockets gone, storage kept) that nothing wakes:
+   * the object is built again only on its next call (fetch, check), like on Cloudflare.
+   */
+  const evictRoom = (code: string) => {
+    const r = rooms.get(code)!;
+    for (const ws of r.ctx.sockets) ws.readyState = 3;
+    r.ctx.sockets = [];
+    evicted.add(code);
   };
   const call = (query: string, ip = '203.0.113.7') =>
     mod.default.fetch(
@@ -264,6 +293,8 @@ export async function load() {
     lobbyFault,
     restartLobby,
     restartRoom,
+    evictRoom,
+    roomChecks,
     call,
     hub,
     roomCalls: () => roomCalls,

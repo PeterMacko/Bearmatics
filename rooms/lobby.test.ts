@@ -11,8 +11,10 @@ import {
   WRONG_JOINS_PER_MINUTE,
 } from '../shared/roomsProtocol';
 import {
+  LOBBY_CHECK_MAX,
   LOBBY_PURGE_MS,
   LOBBY_RESERVE_MS,
+  LOBBY_RESTART_CHECK_MS,
   LOBBY_SALT_KEY,
   LOBBY_SEEN_MS,
   LOBBY_SOCKETS_PER_CLIENT,
@@ -764,5 +766,137 @@ describe('review #3/#4/#9: Room -> Lobby failures, replaced sockets, restarts', 
     expect(codes(hub)).toEqual([code]);
     expect(raw(hub)).toHaveLength(sent);
     expect(roomAlarm(w, code)).toBe(T0 + ROOM_WAIT_MS);
+  });
+});
+
+describe('QA L3: a restart whose creator never comes back (the Room is never woken)', () => {
+  /** A deploy: every Room and the Lobby restart, sockets gone; nothing wakes the Rooms. */
+  async function deploy(w: W, codes: string[]) {
+    for (const c of codes) w.evictRoom(c);
+    await w.restartLobby(true);
+  }
+
+  it('a wake-up from hibernation (hubs still connected) checks nothing; a new start inside the 35 s keeps the check time; the alarm wakes a new Lobby that runs it', async () => {
+    const w = await load();
+    await w.hub(); // a hub stays connected
+    const code = codeOf(await create(w, true));
+    const writes = w.lobby.ctx.storage.writes;
+    await w.restartLobby(); // hibernation: the hub socket is kept
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
+    expect(w.lobby.ctx.storage.writes).toBe(writes);
+    // a deploy: the creator's room and the hub socket are gone
+    vi.setSystemTime(T0 + 1000);
+    await deploy(w, [code]);
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + 1000 + LOBBY_RESTART_CHECK_MS);
+    // a new hub 10 s later after another hibernation: the check is not pushed further out
+    vi.setSystemTime(T0 + 11_000);
+    const late = await w.hub();
+    await w.restartLobby();
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + 1000 + LOBBY_RESTART_CHECK_MS);
+    // the alarm wakes a fresh Lobby (memory gone): it still runs the check
+    vi.setSystemTime(T0 + 1000 + LOBBY_RESTART_CHECK_MS);
+    await w.restartLobby();
+    await fireLobbyAlarm(w);
+    expect(w.roomChecks).toEqual([code]);
+    expect(codes(late)).toEqual([]);
+  });
+
+  it('the Lobby checks each listed room 35 s after its start: no creator socket -> unlisted (still waiting), one RPC each', async () => {
+    const w = await load();
+    const a = codeOf(await create(w, true));
+    const b = codeOf(await create(w, true));
+    const priv = codeOf(await create(w, false));
+    vi.setSystemTime(T0 + 1000);
+    await deploy(w, [a, b, priv]);
+    expect(LOBBY_RESTART_CHECK_MS).toBe(35_000);
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + 1000 + LOBBY_RESTART_CHECK_MS);
+    const hub = await w.hub(); // a new hub after the restart still sees both (ghosts)
+    expect(codes(hub).sort()).toEqual([a, b].sort());
+    vi.setSystemTime(T0 + 1000 + LOBBY_RESTART_CHECK_MS);
+    await fireLobbyAlarm(w);
+    expect(codes(hub)).toEqual([]);
+    expect(row(w, a)).toMatchObject({ listed: false }); // still waiting: counts in the total
+    expect(row(w, b)).toMatchObject({ listed: false });
+    expect(w.roomChecks.sort()).toEqual([a, b].sort()); // the private room is not asked
+    // the Room's own grace (set when the check woke it) is done; its alarm = end of the wait
+    expect(roomAlarm(w, a)).toBe(T0 + ROOM_WAIT_MS);
+    // back to the purge alarm; no second round of checks
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
+    vi.setSystemTime(T0 + 60_000);
+    await fireLobbyAlarm(w);
+    expect(w.roomChecks).toHaveLength(2);
+  });
+
+  it('a creator who came back stays listed: no list change, no Room or Lobby row write', async () => {
+    const w = await load();
+    const creator = tab();
+    const code = codeOf(await create(w, true, undefined, creator));
+    await deploy(w, [code]);
+    // the creator's page reconnects 5 s later (wakes the Room through its join)
+    vi.setSystemTime(T0 + 5000);
+    await w.call(`op=join&code=${code}&tab=${creator}`);
+    const hub = await w.hub();
+    const sent = raw(hub).length;
+    const rowWrites = w.lobby.ctx.storage.writes;
+    const roomWrites = w.rooms.get(code)!.ctx.storage.writes;
+    vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
+    await fireLobbyAlarm(w);
+    expect(codes(hub)).toEqual([code]);
+    expect(raw(hub)).toHaveLength(sent);
+    expect(w.rooms.get(code)!.ctx.storage.writes).toBe(roomWrites);
+    // the Lobby only re-set its own alarm (the fired one is gone): no row write
+    expect(w.lobby.ctx.storage.writes).toBe(rowWrites + 1);
+  });
+
+  it('the creator still connected (only the Lobby restarted): check keeps it listed with no writes', async () => {
+    const w = await load();
+    const code = codeOf(await create(w, true));
+    await w.restartLobby();
+    const roomWrites = w.rooms.get(code)!.ctx.storage.writes;
+    vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
+    await fireLobbyAlarm(w);
+    expect(w.roomChecks).toEqual([code]);
+    expect(row(w, code)).toMatchObject({ listed: true });
+    expect(w.rooms.get(code)!.ctx.storage.writes).toBe(roomWrites);
+  });
+
+  it('a row whose room is gone is removed; a failed check changes nothing (purge still ends it)', async () => {
+    const w = await load();
+    const gone = codeOf(await create(w, true));
+    const failing = codeOf(await create(w, true));
+    // `gone`: its room was deleted but the Lobby never heard (storage wiped, row left behind)
+    w.rooms.get(gone)!.ctx.storage.data.clear();
+    await deploy(w, [gone, failing]);
+    const room = w.env.ROOM as { get: (id: string) => object };
+    const realGet = room.get;
+    room.get = (id: string) =>
+      id === failing
+        ? {
+            check: async () => {
+              throw new Error('Durable Object reset');
+            },
+          }
+        : realGet(id);
+    vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
+    await fireLobbyAlarm(w);
+    expect(row(w, gone)).toBeUndefined();
+    expect(row(w, failing)).toMatchObject({ listed: true });
+    expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
+  });
+
+  it(`at most ${LOBBY_CHECK_MAX} rooms are checked per Lobby start; a Lobby with no listed row sets no alarm`, async () => {
+    const w = await load();
+    for (let i = 0; i < LOBBY_CHECK_MAX + 5; i++)
+      await w.lobby.obj.update(String(1000 + i), 6, 'classic', T0, true);
+    await w.restartLobby();
+    vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
+    await fireLobbyAlarm(w);
+    expect(w.roomChecks).toHaveLength(LOBBY_CHECK_MAX);
+    // (these rooms never existed: 'none' removes them)
+    const empty = await load();
+    const writes = empty.lobby.ctx.storage.writes;
+    await empty.restartLobby();
+    expect(empty.lobby.ctx.storage.alarm).toBeNull();
+    expect(empty.lobby.ctx.storage.writes).toBe(writes);
   });
 });
