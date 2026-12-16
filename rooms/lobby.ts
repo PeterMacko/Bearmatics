@@ -81,7 +81,7 @@ export function shownGames(entries: readonly LobbyEntry[]): LobbyGame[] {
     .filter((e) => e.listed)
     .sort(byAge)
     .slice(0, LOBBY_MAX_SHOWN)
-    .map((e) => ({ code: e.code, size: e.size, set: e.set }));
+    .map((e) => ({ code: e.code, size: e.size, set: e.set, players: 1 })); // step-1 stub
 }
 
 export class Lobby extends DurableObject<Env> {

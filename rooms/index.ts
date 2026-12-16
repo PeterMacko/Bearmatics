@@ -73,6 +73,7 @@ const CLOSE_FOR: Record<TerminalReason, number> = {
   'slow-down': CLOSE.slowDown,
   version: CLOSE.version,
   bad: CLOSE.bad,
+  cancelled: CLOSE.cancelled,
 };
 
 /** Answer a WebSocket upgrade with one message and a close (a plain HTTP error makes browsers retry forever). */

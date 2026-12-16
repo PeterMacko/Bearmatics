@@ -19,7 +19,6 @@ import {
   ROOM_MAX_AGE_MS,
   ROOM_WAIT_MS,
   type CardView,
-  type FriendStatus,
   type RoomEvent,
   type RoomPhase,
   type RoomSize,
@@ -178,7 +177,7 @@ export function connect(
   if (seat === 2 && state.tabs[1] === null) {
     // Seat 2 joins: the board is shuffled now, seat 1 goes first.
     s = deal({ ...s, tabs: [state.tabs[0], tab] }, 1, rng);
-    return { state: s, changed: true, ev: { k: 'joined' }, notes: [] };
+    return { state: s, changed: true, ev: { k: 'joined', seat: 2 }, notes: [] };
   }
   const wasAway = at(state.awaySince, seat) !== null && !at(state.left, seat);
   const friendHere = at(s.present, other(seat));
@@ -272,7 +271,7 @@ export function playAgain(state: RoomState, seat: Seat, rng: () => number): Step
   }
   const w = winner(state.scores);
   const starter: Seat = w === null ? 2 : other(w);
-  return { state: deal(state, starter, rng), changed: true, ev: { k: 'new-game' }, notes: [] };
+  return { state: deal(state, starter, rng), changed: true, ev: { k: 'start' }, notes: [] };
 }
 
 /** The next time `tick` has something to do (miss closes, away too long, deletion), or null. */
@@ -323,11 +322,17 @@ export function reconcile(state: RoomState, connected: ReadonlySet<Seat>, now: n
   return s;
 }
 
-function friendStatus(state: RoomState, you: Seat): FriendStatus {
-  const f = other(you);
-  if (f === 2 && state.tabs[1] === null) return 'none';
-  if (at(state.left, f)) return 'left';
-  return at(state.present, f) ? 'here' : 'away';
+// Step-1 stub (SCRUM-437): the v4 two-seat state shown in the v5 snapshot shape.
+function seatViews(state: RoomState): RoomSnapshot['seats'] {
+  return ([1, 2] as const)
+    .filter((seat) => at(state.tabs, seat) !== null)
+    .map((seat) => ({
+      seat,
+      look: null,
+      presence: at(state.left, seat) ? 'left' : at(state.present, seat) ? 'here' : 'away',
+      pairs: at(state.scores, seat),
+      ready: state.phase === 'waiting' || at(state.again, seat),
+    }));
 }
 
 /** What `seat` sees: only open and found cards carry their picture (hidden faces never leave the server). */
@@ -352,9 +357,10 @@ export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
     open: g ? [...g.open] : [],
     closing: g?.closing ?? false,
     turn: state.turn,
-    scores: state.scores,
-    again: state.again,
-    result: state.phase === 'ended' ? { winner: winner(state.scores) } : null,
-    friend: friendStatus(state, you),
+    seats: seatViews(state),
+    result:
+      state.phase === 'ended'
+        ? { pairs: ([1, 2] as const).map((seat) => ({ seat, pairs: at(state.scores, seat) })) }
+        : null,
   };
 }
