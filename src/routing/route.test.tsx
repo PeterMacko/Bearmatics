@@ -248,8 +248,8 @@ describe('page titles', () => {
     expect(t('/en/profile', 'en')).toBe('Your profile – Bearmatics');
     expect(t('/sk/profile', 'sk')).toBe('Tvoj profil – Bearmatics');
     expect(t('/en/privacy', 'en')).toBe('What we store – Bearmatics');
-    expect(t('/sk/games-for-two', 'sk')).toBe('Hry pre dvoch – Bearmatics');
-    expect(t('/en/games-for-two/pexeso', 'en')).toBe('Matching pairs with a friend – Bearmatics');
+    expect(t('/sk/games-for-two', 'sk')).toBe('Hry s kamarátmi – Bearmatics');
+    expect(t('/en/games-for-two/pexeso', 'en')).toBe('Matching pairs with friends – Bearmatics');
   });
 
   it('follows the app language, not the address language', () => {

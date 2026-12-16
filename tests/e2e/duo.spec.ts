@@ -54,7 +54,7 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
   const code = await startGame(a);
   expect(code).toMatch(/^\d{4}$/);
   await expect(a.locator('.duo-tile')).toHaveCount(4);
-  await expect(a.getByRole('status')).toHaveText('Waiting for your friend to join…');
+  await expect(a.getByRole('status')).toHaveText('Waiting for friends to join…');
   await openHub(b);
   await b.locator('.duo-join').click();
   await b.waitForTimeout(SETTLE_WAIT_MS);
@@ -189,7 +189,7 @@ test('end: both counts; Play again needs both and gives a new board; leaving tel
   // Leaving uses the leave question; the friend sees "Your friend left" with Play alone.
   await a.getByRole('navigation').getByRole('button', { name: 'Choose a game' }).click();
   await a.getByRole('dialog').getByRole('button', { name: 'Choose a new trail' }).click();
-  await expect(b.getByRole('heading', { level: 2 })).toHaveText('Your friend left');
+  await expect(b.getByRole('heading', { level: 2 })).toHaveText('Everyone else left');
   await expect(b.getByRole('button', { name: 'Play alone' })).toBeVisible();
 });
 
@@ -205,11 +205,11 @@ test('code review: the friend leaving the END screen keeps this result; no level
   await a.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
   await expect(a.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
   // A2: B keeps its counts and praise; a polite line says why Play again is unavailable.
-  await expect(b.locator('.duo-again-wait')).toHaveText('Your friend left');
+  await expect(b.locator('.duo-again-wait')).toHaveText('Everyone else left');
   await expect(b.locator('.duo-end-scores')).toHaveText(scores!);
   const again = b.getByRole('button', { name: 'Play again' });
   await expect(again).toHaveAttribute('aria-disabled', 'true');
-  await expect(again).toHaveAccessibleDescription('Your friend left');
+  await expect(again).toHaveAccessibleDescription('Everyone else left');
   await b.waitForTimeout(SETTLE_WAIT_MS);
   await again.click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
   await expect(b.locator('.summary')).toBeVisible();

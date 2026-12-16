@@ -2,6 +2,14 @@
    reuse its pick-screen layout). The board reuses pexeso.css; this adds the code tiles, the
    keypad, the You/Friend marks and the turn line. You = coral circle, Friend = sky-blue
    triangle: colour AND shape (fair to colour-blind children). */
+/* SCRUM-434/438: the seat colours, the same on every device (src/duo/seats.ts holds the table:
+   seat 1 red ●, 2 blue ▲, 3 deep golden yellow ■, 4 green ★; each >= 3:1 on the page). */
+:root {
+  --seat-1: #c8352c;
+  --seat-2: #1f6fc0;
+  --seat-3: #a77a00;
+  --seat-4: #2a7d3c;
+}
 .duo-screen {
   --duo-you: #e4572e;
   --duo-friend: #2f86d6;
@@ -771,4 +779,180 @@
   .duo-start-row {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* SCRUM-434/438: the players' public row count (a small bear over "2/4"), stacked so the row
+   keeps its width and height. */
+.duo-public-players {
+  display: grid;
+  justify-items: center;
+  flex: none;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--blue-ink);
+}
+.duo-public-players .bear-icon {
+  display: block;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* SCRUM-434/438: a player's bear in its seat frame ([[bear] You] for my own). The frame keeps
+   its outer size on turn (a thicker border takes the padding's place). */
+.seat-place {
+  --seat: var(--seat-1);
+  position: relative;
+  display: inline-grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  flex: none;
+}
+.seat-place[data-seat='2'] {
+  --seat: var(--seat-2);
+}
+.seat-place[data-seat='3'] {
+  --seat: var(--seat-3);
+}
+.seat-place[data-seat='4'] {
+  --seat: var(--seat-4);
+}
+.seat-bear {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 3px;
+  border: 3px solid var(--seat);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.seat-bear-pic {
+  position: relative;
+  display: block;
+}
+.seat-bear-pic .bear-icon {
+  display: block;
+}
+.seat-bear-you {
+  padding-inline-end: 3px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink, #34334f);
+}
+/* The seat's shape on the frame's corner: a paper disc with an ink edge, so the shape shows on
+   any background. */
+.seat-bear-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1.5px solid #34334f;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.seat-shape {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: var(--seat-1);
+}
+.seat-shape[data-seat='2'] {
+  fill: var(--seat-2);
+}
+.seat-shape[data-seat='3'] {
+  fill: var(--seat-3);
+}
+.seat-shape[data-seat='4'] {
+  fill: var(--seat-4);
+}
+.seat-place[data-turn] .seat-bear {
+  padding: 1px;
+  border-width: 5px;
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 10px 4px var(--seat);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seat-place[data-turn] .seat-bear {
+    animation: seat-glow 0.7s ease-in-out 2 alternate;
+  }
+}
+@keyframes seat-glow {
+  from {
+    box-shadow:
+      0 0 0 2px var(--paper),
+      0 0 2px 1px var(--seat);
+  }
+}
+/* Away (or not back after a game): greyed with ⏳; left: faded with the word under the frame. */
+.seat-place[data-presence='away'] .bear-icon,
+.seat-place[data-not-back] .bear-icon {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.seat-place[data-presence='left'] .seat-bear {
+  opacity: 0.45;
+}
+.seat-bear-wait {
+  position: absolute;
+  left: -4px;
+  bottom: -4px;
+  font-size: 1rem;
+  line-height: 1;
+}
+.seat-bear-note {
+  max-width: 100%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--blue-ink);
+}
+.seat-bear-empty {
+  border-style: dotted;
+  border-color: #8d8ba6;
+  background: transparent;
+}
+.seat-bear-hole {
+  display: block;
+}
+
+/* The waiting room: the code, the 4 places in one row, Start (creator) or the waiting line. */
+.seat-places {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: start;
+  gap: 12px 8px;
+}
+.seat-places-item {
+  display: flex;
+}
+.duo-start-area {
+  display: grid;
+  gap: 4px;
+  justify-items: stretch;
+}
+.duo-room-start {
+  min-height: var(--target);
+}
+.duo-room-start[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.duo-start-hint {
+  margin: 0;
+  min-height: 1.2em;
+  font-weight: 700;
+  color: var(--blue-ink);
 }

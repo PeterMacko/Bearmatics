@@ -58,7 +58,7 @@ type OpenHub = {
 
 /** Home → the "Games for two" card: the game list, its heading focused. */
 export async function openGames(page: Page, { sk = false } = {}) {
-  await page.getByRole('button', { name: sk ? /^Hry pre dvoch/ : /^Games for two/ }).click();
+  await page.getByRole('button', { name: sk ? /^Hry s kamarátmi/ : /^Games with friends/ }).click();
   await expect(page.locator('.duo-games h2')).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS);
 }

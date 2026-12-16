@@ -35,6 +35,25 @@ describe('Slovak child-facing texts are gender-neutral (SCRUM-368 review)', () =
     expect(copy.en.account.privacy.join(' ')).toContain(en);
     expect(copy.sk.account.privacy.join(' ')).toContain(sk);
   });
+  test('SCRUM-434: the waiting room, full and cancelled texts are size-neutral', () => {
+    expect(copy.sk.duo.codeIntro).toBe(
+      'Povedz kamarátom tento kód. Ťuknú na Pripojiť sa k súkromnej hre a napíšu ho.',
+    );
+    expect(copy.en.duo.codeIntro).toBe(
+      'Tell your friends this code. They tap Join private game and type it.',
+    );
+    expect(copy.sk.duo.fullText).toBe('Všetky miesta sú obsadené alebo hra už začala.');
+    expect(copy.en.duo.fullText).toBe('All places are taken or the game has started.');
+    expect(copy.sk.duo.cancelledTitle).toBe('Hra bola zrušená');
+    expect(copy.en.duo.cancelledTitle).toBe('The game was cancelled');
+    expect(copy.sk.duo.gamesTitle).toBe('Hry s kamarátmi');
+    expect(copy.en.duo.gamesTitle).toBe('Games with friends');
+    // No "for two" wording left in the duo copy (SCRUM-434 AC 13).
+    const all = [...texts(copy.en.duo, 'duo', []), ...texts(copy.sk.duo, 'duo', [])];
+    expect(
+      all.filter(([, s]) => /for two|two devices|pre dvoch|dvaja|dvoch zariaden|druhý sa/i.test(s)),
+    ).toEqual([]);
+  });
   test('the reviewed wording', () => {
     expect(copy.sk.duo.playAlone).toBe('Hrám len ja');
     expect(copy.sk.duo.offlineText).toBe('Môžeš hrať bez kamaráta alebo to skús neskôr.');

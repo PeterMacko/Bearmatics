@@ -136,7 +136,7 @@ describe('addresses while the child taps', () => {
     expect(where()).toBe('/en/bear-picks');
     click('Back to courses');
     await waitFor(() => expect(where()).toBe('/en/'));
-    click('Games for two');
+    click('Games with friends');
     expect(where()).toBe('/en/games-for-two');
     click(/Matching pairs/);
     expect(where()).toBe('/en/games-for-two/pexeso');

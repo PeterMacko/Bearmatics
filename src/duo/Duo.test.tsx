@@ -184,9 +184,9 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     const titles = [...document.querySelectorAll('.course-options .course-title')].map(
       (e) => e.textContent,
     );
-    expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
-    expect(button('Games for two')).toHaveAccessibleDescription(
-      'Play with a friend on two devices',
+    expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games with friends']);
+    expect(button('Games with friends')).toHaveAccessibleDescription(
+      'Play with friends, each on your own device',
     );
     // The course registry (menus, points, play counts, ages, Bear picks) has the five courses only.
     expect(Object.keys(COURSE_MENU).sort()).toEqual([
@@ -201,15 +201,15 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     openGamesForTwo();
     expect(heading()).toHaveTextContent('Choose a game');
     expect(heading()).toHaveFocus();
-    expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent('Games for two');
-    const list = screen.getByRole('list', { name: 'Games for two' });
+    expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent('Games with friends');
+    const list = screen.getByRole('list', { name: 'Games with friends' });
     expect(within(list).getAllByRole('button')).toHaveLength(1);
     expect(button('Matching pairs')).toHaveAccessibleDescription(
       '6, 10 or 15 pictures: take turns finding the pairs',
     );
     wait(700);
     click(button('Matching pairs'));
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
     expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('button', { name: 'Back' }));
@@ -230,7 +230,7 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
   });
   test('a double tap on the card does not also open the game under the finger', () => {
     render(<App />);
-    click(button('Games for two'));
+    click(button('Games with friends'));
     fireEvent.click(button('Matching pairs'), { detail: 2 });
     click(button('Matching pairs')); // within 600 ms of the screen change
     expect(heading()).toHaveTextContent('Choose a game');
@@ -240,7 +240,7 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
 describe('menu and Start (AC 1, 2)', () => {
   test('Pexeso: the hub, its heading focused, 6 pictures chosen; Start with another count', () => {
     toHub();
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
     expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('radio', { name: /^10 pictures/ }));
@@ -257,13 +257,13 @@ describe('menu and Start (AC 1, 2)', () => {
       '66, rabbit',
       '11, dog',
     ]);
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for your friend to join…');
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for friends to join…');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
     // Back leaves the waiting room (deleted on the server) and shows the hub again.
     click(screen.getByRole('button', { name: 'Back' }));
     expect(client().calls).toContain('leave');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
   });
   test('a double tap on Pexeso does not also press the button under it on the hub', () => {
     openGamesForTwo();
@@ -344,7 +344,7 @@ describe('messages (AC 6, 9)', () => {
     toHub(10);
     click(button('Private'));
     wait(DUO_GIVE_UP_MS);
-    expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
+    expect(heading()).toHaveTextContent('Playing with friends doesn’t work right now');
     expect(client().calls).toContain('close');
     wait(700);
     click(button('Play alone'));
@@ -362,7 +362,7 @@ describe('messages (AC 6, 9)', () => {
     click(button('Private'));
     send(snap());
     act(() => client().emit({ type: 'friend', status: 'left' }));
-    expect(heading()).toHaveTextContent('Your friend left');
+    expect(heading()).toHaveTextContent('Everyone else left');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
     wait(700);
     click(button('Back to menu'));
@@ -777,7 +777,7 @@ describe('reload (AC 5)', () => {
     // The room is deleted meanwhile (both away 10 min): the game is over.
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
-    expect(heading()).toHaveTextContent('Your friend left');
+    expect(heading()).toHaveTextContent('Everyone else left');
   });
   test('a reload after the room is gone: the game list, nothing stored; Back goes home', () => {
     sessionStorage.setItem(DUO_ROOM_KEY, '0042');
@@ -822,7 +822,7 @@ describe('points (AC 13)', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
     // Keyboard activation (detail 0): the screens' settle guards do not apply.
-    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
     fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
@@ -885,7 +885,7 @@ describe('points (AC 13)', () => {
     const calls = signedIn();
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
-    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
     fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
@@ -897,7 +897,7 @@ describe('points (AC 13)', () => {
   test('a game left mid-way saves no points: the friend leaves', async () => {
     const calls = await started();
     act(() => client().emit({ type: 'friend', status: 'left' }));
-    expect(heading()).toHaveTextContent('Your friend left');
+    expect(heading()).toHaveTextContent('Everyone else left');
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(0);
   });
@@ -919,7 +919,7 @@ describe('points (AC 13)', () => {
     vi.useRealTimers();
     const calls = fakeServer(() => reply({ error: 'not_signed_in' }, 401));
     render(<App />);
-    fireEvent.click(button('Games for two'), { detail: 0 });
+    fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
     fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
@@ -957,7 +957,7 @@ describe('code review fixes (SCRUM-373)', () => {
     askLeave();
     act(() => client().emit({ type: 'friend', status: 'left' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(heading()).toHaveTextContent('Your friend left');
+    expect(heading()).toHaveTextContent('Everyone else left');
     expect(heading()).toHaveFocus();
     wait(700);
     click(button('Back to menu'));
@@ -991,10 +991,10 @@ describe('code review fixes (SCRUM-373)', () => {
       expect(summary).toHaveTextContent('You found 4, Friend found 2');
       expect(summary).toHaveTextContent('Well played, both of you!');
       const note = summary.querySelector('.duo-again-wait')!;
-      expect(note).toHaveTextContent('Your friend left');
+      expect(note).toHaveTextContent('Everyone else left');
       const again = button('Play again');
       expect(again).toHaveAttribute('aria-disabled', 'true');
-      expect(again).toHaveAccessibleDescription('Your friend left');
+      expect(again).toHaveAccessibleDescription('Everyone else left');
       expect(client().calls).toContain('close');
       expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
       wait(700);
@@ -1012,7 +1012,7 @@ describe('code review fixes (SCRUM-373)', () => {
     send(snap(), { k: 'joined' });
     ended();
     act(() => client().emit({ type: 'friend', status: 'left' }));
-    expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Kamarát odišiel');
+    expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Ostatní odišli');
   });
 
   test('A3: no level pill and no Logic/level words in the 2-player game or its end screen', () => {
@@ -1054,7 +1054,7 @@ describe('code review fixes (SCRUM-373)', () => {
     );
     expect(heading()).toHaveTextContent('Connecting again…');
     wait(DUO_GIVE_UP_MS);
-    expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
+    expect(heading()).toHaveTextContent('Playing with friends doesn’t work right now');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
   });
 
@@ -1142,7 +1142,7 @@ describe('code review fixes (SCRUM-373)', () => {
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('That took too long');
     expect(document.querySelector('.duo-screen')).toHaveTextContent(
-      'Nobody joined with the code. Start a new game.',
+      'The game did not start in time. Start a new game.',
     );
     expect(heading()).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
@@ -1154,7 +1154,7 @@ describe('code review fixes (SCRUM-373)', () => {
     act(() => client().emit({ type: 'ended', reason: 'no-game' }));
     expect(heading()).toHaveTextContent('That took too long');
     click(screen.getByRole('button', { name: 'Back' }));
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
   });
   test('a refused Start (many games starting on this connection): its own gentle line and Start a game', () => {
     toHub(10);
@@ -1187,7 +1187,7 @@ describe('code review fixes (SCRUM-373)', () => {
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('Trvalo to pridlho');
     expect(document.querySelector('.duo-screen')).toHaveTextContent(
-      'S kódom sa nikto nepripojil. Začni novú hru.',
+      'Hra sa nezačala včas. Začni novú hru.',
     );
   });
 
@@ -1226,7 +1226,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     click(button('Private'));
     expect(live()).toHaveLength(0);
     click(screen.getByRole('button', { name: 'Back' }));
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
     expect(live()).toHaveLength(1);
     // The keypad: closed again; Back to the game list: none.
     wait(700);
@@ -1245,7 +1245,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
         <App />
       </StrictMode>,
     );
-    click(button('Games for two'));
+    click(button('Games with friends'));
     wait(700);
     click(button('Matching pairs'));
     expect(live()).toHaveLength(1);
@@ -1287,7 +1287,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     );
     click(screen.getByRole('button', { name: 'Back' }));
     expect(client().calls).toContain('leave');
-    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(heading()).toHaveTextContent('Play with friends');
   });
   test('a double tap on Private or Public starts one game', () => {
     toHub();
@@ -1325,7 +1325,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
       expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
       wait(700);
       click(button('Choose another game'));
-      expect(heading()).toHaveTextContent('Play with a friend');
+      expect(heading()).toHaveTextContent('Play with friends');
       expect(live()).toHaveLength(1);
       // A keypad join that ends the same way: Type the code again → keypad.
       wait(700);
@@ -1356,7 +1356,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     expect(heading()).toHaveTextContent('Táto hra je už plná');
     wait(700);
     click(button('Vyber si inú hru'));
-    expect(heading()).toHaveTextContent('Hraj s kamarátom');
+    expect(heading()).toHaveTextContent('Hraj s kamarátmi');
   });
   test.each([
     ['Public', '1', 'create 6 classic public', true],

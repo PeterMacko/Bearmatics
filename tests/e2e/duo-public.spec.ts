@@ -262,7 +262,7 @@ test('AC 5: two hubs tap the same row: one plays, the other sees "already full" 
   await expect(loser.getByRole('button', { name: 'Type the code again' })).toHaveCount(0);
   await loser.waitForTimeout(SETTLE_WAIT_MS);
   await loser.getByRole('button', { name: 'Choose another game' }).click();
-  await expect(loser.locator('.duo-hub h2')).toHaveText('Play with a friend');
+  await expect(loser.locator('.duo-hub h2')).toHaveText('Play with friends');
   await expect(a.locator('.duo-practice')).toBeVisible();
 });
 

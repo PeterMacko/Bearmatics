@@ -60,7 +60,7 @@ test('Home: the Logic subject card (EN and SK); its screen lists Honey hunt, Wha
   render(<App />);
   const titles = [...document.querySelectorAll('.course-title')].map((e) => e.textContent);
   // SCRUM-403: the subjects; SCRUM-368: "Games for two" (not a subject) is the last card.
-  expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
+  expect(titles).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games with friends']);
   expect(button('Logic')).toHaveAccessibleDescription(
     'Plan the way, find what comes next, find hidden words, draw a trail',
   );
