@@ -571,9 +571,9 @@ describe('privacy and About copy', () => {
     const en = copy.en.account.privacy;
     const sk = copy.sk.account.privacy;
     const enLine =
-      'For Matching pairs the app remembers on this device which set of cards was chosen. In a game with a friend the chosen set is also sent to the rooms server and kept only with that game.';
+      'For Matching pairs the app remembers on this device which set of cards was chosen. In a game with friends the chosen set is also sent to the rooms server and kept only with that game.';
     const skLine =
-      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. Pri hre s kamarátom sa vybraná sada pošle aj na server hier a zostane uložená len pri tejto hre.';
+      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. Pri hre s kamarátmi sa vybraná sada pošle aj na server hier a zostane uložená len pri tejto hre.';
     expect(en.filter((l) => l === enLine)).toHaveLength(1);
     expect(sk.filter((l) => l === skLine)).toHaveLength(1);
     expect(en.indexOf(enLine)).toBe(en.findIndex((l) => l.includes('Bear picks a game')) + 1);
@@ -587,14 +587,14 @@ describe('privacy and About copy', () => {
   it('the rooms privacy line and the About “what is sent” line name the card set (EN, SK)', () => {
     const rooms = (lines: readonly string[], start: string) =>
       lines.filter((l) => l.startsWith(start));
-    expect(rooms(copy.en.account.privacy, 'Matching pairs with a friend: ')).toEqual([
+    expect(rooms(copy.en.account.privacy, 'Matching pairs with friends: ')).toEqual([
       expect.stringMatching(
-        /^Matching pairs with a friend: the game \(card set, cards, turns, pairs of each player\), /,
+        /^Matching pairs with friends: the game \(card set, cards, turns, pairs of each player\), /,
       ),
     ]);
-    expect(rooms(copy.sk.account.privacy, 'Pexeso s kamarátom: ')).toEqual([
+    expect(rooms(copy.sk.account.privacy, 'Pexeso s kamarátmi: ')).toEqual([
       expect.stringMatching(
-        /^Pexeso s kamarátom: hra \(sada kariet, karty, ťahy, dvojice každého hráča\), /,
+        /^Pexeso s kamarátmi: hra \(sada kariet, karty, ťahy, dvojice každého hráča\), /,
       ),
     ]);
     expect(rooms(aboutCopy.en.friend, 'What is sent: ')).toEqual([

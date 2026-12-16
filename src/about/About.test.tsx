@@ -145,12 +145,23 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     const privacy = t.account.privacy;
     const start =
       language === 'en'
-        ? 'Public games (Matching pairs with a friend): '
-        : 'Verejné hry (Pexeso s kamarátom): ';
+        ? 'Public games (Matching pairs with friends): '
+        : 'Verejné hry (Pexeso s kamarátmi): ';
     const at = privacy.findIndex((line) => line.startsWith(start));
     expect(privacy.filter((line) => line.startsWith(start))).toHaveLength(1);
     expect(privacy[at - 1]).toMatch(
-      language === 'en' ? /^Matching pairs with a friend: / : /^Pexeso s kamarátom: /,
+      language === 'en' ? /^Matching pairs with friends: / : /^Pexeso s kamarátmi: /,
+    );
+    // SCRUM-434: the other players see a signed-in child's bear look (never the nickname), kept
+    // only while the game exists; guests show a plain bear. No line says bears are never sent.
+    expect(privacy[at - 1]).toContain(
+      language === 'en'
+        ? 'When a signed-in child plays with friends, the other players in that game see the child’s bear (only how the bear looks, never the nickname), and the rooms server keeps it only while the game exists; without signing in, a plain bear is shown.'
+        : 'Keď prihlásené dieťa hrá s kamarátmi, ostatní hráči v tej hre vidia jeho medvedíka (len to, ako medvedík vyzerá, nikdy nie prezývku) a server hier ho uchováva len dovtedy, kým hra existuje; bez prihlásenia sa ukáže obyčajný medvedík.',
+    );
+    expect(privacy.join(' ')).not.toMatch(/or bears|ani medvede/);
+    expect(privacy[at]).toMatch(
+      language === 'en' ? /and how many players are in it/ : /a s počtom hráčov v nej/,
     );
     expect(privacy[at]).toMatch(
       language === 'en'
