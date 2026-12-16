@@ -165,9 +165,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     // What we store (also on this page): one line about the public list, right after the rooms line.
     const privacy = t.account.privacy;
     const start =
-      language === 'en'
-        ? 'Public games (games with friends): '
-        : 'Verejné hry (hry s kamarátmi): ';
+      language === 'en' ? 'Public games (games with friends): ' : 'Verejné hry (hry s kamarátmi): ';
     const at = privacy.findIndex((line) => line.startsWith(start));
     expect(privacy.filter((line) => line.startsWith(start))).toHaveLength(1);
     expect(privacy[at - 1]).toMatch(
