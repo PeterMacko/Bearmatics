@@ -123,6 +123,7 @@
     padding: 0;
   }
   .compact-practice .race-practice .race-status {
+    width: 100%;
     flex-wrap: nowrap;
     justify-content: space-between;
     min-height: calc(var(--practice-bear-size) * 1.077);
