@@ -237,11 +237,16 @@ export async function playToEnd(pages: Page[], { winner }: { winner?: Page } = {
 export async function turnedUp(p: Page, i: number): Promise<'found' | 'open'> {
   let state = 'down';
   // Every 100 ms (a miss shows only 1.5 s); a loaded machine can take several seconds to answer.
+  // One read of the page (no auto-waiting locator: the last pair replaces the board by the end
+  // screen, and a waiting getAttribute on the gone card would hang the poll).
   await expect
     .poll(
       async () => {
-        if (await p.locator('.summary').count()) state = 'found';
-        else state = (await p.locator('.pexeso-card').nth(i).getAttribute('data-state')) ?? 'down';
+        state = await p.evaluate((k) => {
+          if (document.querySelector('.summary')) return 'found';
+          const card = document.querySelectorAll('.pexeso-card')[k];
+          return card?.getAttribute('data-state') ?? 'down';
+        }, i);
         return state;
       },
       { timeout: 15_000, intervals: [100] },
