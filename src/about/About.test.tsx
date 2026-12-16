@@ -166,8 +166,8 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     const privacy = t.account.privacy;
     const start =
       language === 'en'
-        ? 'Public games (Matching pairs with friends): '
-        : 'Verejné hry (Pexeso s kamarátmi): ';
+        ? 'Public games (games with friends): '
+        : 'Verejné hry (hry s kamarátmi): ';
     const at = privacy.findIndex((line) => line.startsWith(start));
     expect(privacy.filter((line) => line.startsWith(start))).toHaveLength(1);
     expect(privacy[at - 1]).toMatch(
@@ -643,6 +643,47 @@ test.each([
     expect(aboutCopy[language].lesson.some((item) => item.includes('web'))).toBe(false);
   },
 );
+
+// SCRUM-444 (Peter's decision): Cloudflare observability is on for the rooms server, so What
+// we store and the About page say plainly what its logs keep; the old "codes are not logged"
+// claim is gone everywhere; race times are seen by the room and kept only while it exists.
+describe.each([
+  [
+    'en',
+    {
+      race: 'Trail race with friends: the other players in the room see each player’s race times; the server keeps them only while the room exists, together with the race’s level and puzzle and each player’s finished trail, and deletes them with the room. A trail that is still being drawn stays only in this browser tab, so a reload can bring it back.',
+      logs: 'Rooms server logs: Cloudflare, which runs the rooms server, keeps a standard log entry for each connection for 7 days. It holds the connection’s web address (with the game code, the random number of the browser tab and the numbers of your bear’s look), the connection’s IP address with Cloudflare’s estimate of its location (country, city, postal code, approximate coordinates and internet provider), and the browser’s name. The logs never hold game moves, drawn trails, times or names.',
+      about:
+        'Cloudflare, which runs the rooms server, keeps a standard log of each connection for 7 days: the game code, the random tab number and the numbers of the bear’s look in its web address, the IP address with Cloudflare’s estimate of its location (country, city, postal code, approximate coordinates, internet provider) and the browser’s name; never game moves, drawn trails, times or names.',
+      old: /not logged|are not stored in logs/i,
+    },
+  ],
+  [
+    'sk',
+    {
+      race: 'Preteky na cestičke s kamarátmi: ostatní hráči v hre vidia časy pretekov každého hráča; server ich uchováva len dovtedy, kým hra existuje, spolu s úrovňou pretekov, ich tabuľou a dokončenou cestičkou každého hráča, a zmaže ich spolu s hrou. Cestička, ktorá sa ešte kreslí, zostáva len v tejto karte prehliadača, aby sa po obnovení stránky dala vrátiť.',
+      logs: 'Záznamy servera hier: Cloudflare, na ktorom server hier beží, uchováva 7 dní bežný záznam o každom pripojení. Je v ňom webová adresa pripojenia (s kódom hry, náhodným číslom karty prehliadača a číslami vzhľadu tvojho medvedíka), IP adresa pripojenia s jej približnou polohou podľa Cloudflare (krajina, mesto, PSČ, približné súradnice a poskytovateľ internetu) a názov prehliadača. Ťahy v hre, nakreslené cestičky, časy ani mená v záznamoch nikdy nie sú.',
+      about:
+        'Cloudflare, na ktorom server hier beží, uchováva 7 dní bežný záznam o každom pripojení: v jeho webovej adrese kód hry, náhodné číslo karty prehliadača a čísla vzhľadu medvedíka, ďalej IP adresu s približnou polohou podľa Cloudflare (krajina, mesto, PSČ, približné súradnice, poskytovateľ internetu) a názov prehliadača; nikdy nie ťahy v hre, nakreslené cestičky, časy ani mená.',
+      old: /nezapisujú|nezaznamenáva/i,
+    },
+  ],
+] as const)('SCRUM-444: rooms logs and race times in %s', (language, c) => {
+  const privacy = copy[language].account.privacy;
+  it('What we store: the race line and the logs line come right after the public games line', () => {
+    const at = privacy.findIndex((line) =>
+      line.startsWith(language === 'en' ? 'Public games (' : 'Verejné hry ('),
+    );
+    expect(privacy.slice(at + 1, at + 3)).toEqual([c.race, c.logs]);
+  });
+  it('the About page says the same about the logs, and the old claim is gone everywhere', () => {
+    expect(aboutCopy[language].friend.join(' ')).toContain(c.about);
+    for (const text of [privacy.join(' '), JSON.stringify(aboutCopy[language])])
+      expect(text).not.toMatch(c.old);
+    render(<AboutPage language={language} />);
+    expect(screen.getByText(c.logs)).toBeInTheDocument();
+  });
+});
 
 /** Width and height of a WebP file from its first chunk (lossy VP8, lossless VP8L or VP8X). */
 function webpSize(file: Buffer): { width: number; height: number } {
