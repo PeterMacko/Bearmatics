@@ -2,27 +2,24 @@
 // Every time comes from the server: `goAt` is the server's epoch ms of "go", and `offset` is
 // how far the server clock is ahead of this device's (server now = Date.now() + offset), so
 // every device counts from the same moment whatever its own clock says.
-import type { SeatView } from '../../shared/roomsProtocol';
-import type { TrailLevel } from '../logic/numberTrail';
+import {
+  TRAIL_COUNTDOWN_MS,
+  TRAIL_LIMIT_MS,
+  type RaceState,
+  type SeatView,
+} from '../../shared/roomsProtocol';
 
-/** Placeholder until the rooms protocol v6 lands (helper 1): the same values. */
-export const RACE_COUNTDOWN_MS = 3000;
-export const RACE_LIMIT_MS: Readonly<Record<TrailLevel, number>> = {
-  9: 180_000,
-  10: 180_000,
-  11: 360_000,
-  12: 360_000,
-};
+/** The rooms protocol's (v6) countdown and per-level limits. */
+export const RACE_COUNTDOWN_MS = TRAIL_COUNTDOWN_MS;
+export const RACE_LIMIT_MS = TRAIL_LIMIT_MS;
 /** "Go!" stays over the board this long after go. */
 export const RACE_GO_SHOWN_MS = 1000;
 /** The one "1 minute left" warning. */
 export const RACE_WARN_LEFT_MS = 60_000;
 
-export type RaceState = 'solving' | 'finished' | 'dnf';
-/** A seat in a race: the v5 seat plus its race state (null outside a round). */
-export type RaceSeat = Pick<SeatView, 'seat' | 'look' | 'presence' | 'ready'> & {
-  race: null | Readonly<{ state: RaceState; ms: number | null }>;
-};
+export type { RaceState };
+/** A seat in a race (the v6 seat: its race state, null outside a round). */
+export type RaceSeat = Pick<SeatView, 'seat' | 'look' | 'presence' | 'ready' | 'race'>;
 
 /** "1:23" (whole seconds, rounded down; never negative). */
 export function clockText(ms: number): string {

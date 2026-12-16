@@ -1,0 +1,351 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type {
+  RoomEvent,
+  RoomSnapshot,
+  Seat,
+  SeatView,
+  TrailSnapshot,
+} from '../../shared/roomsProtocol';
+import App from '../App';
+import type { RoomClientEvent } from '../rooms/roomClient';
+import { fakeServer, reply } from '../testing/fakeServer';
+import { openGamesForTwo } from '../testing/openCourse';
+import { button } from '../testing/ui';
+import { RACE_LINE_KEY } from './raceLine';
+import { DUO_ROOM_KEY, RACE_CHECK_MS } from './useDuoState';
+
+// SCRUM-448: Trail race with friends in the app on protocol v6, against a fake rooms client
+// (the server's rules are tested in rooms/): the game choice, create, the level choice, a join
+// landing on the race's address, the countdown, drawing and sending the solved line once, the
+// frozen view, the reload restore rules, Back mid-race, the short end screen, StrictMode.
+
+type Fake = {
+  calls: string[];
+  emit: (e: RoomClientEvent) => void;
+  listeners: Set<(e: RoomClientEvent) => void>;
+};
+const h = vi.hoisted(() => ({ clients: [] as Fake[] }));
+vi.mock('../rooms/lobbyClient', () => ({
+  createLobbyClient: () => ({
+    view: { status: 'open', games: [] },
+    subscribe: () => () => {},
+    close: () => {},
+  }),
+}));
+vi.mock('../rooms/roomClient', () => ({
+  createRoomClient: () => {
+    const listeners = new Set<(e: RoomClientEvent) => void>();
+    const fake: Fake = {
+      calls: [],
+      emit: (e) => [...listeners].forEach((fn) => fn(e)),
+      listeners,
+    };
+    h.clients.push(fake);
+    const log = (s: string) => () => void fake.calls.push(s);
+    return {
+      create: (size: number, set: string) => fake.calls.push(`create ${size} ${set}`),
+      createTrail: (level: number, isPublic: boolean) =>
+        fake.calls.push(`createTrail ${level}${isPublic ? ' public' : ''}`),
+      join: (code: string) => fake.calls.push(`join ${code}`),
+      setLevel: (level: number) => fake.calls.push(`level ${level}`),
+      sendLine: (line: readonly number[]) => fake.calls.push(`line ${line.join(',')}`),
+      flip: (i: number) => fake.calls.push(`flip ${i}`),
+      playAgain: log('again'),
+      start: log('start'),
+      leave: log('leave'),
+      close: log('close'),
+      ping: () => {},
+      subscribe: (fn: (e: RoomClientEvent) => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      state: null,
+      status: 'open',
+      serverOffset: 0,
+      serverNow: () => Date.now(),
+    };
+  },
+}));
+
+const client = () => h.clients[h.clients.length - 1];
+
+// A 4×4 L1 puzzle: a snake through every row, numbers 1-5 on it (no walls).
+const SNAKE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
+const PUZZLE = { size: 4 as const, clues: [0, 3, 4, 11, 12], walls: [] };
+const GO = 1_000_000;
+
+const seat = (n: Seat, o: Partial<SeatView> = {}): SeatView => ({
+  seat: n,
+  look: null,
+  presence: 'here',
+  pairs: 0,
+  ready: true,
+  race: null,
+  ...o,
+});
+const race = (o: Partial<TrailSnapshot> = {}): TrailSnapshot => ({
+  game: 'trail',
+  code: '4711',
+  phase: 'waiting',
+  you: 1,
+  seats: [seat(1), seat(2)],
+  level: 9,
+  goAt: null,
+  limitMs: 180_000,
+  puzzle: null,
+  mine: null,
+  result: null,
+  ...o,
+});
+const solving = (o: Partial<SeatView> = {}) =>
+  ({ race: { state: 'solving', ms: null }, ...o }) as const;
+const playing = (o: Partial<TrailSnapshot> = {}) =>
+  race({
+    phase: 'playing',
+    goAt: GO,
+    puzzle: PUZZLE,
+    seats: [seat(1, solving()), seat(2, solving())],
+    ...o,
+  });
+const send = (s: RoomSnapshot, ev?: RoomEvent) =>
+  act(() => client().emit(ev ? { type: 'state', state: s, ev } : { type: 'state', state: s }));
+
+let now = 1000;
+const wait = (ms: number) => {
+  now += ms;
+  act(() => vi.advanceTimersByTime(ms));
+};
+beforeEach(() => {
+  now = 1000;
+  h.clients.length = 0;
+  sessionStorage.clear();
+  vi.useFakeTimers();
+  vi.setSystemTime(GO + 5_000);
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  localStorage.setItem('bearmatics-logic-demo-seen', '1');
+  fakeServer(() => reply({ error: 'not_signed_in' }, 401));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+const click = (el: Element) => fireEvent.click(el, { detail: 1 });
+const heading = () => screen.getByRole('heading', { level: 2 });
+const squares = () => [...document.querySelectorAll('.trail-square')];
+/** Draws `line` (after its first square) with the arrow keys from the line's end. */
+function drawByKeys(line: readonly number[]) {
+  for (let i = 1; i < line.length; i++) {
+    const d = line[i] - line[i - 1];
+    const key = d === 1 ? 'ArrowRight' : d === -1 ? 'ArrowLeft' : d > 0 ? 'ArrowDown' : 'ArrowUp';
+    act(() => void fireEvent.keyDown(document, { key }));
+  }
+}
+function toRaceHub() {
+  openGamesForTwo('en');
+  wait(700);
+  click(button('Trail race'));
+  wait(700);
+}
+
+describe('create and the waiting room', () => {
+  test('Trail race → its address and screen; Private creates a race at L1', () => {
+    toRaceHub();
+    expect(window.location.pathname).toBe('/en/games-for-two/trail-race');
+    expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent(
+      'Trail race with friends',
+    );
+    click(button('Private'));
+    expect(client().calls).toEqual(['createTrail 9']);
+    send(race({ seats: [seat(1)] }));
+    expect(heading()).toHaveTextContent('Your game code');
+    expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
+    click(screen.getByRole('radio', { name: 'Level 3 · 6×6' }));
+    expect(client().calls).toEqual(['createTrail 9', 'level 11']);
+    expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+    send(race({ level: 11 }), { k: 'level', level: 11 });
+    expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+  });
+  test('a joiner (keypad on the Pexeso screen) lands on the race address; the level is read-only', () => {
+    openGamesForTwo('en');
+    wait(700);
+    click(button('Matching pairs'));
+    wait(700);
+    click(button('Join private game'));
+    wait(700);
+    for (const d of '4711') fireEvent.click(button(new RegExp(`^${d},`)), { detail: 0 });
+    expect(client().calls).toEqual(['join 4711']);
+    send(race({ you: 2, level: 10 }));
+    expect(window.location.pathname).toBe('/en/games-for-two/trail-race');
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(screen.getByText('Level 2 · 4×4 with walls')).toBeInTheDocument();
+    send(race({ you: 2, level: 12 }), { k: 'level', level: 12 });
+    expect(screen.getByText('Level 4 · 6×6 with walls')).toBeInTheDocument();
+    expect(document.querySelector('.race-level-news')).toHaveTextContent('Level 4 chosen');
+  });
+});
+
+describe('the race', () => {
+  function startRace() {
+    toRaceHub();
+    click(button('Private'));
+    send(race());
+    send(race({ phase: 'countdown', goAt: GO + 9_000 }), { k: 'countdown' });
+  }
+  test('countdown without a board, then the board at go; a wrong full line is not sent; the solved one once', () => {
+    startRace();
+    expect(document.querySelector('.race-practice')).toHaveAttribute('data-phase', 'countdown');
+    expect(squares()).toHaveLength(0);
+    expect(document.querySelector('.race-countdown-value')).toHaveTextContent('3');
+    wait(1_500);
+    expect(document.querySelector('.race-countdown-value')).toHaveTextContent('2');
+    send(playing({ goAt: GO + 9_000 }), { k: 'go' });
+    expect(squares()).toHaveLength(16);
+    expect(screen.queryByRole('button', { name: /next step|show me/i })).toBeNull();
+    expect(document.querySelector('.race-said')).toHaveTextContent('Go! Draw the trail.');
+    drawByKeys(SNAKE);
+    expect(client().calls.filter((c) => c.startsWith('line'))).toEqual([`line ${SNAKE.join(',')}`]);
+    expect(screen.getByText('Checking…')).toBeInTheDocument();
+    // The server's `finished` for me: frozen with my time and the wait line.
+    send(
+      playing({
+        goAt: GO + 9_000,
+        mine: SNAKE,
+        seats: [seat(1, { race: { state: 'finished', ms: 61_000 } }), seat(2, solving())],
+      }),
+      { k: 'finished', seat: 1, ms: 61_000 },
+    );
+    expect(screen.getByText('Waiting for the others…')).toBeInTheDocument();
+    expect(document.querySelector('.race-my-time-value')).toHaveTextContent('1:01');
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(sessionStorage.getItem(RACE_LINE_KEY)).toBeNull();
+    // The other's finish is said and shown.
+    send(
+      playing({
+        goAt: GO + 9_000,
+        mine: SNAKE,
+        seats: [
+          seat(1, { race: { state: 'finished', ms: 61_000 } }),
+          seat(2, { race: { state: 'finished', ms: 83_000 } }),
+        ],
+      }),
+      { k: 'finished', seat: 2, ms: 83_000 },
+    );
+    expect(document.querySelector('.race-said')).toHaveTextContent('Blue player finished: 1:23');
+    expect(document.querySelector('[data-seat="2"] .race-bear-state')).toHaveTextContent('✓ 1:23');
+  });
+  test('a solved line the server ignores: editable again after 3 s, not sent twice', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    drawByKeys(SNAKE);
+    expect(screen.getByText('Checking…')).toBeInTheDocument();
+    wait(RACE_CHECK_MS);
+    expect(screen.queryByText('Checking…')).toBeNull();
+    expect(document.querySelector('.trail-square')).not.toHaveAttribute('aria-disabled');
+    act(() => void fireEvent.keyDown(document, { key: 'Backspace' }));
+    act(() => void fireEvent.keyDown(document, { key: 'ArrowLeft' }));
+    expect(client().calls.filter((c) => c.startsWith('line'))).toHaveLength(1);
+  });
+  test('Back mid-race asks first, then leaves (the hub list)', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    click(button('Choose a game'));
+    const dialog = screen.getByRole('dialog');
+    wait(700);
+    click(within(dialog).getAllByRole('button').at(-1)!);
+    expect(client().calls).toContain('leave');
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+  });
+  test('the short end screen: times in seat order, Next game = again', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    send(
+      race({
+        phase: 'ended',
+        goAt: GO,
+        seats: [seat(1, { ready: false }), seat(2, { ready: false })],
+        result: {
+          times: [
+            { seat: 1, state: 'dnf', ms: null },
+            { seat: 2, state: 'finished', ms: 83_000 },
+          ],
+        },
+      }),
+      { k: 'timeup' },
+    );
+    const rows = [...document.querySelectorAll('.race-end-row')].map((r) => r.textContent);
+    expect(rows[0]).toContain('You: didn’t finish');
+    expect(rows[1]).toContain('Blue player: 1:23');
+    wait(700);
+    click(button('Next game'));
+    expect(client().calls).toContain('again');
+  });
+});
+
+describe('reload restore (sessionStorage per tab, room code + go)', () => {
+  const PART = [0, 1, 2, 3, 7];
+  test('the unfinished line comes back; the clock keeps the server go', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+    sessionStorage.setItem(RACE_LINE_KEY, JSON.stringify({ key: `4711:${GO}`, line: PART }));
+    render(<App />);
+    expect(client().calls).toEqual(['join 4711']);
+    send(playing());
+    expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(PART.length);
+    expect(screen.getByRole('timer')).toHaveTextContent('0:05 / 3:00');
+  });
+  test('another round, a broken line or junk: the start line', () => {
+    for (const stored of [
+      JSON.stringify({ key: `4711:${GO - 1}`, line: PART }),
+      JSON.stringify({ key: `4711:${GO}`, line: [0, 5] }),
+      '{nope',
+    ]) {
+      sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+      sessionStorage.setItem(RACE_LINE_KEY, stored);
+      render(<App />);
+      send(playing());
+      expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(1);
+      cleanup();
+    }
+  });
+  test('finished before the reload: the same frozen view from `mine`', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+    render(<App />);
+    send(
+      playing({
+        mine: SNAKE,
+        seats: [seat(1, { race: { state: 'finished', ms: 4_000 } }), seat(2, solving())],
+      }),
+    );
+    expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(16);
+    expect(screen.getByText('Waiting for the others…')).toBeInTheDocument();
+  });
+  test('StrictMode: one live client with one listener; the line survives the double mount', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+    sessionStorage.setItem(RACE_LINE_KEY, JSON.stringify({ key: `4711:${GO}`, line: PART }));
+    const { unmount } = render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    expect(h.clients.slice(0, -1).every((c) => c.calls.includes('close'))).toBe(true);
+    expect(client().listeners.size).toBe(1);
+    send(playing());
+    expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(PART.length);
+    unmount();
+    expect(client().listeners.size).toBe(0);
+  });
+  test('the round ends: the stored line goes', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+    render(<App />);
+    send(playing());
+    drawByKeys(PART);
+    expect(sessionStorage.getItem(RACE_LINE_KEY)).not.toBeNull();
+    send(race({ phase: 'ended', goAt: GO, result: { times: [] } }), { k: 'timeup' });
+    expect(sessionStorage.getItem(RACE_LINE_KEY)).toBeNull();
+  });
+});

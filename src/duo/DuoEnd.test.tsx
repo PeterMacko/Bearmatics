@@ -1,6 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+import type { PexesoSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+
+type RoomSnapshot = PexesoSnapshot;
 import { copy } from '../i18n';
 import DuoEndLines, { creatorGone, endHeadline, endNote, leavers, ranking } from './DuoEnd';
 
@@ -17,6 +19,7 @@ const seat = (n: Seat, o: Partial<SeatView> = {}): SeatView => ({
   presence: 'here',
   pairs: 0,
   ready: false,
+  race: null,
   ...o,
 });
 /** An ended room: `pairs[i]` for seat i+1 (null = left during the game, pairs in `seats`). */
@@ -25,6 +28,7 @@ function ended(pairs: (number | null)[], o: Partial<RoomSnapshot> = {}, leftPair
     seat((i + 1) as Seat, p === null ? { presence: 'left', pairs: leftPairs } : { pairs: p }),
   );
   return {
+    game: 'pexeso',
     code: '3061',
     size: 6,
     set: 'classic',

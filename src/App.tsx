@@ -324,7 +324,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   );
   const { pexeso, bearPath, patterns, trail } = logic;
   // SCRUM-373: the 2-player board and end screen (board focus and the points run per board).
-  const duo = useDuoLesson(duoState, { t, lessonRun, play });
+  const duo = useDuoLesson(duoState, { t, lessonRun, play, keysActive: !modalOpen });
   // Its word preload effect runs here, where it ran in App.
   const search = useSearchLesson(searchState, {
     t,
@@ -569,7 +569,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               streak={summaryStreak}
               onAgain={picks.game ? picks.nextGame : lessonKind.onAgain}
               onBack={picks.game ? picks.stopSummary : endPractice}
-              againLabel={picks.game ? t.bearPicks.nextGame : undefined}
+              againLabel={picks.game ? t.bearPicks.nextGame : lessonKind.againLabel}
               backLabel={picks.game ? t.bearPicks.stop : lessonKind.backLabel}
               backIcon={picks.game ? 'door' : 'list'}
               againPending={lessonKind.againPending}
@@ -627,6 +627,14 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             onErase={duoState.erase}
             onRetry={duoState.openJoin}
             onPlayAlone={() => {
+              // SCRUM-448: after a race, one-player Number trail at the room's level.
+              if (duoState.game === 'trail') {
+                const level = duoState.level;
+                duoState.end();
+                openTopic('number-trail', topicShown('number-trail', level));
+                trail.start(level, false);
+                return;
+              }
               // Single-player Pexeso at the Logic level of the same board size: a Logic lesson
               // (its Back shows the Logic menu).
               const level = levelOfSize(duoState.size);

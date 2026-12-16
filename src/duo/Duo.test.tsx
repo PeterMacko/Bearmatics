@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { RoomEvent, RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+import type { PexesoSnapshot, RoomEvent, Seat, SeatView } from '../../shared/roomsProtocol';
+
+/** SCRUM-448 (protocol v6): these tests are Pexeso's (the race has its own). */
+type RoomSnapshot = PexesoSnapshot;
 import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
@@ -89,6 +92,13 @@ vi.mock('../rooms/roomClient', () => ({
           `join ${code}${o?.listed ? ' listed' : ''}${o?.look ? ` look ${JSON.stringify(o.look)}` : ''}`,
         ),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
+      // SCRUM-448 (protocol v6): the race's calls.
+      createTrail: (level: number, isPublic: boolean) =>
+        fake.calls.push(`createTrail ${level}${isPublic ? ' public' : ''}`),
+      setLevel: (level: number) => fake.calls.push(`level ${level}`),
+      sendLine: (line: readonly number[]) => fake.calls.push(`line ${line.join(',')}`),
+      serverOffset: 0,
+      serverNow: () => Date.now(),
       playAgain: log('again'),
       start: log('start'),
       leave: log('leave'),
@@ -128,6 +138,7 @@ const snap = (o: Legacy = {}): RoomSnapshot => {
     presence: n === (rest.you ?? 1) ? 'here' : friend === 'none' ? 'here' : friend,
     pairs: phase === 'waiting' ? 0 : scores[n - 1],
     ready: ready((n - 1) as 0 | 1),
+    race: null,
   });
   const seats =
     friend === 'none' ? [seat((rest.you ?? 1) as 1 | 2)] : ([seat(1), seat(2)] as SeatView[]);
@@ -141,6 +152,7 @@ const snap = (o: Legacy = {}): RoomSnapshot => {
         }
       : result;
   return {
+    game: 'pexeso',
     code: '3061',
     size: 6,
     set: 'classic',
@@ -979,7 +991,15 @@ describe('points (AC 13)', () => {
       fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
       fireEvent.click(button('Private'), { detail: 0 });
       const seats = pairs.map(
-        (p) => ({ seat: p.seat, look: null, presence: 'here', pairs: 0, ready: true }) as const,
+        (p) =>
+          ({
+            seat: p.seat,
+            look: null,
+            presence: 'here',
+            pairs: 0,
+            ready: true,
+            race: null,
+          }) as const,
       );
       send(snap({ you, size: 10, seats, board: Array.from({ length: 20 }, () => null) }), {
         k: 'start',
@@ -1061,7 +1081,8 @@ describe('points (AC 13)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
     const three = [1, 2, 3].map(
-      (seat) => ({ seat, look: null, presence: 'here', pairs: 0, ready: true }) as SeatView,
+      (seat) =>
+        ({ seat, look: null, presence: 'here', pairs: 0, ready: true, race: null }) as SeatView,
     );
     const empty = Array.from({ length: 20 }, () => null);
     const ended = (pairs: number[]) =>
@@ -1442,6 +1463,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
   const lobby = () => h.lobbies[h.lobbies.length - 1];
   const G = (code: string, size: 6 | 10 | 15 = 10) => ({
     code,
+    game: 'pexeso' as const,
     size,
     set: 'classic' as const,
     players: 1 as const,
@@ -1656,6 +1678,7 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
       presence: 'here',
       pairs: 0,
       ready: true,
+      race: null,
       ...o,
     }));
   const waiting = (n: number, o: Legacy = {}) =>
@@ -2089,8 +2112,8 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
         phase: 'waiting',
         board: [],
         seats: [
-          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true },
-          { seat: 2, look: null, presence: 'here', pairs: 0, ready: false },
+          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null },
+          { seat: 2, look: null, presence: 'here', pairs: 0, ready: false, race: null },
         ],
         result: {
           pairs: [
@@ -2112,8 +2135,8 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
       snap({
         you: 2,
         seats: [
-          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true },
-          { seat: 2, look: null, presence: 'here', pairs: 0, ready: true },
+          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null },
+          { seat: 2, look: null, presence: 'here', pairs: 0, ready: true, race: null },
         ],
       }),
       { k: 'start' },

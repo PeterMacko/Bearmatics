@@ -40,8 +40,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const G = (code: string, size: 6 | 10 | 15 = 10, set: LobbyGame['set'] = 'classic'): LobbyGame => ({
+const G = (
+  code: string,
+  size: 6 | 10 | 15 = 10,
+  set: Extract<LobbyGame, { game: 'pexeso' }>['set'] = 'classic',
+): LobbyGame => ({
   code,
+  game: 'pexeso',
   size,
   set,
   players: 1,
@@ -497,7 +502,7 @@ describe('SCRUM-448: game choice, race create screen and race rows', () => {
     const race = { code: '1234', game: 'trail' as const, level: 12 as const, players: 1 as const };
     const { p } = hub('en', {
       game: 'trail',
-      lobby: { status: 'open', games: [G('5678'), race as unknown as LobbyGame] },
+      lobby: { status: 'open', games: [G('5678'), race] },
     });
     expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent(
       'Trail race with friends',
