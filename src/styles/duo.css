@@ -9,6 +9,11 @@
   --seat-2: #1f6fc0;
   --seat-3: #a77a00;
   --seat-4: #2a7d3c;
+  /* My own frame's fill (white bold "You" >= 4.5:1 on it): seat 3 a darker gold. */
+  --seat-1-own: #c8352c;
+  --seat-2-own: #1f6fc0;
+  --seat-3-own: #946c00;
+  --seat-4-own: #2a7d3c;
 }
 /* A seat's colour as `--seat` on whatever carries `data-by` (found cards). */
 .pexeso-card[data-by='1'] {
@@ -911,12 +916,11 @@
 .seat-shape[data-seat='4'] {
   fill: var(--seat-4);
 }
+/* Peter (SCRUM-434 review): no white ring outside any frame; the turn glow stays. */
 .seat-place[data-turn] .seat-bear {
   padding: 1px;
   border-width: 5px;
-  box-shadow:
-    0 0 0 2px var(--paper),
-    0 0 10px 4px var(--seat);
+  box-shadow: 0 0 10px 4px var(--seat);
 }
 @media (prefers-reduced-motion: no-preference) {
   .seat-place[data-turn] .seat-bear {
@@ -925,10 +929,30 @@
 }
 @keyframes seat-glow {
   from {
-    box-shadow:
-      0 0 0 2px var(--paper),
-      0 0 2px 1px var(--seat);
+    box-shadow: 0 0 2px 1px var(--seat);
   }
+}
+/* Peter (SCRUM-434 review): MY OWN frame [[bear] You] is one solid block of my seat colour (the
+   bear tile in it) with "You" in white bold. */
+.seat-place[data-mine] {
+  --seat-own: var(--seat-1-own);
+}
+.seat-place[data-mine][data-seat='2'] {
+  --seat-own: var(--seat-2-own);
+}
+.seat-place[data-mine][data-seat='3'] {
+  --seat-own: var(--seat-3-own);
+}
+.seat-place[data-mine][data-seat='4'] {
+  --seat-own: var(--seat-4-own);
+}
+.seat-place[data-mine] .seat-bear {
+  border-color: var(--seat-own);
+  background: var(--seat-own);
+}
+.seat-place[data-mine] .seat-bear-you {
+  font-weight: 900;
+  color: #ffffff;
 }
 /* Away (or not back after a game): greyed with ⏳; left: faded with the word under the frame. */
 .seat-place[data-presence='away'] .bear-icon,

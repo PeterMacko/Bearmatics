@@ -18,6 +18,12 @@ export type SeatInfo = Readonly<{
   token: string;
   /** The colour itself (the CSS property's value; tests and contrast checks read it here). */
   hex: string;
+  /**
+   * Peter (SCRUM-434 review): MY OWN frame is filled with my seat colour and says "You" in white
+   * bold: this fill (`--seat-N-own`) keeps white text >= 4.5:1. The seat colour itself, except
+   * seat 3, whose golden yellow gives white only 3.9:1: a darker gold for the own fill only.
+   */
+  own: string;
   shape: SeatShape;
 }>;
 
@@ -26,10 +32,10 @@ export type SeatInfo = Readonly<{
  * (#fff8eb) and the paper (#fffdf8). Yellow is a deep golden yellow for that reason.
  */
 export const SEATS_TABLE: Readonly<Record<SeatNumber, SeatInfo>> = {
-  1: { colour: 'red', token: 'var(--seat-1)', hex: '#c8352c', shape: 'circle' },
-  2: { colour: 'blue', token: 'var(--seat-2)', hex: '#1f6fc0', shape: 'triangle' },
-  3: { colour: 'yellow', token: 'var(--seat-3)', hex: '#a77a00', shape: 'square' },
-  4: { colour: 'green', token: 'var(--seat-4)', hex: '#2a7d3c', shape: 'star' },
+  1: { colour: 'red', token: 'var(--seat-1)', hex: '#c8352c', own: '#c8352c', shape: 'circle' },
+  2: { colour: 'blue', token: 'var(--seat-2)', hex: '#1f6fc0', own: '#1f6fc0', shape: 'triangle' },
+  3: { colour: 'yellow', token: 'var(--seat-3)', hex: '#a77a00', own: '#946c00', shape: 'square' },
+  4: { colour: 'green', token: 'var(--seat-4)', hex: '#2a7d3c', own: '#2a7d3c', shape: 'star' },
 };
 
 /** The copy a seat's names come from (`copy[lang].duo.seatNames`). */

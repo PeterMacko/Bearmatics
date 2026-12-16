@@ -50,6 +50,16 @@ describe('seat table', () => {
       expect(contrast(SEATS_TABLE[s].hex, '#fffdf8')).toBeGreaterThanOrEqual(3);
     }
   });
+  test('Peter: my own frame’s fill (--seat-N-own) carries white bold "You" at >= 4.5:1, still >= 3:1 on the page; only seat 3 differs from its seat colour', () => {
+    for (const s of SEAT_NUMBERS) {
+      expect(css).toContain(`--seat-${s}-own: ${SEATS_TABLE[s].own};`);
+      expect(contrast('#ffffff', SEATS_TABLE[s].own)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(SEATS_TABLE[s].own, '#fff8ec')).toBeGreaterThanOrEqual(3);
+      if (s !== 3) expect(SEATS_TABLE[s].own).toBe(SEATS_TABLE[s].hex);
+    }
+    // The old golden yellow does not reach 4.5:1 with white (why seat 3 has its own fill).
+    expect(contrast('#ffffff', SEATS_TABLE[3].hex)).toBeLessThan(4.5);
+  });
   test.each([
     ['en', ['red player', 'blue player', 'yellow player', 'green player'], 'Red player'],
     ['sk', ['červený hráč', 'modrý hráč', 'žltý hráč', 'zelený hráč'], 'Červený hráč'],
