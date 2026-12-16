@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 const create = (w: W, pub: boolean, ip: string) =>
-  w.call(`op=create&size=6&set=classic&public=${pub ? 1 : 0}&tab=${tab()}`, ip);
+  w.call(`op=create&game=pexeso&size=6&set=classic&public=${pub ? 1 : 0}&tab=${tab()}`, ip);
 const inner = (w: W, code: string) => w.rooms.get(code)!.room as unknown as Inner;
 const seatWs = (w: W, code: string, seat: number) =>
   w.rooms
@@ -255,7 +255,7 @@ describe("review #1/#2: the creator's Play again takes the places again", () => 
     expect(seatWs(w, code, 2).deserializeAttachment()).toEqual({ seat: 2 });
     // a browser cannot set it: a `client` in its address is not passed on to the room
     const r = await w.call(
-      `op=create&size=6&set=classic&public=0&tab=${tab()}&client=${'0'.repeat(32)}`,
+      `op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}&client=${'0'.repeat(32)}`,
       ATTACKER,
     );
     expect(firstMsg(r)).toBe('state');
@@ -263,7 +263,10 @@ describe("review #1/#2: the creator's Play again takes the places again", () => 
     // the local no-limits server keeps no key at all
     const free = await load();
     (free.env as unknown as { ROOMS_LOCAL_NO_LIMITS: string }).ROOMS_LOCAL_NO_LIMITS = '1';
-    const l = await free.call(`op=create&size=6&set=classic&public=0&tab=${tab()}`, '127.0.0.1');
+    const l = await free.call(
+      `op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}`,
+      '127.0.0.1',
+    );
     expect(seatWs(free, codeOf(l), 1).deserializeAttachment()).toEqual({ seat: 1 });
   });
 

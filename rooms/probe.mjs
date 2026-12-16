@@ -1083,16 +1083,20 @@ try {
     ['caseVariant', '&set=Classic'],
     ['twoSets', `&set=classic&set=${SECOND}`],
   ])
-    badSets[name] = await firstAnswer(`v=${V}&op=create&size=6&public=0${q}&tab=${tab()}`);
+    badSets[name] = await firstAnswer(
+      `v=${V}&op=create&game=pexeso&size=6&public=0${q}&tab=${tab()}`,
+    );
   check(
     'badSetRefused',
     Object.values(badSets).every((a) => a?.msg === 'bad' && a?.close === CLOSE.bad),
     badSets,
   );
-  const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
+  const v2 = await firstAnswer(`v=2&op=create&game=pexeso&size=6&tab=${tab()}`);
   check('protocol2CreateGetsVersion', v2?.msg === 'version' && v2?.close === CLOSE.version, v2);
   // SCRUM-437: a v4 app on /ws (create, join) gets version
-  const v4c = await firstAnswer(`v=4&op=create&size=6&set=classic&public=0&tab=${tab()}`);
+  const v4c = await firstAnswer(
+    `v=4&op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}`,
+  );
   const v4j = await firstAnswer(`v=4&op=join&code=1234&tab=${tab()}`);
   check(
     'protocol4GetsVersion',
@@ -1101,7 +1105,7 @@ try {
   );
   // a look out of range is refused as bad
   const badLook = await firstAnswer(
-    `v=${V}&op=create&size=6&set=classic&public=0&tab=${tab()}&look=8.0.0.0.0`,
+    `v=${V}&op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}&look=8.0.0.0.0`,
   );
   check('badLookRefused', badLook?.msg === 'bad' && badLook?.close === CLOSE.bad, badLook);
 

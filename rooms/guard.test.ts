@@ -193,6 +193,7 @@ describe('connect query (checked before any room is touched)', () => {
       for (const pub of [false, true]) {
         const query = connectQuery({
           op: 'create',
+          game: 'pexeso',
           size: 10,
           set,
           public: pub,
@@ -203,6 +204,7 @@ describe('connect query (checked before any room is touched)', () => {
         expect(q(query).get('public')).toBe(pub ? '1' : '0');
         expect(parseConnectQuery(q(query))).toEqual({
           op: 'create',
+          game: 'pexeso',
           size: 10,
           set,
           public: pub,
@@ -230,8 +232,8 @@ describe('connect query (checked before any room is touched)', () => {
       `v=${v}&op=join&code=12345&tab=${TAB}`,
       `v=${v}&op=join&code=1234&tab=short`,
       `v=${v}&op=join&code=1234&tab=UPPERCASEUPPERCASE`,
-      `v=${v}&op=create&size=8&set=classic&public=0&tab=${TAB}`,
-      `v=${v}&op=create&size=06&set=classic&public=0&tab=${TAB}`,
+      `v=${v}&op=create&game=pexeso&size=8&set=classic&public=0&tab=${TAB}`,
+      `v=${v}&op=create&game=pexeso&size=06&set=classic&public=0&tab=${TAB}`,
       `v=${v}&op=delete&code=1234&tab=${TAB}`,
     ])
       expect(parseConnectQuery(q(bad))).toBe('bad');
@@ -239,10 +241,12 @@ describe('connect query (checked before any room is touched)', () => {
 
   it('SCRUM-391 (protocol 3): create needs exactly one known card set (missing, unknown, case variant = bad)', () => {
     const v = ROOMS_PROTOCOL_VERSION;
-    const create = (rest: string) => q(`v=${v}&op=create&size=6&public=0&tab=${TAB}${rest}`);
+    const create = (rest: string) =>
+      q(`v=${v}&op=create&game=pexeso&size=6&public=0&tab=${TAB}${rest}`);
     for (const set of PEXESO_SETS)
       expect(parseConnectQuery(create(`&set=${set}`))).toEqual({
         op: 'create',
+        game: 'pexeso',
         size: 6,
         set,
         public: false,
@@ -282,9 +286,11 @@ describe('connect query (checked before any room is touched)', () => {
   it('SCRUM-429 (protocol 4): create needs exactly one public=0|1; join takes only from=list', () => {
     expect(ROOMS_PROTOCOL_VERSION).toBeGreaterThanOrEqual(4);
     const v = ROOMS_PROTOCOL_VERSION;
-    const create = (rest: string) => q(`v=${v}&op=create&size=6&set=classic&tab=${TAB}${rest}`);
+    const create = (rest: string) =>
+      q(`v=${v}&op=create&game=pexeso&size=6&set=classic&tab=${TAB}${rest}`);
     expect(parseConnectQuery(create('&public=1'))).toEqual({
       op: 'create',
+      game: 'pexeso',
       size: 6,
       set: 'classic',
       public: true,
@@ -326,21 +332,23 @@ describe('connect query (checked before any room is touched)', () => {
   });
 
   it('SCRUM-429: a protocol 3 app (create without public) gets the version answer, not bad', () => {
-    expect(parseConnectQuery(q(`v=3&op=create&size=6&set=classic&tab=${TAB}`))).toBe('version');
+    expect(parseConnectQuery(q(`v=3&op=create&game=pexeso&size=6&set=classic&tab=${TAB}`))).toBe(
+      'version',
+    );
     expect(parseConnectQuery(q(`v=3&op=join&code=1234&tab=${TAB}`))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v: 3, t: 'flip', i: 0 }))).toBe('version');
   });
 
   it('SCRUM-437: a protocol 4 app gets the version answer on /ws (create, join) and for messages', () => {
-    expect(parseConnectQuery(q(`v=4&op=create&size=6&set=classic&public=1&tab=${TAB}`))).toBe(
-      'version',
-    );
+    expect(
+      parseConnectQuery(q(`v=4&op=create&game=pexeso&size=6&set=classic&public=1&tab=${TAB}`)),
+    ).toBe('version');
     expect(parseConnectQuery(q(`v=4&op=join&code=1234&tab=${TAB}`))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v: 4, t: 'flip', i: 0 }))).toBe('version');
   });
 
   it('SCRUM-391: an app of protocol 2 (create without a set) gets the version answer, not bad', () => {
-    expect(parseConnectQuery(q(`v=2&op=create&size=6&tab=${TAB}`))).toBe('version');
+    expect(parseConnectQuery(q(`v=2&op=create&game=pexeso&size=6&tab=${TAB}`))).toBe('version');
     expect(parseConnectQuery(q(`v=2&op=join&code=1234&tab=${TAB}`))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v: 2, t: 'flip', i: 0 }))).toBe('version');
   });
@@ -390,10 +398,11 @@ describe('messages carry the protocol version', () => {
     const state = (s: unknown) => JSON.stringify({ v, t: 'state', s, now: 1 });
     const snap = {
       code: '1234',
+      game: 'pexeso',
       size: 6,
       phase: 'waiting',
       you: 1,
-      seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true }],
+      seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
       board: [],
       open: [],
       closing: false,
