@@ -1108,11 +1108,13 @@
   width: 40px !important;
   height: 40px !important;
 }
-.duo-leavers {
-  margin-top: 2px;
-  padding-top: 10px;
+/* The players who left follow the ranking on the same line when there is room. */
+.duo-ranking-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  column-gap: 12px;
 }
-
 /* SCRUM-439: short landscape windows (568x320, 844x390, 733x500): the bear row is the status
    column right of the board (main's width), one bear per row with its pairs beside it (a column
    of bears with the pairs under them is taller than 320 px). The shape badge sticks out into
