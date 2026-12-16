@@ -1,5 +1,7 @@
+import { render } from '@testing-library/react';
+import { useRef } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { BAR_GAP_PX, roomFor } from './useCompactList';
+import { BAR_GAP_PX, roomFor, useCompactList } from './useCompactList';
 
 // rv-app #3 follow-up: the inline area is always as tall as its room, so the room must keep the
 // hub's title clear of the floating app bar on vertically centred hubs (tablets, desktops),
@@ -63,5 +65,36 @@ describe('roomFor', () => {
     expect(area.style.minHeight).toBe('');
     expect(area.style.maxHeight).toBe('50px');
     expect(area.style.getPropertyValue('--duo-public-room')).toBe('123px');
+  });
+});
+
+describe('useCompactList', () => {
+  test('QA L1: measures again when the heading (outside the panel), the panel or the app bar change, by border box', () => {
+    const observed: [Element, ResizeObserverOptions | undefined][] = [];
+    const Real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      observe(el: Element, o?: ResizeObserverOptions) {
+        observed.push([el, o]);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      document.body.innerHTML =
+        '<nav class="app-bar"></nav><section class="duo-hub"><div class="menu-heading"><h2>Play</h2></div><div class="pick-panel" id="host"></div></section>';
+      function Area() {
+        const ref = useRef<HTMLDivElement>(null);
+        useCompactList(ref);
+        return <div ref={ref} className="duo-public" />;
+      }
+      const { unmount } = render(<Area />, { container: document.getElementById('host')! });
+      const names = observed.map(([el]) => el.className || el.tagName);
+      for (const name of ['menu-heading', 'pick-panel', 'app-bar']) expect(names).toContain(name);
+      // Padding (AppBar's --bar-drop on the heading) changes the border box, not the content box.
+      for (const [, o] of observed) expect(o?.box).toBe('border-box');
+      unmount();
+    } finally {
+      globalThis.ResizeObserver = Real;
+    }
   });
 });

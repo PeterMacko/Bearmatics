@@ -589,14 +589,29 @@ test.describe('review fixes (rv-app)', () => {
   /** A hub with a faked lobby in a fresh context (optionally a touch screen). */
   async function fakeHub(
     browser: Browser,
-    { width = 390, height = 844, games = 2, sk = false, touch = false } = {},
+    {
+      width = 390,
+      height = 844,
+      games = 2,
+      sk = false,
+      touch = false,
+      account = 'out' as 'out' | 'in',
+      direct = false,
+    } = {},
   ) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
     await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
     const page = await context.newPage();
-    await mockSignedOut(page, '401');
+    await (account === 'in' ? signedIn(page) : mockSignedOut(page, '401'));
     const lobby = await fakeLobby(page, GAMES(games));
-    await openHub(page, { sk });
+    // `direct`: the hub's own address (a reload): the account and points arrive while it shows.
+    if (direct) {
+      await page.goto(
+        `/${sk ? 'sk' : 'en'}/games-for-two/pexeso?rooms=${encodeURIComponent(ROOMS)}`,
+      );
+      await expect(page.locator('.duo-hub h2')).toBeVisible();
+    } else await openHub(page, { sk });
+    if (account === 'in') await expect(page.locator('.duo-points-note')).toBeVisible();
     return { page, lobby };
   }
   const sizeChecked = (page: Page) =>
@@ -695,29 +710,51 @@ test.describe('review fixes (rv-app)', () => {
     ).toBe('rgb(207, 227, 251)');
   });
 
+  // QA L1 (SCRUM-432): signed in, Firefox re-centred the 1366x900 and 1180x820 hubs by 8 px when
+  // the first games arrived (the bar's points came after the first measure and moved the
+  // heading); so the hub is checked signed out, signed in, and signed in loaded at its own
+  // address (the account and points arrive while the hub shows).
   for (const [w, h] of [
     [390, 844],
     [820, 1180],
+    [1180, 820],
     [1366, 900],
   ] as const)
-    test(`#3: ${w}x${h} inline: Join private game stays put with 0, 1, 2, 12 games (the list scrolls inside)`, async ({
+    test(`#3: ${w}x${h} inline: Join private game stays put with 0, 1, 2, 12 games (the list scrolls inside), signed out and in`, async ({
       browser,
     }) => {
-      for (const sk of [false, true]) {
-        const { page, lobby } = await fakeHub(browser, { width: w, height: h, games: 0, sk });
-        const join = page.locator('.duo-join');
-        const at: number[] = [];
-        for (const n of [0, 1, 2, 12, 1, 0]) {
-          lobby.send(GAMES(n));
-          await expect(page.locator('.duo-public-inline .duo-public-row')).toHaveCount(n);
-          await page.waitForTimeout(100);
-          at.push((await join.boundingBox())!.y);
-          expect(await pageScroll(page), `${w}x${h} ${n} games`).toBe(0);
+      const setups = [
+        { account: 'out', direct: false },
+        { account: 'in', direct: false },
+        { account: 'in', direct: true },
+      ] as const;
+      for (const { account, direct } of setups)
+        for (const sk of [false, true]) {
+          const { page, lobby } = await fakeHub(browser, {
+            width: w,
+            height: h,
+            games: 0,
+            sk,
+            account,
+            direct,
+          });
+          const join = page.locator('.duo-join');
+          const where = `${w}x${h} ${sk ? 'sk' : 'en'} signed ${account}${direct ? ' direct' : ''}`;
+          await expect(page.locator('.duo-public-status')).not.toBeEmpty();
+          await page.waitForTimeout(500);
+          const at: number[] = [(await join.boundingBox())!.y];
+          for (const n of [0, 1, 2, 12, 1, 0]) {
+            lobby.send(GAMES(n));
+            await expect(page.locator('.duo-public-inline .duo-public-row')).toHaveCount(n);
+            await page.waitForTimeout(150);
+            at.push((await join.boundingBox())!.y);
+            expect(await pageScroll(page), `${where} ${n} games`).toBe(0);
+          }
+          console.log(`[#3 ${where}] Join private game top: ${at.join(', ')}`);
+          const spread = Math.max(...at) - Math.min(...at);
+          expect(spread, `${where}: ${at.join(', ')}`).toBeLessThanOrEqual(0.5);
+          await page.context().close();
         }
-        console.log(`[#3 ${w}x${h} ${sk ? 'sk' : 'en'}] Join private game top: ${at.join(', ')}`);
-        expect(new Set(at.map((y) => Math.round(y))).size, at.join(', ')).toBe(1);
-        await page.context().close();
-      }
     });
 
   test('#3 #8b: a single deliberate click on a stable row starts the join at once (no retry)', async ({
@@ -736,6 +773,41 @@ test.describe('review fixes (rv-app)', () => {
     await expect.poll(() => joins.length, { timeout: 2000 }).toBe(1);
     expect(joins[0]).toContain(`code=${code}`);
     expect(joins[0]).toContain('from=list');
+  });
+
+  // QA L2 (SCRUM-432): in Firefox the scrolling list itself was an unnamed Tab stop before the
+  // first row once the rows overflow (5+ games at 390x844).
+  test('L2: with the list scrolling (5 and 12 games, 390x844) Tab from Public goes straight to the first row, and on through the rows (EN/SK)', async ({
+    browser,
+  }) => {
+    for (const sk of [false, true])
+      for (const n of [5, 12]) {
+        const { page } = await fakeHub(browser, { width: 390, height: 844, games: n, sk });
+        const rows = page.locator('.duo-public-inline .duo-public-row');
+        await expect(rows).toHaveCount(n);
+        const list = page.locator('.duo-public-inline .duo-public-rows');
+        expect(
+          await list.evaluate((e) => e.scrollHeight - e.clientHeight),
+          `${n} games scroll`,
+        ).toBeGreaterThan(0);
+        await page.locator('.duo-start-public').focus();
+        const focused = () =>
+          page.evaluate(() => {
+            const e = document.activeElement as HTMLElement | null;
+            return `${e?.tagName}.${e?.className}@${e?.dataset.code ?? ''}`;
+          });
+        await page.keyboard.press('Tab');
+        expect(await focused(), `${sk ? 'sk' : 'en'} ${n}: first Tab`).toBe(
+          `BUTTON.duo-public-row@${GAMES(n)[0].code}`,
+        );
+        await page.keyboard.press('Tab');
+        expect(await focused(), `${sk ? 'sk' : 'en'} ${n}: second Tab`).toBe(
+          `BUTTON.duo-public-row@${GAMES(n)[1].code}`,
+        );
+        // Out of the Tab order, still focusable by script (no scroll stop of its own).
+        await expect(list).toHaveAttribute('tabindex', '-1');
+        await page.context().close();
+      }
   });
 
   test('#4: Private and Public keep one row at 320 px (EN/SK) with 1.4em locks; Public has the open lock', async ({

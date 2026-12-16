@@ -115,12 +115,21 @@ export function useCompactList(areaRef: RefObject<HTMLElement | null>): boolean 
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
-    // The page's size (window, rotation, text size, bar height) and the hub's content.
+    // The page's size (window, rotation, text size, bar height) and the hub's content: every
+    // part of the hub, also its heading outside the panel, by border box (QA L1: in Firefox,
+    // signed in, the app bar's points arrived after the first measure and AppBar moved the
+    // heading down below the bar with padding (--bar-drop); nothing measured again, so the
+    // stale room stayed until the first games re-rendered the list and the hub re-centred by
+    // 8 px), and the app bar the heading must stay clear of.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
-    observer?.observe(document.documentElement);
-    if (document.body) observer?.observe(document.body);
-    const hub = areaRef.current?.closest('.pick-panel');
-    if (hub) observer?.observe(hub);
+    const watch = (el: Element | null | undefined) =>
+      el && observer?.observe(el, { box: 'border-box' });
+    watch(document.documentElement);
+    watch(document.body);
+    const hub = areaRef.current?.closest('.duo-hub');
+    for (const part of hub ? [...hub.children] : []) watch(part);
+    watch(areaRef.current?.closest('.pick-panel'));
+    watch(document.querySelector('.app-bar'));
     window.addEventListener('resize', later);
     window.addEventListener('orientationchange', later);
     return () => {

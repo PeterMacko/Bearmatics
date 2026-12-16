@@ -166,7 +166,9 @@ export function PublicGamesList({
   return (
     <div className="duo-public-list">
       {games.length > 0 && (
-        <ul className="duo-public-rows">
+        // QA L2: Firefox makes a scrolling box a Tab stop of its own (an unnamed one before the
+        // first row); -1 keeps it out of the Tab order, the rows stay reachable and scroll it.
+        <ul className="duo-public-rows" tabIndex={-1}>
           {games.map((game) => (
             <GameRow key={game.code} t={t} game={game} onTap={onTap} />
           ))}
