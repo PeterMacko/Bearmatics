@@ -41,6 +41,8 @@ describe('seat table', () => {
       expect(css).toContain(`--seat-${s}: ${SEATS_TABLE[s].hex};`);
       expect(SEATS_TABLE[s].token).toBe(`var(--seat-${s})`);
     }
+    // The device-relative You/Friend colours are gone.
+    expect(css).not.toMatch(/--duo-(you|friend)/);
   });
   test('every seat colour is at least 3:1 on the page and the paper', () => {
     for (const s of SEAT_NUMBERS) {

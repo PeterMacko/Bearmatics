@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { RoomSnapshot } from '../../shared/roomsProtocol';
+import type { RoomEvent, RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
@@ -80,12 +80,17 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number, set: string, isPublic: boolean) =>
-        fake.calls.push(`create ${size} ${set}${isPublic ? ' public' : ''}`),
-      join: (code: string, o?: { listed?: boolean }) =>
-        fake.calls.push(`join ${code}${o?.listed ? ' listed' : ''}`),
+      create: (size: number, set: string, isPublic: boolean, look: unknown) =>
+        fake.calls.push(
+          `create ${size} ${set}${isPublic ? ' public' : ''}${look ? ` look ${JSON.stringify(look)}` : ''}`,
+        ),
+      join: (code: string, o?: { listed?: boolean; look?: unknown }) =>
+        fake.calls.push(
+          `join ${code}${o?.listed ? ' listed' : ''}${o?.look ? ` look ${JSON.stringify(o.look)}` : ''}`,
+        ),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
       playAgain: log('again'),
+      start: log('start'),
       leave: log('leave'),
       close: log('close'),
       ping: () => {},
@@ -102,24 +107,63 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
-const snap = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
-  code: '3061',
-  size: 6,
-  set: 'classic',
-  phase: 'playing',
-  you: 1,
-  board: Array.from({ length: 12 }, () => null),
-  open: [],
-  closing: false,
-  turn: 1,
-  scores: [0, 0],
-  again: [false, false],
-  result: null,
-  friend: 'here',
-  ...o,
-});
-const send = (s: RoomSnapshot, ev?: Extract<RoomClientEvent, { type: 'state' }>['ev']) =>
-  act(() => client().emit(ev ? { type: 'state', state: s, ev } : { type: 'state', state: s }));
+/**
+ * A v5 snapshot written the 2-player way (SCRUM-434): `scores`, `again` and `friend` build the
+ * two seats (seat 1 and seat 2); `result.winner` builds the result's pairs from the scores;
+ * `seats` overrides them (3-4 players).
+ */
+type Legacy = Omit<Partial<RoomSnapshot>, 'result'> & {
+  scores?: readonly [number, number];
+  again?: readonly [boolean, boolean];
+  friend?: 'none' | 'here' | 'away' | 'left';
+  result?: null | { winner: Seat | null } | RoomSnapshot['result'];
+};
+const snap = (o: Legacy = {}): RoomSnapshot => {
+  const { scores = [0, 0], again, friend = 'here', result = null, ...rest } = o;
+  const phase = rest.phase ?? 'playing';
+  const ready = (i: 0 | 1) => (again ? again[i] : phase !== 'ended');
+  const seat = (n: 1 | 2): SeatView => ({
+    seat: n,
+    look: null,
+    presence: n === (rest.you ?? 1) ? 'here' : friend === 'none' ? 'here' : friend,
+    pairs: phase === 'waiting' ? 0 : scores[n - 1],
+    ready: ready((n - 1) as 0 | 1),
+  });
+  const seats =
+    friend === 'none' ? [seat((rest.you ?? 1) as 1 | 2)] : ([seat(1), seat(2)] as SeatView[]);
+  const res =
+    result && 'winner' in result
+      ? {
+          pairs: [
+            { seat: 1 as Seat, pairs: scores[0] },
+            { seat: 2 as Seat, pairs: scores[1] },
+          ],
+        }
+      : result;
+  return {
+    code: '3061',
+    size: 6,
+    set: 'classic',
+    phase,
+    you: 1,
+    seats,
+    board: Array.from({ length: 12 }, () => null),
+    open: [],
+    closing: false,
+    turn: 1,
+    result: res,
+    ...rest,
+  };
+};
+type Ev = { k: string; [key: string]: unknown };
+const send = (s: RoomSnapshot, ev?: Ev) =>
+  act(() =>
+    client().emit(
+      ev ? { type: 'state', state: s, ev: ev as RoomEvent } : { type: 'state', state: s },
+    ),
+  );
+/** The others left (v5: a closed snapshot). */
+const othersLeft = (o: Legacy = {}) => send(snap({ ...o, phase: 'closed', friend: 'left' }));
 
 let now = 1000;
 const wait = (ms: number) => {
@@ -247,17 +291,23 @@ describe('menu and Start (AC 1, 2)', () => {
     click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
-    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    send(snap({ phase: 'waiting', size: 10, board: [], friend: 'none' }));
     expect(screen.getByRole('list', { name: /^Game code/ })).toHaveAccessibleName(
       'Game code: 3, frog; 0, cat; 6, rabbit; 1, dog',
     );
-    expect(screen.getAllByRole('listitem').map((t) => t.textContent)).toEqual([
-      '33, frog',
-      '00, cat',
-      '66, rabbit',
-      '11, dog',
-    ]);
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for friends to join…');
+    expect(
+      within(screen.getByRole('list', { name: /^Game code/ }))
+        .getAllByRole('listitem')
+        .map((t) => t.textContent),
+    ).toEqual(['33, frog', '00, cat', '66, rabbit', '11, dog']);
+    // SCRUM-434: the waiting room: my bear in seat 1, Start waits for a friend.
+    expect(
+      within(screen.getByRole('list', { name: 'Players' }))
+        .getAllByRole('img')
+        .map((p) => p.getAttribute('aria-label')),
+    ).toEqual(['You, red player', 'Free place', 'Free place', 'Free place']);
+    expect(button('Start')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Wait for at least one friend')).toBeInTheDocument();
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
     // Back leaves the waiting room (deleted on the server) and shows the hub again.
     click(screen.getByRole('button', { name: 'Back' }));
@@ -361,7 +411,7 @@ describe('messages (AC 6, 9)', () => {
     toHub();
     click(button('Private'));
     send(snap());
-    act(() => client().emit({ type: 'friend', status: 'left' }));
+    othersLeft();
     expect(heading()).toHaveTextContent('Everyone else left');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
     wait(700);
@@ -450,24 +500,26 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     board[5] = { p: 'apple', found: true, by: 2 };
     send(snap({ board, scores: [0, 1], turn: 2 }), { k: 'pair', seat: 2 });
     expect(cards()[0]).toHaveAccessibleName('apple, found by your friend');
-    expect(cards()[0]).toHaveAttribute('data-by', 'friend');
-    expect(cards()[0].querySelector('.duo-mark-friend')).not.toBeNull();
+    // SCRUM-434: the finder's seat (blue ▲ for seat 2), the same on every device.
+    expect(cards()[0]).toHaveAttribute('data-by', '2');
+    expect(cards()[0].querySelector('.duo-mark[data-shape="triangle"]')).not.toBeNull();
     expect(document.querySelector('.pexeso-message')).toHaveTextContent(
       'Your friend found a pair: apple.',
     );
-    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Friend: 1 pair');
+    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Blue player: 1 pair');
     expect(document.querySelector('.duo-score-you')).toHaveTextContent('You: 0 pairs');
   });
-  test('friend away: "Waiting for your friend…", cards inert', () => {
+  test('SCRUM-434: an away player does not hold the board (the server skips his turns)', () => {
     play();
     send(snap({ friend: 'away' }));
-    expect(document.querySelector('.duo-wait-banner')).toHaveTextContent(
-      'Waiting for your friend…',
-    );
-    expect(document.querySelector('.pexeso-message')).toHaveTextContent('Waiting for your friend…');
-    expect(cards()[3]).toHaveAttribute('aria-disabled', 'true');
+    expect(document.querySelector('.duo-wait-banner')).toBeNull();
+    expect(cards()[3]).not.toHaveAttribute('aria-disabled');
     click(cards()[3]);
-    expect(client().calls).toEqual(['create 6 classic']);
+    expect(client().calls).toEqual(['create 6 classic', 'flip 3']);
+    // This device's own connection down: the board waits ("Connecting again…").
+    client().status = 'reconnecting';
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    expect(document.querySelector('.duo-wait-banner')).toHaveTextContent('Connecting again…');
   });
   test('end: both counts, the draw message; Play again waits for the friend', () => {
     play();
@@ -476,34 +528,64 @@ describe('the game (AC 3, 4, 7, 11)', () => {
       k: 'end',
     });
     const summary = document.querySelector('.summary')!;
-    expect(summary).toHaveTextContent('You found 3, Friend found 3');
-    expect(summary).toHaveTextContent('Same number, you both win!');
+    expect(summary).toHaveTextContent('You: 3 pairs, Blue player: 3 pairs');
+    expect(summary).toHaveTextContent('Same number at the top: you win together!');
     wait(700);
     click(button('Play again'));
     expect(client().calls).toContain('again');
-    send(
-      snap({
-        phase: 'ended',
-        board: found,
-        scores: [3, 3],
-        result: { winner: null },
-        again: [true, false],
-      }),
-    );
-    expect(summary).toHaveTextContent('Waiting for your friend to press Play again');
-    expect(button('Play again')).toHaveAttribute('aria-disabled', 'true');
-    click(button('Play again'));
-    expect(client().calls.filter((c) => c === 'again')).toHaveLength(1);
-    // Both pressed: a new board.
-    send(snap({ turn: 2 }), { k: 'new-game' });
+    // SCRUM-434: the creator's Play again: the room waits again (same seats); the friend has not
+    // pressed yet: greyed "not back yet", Start waits.
+    const back = { phase: 'waiting', board: [], scores: [3, 3], result: { winner: null } } as const;
+    send(snap({ ...back, again: [true, false] }), { k: 'again', seat: 1 });
+    expect(heading()).toHaveTextContent('Your game code');
+    expect(screen.getByRole('img', { name: 'Blue player, not back yet' })).toBeInTheDocument();
+    expect(button('Start')).toHaveAttribute('aria-disabled', 'true');
+    send(snap({ ...back, again: [true, true] }), { k: 'again', seat: 2 });
+    expect(button('Start')).not.toHaveAttribute('aria-disabled');
+    wait(700);
+    click(button('Start'));
+    expect(client().calls.at(-1)).toBe('start');
+    // Started: a new board.
+    send(snap({ turn: 1 }), { k: 'start' });
     expect(cards()).toHaveLength(12);
     expect(heading()).toHaveFocus();
+  });
+  test('SCRUM-434: a joiner’s Play again before the creator: the waiting room, waiting for the creator', () => {
+    play({ you: 2 });
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    const end = {
+      you: 2,
+      phase: 'ended',
+      board: found,
+      scores: [4, 2],
+      result: { winner: 1 },
+    } as const;
+    send(snap(end), { k: 'end' });
+    expect(document.querySelector('.summary')).toBeInTheDocument();
+    // The creator pressed first: this device still shows its end screen until it presses.
+    send(snap({ ...end, phase: 'waiting', board: [], again: [true, false] }), {
+      k: 'again',
+      seat: 1,
+    });
+    expect(document.querySelector('.summary')).toBeInTheDocument();
+    wait(700);
+    click(button('Play again'));
+    expect(client().calls.at(-1)).toBe('again');
+    send(snap({ ...end, phase: 'waiting', board: [], again: [true, true] }), {
+      k: 'again',
+      seat: 2,
+    });
+    expect(heading()).toHaveTextContent('Your game code');
+    expect(screen.getByText('Waiting for the creator to start…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   });
   test('a win and a loss say both counts; Back on the end screen leaves the room', () => {
     play({ you: 2 });
     send(snap({ you: 2, phase: 'ended', scores: [2, 4], result: { winner: 2 } }), { k: 'end' });
-    expect(document.querySelector('.summary')).toHaveTextContent('You found 4, Friend found 2');
-    expect(document.querySelector('.summary')).toHaveTextContent('Well played, both of you!');
+    expect(document.querySelector('.summary')).toHaveTextContent(
+      'You: 4 pairs, Red player: 2 pairs',
+    );
+    expect(document.querySelector('.summary')).toHaveTextContent('Well played, everyone!');
     wait(700);
     // SCRUM-368 review: Back goes to the game list, so it says "Choose a game" (app bar too).
     expect(
@@ -773,7 +855,7 @@ describe('reload (AC 5)', () => {
     expect(client().calls).toEqual(['join 0042']);
     send(snap({ code: '0042', you: 2, turn: 2, scores: [1, 0] }));
     expect(cards()).toHaveLength(12);
-    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Friend: 1 pair');
+    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Red player: 1 pair');
     // The room is deleted meanwhile (both away 10 min): the game is over.
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
@@ -839,6 +921,80 @@ describe('points (AC 13)', () => {
     return calls;
   }
   test.each([
+    [
+      'top of 3 alone',
+      2,
+      [
+        { seat: 1, pairs: 2 },
+        { seat: 2, pairs: 5 },
+        { seat: 3, pairs: 3 },
+      ],
+      2,
+    ],
+    [
+      'shared top of 3',
+      3,
+      [
+        { seat: 1, pairs: 4 },
+        { seat: 2, pairs: 2 },
+        { seat: 3, pairs: 4 },
+      ],
+      2,
+    ],
+    [
+      'not top of 4',
+      4,
+      [
+        { seat: 1, pairs: 3 },
+        { seat: 2, pairs: 3 },
+        { seat: 3, pairs: 3 },
+        { seat: 4, pairs: 1 },
+      ],
+      1,
+    ],
+  ] as const)(
+    'SCRUM-434: %s → %s points (most pairs incl. ties 2, others 1)',
+    async (_, you, pairs, points) => {
+      vi.useRealTimers();
+      const calls = signedIn();
+      render(<App />);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible(),
+      );
+      fireEvent.click(button('Games with friends'), { detail: 0 });
+      fireEvent.click(button('Matching pairs'), { detail: 0 });
+      fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
+      fireEvent.click(button('Private'), { detail: 0 });
+      const seats = pairs.map(
+        (p) => ({ seat: p.seat, look: null, presence: 'here', pairs: 0, ready: true }) as const,
+      );
+      send(snap({ you, size: 10, seats, board: Array.from({ length: 20 }, () => null) }), {
+        k: 'start',
+      });
+      await waitFor(() =>
+        expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
+      );
+      send(
+        snap({
+          you,
+          size: 10,
+          phase: 'ended',
+          seats: seats.map((v) => ({ ...v, ready: false })),
+          result: { pairs },
+          board,
+        }),
+        { k: 'end' },
+      );
+      await waitFor(() =>
+        expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(1),
+      );
+      expect(calls.find((c) => c.path === '/api/progress/lessons/finish')!.body).toMatchObject({
+        kind: 'duo',
+        points,
+      });
+    },
+  );
+  test.each([
     ['win', 1, [6, 4], 1, 2],
     ['draw', 2, [5, 5], null, 2],
     ['loss', 2, [7, 3], 1, 1],
@@ -871,7 +1027,7 @@ describe('points (AC 13)', () => {
         k: 'again',
         seat: you === 1 ? 2 : 1,
       });
-      act(() => client().emit({ type: 'friend', status: 'left' }));
+      othersLeft();
       await act(() => new Promise((r) => setTimeout(r, 50)));
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1);
       expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(1);
@@ -896,7 +1052,7 @@ describe('points (AC 13)', () => {
   }
   test('a game left mid-way saves no points: the friend leaves', async () => {
     const calls = await started();
-    act(() => client().emit({ type: 'friend', status: 'left' }));
+    othersLeft();
     expect(heading()).toHaveTextContent('Everyone else left');
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(calls.filter((c) => c.path === '/api/progress/lessons/finish')).toHaveLength(0);
@@ -941,7 +1097,7 @@ describe('code review fixes (SCRUM-373)', () => {
     send(snap(o), { k: 'joined' });
     wait(700);
   };
-  const ended = (o: Partial<RoomSnapshot> = {}) => {
+  const ended = (o: Legacy = {}) => {
     const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
     send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 }, ...o }), {
       k: 'end',
@@ -955,7 +1111,7 @@ describe('code review fixes (SCRUM-373)', () => {
   test('A1: the friend leaves while the leave question is open: it closes, the message stays', () => {
     play();
     askLeave();
-    act(() => client().emit({ type: 'friend', status: 'left' }));
+    othersLeft();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(heading()).toHaveTextContent('Everyone else left');
     expect(heading()).toHaveFocus();
@@ -969,7 +1125,7 @@ describe('code review fixes (SCRUM-373)', () => {
     ended({ turn: 2, scores: [2, 4], result: { winner: 2 } });
     expect(screen.queryByRole('dialog')).toBeNull();
     const summary = document.querySelector<HTMLElement>('.summary')!;
-    expect(summary).toHaveTextContent('You found 2, Friend found 4');
+    expect(summary).toHaveTextContent('You: 2 pairs, Blue player: 4 pairs');
     expect(heading()).toHaveTextContent('Look how far you’ve come!');
     expect(heading()).toHaveFocus();
     // A later Back is a plain Back again (no follow-up left over from the closed question).
@@ -985,11 +1141,11 @@ describe('code review fixes (SCRUM-373)', () => {
       play();
       ended();
       const summary = document.querySelector<HTMLElement>('.summary')!;
-      if (how === 'friend-left') act(() => client().emit({ type: 'friend', status: 'left' }));
+      if (how === 'friend-left') othersLeft();
       else send(snap({ phase: 'closed', scores: [4, 2], result: { winner: 1 } }));
       expect(document.querySelector('.summary')).toBe(summary);
-      expect(summary).toHaveTextContent('You found 4, Friend found 2');
-      expect(summary).toHaveTextContent('Well played, both of you!');
+      expect(summary).toHaveTextContent('You: 4 pairs, Blue player: 2 pairs');
+      expect(summary).toHaveTextContent('Well played, everyone!');
       const note = summary.querySelector('.duo-again-wait')!;
       expect(note).toHaveTextContent('Everyone else left');
       const again = button('Play again');
@@ -1011,7 +1167,7 @@ describe('code review fixes (SCRUM-373)', () => {
     click(button('Súkromná'));
     send(snap(), { k: 'joined' });
     ended();
-    act(() => client().emit({ type: 'friend', status: 'left' }));
+    othersLeft();
     expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Ostatní odišli');
   });
 
@@ -1210,7 +1366,12 @@ describe('code review fixes (SCRUM-373)', () => {
 describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join)', () => {
   const live = () => h.lobbies.filter((l) => !l.closed);
   const lobby = () => h.lobbies[h.lobbies.length - 1];
-  const G = (code: string, size: 6 | 10 | 15 = 10) => ({ code, size, set: 'classic' as const });
+  const G = (code: string, size: 6 | 10 | 15 = 10) => ({
+    code,
+    size,
+    set: 'classic' as const,
+    players: 1 as const,
+  });
   const row = (code: string) =>
     document.querySelector<HTMLButtonElement>(`.duo-public-row[data-code="${code}"]`)!;
 
@@ -1346,7 +1507,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     act(() => lobby().set({ status: 'open', games: [G('3701', 15)] }));
     expect(
       screen.getByRole('button', {
-        name: 'Pripojiť sa k hre 3 žaba, 7 sova, 0 mačka, 1 pes. 15 obrázkov, klasické karty',
+        name: 'Pripojiť sa k hre 3 žaba, 7 sova, 0 mačka, 1 pes. 15 obrázkov, klasické karty, 1 zo 4 hráčov',
       }),
     ).toBeInTheDocument();
     expect(document.querySelector('.duo-public-status')).toHaveTextContent('Čaká 1 hra');
@@ -1410,5 +1571,230 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     click(row('3701'));
     expect(client().calls).toEqual(['join 3701 listed']);
     expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+  });
+});
+
+describe('SCRUM-434: 2-4 players on protocol v5', () => {
+  const seats = (n: number, o: Partial<SeatView> = {}): SeatView[] =>
+    ([1, 2, 3, 4] as const).slice(0, n).map((seat) => ({
+      seat,
+      look: null,
+      presence: 'here',
+      pairs: 0,
+      ready: true,
+      ...o,
+    }));
+  const waiting = (n: number, o: Legacy = {}) =>
+    snap({ phase: 'waiting', board: [], seats: seats(n), ...o });
+  const places = () =>
+    within(screen.getByRole('list', { name: /^(Players|Hráči)$/ }))
+      .getAllByRole('img')
+      .map((p) => p.getAttribute('aria-label'));
+
+  test('the creator: my bear in seat 1, joins appear in seat order and are announced; Start with 2-4', () => {
+    toHub();
+    click(button('Private'));
+    send(waiting(1));
+    expect(places()).toEqual(['You, red player', 'Free place', 'Free place', 'Free place']);
+    expect(button('Start')).toHaveAttribute('aria-disabled', 'true');
+    send(waiting(2), { k: 'joined', seat: 2 });
+    expect(places()).toEqual(['You, red player', 'Blue player', 'Free place', 'Free place']);
+    expect(document.querySelector('.duo-seat-news')).toHaveTextContent('Blue player joined');
+    send(waiting(4), { k: 'joined', seat: 4 });
+    expect(places()).toEqual(['You, red player', 'Blue player', 'Yellow player', 'Green player']);
+    wait(700);
+    click(button('Start'));
+    expect(client().calls).toEqual(['create 6 classic', 'start']);
+    send(snap({ seats: seats(4) }), { k: 'start' });
+    expect(cards()).toHaveLength(12);
+    // Scores of all 4 seats in seat order, each with its shape.
+    expect(
+      [...document.querySelectorAll('.duo-score .duo-mark')].map((m) =>
+        m.getAttribute('data-shape'),
+      ),
+    ).toEqual(['circle', 'triangle', 'square', 'star']);
+  });
+  test('a joiner (keypad) lands in the waiting room, not the game; waits for the creator', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    expect(client().calls).toEqual(['join 3061']);
+    send(waiting(3, { you: 3 }), { k: 'joined', seat: 3 });
+    expect(heading()).toHaveTextContent('Your game code');
+    expect(places()).toEqual(['Red player', 'Blue player', 'You, yellow player', 'Free place']);
+    expect(screen.getByText('Waiting for the creator to start…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    // My own join is not announced.
+    expect(document.querySelector('.duo-seat-news')).toHaveTextContent('');
+    send(snap({ you: 3, seats: seats(3) }), { k: 'start' });
+    expect(cards()).toHaveLength(12);
+  });
+  test('signed in: create and join send the account’s bear look; a guest sends none', async () => {
+    vi.useRealTimers();
+    const look = { fur: 2, background: 3, head: 1, neck: 2, eyes: 1 };
+    fakeServer(({ path }) =>
+      path === '/api/me'
+        ? reply({
+            account: {
+              kind: 'password',
+              username: 'kid',
+              nickname: 'Kid',
+              look,
+              email: null,
+              leaderboard: true,
+            },
+          })
+        : path === '/api/progress'
+          ? reply({ points: 0 })
+          : reply({ error: 'not_found' }, 404),
+    );
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
+    fireEvent.click(button('Games with friends'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
+    expect(client().calls).toEqual([`create 6 classic look ${JSON.stringify(look)}`]);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }), { detail: 0 });
+    fireEvent.click(button('Join private game'), { detail: 0 });
+    for (const d of ['1', '2', '3', '4']) fireEvent.keyDown(window, { key: d });
+    expect(client().calls).toEqual([`join 1234 look ${JSON.stringify(look)}`]);
+  });
+  test('a guest: no look; the plain bear', () => {
+    toHub();
+    click(button('Private'));
+    expect(client().calls).toEqual(['create 6 classic']);
+    send(waiting(1));
+    expect(document.querySelector('.seat-place .bear-icon')?.getAttribute('data-look')).toBe(
+      '0.0.0.0.0',
+    );
+  });
+  test('a seat’s look is drawn (the same picture on every device)', () => {
+    toHub();
+    click(button('Private'));
+    const look = { fur: 5, background: 1, head: 3, neck: 0, eyes: 2 };
+    send(waiting(2, { seats: [seats(1)[0], { ...seats(2)[1], look }] }));
+    expect(
+      [...document.querySelectorAll('.seat-place .bear-icon')].map((b) =>
+        b.getAttribute('data-look'),
+      ),
+    ).toEqual(['0.0.0.0.0', '5.1.3.0.2']);
+  });
+  test('Back in the waiting room leaves it (the creator’s leave cancels it on the server)', () => {
+    toHub();
+    click(button('Private'));
+    send(waiting(3));
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(client().calls).toEqual(['create 6 classic', 'leave']);
+    expect(heading()).toHaveTextContent('Play with friends');
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+  });
+  test.each([
+    ['en', 'The game was cancelled', 'Back to menu', 'Play with friends'],
+    ['sk', 'Hra bola zrušená', 'Späť do menu', 'Hraj s kamarátmi'],
+  ] as const)(
+    '%s: the creator left the waiting room: "cancelled", Back to menu shows the hub',
+    (lang, title, back, hub) => {
+      toHub(6, lang);
+      click(button(lang === 'sk' ? 'Pripojiť sa k súkromnej hre' : 'Join private game'));
+      wait(700);
+      for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+      send(waiting(2, { you: 2 }));
+      act(() => client().emit({ type: 'ended', reason: 'cancelled' }));
+      expect(heading()).toHaveTextContent(title);
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      wait(700);
+      click(button(back));
+      expect(heading()).toHaveTextContent(hub);
+    },
+  );
+  test('cancelled while this end screen shows: the result stays, Play again unavailable', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(snap({ you: 2, seats: seats(2) }), { k: 'start' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    send(
+      snap({
+        you: 2,
+        phase: 'ended',
+        board: found,
+        seats: seats(2, { ready: false }),
+        result: {
+          pairs: [
+            { seat: 1, pairs: 4 },
+            { seat: 2, pairs: 2 },
+          ],
+        },
+      }),
+      { k: 'end' },
+    );
+    act(() => client().emit({ type: 'ended', reason: 'cancelled' }));
+    const summary = document.querySelector<HTMLElement>('.summary')!;
+    expect(summary).toHaveTextContent('The game was cancelled');
+    expect(button('Play again')).toHaveAttribute('aria-disabled', 'true');
+  });
+  test('full (5th device or after Start): the size-neutral text', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    act(() => client().emit({ type: 'ended', reason: 'full' }));
+    expect(heading()).toHaveTextContent('This game is already full');
+    expect(screen.getByText('All places are taken or the game has started.')).toBeInTheDocument();
+  });
+  test.each([
+    ['waiting', { phase: 'waiting', board: [] }, 'room'],
+    ['playing', {}, 'board'],
+    ['ended, not pressed yet', { phase: 'ended', again: [false, false] }, 'end'],
+    ['ended, pressed', { phase: 'ended', again: [false, true] }, 'room'],
+    [
+      'waiting after the creator pressed, I did not',
+      { phase: 'waiting', board: [], again: [true, false] },
+      'end',
+    ],
+  ] as const)('a reload lands on the right screen: %s', (_, o, where) => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '0042');
+    render(<App />);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    const ended = 'again' in o;
+    send(
+      snap({
+        code: '0042',
+        you: 2,
+        scores: [4, 2],
+        ...(ended && { board: found, result: { winner: 1 } }),
+        ...o,
+      }),
+    );
+    if (where === 'room') expect(heading()).toHaveTextContent('Your game code');
+    if (where === 'board') expect(cards()).toHaveLength(12);
+    if (where === 'end') expect(document.querySelector('.summary')).toBeInTheDocument();
+  });
+  test('Everyone else left (closed) during a game', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ seats: seats(3) }), { k: 'start' });
+    send(snap({ phase: 'closed', seats: seats(3, { presence: 'left' }) }));
+    expect(heading()).toHaveTextContent('Everyone else left');
+  });
+  test('StrictMode: one room connection per create; none left after Back', () => {
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    click(button('Games with friends'));
+    wait(700);
+    click(button('Matching pairs'));
+    wait(700);
+    click(button('Private'));
+    send(waiting(1));
+    const open = h.clients.filter((c) => c.listeners.size > 0);
+    expect(open).toHaveLength(1);
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(h.clients.filter((c) => c.listeners.size > 0)).toHaveLength(0);
   });
 });

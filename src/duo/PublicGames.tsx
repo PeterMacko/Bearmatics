@@ -32,11 +32,9 @@ const form = (n: number) => (n === 1 ? 0 : n >= 2 && n <= 4 ? 1 : 2);
 const spokenDigits = (t: Copy, code: string) =>
   [...code].map((c) => `${c} ${t.duo.names[CODE_PICTURES[Number(c)]]}`).join(', ');
 
-/** SCRUM-434: the players in a listed game (1-3; none from an older lobby message). */
-export const playersOf = (game: LobbyGame): number | null => {
-  const n = (game as { players?: unknown }).players;
-  return n === 1 || n === 2 || n === 3 ? n : null;
-};
+/** SCRUM-434: the players in a listed game (1-3; the lobby client checks it). */
+const playersOf = (game: LobbyGame): number | null =>
+  game.players >= 1 && game.players <= 3 ? game.players : null;
 
 /**
  * A row's spoken name: "Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards, 2 of

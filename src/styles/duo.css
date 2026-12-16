@@ -10,14 +10,23 @@
   --seat-3: #a77a00;
   --seat-4: #2a7d3c;
 }
-.duo-screen {
-  --duo-you: #e4572e;
-  --duo-friend: #2f86d6;
+/* A seat's colour as `--seat` on whatever carries `data-seat` / `data-by` (frames, scores,
+   found cards). */
+.duo-score[data-seat='1'],
+.pexeso-card[data-by='1'] {
+  --seat: var(--seat-1);
 }
-.duo-practice,
-.summary {
-  --duo-you: #e4572e;
-  --duo-friend: #2f86d6;
+.duo-score[data-seat='2'],
+.pexeso-card[data-by='2'] {
+  --seat: var(--seat-2);
+}
+.duo-score[data-seat='3'],
+.pexeso-card[data-by='3'] {
+  --seat: var(--seat-3);
+}
+.duo-score[data-seat='4'],
+.pexeso-card[data-by='4'] {
+  --seat: var(--seat-4);
 }
 
 /* SCRUM-368 "Games for two": the game list is the panel's one column of course-like cards (not
@@ -169,12 +178,6 @@
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
-.duo-mark-you {
-  fill: var(--duo-you);
-}
-.duo-mark-friend {
-  fill: var(--duo-friend);
-}
 .duo-score {
   display: inline-flex;
   align-items: center;
@@ -193,11 +196,8 @@
 .duo-score-friend {
   color: #1d5a94;
 }
-.duo-score-you[data-turn] {
-  border-color: var(--duo-you);
-}
-.duo-score-friend[data-turn] {
-  border-color: var(--duo-friend);
+.duo-score[data-turn] {
+  border-color: var(--seat);
 }
 .duo-turn {
   font-weight: 800;
@@ -236,13 +236,9 @@
 .duo-practice .pexeso-board[data-waiting] .pexeso-card {
   cursor: default;
 }
-.duo-practice .pexeso-card[data-by='you'] {
-  border-color: var(--duo-you);
-  background: #fdebe4;
-}
-.duo-practice .pexeso-card[data-by='friend'] {
-  border-color: var(--duo-friend);
-  background: #e6f1fb;
+.duo-practice .pexeso-card[data-by] {
+  border-color: var(--seat);
+  background: color-mix(in srgb, var(--seat) 12%, #ffffff);
 }
 .duo-practice .pexeso-card > .duo-mark {
   position: absolute;

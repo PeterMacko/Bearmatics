@@ -8,7 +8,8 @@ import BearIcon from '../account/BearIcon';
 import type { Copy } from '../i18n';
 import { SEATS_TABLE, seatName, type SeatNumber } from './seats';
 
-export type SeatPresence = 'here' | 'away' | 'left';
+export type { SeatPresence } from '../../shared/roomsProtocol';
+import type { SeatPresence } from '../../shared/roomsProtocol';
 
 /** The seat's shape (● ▲ ■ ★) in its colour, drawn (not an emoji: the same everywhere). */
 export function SeatShapeIcon({ seat, className }: { seat: SeatNumber; className?: string }) {

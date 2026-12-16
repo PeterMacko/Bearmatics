@@ -9,22 +9,16 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import type { BearLook } from '../../shared/bearLook';
+import type { SeatView } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
 import { ignoreSettlingTap, tooSoonAfter, useAppearedAt } from '../tapGuard';
-import SeatBear, { type SeatPresence } from './SeatBear';
+import SeatBear from './SeatBear';
 import { SEAT_NUMBERS, seatName, type SeatNumber } from './seats';
 
 /** A taken seat as the room shows it (the rooms protocol's SeatView). */
-export type WaitingSeat = Readonly<{
-  seat: SeatNumber;
-  look: BearLook | null;
-  presence: SeatPresence;
-  pairs: number;
-  ready: boolean;
-}>;
+export type WaitingSeat = SeatView;
 
 /** Start works with at least 2 seats that are ready and here (the server's rule, shown). */
 export const canStart = (seats: readonly WaitingSeat[]) =>

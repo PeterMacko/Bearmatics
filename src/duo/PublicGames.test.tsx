@@ -44,6 +44,7 @@ const G = (code: string, size: 6 | 10 | 15 = 10, set: LobbyGame['set'] = 'classi
   code,
   size,
   set,
+  players: 1,
 });
 const open = (...games: LobbyGame[]): LobbyView => ({ status: 'open', games });
 
@@ -56,6 +57,9 @@ function props(lang: 'en' | 'sk', over: Over = {}) {
     size: 6 as const,
     cardSet: 'classic' as const,
     code: null,
+    seats: null,
+    you: null,
+    onStart: vi.fn(),
     signedIn: false,
     headingRef: createRef<HTMLHeadingElement>(),
     keysActive: true,
@@ -190,10 +194,10 @@ describe('hub order and names (AC 1)', () => {
 describe('public games list (AC 3, 9, 11)', () => {
   test('row names: the 4 code pictures, the size and the cards (EN/SK, Slovak plural)', () => {
     expect(gameName(copy.en, G('3701', 10))).toBe(
-      'Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards',
+      'Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards, 1 of 4 players',
     );
     expect(gameName(copy.sk, G('3701', 10))).toBe(
-      'Pripojiť sa k hre 3 žaba, 7 sova, 0 mačka, 1 pes. 10 obrázkov, klasické karty',
+      'Pripojiť sa k hre 3 žaba, 7 sova, 0 mačka, 1 pes. 10 obrázkov, klasické karty, 1 zo 4 hráčov',
     );
     expect(gameName(copy.sk, G('0000', 6))).toContain('. 6 obrázkov,');
     expect(gameName(copy.sk, G('0000', 15))).toContain('. 15 obrázkov,');
@@ -455,7 +459,9 @@ describe('SCRUM-434: the player count in a row', () => {
   ] as const)('%s %i players: the spoken name ends with the count', (lang, n, end) => {
     const name = gameName(copy[lang], withPlayers('3701', n));
     expect(name.endsWith(end)).toBe(true);
-    expect(name.startsWith(gameName(copy[lang], G('3701')))).toBe(true);
+    expect(name.startsWith(lang === 'en' ? 'Join game 3 frog' : 'Pripojiť sa k hre 3 žaba')).toBe(
+      true,
+    );
   });
   test('the row shows a small bear and "2/4" (hidden: the name says it)', () => {
     hub('en', { lobby: open(withPlayers('3701', 2)) });
@@ -465,9 +471,5 @@ describe('SCRUM-434: the player count in a row', () => {
     expect(count.getAttribute('aria-hidden')).toBe('true');
     expect(count.querySelector('.bear-icon')).toBeTruthy();
     expect(row.getAttribute('aria-label')).toContain(', 2 of 4 players');
-  });
-  test('a game without a count (older lobby message): no count shown', () => {
-    hub('en', { lobby: open(G('3701')) });
-    expect(rows()[0].querySelector('.duo-public-players')).toBeNull();
   });
 });

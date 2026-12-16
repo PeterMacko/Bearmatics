@@ -7,20 +7,16 @@ import type { PexesoPicture } from '../logic/pexeso';
 import usePexesoFit from '../logic/usePexesoFit';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
+import { SeatShapeIcon } from './SeatBear';
+import { seatName } from './seats';
 import type { DuoNews } from './useDuoState';
 
-/** The player's mark: You = coral circle, Friend = sky-blue triangle (shape AND colour). */
-export function DuoMark({ mine }: { mine: boolean }) {
-  return (
-    <svg
-      className={`duo-mark ${mine ? 'duo-mark-you' : 'duo-mark-friend'}`}
-      viewBox="0 0 20 20"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {mine ? <circle cx="10" cy="10" r="7.5" /> : <path d="M10 2.5l8 14.5H2z" />}
-    </svg>
-  );
+/**
+ * A player's mark: the seat's colour AND shape (SCRUM-434: the same on every device; red ●,
+ * blue ▲, yellow ■, green ★), on the scores and on the found pairs.
+ */
+export function DuoMark({ seat }: { seat: Seat }) {
+  return <SeatShapeIcon seat={seat} className="duo-mark" />;
 }
 
 const pictureName = (t: Copy, p: string) => t.pexeso.names[p as PexesoPicture] ?? p;
@@ -44,8 +40,7 @@ export function newsText(t: Copy, room: RoomSnapshot, news: DuoNews | null): str
     return fill(mine(ev.seat) ? d.pairYou : d.pairFriend, { name: pictureName(t, news.picture) });
   if (ev.k === 'miss') return mine(ev.seat) ? d.missYou : d.missFriend;
   if (ev.k === 'turn') return mine(ev.seat) ? d.yourTurn : d.friendTurn;
-  if (ev.k === 'joined' || ev.k === 'new-game')
-    return room.turn === room.you ? d.yourTurn : d.friendTurn;
+  if (ev.k === 'start') return room.turn === room.you ? d.yourTurn : d.friendTurn;
   return '';
 }
 
@@ -74,10 +69,11 @@ export default function DuoGameView({
   const d = t.duo;
   const shownAt = useAppearedAt({ layout: true });
   const lastTap = useRef(-Infinity);
-  const waiting = room.friend === 'away' ? d.friendAway : conn !== 'open' ? d.reconnecting : null;
+  // SCRUM-434 (minimal; SCRUM-439 redoes the game screen): away players are skipped by the
+  // server, so only this device's own connection holds the board.
+  const waiting = conn !== 'open' ? d.reconnecting : null;
   const myTurn = room.phase === 'playing' && room.turn === room.you && !room.closing && !waiting;
   const sectionRef = usePexesoFit(room.size, t, myTurn, !!waiting);
-  const friend: Seat = room.you === 1 ? 2 : 1;
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {
     const now = performance.now();
     const tooSoon =
@@ -87,19 +83,18 @@ export default function DuoGameView({
     lastTap.current = now;
     onFlip(index);
   };
-  const score = (seat: Seat) => {
+  const score = (seat: Seat, n: number) => {
     const mine = seat === room.you;
-    const who = mine ? d.you : d.friend;
-    const n = room.scores[seat - 1];
+    const who = mine ? d.you : seatName(d.seatNames, seat, true);
     return (
       <span
+        key={seat}
         className={`duo-score ${mine ? 'duo-score-you' : 'duo-score-friend'}`}
+        data-seat={seat}
         data-turn={(room.phase === 'playing' && room.turn === seat) || undefined}
       >
-        <DuoMark mine={mine} />
-        <span aria-hidden="true">
-          {who} {n}
-        </span>
+        <DuoMark seat={seat} />
+        <span aria-hidden="true">{mine ? `${who} ${n}` : n}</span>
         <span className="sr-only">
           {fill(d.scoreLabel, { who, pairs: pointsText(d.pairUnits, n) })}
         </span>
@@ -117,8 +112,7 @@ export default function DuoGameView({
       {/* No level pill: the 2-player game is not a Logic level (SCRUM-368 review). */}
       <PracticeHeader t={t}>
         <div className="exercise-position pexeso-status duo-status">
-          {score(room.you)}
-          {score(friend)}
+          {room.seats.map((v) => score(v.seat, v.pairs))}
           <span className="duo-turn" data-mine={room.turn === room.you || undefined}>
             {room.turn === room.you ? d.yourTurn : d.friendTurn}
           </span>
@@ -149,7 +143,7 @@ export default function DuoGameView({
                 type="button"
                 className="pexeso-card"
                 data-state={found ? 'found' : card ? 'open' : 'down'}
-                data-by={by === null ? undefined : by === room.you ? 'you' : 'friend'}
+                data-by={by ?? undefined}
                 aria-label={cardName(t, room, index)}
                 aria-disabled={!myTurn || !!card || undefined}
                 onClick={(event) => tap(event, index)}
@@ -171,7 +165,7 @@ export default function DuoGameView({
                     <PexesoBack set={room.set} />
                   )}
                 </span>
-                {by !== null && <DuoMark mine={by === room.you} />}
+                {by !== null && <DuoMark seat={by} />}
               </button>
             );
           })}

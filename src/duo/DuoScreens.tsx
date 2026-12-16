@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MouseEvent, type RefObject } from 'react';
-import { ROOM_SIZES, type RoomSize } from '../../shared/roomsProtocol';
+import { ROOM_SIZES, type RoomSize, type Seat, type SeatView } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
@@ -13,6 +13,7 @@ import { PublicGamesArea } from './PublicGames';
 import { useCompactList } from './useCompactList';
 import { usePublicGames } from './usePublicGames';
 import type { DuoMessage, DuoScreen } from './useDuoState';
+import WaitingRoom from './WaitingRoom';
 
 /**
  * The repeat click of a double tap and a tap in the first 600 ms after the screen changed are
@@ -105,6 +106,11 @@ type Props = {
   /** SCRUM-391: the hub's Cards choice (sent with Start). */
   cardSet: PexesoSet;
   code: string | null;
+  /** SCRUM-434: the room's taken seats and this device's seat (null until the room answers). */
+  seats: readonly SeatView[] | null;
+  you: Seat | null;
+  /** SCRUM-434: the creator's Start in the waiting room. */
+  onStart: () => void;
   signedIn: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** Hardware keys type the code (false while a window, e.g. Settings, is open over it). */
@@ -256,29 +262,28 @@ export default function DuoScreens(props: Props) {
         </div>
       </section>
     );
-  if (screen.kind === 'code' || screen.kind === 'rejoin')
+  if (screen.kind === 'code')
+    return (
+      <WaitingRoom
+        t={t}
+        code={props.code}
+        tiles={(code) => (
+          <CodeTiles t={t} code={code} label={fill(d.codeLabel, { code: spokenCode(t, code) })} />
+        )}
+        publicGame={props.publicGame}
+        seats={props.seats}
+        you={props.you}
+        shownAt={key}
+        headingRef={headingRef}
+        onStart={props.onStart}
+      />
+    );
+  if (screen.kind === 'rejoin')
     return (
       <section className="selection pick-screen duo-screen duo-code">
-        <MenuHeading
-          eyebrow={d.eyebrow}
-          title={screen.kind === 'rejoin' ? d.reconnecting : d.codeTitle}
-          intro={screen.kind === 'rejoin' ? undefined : d.codeIntro}
-          headingRef={headingRef}
-        />
+        <MenuHeading eyebrow={d.eyebrow} title={d.reconnecting} headingRef={headingRef} />
         <div className="pick-panel">
-          {screen.kind === 'code' && props.code && (
-            <CodeTiles
-              t={t}
-              code={props.code}
-              label={fill(d.codeLabel, { code: spokenCode(t, props.code) })}
-            />
-          )}
-          {screen.kind === 'code' && props.publicGame && (
-            <p className="duo-public-line">{d.codePublic}</p>
-          )}
-          <p className="duo-wait-line" role="status" aria-live="polite">
-            {screen.kind === 'rejoin' ? '' : props.code ? d.waitingFriend : d.codeWaiting}
-          </p>
+          <p className="duo-wait-line" role="status" aria-live="polite" />
         </div>
       </section>
     );
@@ -416,7 +421,13 @@ const MESSAGES: Record<
   DuoMessage,
   {
     title:
-      'noGameTitle' | 'fullTitle' | 'slowTitle' | 'leftTitle' | 'offlineTitle' | 'expiredTitle';
+      | 'noGameTitle'
+      | 'fullTitle'
+      | 'slowTitle'
+      | 'leftTitle'
+      | 'offlineTitle'
+      | 'expiredTitle'
+      | 'cancelledTitle';
     text:
       | 'noGameText'
       | 'fullText'
@@ -424,7 +435,8 @@ const MESSAGES: Record<
       | 'busyText'
       | 'leftText'
       | 'offlineText'
-      | 'expiredText';
+      | 'expiredText'
+      | 'cancelledText';
   }
 > = {
   'no-game': { title: 'noGameTitle', text: 'noGameText' },
@@ -434,10 +446,12 @@ const MESSAGES: Record<
   left: { title: 'leftTitle', text: 'leftText' },
   offline: { title: 'offlineTitle', text: 'offlineText' },
   expired: { title: 'expiredTitle', text: 'expiredText' },
+  cancelled: { title: 'cancelledTitle', text: 'cancelledText' },
 };
 
 /**
- * Wrong/expired code, full, slow down, friend left, can't connect, the starter's code ran out,
+ * Wrong/expired code, full, slow down, everyone else left, can't connect, the waiting room ran
+ * out, the creator cancelled the room,
  * Start refused (many games starting): the bear says it gently.
  */
 function MessageScreen({
@@ -489,6 +503,18 @@ function MessageScreen({
                 {d.backToMenu}
               </button>
             </>
+          ) : message === 'cancelled' ? (
+            // SCRUM-434: the creator left the waiting room: back to the hub (start or join another).
+            <button
+              type="button"
+              className="primary duo-menu"
+              onClick={(event) => {
+                if (!guard(event, guardAt.current)) onHub();
+              }}
+            >
+              <Icon name="list" />
+              {d.backToMenu}
+            </button>
           ) : message === 'expired' || message === 'busy' ? (
             <button
               type="button"

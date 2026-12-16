@@ -195,6 +195,11 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     { shownAt: duoState.shownAt, kind: duoState.screen?.kind },
   );
   useAccountLoad(accountState);
+  // SCRUM-434: a signed-in player's bear look goes with a game's create/join (the account's own
+  // look object, as the app bar's bear); a guest sends none (the plain bear).
+  const { setLook } = duoState;
+  const accountLook = account?.look ?? null;
+  useEffect(() => setLook(accountLook), [setLook, accountLook]);
   const compact = useCompactPractice();
   const touch = useTouchCapability();
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -597,6 +602,9 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             size={duoState.size}
             cardSet={duoState.cardSet}
             code={duoState.room?.code ?? null}
+            seats={duoState.room?.seats ?? null}
+            you={duoState.room?.you ?? null}
+            onStart={duoState.start}
             signedIn={!!account}
             headingRef={menuHeadingRef}
             keysActive={!modalOpen}

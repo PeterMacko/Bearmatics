@@ -3,9 +3,11 @@
 // is the ONLY place with that table: CSS uses `--seat-1..4` (src/styles/duo.css), components
 // use SEAT_SHAPES and seatName().
 
+import { SEATS, type Seat } from '../../shared/roomsProtocol';
+
 /** Seats 1-4 (the rooms protocol's `Seat` since v5). */
-export type SeatNumber = 1 | 2 | 3 | 4;
-export const SEAT_NUMBERS: readonly SeatNumber[] = [1, 2, 3, 4];
+export type SeatNumber = Seat;
+export const SEAT_NUMBERS: readonly SeatNumber[] = SEATS;
 
 export type SeatColour = 'red' | 'blue' | 'yellow' | 'green';
 export type SeatShape = 'circle' | 'triangle' | 'square' | 'star';
@@ -29,9 +31,6 @@ export const SEATS_TABLE: Readonly<Record<SeatNumber, SeatInfo>> = {
   3: { colour: 'yellow', token: 'var(--seat-3)', hex: '#a77a00', shape: 'square' },
   4: { colour: 'green', token: 'var(--seat-4)', hex: '#2a7d3c', shape: 'star' },
 };
-
-export const isSeatNumber = (v: unknown): v is SeatNumber =>
-  v === 1 || v === 2 || v === 3 || v === 4;
 
 /** The copy a seat's names come from (`copy[lang].duo.seatNames`). */
 export type SeatNames = Readonly<Record<SeatColour, Readonly<{ name: string; Name: string }>>>;
