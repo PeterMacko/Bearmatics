@@ -4,7 +4,8 @@
 // Privacy: storage holds only the board, card set, public flag, turn, phase, times and per seat
 // (up to 4) a random tab id, the bear look (5 part numbers, signed-in players only), presence,
 // pairs and ready; no names, accounts or addresses; everything is deleted with the room. Tab ids
-// never leave the server. Nothing is logged (observability off, no console output).
+// never leave the server. The code logs nothing (no console output: no moves, lines, times or
+// names); Cloudflare's own request logs are on (SCRUM-447, see wrangler.jsonc).
 // SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object (`lobby.ts`); the Room
 // tells it every change of its listing (listed / unlisted / gone) and (protocol 5) of its
 // number of taken seats and (protocol 6) of what it plays (a trail room's level).

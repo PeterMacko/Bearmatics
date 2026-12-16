@@ -6,7 +6,7 @@
 // is free), plus one random salt for socket tags (a random secret,
 // not about any player). No addresses, tab ids or anything else; sockets carry a tag with a
 // salted hash of the client's limiter address (Cloudflare keeps tags with the socket, never in
-// our storage). Nothing is logged.
+// our storage). The code logs nothing (Cloudflare request logs: see wrangler.jsonc).
 import { DurableObject } from 'cloudflare:workers';
 import {
   CLOSE,

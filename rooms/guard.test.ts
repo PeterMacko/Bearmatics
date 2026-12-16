@@ -332,17 +332,15 @@ describe('connect query (checked before any room is touched)', () => {
   });
 
   it('SCRUM-429: a protocol 3 app (create without public) gets the version answer, not bad', () => {
-    expect(parseConnectQuery(q(`v=3&op=create&size=6&set=classic&tab=${TAB}`))).toBe(
-      'version',
-    );
+    expect(parseConnectQuery(q(`v=3&op=create&size=6&set=classic&tab=${TAB}`))).toBe('version');
     expect(parseConnectQuery(q(`v=3&op=join&code=1234&tab=${TAB}`))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v: 3, t: 'flip', i: 0 }))).toBe('version');
   });
 
   it('SCRUM-437: a protocol 4 app gets the version answer on /ws (create, join) and for messages', () => {
-    expect(
-      parseConnectQuery(q(`v=4&op=create&size=6&set=classic&public=1&tab=${TAB}`)),
-    ).toBe('version');
+    expect(parseConnectQuery(q(`v=4&op=create&size=6&set=classic&public=1&tab=${TAB}`))).toBe(
+      'version',
+    );
     expect(parseConnectQuery(q(`v=4&op=join&code=1234&tab=${TAB}`))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v: 4, t: 'flip', i: 0 }))).toBe('version');
   });
