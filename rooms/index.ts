@@ -197,6 +197,8 @@ export default {
     const key = await clientKey(req, await saltOf(env));
     // The creator's socket keeps the key (review #1/#2), never on the local no-limits server.
     const client: Record<string, string> = free ? {} : { client: key };
+    // Step-1 stub (SCRUM-447): trail rooms come with the server step.
+    if (p.op === 'create' && p.game === 'trail') return refuse('bad');
     if (p.op === 'create') {
       // One atomic Guard call: a waiting-room place (and a public one), a create of this minute.
       if (!free && !(await guard.create(key, p.public))) return refuse('slow-down');

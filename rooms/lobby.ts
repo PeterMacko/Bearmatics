@@ -105,7 +105,7 @@ export function shownGames(entries: readonly LobbyEntry[]): LobbyGame[] {
   const shown: LobbyGame[] = [];
   for (const e of [...entries].sort(byAge)) {
     if (!e.listed || !isLobbyPlayers(e.players)) continue;
-    shown.push({ code: e.code, size: e.size, set: e.set, players: e.players });
+    shown.push({ code: e.code, game: 'pexeso', size: e.size, set: e.set, players: e.players });
     if (shown.length === LOBBY_MAX_SHOWN) break;
   }
   return shown;

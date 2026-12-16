@@ -84,15 +84,13 @@ export const browserLobbyPage: LobbyPageHooks | null =
 const OPEN = 1;
 const EMPTY: readonly LobbyGame[] = [];
 
+/** Same rows (protocol 6: a row is pexeso or trail; compare its exact encoded keys). */
+const rowKey = (g: LobbyGame) =>
+  g.game === 'pexeso'
+    ? `${g.code}:p:${g.size}:${g.set}:${g.players}`
+    : `${g.code}:t:${g.level}:${g.players}`;
 const sameGames = (a: readonly LobbyGame[], b: readonly LobbyGame[]) =>
-  a.length === b.length &&
-  a.every(
-    (g, i) =>
-      g.code === b[i].code &&
-      g.size === b[i].size &&
-      g.set === b[i].set &&
-      g.players === b[i].players,
-  );
+  a.length === b.length && a.every((g, i) => rowKey(g) === rowKey(b[i]));
 
 export function createLobbyClient(
   opts: Readonly<{ baseUrl: string; socket?: SocketFactory; page?: LobbyPageHooks | null }>,
