@@ -31,6 +31,7 @@ import {
   snapshot,
   start,
   tick,
+  TRAIL_LEVEL_GAP_MS,
   type RoomState,
   type Step,
 } from './room';
@@ -95,24 +96,48 @@ describe('trail room: create and the waiting room', () => {
 
   it('level: seat 1, waiting, a valid other level -> changed + event; else ignored', () => {
     const s = waiting(2);
-    const step = setLevel(s, 1, 12);
+    const step = setLevel(s, 1, 12, T0);
     expect(step.changed).toBe(true);
     expect(step.ev).toEqual({ k: 'level', level: 12 });
     expect(snap(must(step), 2)).toMatchObject({ level: 12, limitMs: TRAIL_LIMIT_MS[12] });
     for (const ignored of [
-      setLevel(s, 1, 9), // same level
-      setLevel(s, 2, 12), // not the creator
-      setLevel(s, 1, 13),
-      setLevel(s, 1, 8),
-      setLevel(s, 1, 9.5),
-      setLevel(counting(), 1, 12), // after Start
-      setLevel(playing(), 1, 12),
-      setLevel(must(connect(createRoom('1234', 6, 'classic', TABS[0], T0), 1, TABS[0])), 1, 12),
+      setLevel(s, 1, 9, T0), // same level
+      setLevel(s, 2, 12, T0), // not the creator
+      setLevel(s, 1, 13, T0),
+      setLevel(s, 1, 8, T0),
+      setLevel(s, 1, 9.5, T0),
+      setLevel(counting(), 1, 12, T0), // after Start
+      setLevel(playing(), 1, 12, T0),
+      setLevel(must(connect(createRoom('1234', 6, 'classic', TABS[0], T0), 1, TABS[0])), 1, 12, T0),
     ]) {
       expect(ignored.changed).toBe(false);
       expect(ignored.ev).toBeUndefined();
     }
-    expect(setLevel(s, 1, 9).state).toBe(s); // no new object = no write
+    expect(setLevel(s, 1, 9, T0).state).toBe(s); // no new object = no write
+  });
+
+  it('review #1: a change < 500 ms after the last accepted one is ignored (no write); 600 ms apart all count', () => {
+    let s = waiting(2);
+    s = must(setLevel(s, 1, 10, T0));
+    expect(s.trail!.levelAt).toBe(T0);
+    const fast = setLevel(s, 1, 11, T0 + TRAIL_LEVEL_GAP_MS - 1);
+    expect(fast.state).toBe(s);
+    expect(fast.changed).toBe(false);
+    expect(must(setLevel(s, 1, 11, T0 + TRAIL_LEVEL_GAP_MS)).trail!.level).toBe(11);
+    // a child tapping L9 -> L12 at a normal speed: every tap counts
+    let t = waiting(2);
+    const seen: number[] = [];
+    for (const [k, level] of [10, 11, 12].entries()) {
+      const step = setLevel(t, 1, level, T0 + k * 600);
+      expect(step.ev).toEqual({ k: 'level', level });
+      t = must(step);
+      seen.push(snap(t, 2).level);
+    }
+    expect(seen).toEqual([10, 11, 12]);
+    // never on the wire
+    expect(wire(t, 1)).not.toContain('levelAt');
+    expect(Object.keys(snap(t, 1))).toEqual(SNAPSHOT_KEYS.trail);
+    expect(isRoomState(structuredClone(t))).toBe(true);
   });
 
   it('a trail room ignores flips; a pexeso room ignores lines', () => {
@@ -433,7 +458,7 @@ describe('trail room: creator leaving, Next game', () => {
     expect(s.trail!.puzzle).toBeNull();
     expect(s.trail!.races).toEqual([null, null, null, null]);
     // the creator may change the level now
-    s = must(setLevel(s, 1, 11));
+    s = must(setLevel(s, 1, 11, T0));
     // Start: a new puzzle at the next go; the old result is gone
     const c = must(start(s, 1, seeded(1), GO + 9000));
     expect(snap(c, 1).result).toBeNull();
@@ -470,6 +495,37 @@ describe('trail room: one alarm for every deadline', () => {
     expect(s.phase).toBe('playing');
     expect(nextDeadline(s)).toBe(late + TRAIL_LIMIT_MS[9]); // goAt moved to the late go
   });
+
+  it('review #4: one alarm that turns away -> left AND fires go sends the left first (before)', () => {
+    // seat 3 went away in the waiting room; the countdown ends after its 10 min, one late alarm
+    let s = waiting(3, 9);
+    s = must(disconnect(s, 3, T0));
+    const startAt = T0 + ROOM_AWAY_MS - TRAIL_COUNTDOWN_MS - 10;
+    s = must(start(s, 1, seeded(1), startAt));
+    const step = tick(s, T0 + ROOM_AWAY_MS, seeded(1));
+    expect(step.ev).toEqual({ k: 'go' });
+    expect(step.before?.ev).toEqual({ k: 'left', seat: 3 });
+    expect(step.before!.state.phase).toBe('countdown');
+    expect(snap(step.before!.state, 1).puzzle).toBeNull(); // nothing of the puzzle before go
+    expect(snap(step.before!.state, 1).seats[2].presence).toBe('left');
+    expect(must(step).trail!.races[2]).toBeNull(); // left: not in the race
+  });
+
+  it('review #4: one alarm that turns away -> left AND hits the time limit sends the left first', () => {
+    // seat 3 away at go (still solving), seat 2 finished; the limit and the 10 min in one alarm
+    let s = waitingLimit(3, ROOM_AWAY_MS);
+    const startAt = T0 + 1000;
+    s = must(start(s, 1, seeded(1), startAt));
+    const go = startAt + TRAIL_COUNTDOWN_MS;
+    s = must(tick(s, go, seeded(1)));
+    s = must(disconnect(s, 3, go + 1));
+    s = must(sendLine(s, 2, solution(s), go + 10));
+    const step = tick(s, go + 1 + ROOM_AWAY_MS, seeded(1));
+    expect(step.ev).toEqual({ k: 'timeup' });
+    expect(step.before?.ev).toEqual({ k: 'left', seat: 3 });
+    expect(step.before!.state.phase).toBe('playing');
+    expect(must(step).phase).toBe('ended');
+  });
 });
 
 describe('trail room: stored data', () => {
@@ -497,7 +553,7 @@ describe('trail room: local e2e time limit', () => {
   it('a limit override is kept through level changes and rounds', () => {
     let s = waitingLimit(2, 5000);
     expect(snap(s, 1).limitMs).toBe(5000);
-    s = must(setLevel(s, 1, 12));
+    s = must(setLevel(s, 1, 12, T0));
     expect(snap(s, 1).limitMs).toBe(5000);
     s = must(start(s, 1, seeded(1), START));
     s = must(tick(s, GO, seeded(1)));

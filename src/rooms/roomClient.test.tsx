@@ -493,6 +493,50 @@ describe('room client: trail race (protocol 6)', () => {
     client.close();
   });
 
+  it("review #3: after a reconnect the new socket's first pong replaces the offset, even with a higher rtt", () => {
+    let clock = 10_000;
+    const sockets: FakeSocket[] = [];
+    const client = createRoomClient({
+      url: 'wss://rooms.test',
+      tab: TAB,
+      now: () => clock,
+      page: null,
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    client.join('0042');
+    const s = sockets[0];
+    s.accept();
+    s.receive({ v, t: 'state', s: tsnap(), now: 15_000 });
+    clock += 20; // rtt 20
+    s.receive({ v, t: 'pong', c: 1, now: 15_000 });
+    expect(client.serverOffset).toBe(15_000 + 10 - 10_020); // 4990
+    // the device clock jumps 60 s ahead (NTP / manual change), the socket drops
+    clock += 60_000;
+    s.drop();
+    vi.advanceTimersByTime(250);
+    const s2 = sockets[1];
+    s2.accept();
+    // the old offset stays until the new socket's pong (a state `now` does not replace it)
+    s2.receive({ v, t: 'state', s: tsnap(), now: 15_100 });
+    expect(client.serverOffset).toBe(4990);
+    expect(s2.sent.map((x) => JSON.parse(x))).toEqual([{ v, t: 'ping', c: 2 }]);
+    const sentAt = clock;
+    clock += 200; // rtt 200 > 20: still taken (first pong of this socket)
+    s2.receive({ v, t: 'pong', c: 2, now: 15_200 });
+    expect(client.serverOffset).toBe(Math.round(15_200 + 100 - (sentAt + 200)));
+    expect(client.serverNow()).toBe(15_300);
+    // a later, worse pong on the same socket is ignored again
+    client.ping();
+    clock += 500;
+    s2.receive({ v, t: 'pong', c: 3, now: 99_999 });
+    expect(client.serverNow()).toBe(15_300 + 500);
+    client.close();
+  });
+
   it('a pexeso room never pings by itself', () => {
     const { client, last } = setup();
     client.join('0042');

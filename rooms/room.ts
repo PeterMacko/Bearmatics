@@ -88,6 +88,18 @@ import {
  */
 export const ROOM_STATE_VERSION = 6;
 
+/**
+ * SCRUM-444 review #1: a `level` change less than this after the last accepted one is ignored
+ * (no write, no Lobby call); a child tapping L9 -> L12 at a normal speed still gets every tap.
+ */
+export const TRAIL_LEVEL_GAP_MS = 500;
+
+/**
+ * SCRUM-444 review #2: a countdown whose go alarm never ran (every retry failed) is this late:
+ * the next message or connect runs the go itself.
+ */
+export const TRAIL_GO_LATE_MS = 2000;
+
 /** One seat's race in the current/last trail round. */
 export type RaceRecord = Readonly<{
   state: RaceState;
@@ -115,6 +127,8 @@ export type TrailRoom = Readonly<{
   races: readonly (RaceRecord | null)[];
   /** The last finished round (kept through the next waiting room until Start). */
   times: readonly TrailTime[] | null;
+  /** Server ms of the last accepted `level` change (review #1 throttle; never sent). */
+  levelAt?: number;
 }>;
 
 /** One taken seat, as stored (the tab id never leaves the server). */
@@ -698,14 +712,20 @@ function endIfAllDone(step: Step, now: number): Step {
 
 /**
  * `level` from `seat`: only seat 1 of a trail room in the waiting room, a valid level that is
- * not the current one. Anything else is ignored (no change).
+ * not the current one, at least TRAIL_LEVEL_GAP_MS after the last accepted change (review #1:
+ * spam costs Room and Lobby writes). Anything else is ignored (no change).
  */
-export function setLevel(state: RoomState, seat: Seat, level: number): Step {
+export function setLevel(state: RoomState, seat: Seat, level: number, now: number): Step {
   const t = state.trail;
   if (!t || state.phase !== 'waiting' || seat !== 1 || !isTrailLevel(level)) return same(state);
   if (level === t.level) return same(state);
+  if (t.levelAt !== undefined && now < t.levelAt + TRAIL_LEVEL_GAP_MS) return same(state);
   return {
-    state: withTrail(state, { level, limitMs: t.limitOverride ?? TRAIL_LIMIT_MS[level] }),
+    state: withTrail(state, {
+      level,
+      limitMs: t.limitOverride ?? TRAIL_LIMIT_MS[level],
+      levelAt: now,
+    }),
     changed: true,
     ev: { k: 'level', level },
   };
@@ -780,12 +800,16 @@ export function tick(state: RoomState, now: number, rng: () => number = cryptoRa
     }
   }
   const t = s.trail;
+  // Review #4: a seat that turned away -> left in this same alarm keeps its `left` event: it goes
+  // out first (`before`, the state before go / time up). A round that ended by that leave has
+  // its own `before` and is not playing any more.
   if (t && t.goAt !== null && s.phase === 'countdown' && now >= t.goAt) {
+    before = ev ? { state: s, ev } : undefined;
     s = go(s, now, rng);
     ev = { k: 'go' };
-    before = undefined;
   } else if (t && t.goAt !== null && s.phase === 'playing' && now >= t.goAt + t.limitMs) {
     // Time is up: everyone still solving did not finish.
+    if (ev && !before) before = { state: s, ev };
     s = endRound(s, now);
     ev = { k: 'timeup' };
   }

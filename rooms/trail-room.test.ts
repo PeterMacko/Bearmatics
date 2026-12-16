@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOSE,
+  ROOM_AWAY_MS,
+  ROOM_WAIT_MS,
   ROOMS_PROTOCOL_VERSION,
   TRAIL_COUNTDOWN_MS,
   TRAIL_LIMIT_MS,
@@ -13,6 +15,7 @@ import {
 import type { TrailPuzzle } from '../src/logic/numberTrail';
 import { localTrailLimit } from './index';
 import type { LobbyEntry } from './lobby';
+import { TRAIL_GO_LATE_MS } from './room';
 import { codeOf, firstMsg, installFakeRuntime, load, tab, type FakeResponse } from './testRuntime';
 
 vi.mock('cloudflare:workers', () => ({
@@ -564,5 +567,152 @@ describe('local e2e time limit (never on a deployed server)', () => {
     const r = await w.call(`op=create&game=trail&level=9&public=0&limit=1000&tab=${tab()}`);
     expect(firstMsg(r)).toBe('state');
     expect(lastState(r).s!.limitMs).toBe(TRAIL_LIMIT_MS[9]);
+  });
+});
+
+describe('SCRUM-444 server review fixes', () => {
+  const rows = (hub: FakeResponse) =>
+    (JSON.parse(hub.webSocket!.peer!.sent.at(-1)!) as { games: Record<string, unknown>[] }).games;
+  /** Move the clock to `to`, firing every Room alarm due on the way at its own time. */
+  async function runUntil(w: W, code: string, to: number) {
+    const st = ctxOf(w, code).storage;
+    for (let n = 0; n < 20 && st.alarm !== null && st.alarm <= to; n++) {
+      vi.setSystemTime(st.alarm);
+      await fireAlarm(w, code);
+    }
+    vi.setSystemTime(to);
+  }
+
+  it('#1 level spam: 20 toggles in 1 s = at most 2 Lobby calls/writes and 3 Room writes; the hub has the last level within 2 s', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const t = await createTrail(w, 9, true, '198.51.100.4');
+    const code = codeOf(t);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 9, players: 1 }]);
+    const st = ctxOf(w, code).storage;
+    const lobbySt = w.lobby.ctx.storage;
+    const base = {
+      room: st.writes,
+      lobby: lobbySt.writes,
+      calls: w.lobbyCalls.length,
+      pushes: hub.webSocket!.peer!.sent.length,
+    };
+    const T1 = T0 + 5000;
+    // 20 messages within 1 s (50 ms apart), alternating 10 / 11
+    for (let k = 0; k < 20; k++) {
+      await runUntil(w, code, T1 + k * 50);
+      await send(w, code, 1, { t: 'level', level: k % 2 ? 11 : 10 });
+    }
+    const final = (inner(w, code).state!.trail as unknown as { level: number }).level;
+    expect(final).toBe(11); // accepted: 10 at +0 ms, 11 at +550 ms (the rest < 500 ms after)
+    expect(st.writes - base.room).toBeLessThanOrEqual(3); // 2 state puts + 1 held-back alarm
+    expect(w.lobbyCalls.length - base.calls).toBe(1); // the first change goes at once
+    // the held-back Lobby call runs by the Room alarm, 1 s after the first one
+    await runUntil(w, code, T1 + 2000);
+    const calls = w.lobbyCalls.slice(base.calls);
+    expect(calls).toEqual(['update', 'update']);
+    expect(lobbySt.writes - base.lobby).toBeLessThanOrEqual(2);
+    expect(hub.webSocket!.peer!.sent.length - base.pushes).toBeLessThanOrEqual(2);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 11, players: 1 }]);
+    // the room's own expiry alarm is back (one write when the held-back sync ran)
+    expect(st.alarm).toBe(T0 + ROOM_WAIT_MS);
+    expect(st.writes - base.room).toBeLessThanOrEqual(4);
+    // every player saw every accepted change at once
+    const levels = msgs(t)
+      .filter((m) => (m.ev as { k?: string } | undefined)?.k === 'level')
+      .map((m) => (m.ev as { level: number }).level);
+    expect(levels).toEqual([10, 11]);
+  });
+
+  it('#1 a child tapping L9 -> L12 600 ms apart: every tap accepted, the hub follows within 2 s', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const t = await createTrail(w, 9, true, '198.51.100.4');
+    const code = codeOf(t);
+    const T1 = T0 + 5000;
+    const seenAt: Record<number, number> = {};
+    for (const [k, level] of [10, 11, 12].entries()) {
+      await runUntil(w, code, T1 + k * 600);
+      await send(w, code, 1, { t: 'level', level });
+      expect(lastState(t).ev).toEqual({ k: 'level', level });
+      for (let ms = 0; ms <= 2000 && seenAt[level] === undefined; ms += 50) {
+        await runUntil(w, code, T1 + k * 600 + ms);
+        if (rows(hub)[0]?.level === level) seenAt[level] = ms;
+      }
+    }
+    expect(Object.keys(seenAt).map(Number)).toEqual([10, 11, 12]);
+    for (const ms of Object.values(seenAt)) expect(ms).toBeLessThanOrEqual(2000);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 12, players: 1 }]);
+    // a join still goes to the Lobby at once
+    await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.9');
+    expect(rows(hub)[0]).toMatchObject({ level: 12, players: 2 });
+  });
+
+  it('#2 a go alarm that never ran: a later ping runs the go once (goAt = real go time), the late alarm adds nothing', async () => {
+    const w = await load();
+    const { a, b, code, all } = await three(w);
+    await send(w, code, 1, { t: 'start' });
+    const planned = inner(w, code).state!.trail!.goAt!;
+    ctxOf(w, code).storage.alarm = null; // every retry failed: nothing wakes the room
+    vi.setSystemTime(planned + TRAIL_GO_LATE_MS - 1);
+    await send(w, code, 2, { t: 'ping', c: 1 });
+    expect(inner(w, code).state!.phase).toBe('countdown');
+    const at = planned + TRAIL_GO_LATE_MS + 500;
+    vi.setSystemTime(at);
+    await send(w, code, 2, { t: 'ping', c: 2 });
+    expect(msgs(b).at(-1)).toMatchObject({ t: 'pong', c: 2 });
+    const trail = inner(w, code).state!.trail!;
+    expect(inner(w, code).state!.phase).toBe('playing');
+    expect(trail.goAt).toBe(at);
+    for (const r of all) {
+      expect(lastState(r)).toMatchObject({ ev: { k: 'go' }, s: { phase: 'playing', goAt: at } });
+    }
+    expect(ctxOf(w, code).storage.alarm).toBe(at + TRAIL_LIMIT_MS[9]);
+    // the old alarm fires late after all: no second go, same puzzle
+    const puzzle = structuredClone(trail.puzzle);
+    const sent = all.map((r) => raw(r).length);
+    vi.setSystemTime(at + 100);
+    await fireAlarm(w, code);
+    expect(inner(w, code).state!.trail!.puzzle).toEqual(puzzle);
+    expect(all.map((r) => raw(r).length)).toEqual(sent);
+    const gos = msgs(a).filter((m) => (m.ev as { k?: string } | undefined)?.k === 'go');
+    expect(gos).toHaveLength(1);
+  });
+
+  it('#2 a reconnect into a stuck countdown runs the go before its snapshot', async () => {
+    const w = await load();
+    const tabs = [tab(), tab()];
+    const a = await createTrail(w, 9, false, undefined, tabs[0]);
+    const code = codeOf(a);
+    await w.call(`op=join&code=${code}&tab=${tabs[1]}`, '192.0.2.2');
+    await send(w, code, 1, { t: 'start' });
+    const planned = inner(w, code).state!.trail!.goAt!;
+    ctxOf(w, code).storage.alarm = null;
+    const at = planned + 60_000;
+    vi.setSystemTime(at);
+    const b2 = await w.call(`op=join&code=${code}&tab=${tabs[1]}`, '192.0.2.2');
+    expect(lastState(b2).s).toMatchObject({ phase: 'playing', goAt: at, you: 2 });
+    expect(lastState(b2).s!.puzzle).not.toBeNull();
+    expect(lastState(a).s).toMatchObject({ phase: 'playing', goAt: at });
+    expect(msgs(a).some((m) => (m.ev as { k?: string } | undefined)?.k === 'go')).toBe(true);
+  });
+
+  it('#4 one late alarm: away -> left and go; the others get left first, then go', async () => {
+    const w = await load();
+    const { a, c, code } = await three(w);
+    const cWs = seatWs(w, code, 3);
+    cWs.readyState = 3;
+    await w.rooms.get(code)!.room.webSocketClose(cWs as never, 1006);
+    vi.setSystemTime(T0 + ROOM_AWAY_MS - TRAIL_COUNTDOWN_MS - 10);
+    await send(w, code, 1, { t: 'start' });
+    vi.setSystemTime(T0 + ROOM_AWAY_MS); // the go alarm runs late: seat 3's 10 min are over too
+    await fireAlarm(w, code);
+    const tail = msgs(a).slice(-2);
+    expect(tail[0]).toMatchObject({
+      ev: { k: 'left', seat: 3 },
+      s: { phase: 'countdown', puzzle: null },
+    });
+    expect(tail[1]).toMatchObject({ ev: { k: 'go' }, s: { phase: 'playing' } });
+    void c;
   });
 });
