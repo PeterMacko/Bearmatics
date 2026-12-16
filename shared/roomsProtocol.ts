@@ -13,7 +13,8 @@
 // player's bear look (`look=<fur>.<background>.<head>.<neck>.<eyes>`, absent = guest); the
 // snapshot lists the taken seats (look, presence, pairs, ready) instead of the 2-seat tuples;
 // the creator leaving the waiting room ends it for everyone (`cancelled`); a lobby row says
-// how many seats are taken (`players`).
+// how many seats are taken (`players`). The creator's Play again counts like a create (per-client
+// waiting/public limits); refused = the non-terminal `again-slow-down` to the creator only.
 import { LOOK_PARTS, validLook, type BearLook } from './bearLook';
 import { isPexesoSet, type PexesoSet } from '../src/logic/pexeso';
 
@@ -48,6 +49,12 @@ export const ROOM_AWAY_MS = 10 * 60_000;
 export const ROOM_EMPTY_MS = 10 * 60_000;
 /** Every room is deleted at most 2 h after it was created. */
 export const ROOM_MAX_AGE_MS = 2 * 60 * 60_000;
+/**
+ * A game that ended while the creator (seat 1) had left: nobody can open the next waiting room,
+ * so the room closes this long after the end (the others keep their end screen meanwhile, then
+ * get `cancelled`).
+ */
+export const ROOM_CREATOR_GONE_MS = 2 * 60_000;
 /** More than this many wrong join codes per minute from one client are refused (`slow-down`). */
 export const WRONG_JOINS_PER_MINUTE = 20;
 /**
@@ -369,6 +376,12 @@ export type RoomEvent =
 export type ServerMessage =
   | Readonly<{ v: number; t: 'state'; s: RoomSnapshot; ev?: RoomEvent; now: number }>
   | Readonly<{ v: number; t: 'pong'; c: number; now: number }>
+  /**
+   * SCRUM-437 review #1/#2 (NOT terminal, the socket stays open): only to the creator whose
+   * Play again could not open the next waiting room because too many games are waiting (the
+   * per-client limits). The room stays `ended` for everyone; the creator may press again later.
+   */
+  | Readonly<{ v: number; t: 'again-slow-down' }>
   /** Terminal answers (the socket is closed right after; do not reconnect). */
   | Readonly<{ v: number; t: 'full' }>
   | Readonly<{ v: number; t: 'no-game' }>

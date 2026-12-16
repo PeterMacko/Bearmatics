@@ -250,6 +250,28 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /**
+   * SCRUM-437 review #1: the creator's Play again reopens the public room `code`. Checks that
+   * the total has room (games + creates in flight < PUBLIC_WAITING_TOTAL, this room's own row
+   * not counted) and adds its row, in one call (no await before the row is in `games`); false =
+   * full, nothing added (the room then waits off the list).
+   */
+  async relist(
+    code: string,
+    size: RoomSize,
+    set: PexesoSet,
+    since: number,
+    listed: boolean,
+    players: number,
+  ): Promise<boolean> {
+    const now = Date.now();
+    this.reserved = this.reserved.filter((t) => now - t < LOBBY_RESERVE_MS);
+    const others = this.games.filter((e) => e.code !== code).length;
+    if (others + this.reserved.length >= PUBLIC_WAITING_TOTAL) return false;
+    await this.update(code, size, set, since, listed, players);
+    return true;
+  }
+
+  /**
    * The Room reports a waiting public room: listed (creator connected, a seat free) or not,
    * since when it waits and how many seats are taken. No write when nothing changed.
    */
