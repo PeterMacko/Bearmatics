@@ -22,9 +22,6 @@
 }
 
 /* The level block: the creator's radios (filled when chosen) or one read-only line. */
-.race-levels {
-  margin: 0;
-}
 .race-levels label > span {
   display: grid;
   justify-items: center;
@@ -52,13 +49,40 @@
   text-align: center;
 }
 
-/* The race's header: the bear row and the clock on one line when there is room. */
+/* The clock sits where one-player shows "n of N squares"; the bear row is in the side part
+   (under the board on upright phones, beside it in two columns and on short landscape phones). */
 .race-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
+  gap: 6px 12px;
+}
+.race-status .race-actions {
+  margin: 0;
+}
+/* The side part: under the board one wrapping row (clock, bears, Start again; my time and the
+   status line on their own lines); beside the board a column. */
+.race-side {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+}
+.race-side > :is(.feedback, .race-my-time) {
+  flex: 1 1 100%;
+}
+.race-side .race-bears {
+  justify-content: center;
+}
+@container trail (min-width: 520px) {
+  .race-side {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .race-side > :is(.feedback, .race-my-time) {
+    flex: none;
+  }
 }
 .race-bear {
   min-width: 52px;
@@ -72,6 +96,69 @@
 }
 .race-bear[data-race='finished'] .race-bear-state {
   color: var(--good, #2a7d3c);
+}
+/* Upright phones: the clock left of the centred bear (one row less above the board); the bear
+   row under the board, a little tighter. */
+@media (orientation: portrait) {
+  .compact-practice .race-practice .practice-header {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+  .compact-practice .race-practice .race-status {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    min-height: calc(var(--practice-bear-size) * 1.077);
+  }
+  .compact-practice .race-practice .race-status > * {
+    max-width: calc(50% - var(--practice-bear-size) / 2 - 6px);
+  }
+  .compact-practice .race-practice .race-clock-button {
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .compact-practice .race-status .trail-start-again {
+    padding-inline: 6px;
+    line-height: 1.15;
+  }
+  .compact-practice .race-side .race-bears {
+    padding-top: 8px;
+  }
+}
+/* Beside the board (two columns): the bears two by two. */
+@container trail (min-width: 520px) {
+  .race-side .race-bears {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    justify-content: center;
+    gap: 4px 10px;
+  }
+}
+/* Short landscape phones: the clock under the bear in the narrow left column (its limit may
+   go to a second line). */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .race-side .race-bears {
+    gap: 2px 6px;
+    padding-right: 0;
+  }
+  .compact-practice .race-bear {
+    min-width: 0;
+  }
+  .compact-practice .race-bear-state {
+    font-size: 0.7rem;
+  }
+  .compact-practice .race-clock-button {
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .compact-practice .race-clock-time {
+    font-size: 1.05rem;
+  }
+  .compact-practice .race-clock-limit {
+    font-size: 0.8rem;
+  }
 }
 .race-clock {
   flex: none;
@@ -183,4 +270,81 @@
   display: block;
   width: 36px;
   height: 36px;
+}
+
+/* The narrowest short landscape phones (568x320, a 120 px side column): own frame without the
+   visible "You" (its colour fill and the spoken name say it), so two bears fit side by side. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 700px) {
+  .compact-practice .race-side .seat-bear-you {
+    display: none;
+  }
+  .compact-practice .race-side .race-bears {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+/* The waiting room's level choice: one row of four (two by two when the panel is narrow). */
+.race-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.race-levels legend {
+  grid-column: 1 / -1;
+}
+.race-levels label {
+  min-width: 0;
+}
+.race-levels label > span {
+  padding: 4px;
+  min-height: var(--target, 48px);
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+.race-level-name {
+  font-size: 0.75em;
+}
+
+/* Short landscape phones (568x320, 844x390, 733x500): the race waiting room in two columns:
+   the code and the places on the left, the level (two by two) and Start on the right, so the
+   level block adds no row (the Pexeso waiting room fits there without page scroll). */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 10rem);
+    grid-auto-flow: dense;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel > * {
+    grid-column: 1;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel > :is(.race-level, .duo-start-area) {
+    grid-column: 2;
+  }
+  .menu-shell .duo-waiting .race-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .menu-shell .duo-waiting .race-levels label > span {
+    font-size: 0.8rem;
+    padding: 2px;
+    line-height: 1.1;
+  }
+  .menu-shell .duo-waiting .race-levels legend {
+    margin-bottom: 2px;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .seat-places {
+    justify-content: start;
+  }
+}
+/* The smallest landscape phone (568x320): the intro line under "Your game code" gives its room
+   to the level block (the code, the places, the level and Start stay without page scroll). */
+@media (max-height: 340px) and (orientation: landscape) {
+  .menu-shell .duo-waiting:has(.race-level) .menu-heading .intro {
+    display: none;
+  }
 }

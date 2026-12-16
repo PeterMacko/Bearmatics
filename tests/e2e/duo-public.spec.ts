@@ -78,6 +78,9 @@ const boardSets = (page: Page) =>
     .locator('.duo-practice .pexeso-card .pexeso-face')
     .evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-set')))]);
 
+/** SCRUM-448 (protocol v6): a Pexeso lobby row says its game. */
+const v6 = (games: object[]) => games.map((g) => ({ game: 'pexeso', ...g }));
+
 /** A fake lobby in the page: the list it sends, and `send()` for a new list. */
 async function fakeLobby(
   page: Page,
@@ -91,11 +94,13 @@ async function fakeLobby(
     ws.onMessage((m) => {
       if (m === 'hb') ws.send('hb-ok');
     });
-    ws.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games }));
+    ws.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games: v6(games) }));
   });
   return {
     send: (list: typeof games) =>
-      socks.at(-1)!.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games: list })),
+      socks
+        .at(-1)!
+        .send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games: v6(list) })),
     opened: () => opened,
   };
 }

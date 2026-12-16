@@ -13,6 +13,7 @@ import { backStep, keyStep, startLine, type Line } from '../logic/trailBoard';
 import { useLessonKeys } from '../logic/useLessonKeys';
 import useTrailFit from '../logic/useTrailFit';
 import { ignoreRepeatClick } from '../tapGuard';
+import { useCompactPractice } from '../useCompactPractice';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { RaceBearRow, RaceClock, RaceCountdown } from './RaceParts';
 import { clockText, RACE_WARN_LEFT_MS, serverNow, type RaceSeat } from './raceTime';
@@ -38,6 +39,21 @@ function StartAgainIcon() {
       />
     </svg>
   );
+}
+
+/** Whether a media query matches (follows changes). */
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(
+    () => typeof matchMedia !== 'undefined' && matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined') return;
+    const media = matchMedia(query);
+    const update = () => setMatches(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
 }
 
 /** Something said politely on the race screen (a new `seq` says it again). */
@@ -141,12 +157,37 @@ export default function RaceView(props: RaceViewProps) {
     onBackspace: () => keyChange(backStep(latestLine())),
     onEnter: () => {},
   });
+  // Upright phones: the clock and Start again beside the bear above the board (one row less);
+  // elsewhere both are in the side part with the bears (beside or under the board).
+  const compact = useCompactPractice();
+  const landscape = useMediaQuery('(orientation: landscape)');
+  const top = compact && !landscape;
+  const startAgain = finished ? null : (
+    <div className="answer-actions trail-actions race-actions">
+      <button
+        type="button"
+        className="secondary trail-start-again"
+        aria-disabled={locked || undefined}
+        onClick={(event: MouseEvent) => {
+          if (ignoreRepeatClick(event) || locked || !puzzle) return;
+          onLine(startLine(puzzle));
+        }}
+      >
+        <StartAgainIcon />
+        {t.trail.startAgain}
+      </button>
+    </div>
+  );
+  const clockEl = (
+    <RaceClock t={t} goAt={goAt} offset={offset} limitMs={limitMs} stoppedMs={myMs} onSay={say} />
+  );
   const status = finished ? r.waitingOthers : checking ? r.checking : timeUp ? r.timeUp : '';
   return (
     <section
       ref={sectionRef}
       className="practice trail-practice race-practice"
       data-size={puzzle?.size}
+      data-level={puzzle?.level}
       data-phase={puzzle ? 'playing' : 'countdown'}
       data-finished={finished || undefined}
       data-checking={checking || undefined}
@@ -154,18 +195,16 @@ export default function RaceView(props: RaceViewProps) {
       data-walls={puzzle ? puzzle.walls.map(([a, b]) => `${a}-${b}`).join(',') : undefined}
       data-players={props.seats.length}
     >
+      {/* The clock where one-player shows "n of N squares"; the bears beside or under the board. */}
       <PracticeHeader t={t}>
-        <div className="exercise-position race-status duo-status">
-          <RaceBearRow t={t} seats={props.seats} you={props.you} />
-          <RaceClock
-            t={t}
-            goAt={goAt}
-            offset={offset}
-            limitMs={limitMs}
-            stoppedMs={myMs}
-            onSay={say}
-          />
-        </div>
+        {top ? (
+          <div className="exercise-position race-status">
+            {clockEl}
+            {startAgain}
+          </div>
+        ) : (
+          <span />
+        )}
       </PracticeHeader>
       <h2 ref={headingRef} className="trail-title" tabIndex={-1}>
         {t.trail.instruction}
@@ -195,7 +234,9 @@ export default function RaceView(props: RaceViewProps) {
           )}
           <RaceCountdown t={t} goAt={goAt} offset={offset} />
         </div>
-        <div className="trail-side">
+        <div className="trail-side race-side">
+          {!top && clockEl}
+          <RaceBearRow t={t} seats={props.seats} you={props.you} />
           {finished && (
             <p className="race-my-time">
               <span className="race-my-time-label">{r.yourTime}</span>
@@ -203,22 +244,7 @@ export default function RaceView(props: RaceViewProps) {
             </p>
           )}
           <FeedbackLine kind={finished ? 'correct' : 'ready'}>{status}</FeedbackLine>
-          {!finished && (
-            <div className="answer-actions trail-actions race-actions">
-              <button
-                type="button"
-                className="secondary trail-start-again"
-                aria-disabled={locked || undefined}
-                onClick={(event: MouseEvent) => {
-                  if (ignoreRepeatClick(event) || locked || !puzzle) return;
-                  onLine(startLine(puzzle));
-                }}
-              >
-                <StartAgainIcon />
-                {t.trail.startAgain}
-              </button>
-            </div>
-          )}
+          {!top && startAgain}
         </div>
       </div>
       <p id="trail-keys" className="sr-only">
