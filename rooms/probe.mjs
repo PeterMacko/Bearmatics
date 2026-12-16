@@ -21,7 +21,18 @@
 // 1 -> 2 -> 3 and is gone at 4 and on Start; the creator's Back in a waiting room cancels it
 // for everyone; a v4 app gets `version` on /ws and /lobby. Counts every message and connect of
 // the 4-player room's lifecycle (request budget).
-// Env PROBE_ONLY=lobby runs only the public games part; PROBE_ONLY=four only the 4-player part.
+// Protocol 6 (SCRUM-447): a 3-player Trail race: a public trail room is listed with its game and
+// level and a level change updates the row; a start by a non-creator is ignored; Start gives the
+// countdown to all 3 within 1 s with no puzzle in any raw message before go; go gives identical
+// puzzles (never a solution); a wrong line is ignored; the solved line (probe-side solveTrail)
+// shows as finished on the others within 2 s with the server's time; a player drops and comes
+// back (same seat, goAt + puzzle); one leaves (left); the last one finishes -> ended with times;
+// Next game -> waiting; a second round has another puzzle. A v5 app gets `version` on /ws and
+// /lobby. Counts messages and connects of the race (request budget). Time limit: only against a
+// local server started with `--var ROOMS_LOCAL_NO_LIMITS:1 --var ROOMS_LOCAL_TRAIL_LIMIT_MS:<ms>`
+// (PROBE_ONLY=trail-limit); deployed servers never shorten it.
+// Env PROBE_ONLY=lobby runs only the public games part; PROBE_ONLY=four only the 4-player part;
+// PROBE_ONLY=trail only the trail race; PROBE_ONLY=trail-limit only the time-limit round.
 // Prints one JSON object with the results; exit code 1 when a check failed.
 import { build } from 'esbuild';
 import net from 'node:net';
@@ -49,6 +60,7 @@ const bundled = await build({
       "export { ROOMS_PROTOCOL_VERSION, CLOSE, PUBLIC_WAITING_PER_CLIENT } from './shared/roomsProtocol.ts';",
       "export { randomLook } from './shared/bearLook.ts';",
       "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
+      "export { solveTrail, isSolved } from './src/logic/numberTrail.ts';",
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -69,6 +81,8 @@ const {
   PEXESO_SETS,
   SET_PICTURES,
   randomLook,
+  solveTrail,
+  isSolved,
 } = await import(pathToFileURL(join(dir, 'client.mjs')).href);
 const V = ROOMS_PROTOCOL_VERSION;
 /** The set that is not Classic (room 1). */
@@ -144,11 +158,13 @@ const tab = () =>
   Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 /** Traffic of every probe socket (request budget): connects and messages sent by type. */
 const traffic = { connects: 0, sent: {} };
-const socket = (viaProxy) => (url) => {
+const socket = (viaProxy, sink) => (url) => {
   const ws = new WebSocket(viaProxy ? url.replace(/^wss?:\/\/[^/]+/, PROXY) : url, {
     headers: { Origin: ORIGIN },
   });
   traffic.connects++;
+  // SCRUM-447: every raw message as received (the client drops what it cannot parse).
+  if (sink) ws.addEventListener('message', (e) => sink.push(String(e.data)));
   const send = ws.send.bind(ws);
   ws.send = (d) => {
     const t = d === 'hb' ? 'hb' : (JSON.parse(d).t ?? '?');
@@ -166,8 +182,9 @@ const diffTraffic = (a, b) => {
 };
 
 function player(name, { viaProxy = false, id = tab() } = {}) {
-  const c = createRoomClient({ url: base, tab: id, socket: socket(viaProxy), page: null });
-  const p = { name, c, id, log: [], lastSend: -Infinity };
+  const raw = [];
+  const c = createRoomClient({ url: base, tab: id, socket: socket(viaProxy, raw), page: null });
+  const p = { name, c, id, log: [], lastSend: -Infinity, raw };
   /** Send a game message (flip, again) no sooner than SEND_GAP_MS after this player's last one. */
   p.act = async (fn) => {
     const wait = p.lastSend + SEND_GAP_MS - now();
@@ -399,7 +416,7 @@ async function lobbyChecks() {
   const pc = (await P.waitFor((e) => isState(e))).state.code;
   const listedMs = await H2.until(has(pc), tP);
   await sleep(200);
-  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","size":10,"set":"${SECOND}","players":1}]}`;
+  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","game":"pexeso","size":10,"set":"${SECOND}","players":1}]}`;
   const rawHit = raw.msgs.find((m) => m.includes(`"${pc}"`));
   check('publicListedWithin2s', listedMs !== null && listedMs <= 2000, { code: pc, ms: listedMs });
   check('lobbyMessageExactShape', rawHit === exact, { got: rawHit, want: exact });
@@ -797,6 +814,275 @@ async function fourPlayers() {
   H.c.close();
 }
 
+// ---- SCRUM-447: Trail race (3 players)
+/** A full line for a puzzle as the snapshot shows it (probe-side solver; never from the server). */
+function solve(view, level) {
+  return solveTrail(
+    { level, size: view.size, clues: view.clues, walls: view.walls, solution: [] },
+    [],
+  );
+}
+const stateEv = (k) => (e) => isState(e) && e.ev?.k === k;
+/** No state message to anybody for `ms` (pongs of the clock sample do not count). */
+async function ignoredStates(players, act, ms = 500) {
+  const before = players.map((p) => p.log.length);
+  await act();
+  await sleep(ms);
+  const extra = players.flatMap((p, k) => p.log.slice(before[k]).filter(isState));
+  if (extra.length)
+    out.problems.push(`unexpected: ${JSON.stringify(extra.map((e) => [e.ev, e.state.phase]))}`);
+  return extra.length === 0;
+}
+
+async function trailRace() {
+  const T = (out.trail = {});
+  const t0traffic = snapTraffic();
+  const H = hubClient('HT');
+  await H.until((v) => v.status === 'open', now(), 8000);
+  const A = player('TA');
+  const B = player('TB');
+  const C = player('TC');
+  A.c.createTrail(11, true, randomLook());
+  const code = (await A.waitFor(isState)).state.code;
+  T.code = code;
+  const row = () => H.c.view.games.find((g) => g.code === code);
+  const listedMs = await H.until(has(code), now());
+  check(
+    'trailListedWithGameAndLevel',
+    listedMs !== null && listedMs <= 2000 && row()?.game === 'trail' && row()?.level === 11,
+    {
+      ms: listedMs,
+      row: row(),
+    },
+  );
+  const tL = now();
+  await A.act(() => A.c.setLevel(12));
+  const levelMs = await H.until((v) => v.games.some((g) => g.code === code && g.level === 12), tL);
+  check('trailLevelChangeUpdatesRow', levelMs !== null && levelMs <= 2000, {
+    ms: levelMs,
+    row: row(),
+  });
+  B.c.join(code);
+  await B.waitFor(isState);
+  C.c.join(code, { listed: true });
+  await C.waitFor(isState);
+  await A.waitFor((e) => isState(e) && e.state.seats.length === 3);
+  check(
+    'trailLevelSeenByAll',
+    [A, B, C].every((p) => p.c.state.level === 12),
+    {
+      levels: [A, B, C].map((p) => p.c.state.level),
+    },
+  );
+  // a start by a non-creator: nothing happens
+  check(
+    'trailStartByNonCreatorIgnored',
+    await ignoredStates([A, B, C], () => B.act(() => B.c.start())),
+  );
+  // Start: the countdown on all 3 within 1 s; no puzzle before go
+  const from = [A, B, C].map((p) => p.log.length);
+  const rawFrom = [A, B, C].map((p) => p.raw.length);
+  await A.act(() => A.c.start());
+  const cds = await Promise.all(
+    [A, B, C].map((p, k) => p.waitFor(stateEv('countdown'), 5000, from[k])),
+  );
+  const spread = Math.max(...cds.map((e) => e.at)) - Math.min(...cds.map((e) => e.at));
+  const plannedGoAt = cds[0].state.goAt;
+  check(
+    'trailCountdownAllWithin1s',
+    spread <= 1000 && cds.every((e) => e.state.goAt === plannedGoAt),
+    {
+      spreadMs: +spread.toFixed(1),
+    },
+  );
+  const gos = await Promise.all([A, B, C].map((p, k) => p.waitFor(stateEv('go'), 10000, from[k])));
+  // goAt of the round (a late alarm moves it to when the puzzle went out)
+  const goAt = gos[0].state.goAt;
+  T.goAtMovedMs = goAt - plannedGoAt;
+  const beforeGo = [A, B, C].flatMap((p, k) => {
+    const goIdx = p.raw.findIndex((m, i) => i >= rawFrom[k] && m.includes('"k":"go"'));
+    return p.raw.slice(rawFrom[k], goIdx);
+  });
+  check(
+    'trailNoPuzzleBeforeGo',
+    beforeGo.length >= 3 && beforeGo.every((m) => !/clues|walls/.test(m)),
+    {
+      messagesBeforeGo: beforeGo.length,
+    },
+  );
+  const puzzles = gos.map((e) => JSON.stringify(e.state.puzzle));
+  check(
+    'trailIdenticalPuzzles',
+    puzzles.every((p) => p === puzzles[0]) && gos[0].state.puzzle.size === 6,
+    {
+      clues: gos[0].state.puzzle.clues.length,
+      walls: gos[0].state.puzzle.walls.length,
+    },
+  );
+  // the go message reaches the players this long after goAt (server clock; alarm + generation + network)
+  T.goLateMs = gos.map((e) => {
+    const p = [A, B, C][gos.indexOf(e)];
+    return Math.round(p.c.serverNow() - (now() - e.at) - plannedGoAt);
+  });
+  const view = gos[0].state.puzzle;
+  const line = solve(view, 12);
+  check('trailProbeSolved', !!line && isSolved({ level: 12, ...view, solution: [] }, line), {});
+  // a wrong line: ignored
+  check(
+    'trailWrongLineIgnored',
+    await ignoredStates([A, B, C], () => A.act(() => A.c.sendLine([...line].reverse()))),
+  );
+  // A finishes: B sees it within 2 s with the server time
+  const nB = B.log.length;
+  const tA = now();
+  await A.act(() => A.c.sendLine(line));
+  const fin = await B.waitFor(stateEv('finished'), 5000, nB);
+  const finMs = now() - tA;
+  check('trailFinishedSeenWithin2s', finMs <= 2000 && fin.ev.seat === 1 && fin.ev.ms > 0, {
+    ms: +finMs.toFixed(1),
+    serverMs: fin.ev.ms,
+    race: fin.state.seats[0].race,
+  });
+  check(
+    'trailMineOnlyMine',
+    JSON.stringify(A.c.state.mine) === JSON.stringify(line) && B.c.state.mine === null,
+  );
+  // C drops (away) and comes back: same seat, goAt + puzzle
+  const nA = A.log.length;
+  C.c.close();
+  await A.waitFor(stateEv('away'), 5000, nA);
+  const C2 = player('TC2', { id: C.id });
+  C2.c.join(code);
+  const back = await C2.waitFor(isState);
+  check(
+    'trailReloadSameSeatGoAtPuzzle',
+    back.state.you === 3 &&
+      back.state.goAt === goAt &&
+      JSON.stringify(back.state.puzzle) === puzzles[0] &&
+      back.state.seats[2].race?.state === 'solving',
+    {
+      you: back.state.you,
+      phase: back.state.phase,
+      goAtSame: back.state.goAt === goAt,
+      puzzleSame: JSON.stringify(back.state.puzzle) === puzzles[0],
+      race: back.state.seats[2]?.race,
+    },
+  );
+  // B leaves: left; the round goes on (C still solving)
+  const nA2 = A.log.length;
+  B.c.leave();
+  const left = await A.waitFor(stateEv('left'), 5000, nA2);
+  check(
+    'trailLeaveShowsLeft',
+    left.state.seats[1].presence === 'left' && left.state.phase === 'playing',
+  );
+  // C finishes: ended with times
+  const nA3 = A.log.length;
+  await C2.act(() => C2.c.sendLine(line));
+  const end = await A.waitFor(stateEv('end'), 5000, nA3);
+  const times = end.state.result?.times ?? [];
+  check(
+    'trailEndedWithTimes',
+    end.state.phase === 'ended' &&
+      times.map((t) => t.state).join() === 'finished,left,finished' &&
+      times[0].ms > 0 &&
+      times[2].ms >= times[0].ms,
+    { times },
+  );
+  // no solution and no other seat's line ever on the wire
+  const allRaw = [A, B, C, C2].flatMap((p) => p.raw);
+  const otherLine = [B, C].flatMap((p) => p.raw).filter((m) => m.includes(JSON.stringify(line)));
+  check(
+    'trailNoSolutionOnWire',
+    allRaw.every((m) => !m.includes('solution')) && otherLine.length === 0,
+    {
+      messages: allRaw.length,
+    },
+  );
+  T.round1 = diffTraffic(t0traffic, snapTraffic());
+  // Next game -> waiting (level kept); the second round has a new puzzle
+  const nA4 = A.log.length;
+  await A.act(() => A.c.playAgain());
+  const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting', 5000, nA4);
+  check(
+    'trailNextGameWaiting',
+    w.state.level === 12 && w.state.puzzle === null && w.state.goAt === null && !!w.state.result,
+  );
+  await C2.act(() => C2.c.playAgain());
+  await A.waitFor(
+    (e) => isState(e) && e.state.seats.length === 2 && e.state.seats.every((x) => x.ready),
+    5000,
+    nA4,
+  );
+  const nA5 = A.log.length;
+  await A.act(() => A.c.start());
+  const go2 = await A.waitFor(stateEv('go'), 10000, nA5);
+  check('trailSecondRoundNewPuzzle', JSON.stringify(go2.state.puzzle) !== puzzles[0], {});
+  const line2 = solve(go2.state.puzzle, 12);
+  await A.act(() => A.c.sendLine(line2));
+  await C2.act(() => C2.c.sendLine(line2));
+  const end2 = await A.waitFor(stateEv('end'), 5000, nA5);
+  check('trailSecondRoundEnds', end2.state.phase === 'ended');
+  T.traffic = diffTraffic(t0traffic, snapTraffic());
+  for (const p of [A, C2]) p.c.close();
+  H.c.close();
+  // a v5 app: version on /ws and /lobby
+  const v5c = await firstAnswer(`v=5&op=create&size=6&set=classic&public=0&tab=${tab()}`);
+  const v5j = await firstAnswer(`v=5&op=join&code=1234&tab=${tab()}`);
+  const v5l = await new Promise((resolve) => {
+    const r = rawHub('v=5');
+    setTimeout(() => resolve({ msgs: r.msgs, close: r.close }), 2000);
+  });
+  check(
+    'protocol5GetsVersion',
+    [v5c, v5j].every((a) => a?.msg === 'version' && a?.close === CLOSE.version) &&
+      v5l.msgs.length === 1 &&
+      JSON.parse(v5l.msgs[0]).t === 'version',
+    { create: v5c, join: v5j, lobby: v5l },
+  );
+}
+
+/** Local server with a short trail limit only: the time limit ends the round (dnf). */
+async function trailLimit() {
+  const T = (out.trailLimit = {});
+  const A = player('LA');
+  const B = player('LB');
+  A.c.createTrail(9, false, null);
+  const code = (await A.waitFor(isState)).state.code;
+  B.c.join(code);
+  await A.waitFor((e) => isState(e) && e.state.seats.length === 2);
+  T.limitMs = A.c.state.limitMs;
+  if (T.limitMs > 60_000) {
+    check('trailLimitSkipped (server without a short limit)', true, { limitMs: T.limitMs });
+    return;
+  }
+  await A.act(() => A.c.start());
+  const go = await A.waitFor(stateEv('go'), 10000);
+  await A.act(() => A.c.sendLine(solve(go.state.puzzle, 9)));
+  const up = await B.waitFor(stateEv('timeup'), T.limitMs + 10000);
+  check(
+    'trailTimeLimitDnf',
+    up.state.phase === 'ended' &&
+      up.state.result.times.map((t) => t.state).join() === 'finished,dnf',
+    { times: up.state.result.times },
+  );
+  for (const p of [A, B]) p.c.close();
+}
+
+if (process.env.PROBE_ONLY === 'trail' || process.env.PROBE_ONLY === 'trail-limit') {
+  try {
+    if (process.env.PROBE_ONLY === 'trail') await trailRace();
+    else await trailLimit();
+  } catch (e) {
+    out.error = String(e?.stack ?? e);
+    out.problems.push('error');
+  }
+  out.ok = out.problems.length === 0;
+  proxy.close();
+  console.log(JSON.stringify(out, null, 1));
+  process.exit(out.ok ? 0 : 1);
+}
+
 if (process.env.PROBE_ONLY === 'lobby' || process.env.PROBE_ONLY === 'four') {
   try {
     if (process.env.PROBE_ONLY === 'lobby') await lobbyChecks();
@@ -1091,12 +1377,10 @@ try {
     Object.values(badSets).every((a) => a?.msg === 'bad' && a?.close === CLOSE.bad),
     badSets,
   );
-  const v2 = await firstAnswer(`v=2&op=create&game=pexeso&size=6&tab=${tab()}`);
+  const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
   check('protocol2CreateGetsVersion', v2?.msg === 'version' && v2?.close === CLOSE.version, v2);
   // SCRUM-437: a v4 app on /ws (create, join) gets version
-  const v4c = await firstAnswer(
-    `v=4&op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}`,
-  );
+  const v4c = await firstAnswer(`v=4&op=create&size=6&set=classic&public=0&tab=${tab()}`);
   const v4j = await firstAnswer(`v=4&op=join&code=1234&tab=${tab()}`);
   check(
     'protocol4GetsVersion',
@@ -1113,6 +1397,8 @@ try {
   await lobbyChecks();
   // 8c. SCRUM-437: 4 players.
   await fourPlayers();
+  // 8d. SCRUM-447: Trail race with 3 players.
+  await trailRace();
 
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);

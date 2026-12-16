@@ -472,9 +472,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.bad);
     }
     for (const query of [
-      `v=3&op=create&game=pexeso&size=6&set=classic&tab=${tab()}`,
+      `v=3&op=create&size=6&set=classic&tab=${tab()}`,
       `v=3&op=join&code=1234&tab=${tab()}`,
-      `v=4&op=create&game=pexeso&size=6&set=classic&public=1&tab=${tab()}`,
+      `v=4&op=create&size=6&set=classic&public=1&tab=${tab()}`,
       `v=4&op=join&code=1234&tab=${tab()}&from=list`,
       `v=5&op=create&size=6&set=classic&public=1&tab=${tab()}`,
       `v=5&op=join&code=1234&tab=${tab()}`,
