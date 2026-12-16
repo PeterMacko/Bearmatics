@@ -807,6 +807,8 @@ async function showEnd(page: Page, rooms: Awaited<ReturnType<typeof mockRooms>>,
 test('end screen at the defined devices, 2 and 4 players, EN/SK, signed out/in: nothing sideways, ranking one row (4 players at 100%), bears >= 40, buttons >= 48, page scroll within h3’s measured budget, Play again starts in the window at 320x568', async ({
   browser,
 }, info) => {
+  // 11 devices x 4 contexts x 2 games: Firefox on a loaded 2-CPU machine needs ~250 s.
+  test.setTimeout(480_000);
   for (const d of LAYOUT_DEVICES)
     for (const account of ['out', 'in'] as const)
       for (const sk of [false, true]) {
