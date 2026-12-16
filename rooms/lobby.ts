@@ -89,6 +89,12 @@ export const ROOM_LOBBY_RETRY_MS = 5000;
  * this long for the creator to reconnect, then unlists itself (Room alarm).
  */
 export const ROOM_RESTART_GRACE_MS = 30_000;
+/**
+ * SCRUM-444 review #1: a public trail room's level-only change reaches the Lobby no sooner than
+ * this after the last such call (Room alarm; several changes meanwhile = one call with the
+ * latest level). Every other change (players, listed/unlisted, Start, Play again) goes at once.
+ */
+export const ROOM_LEVEL_SYNC_MS = 1000;
 
 /**
  * A restarted (deployed, evicted) Room is only constructed again when something wakes it, so its

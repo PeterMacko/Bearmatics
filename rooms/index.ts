@@ -49,6 +49,7 @@ import {
   Lobby,
   LOBBY_ADDRESS_HEADER,
   LOBBY_FREE_HEADER,
+  ROOM_LEVEL_SYNC_MS,
   ROOM_LOBBY_RETRY_MS,
   ROOM_RESTART_GRACE_MS,
 } from './lobby';
@@ -73,6 +74,7 @@ import {
   snapshot,
   start,
   tick,
+  TRAIL_GO_LATE_MS,
   type RoomState,
   type Step,
 } from './room';
@@ -466,6 +468,23 @@ const lobbyKey = (s: RoomState | null): string => {
   const k = kindOf(s!);
   return `${l}:${seatsTaken(s!)}:${k.game === 'pexeso' ? `${k.size}:${k.set}` : k.level}`;
 };
+/** A lobby key's `listing:players` part, and the rest (the game kind; a trail room's level). */
+const keyParts = (key: string): [string, string] | null => {
+  const m = /^((?:listed|unlisted):\d+):(.+)$/.exec(key);
+  return m ? [m[1], m[2]] : null;
+};
+/** Review #1: from `told` to `next` only the trail level changed (same listing and players). */
+const levelOnly = (told: string, next: string): boolean => {
+  const a = keyParts(told);
+  const b = keyParts(next);
+  return !!a && !!b && a[0] === b[0] && a[1] !== b[1];
+};
+/** Both keys are lobby rows and their kind part (the level) differs. */
+const kindChanged = (told: string, next: string): boolean => {
+  const a = keyParts(told);
+  const b = keyParts(next);
+  return !!a && !!b && a[1] !== b[1];
+};
 
 export class Room extends DurableObject<Env> {
   private state: RoomState | null = null;
@@ -485,6 +504,12 @@ export class Room extends DurableObject<Env> {
   private lobbyRetryAt: number | null = null;
   /** Restarted while listed with no creator socket: reconcile at this time (Room alarm). */
   private graceAt: number | null = null;
+  /**
+   * Review #1 (memory only): when the Lobby was last told a level change, and a level-only
+   * change held back until this time (Room alarm; then one call with the latest level).
+   */
+  private levelSyncAt: number | null = null;
+  private lobbySyncAt: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -533,9 +558,9 @@ export class Room extends DurableObject<Env> {
     await this.doneWaiting(code);
   }
 
-  /** The room's next alarm: its own deadline, or an earlier Lobby retry / restart grace. */
+  /** The room's next alarm: its own deadline, or an earlier Lobby retry / restart grace / held-back level sync. */
   private deadline(): number | null {
-    const times = [this.lobbyRetryAt, this.graceAt];
+    const times = [this.lobbyRetryAt, this.graceAt, this.lobbySyncAt];
     if (this.state) times.push(nextDeadline(this.state));
     const due = times.filter((t): t is number => t !== null);
     return due.length ? Math.min(...due) : null;
@@ -553,12 +578,34 @@ export class Room extends DurableObject<Env> {
    * current state synchronously, so interleaved handlers always end with the latest listing.
    * A failed call leaves `unknown` (tried again on the next change and by an alarm in ~5 s) and
    * drops the stub: a stub broken by an error throws on every later call.
+   * Review #1: a level-only change goes no sooner than ROOM_LEVEL_SYNC_MS after the last level
+   * call (held back by the Room alarm; the alarm's sync sends the latest level).
    */
   private async syncLobby(): Promise<void> {
     const s = this.state;
     const want = listingOf(s);
     const key = lobbyKey(s);
-    if (key === this.listing) return;
+    if (key === this.listing) {
+      this.lobbySyncAt = null;
+      return;
+    }
+    const now = Date.now();
+    if (levelOnly(this.listing, key) && this.levelSyncAt !== null) {
+      const due = this.levelSyncAt + ROOM_LEVEL_SYNC_MS;
+      if (now < due) {
+        if (this.lobbySyncAt !== due) {
+          this.lobbySyncAt = due;
+          try {
+            await this.syncAlarm();
+          } catch {
+            // The next change or alarm tells the Lobby.
+          }
+        }
+        return;
+      }
+    }
+    if (kindChanged(this.listing, key)) this.levelSyncAt = now;
+    this.lobbySyncAt = null;
     const code = s?.code ?? this.listedCode;
     this.listing = key;
     if (code === null) return;
@@ -621,7 +668,7 @@ export class Room extends DurableObject<Env> {
       }
     }
     this.state = null;
-    this.graceAt = this.lobbyRetryAt = null;
+    this.graceAt = this.lobbyRetryAt = this.lobbySyncAt = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.syncLobby();
@@ -631,8 +678,15 @@ export class Room extends DurableObject<Env> {
   private async apply(step: Step, tell = true, force = false): Promise<void> {
     if (step.state === null) return this.wipe(tell, step.gone);
     // Nothing changed (illegal flip, repeated again, start from seat 2, ...): no storage write,
-    // no alarm reset. `force` (the alarm): a fired alarm is gone, so always set the next one.
-    if (!force && step.state === this.state && !step.changed) return;
+    // no alarm reset. `force` (the alarm): a fired alarm is gone, so always set the next one
+    // and tell the Lobby what is due (no state write either: review #1 counts Room writes).
+    if (step.state === this.state && !step.changed) {
+      if (force) {
+        await this.syncAlarm();
+        await this.syncLobby();
+      }
+      return;
+    }
     const started = this.state?.phase === 'waiting' && step.state.phase !== 'waiting';
     this.state = step.state;
     await this.ctx.storage.put('s', step.state);
@@ -722,6 +776,8 @@ export class Room extends DurableObject<Env> {
         );
       }
     }
+    // Review #2: a countdown whose go alarm never ran: go now, before this socket's snapshot.
+    await this.unstick(now);
     const a = admit(this.state, tab, now);
     if (a.kind !== 'seat') {
       if (a.kind === 'expired') await this.wipe(true);
@@ -756,6 +812,18 @@ export class Room extends DurableObject<Env> {
 
   /** The creator's reopen (Guard + Lobby calls) is in flight: a repeated Play again waits for it. */
   private reopening = false;
+
+  /**
+   * Review #2: the go alarm of a countdown did not run (every Cloudflare retry failed): once
+   * TRAIL_GO_LATE_MS past goAt, a message or connect runs the alarm's go path (`tick`) itself.
+   * goAt moves to the real go time; a playing room never goes twice.
+   */
+  private async unstick(now: number): Promise<void> {
+    const s = this.state;
+    const goAt = s?.trail?.goAt ?? null;
+    if (!s || s.phase !== 'countdown' || goAt === null || now < goAt + TRAIL_GO_LATE_MS) return;
+    await this.apply(tick(reconcile(s, this.connectedSeats(), now), now, this.rng));
+  }
 
   /**
    * Play again from `seat`. Only the creator's Play again that opens the next waiting room takes
@@ -869,6 +937,8 @@ export class Room extends DurableObject<Env> {
       }
       return;
     }
+    // Review #2: a countdown whose go alarm never ran is woken by any later message.
+    await this.unstick(Date.now());
     const m = parseClientMessage(raw);
     if (m === null) return;
     if (m === 'version') {
@@ -888,7 +958,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (m.t === 'flip') await this.apply(flip(state, seat, m.i, now));
-    else if (m.t === 'level') await this.apply(setLevel(state, seat, m.level));
+    else if (m.t === 'level') await this.apply(setLevel(state, seat, m.level, now));
     else if (m.t === 'line') await this.apply(sendLine(state, seat, m.line, now));
     else if (m.t === 'start') await this.apply(start(state, seat, this.rng, now));
     else if (m.t === 'again') await this.again(ws, seat, state, now);
@@ -943,6 +1013,7 @@ export class Room extends DurableObject<Env> {
     // A due Lobby retry / restart grace is handled now (the fired alarm is gone).
     if (this.lobbyRetryAt !== null && this.lobbyRetryAt <= now) this.lobbyRetryAt = null;
     if (this.graceAt !== null && this.graceAt <= now) this.graceAt = null;
+    if (this.lobbySyncAt !== null && this.lobbySyncAt <= now) this.lobbySyncAt = null;
     if (!this.state) {
       await this.ctx.storage.deleteAll();
       // A deleted room whose `remove` failed: tell the Lobby again (re-arms on failure).

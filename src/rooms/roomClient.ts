@@ -198,8 +198,13 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   const pings = new Map<number, number>();
   let pingSeq = 0;
   let offset: number | null = null;
-  /** Round trip of the pong behind `offset` (Infinity = from a state message's `now`). */
+  /**
+   * Round trip of the pong behind `offset` on THIS socket (Infinity = no pong on it yet; reset
+   * when a socket opens, review #3: a clock that jumped is corrected by the new socket's pong).
+   */
   let offsetRtt = Infinity;
+  /** `offset` comes from a pong (a state message's `now` no longer replaces it). */
+  let offsetFromPong = false;
   /** This socket already asked for a clock sample (trail rooms ping once per socket). */
   let clockAsked = false;
 
@@ -289,7 +294,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     switch (m.t) {
       case 'state':
         state = m.s;
-        if (offsetRtt === Infinity && Number.isFinite(m.now)) offset = m.now - now();
+        if (!offsetFromPong && Number.isFinite(m.now)) offset = m.now - now();
         // Trail rooms race on server time: one clock sample per socket (a reconnect may have
         // a better or a changed route).
         if (m.s.game === 'trail' && !clockAsked) {
@@ -311,6 +316,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
         const rtt = t - sent;
         if (Number.isFinite(m.now) && rtt <= offsetRtt) {
           offsetRtt = rtt;
+          offsetFromPong = true;
           offset = Math.round(m.now + rtt / 2 - t);
         }
         emit({ type: 'pong', rttMs: rtt, serverNow: m.now });
@@ -351,6 +357,8 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       failedOpens = 0;
       everOpened = true;
       lastAlive = now();
+      // Review #3: the new socket's first pong replaces the offset (the old one stays until it).
+      offsetRtt = Infinity;
       setStatus('open');
     };
     sock.onmessage = (e) => {
@@ -376,6 +384,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     state = null;
     offset = null;
     offsetRtt = Infinity;
+    offsetFromPong = false;
     pings.clear();
     attempts = 0;
     failedOpens = 0;
