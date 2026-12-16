@@ -121,27 +121,30 @@ export default function WaitingRoom({
         {code && tiles(code)}
         {code && publicGame && <p className="duo-public-line">{d.codePublic}</p>}
         {seats && (
-          <ul className="seat-places" aria-label={d.places}>
-            {SEAT_NUMBERS.map((seat) => {
-              const s = bySeat.get(seat);
-              return (
-                <li key={seat} className="seat-places-item">
-                  {s ? (
-                    <SeatBear
-                      t={t}
-                      seat={seat}
-                      look={s.look}
-                      mine={seat === you}
-                      presence={s.presence}
-                      notBack={!s.ready}
-                    />
-                  ) : (
-                    <SeatBear t={t} seat={seat} empty />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          // The box is the bears' size container (they grow up to 56 px when the row has room).
+          <div className="seat-places-box">
+            <ul className="seat-places" aria-label={d.places}>
+              {SEAT_NUMBERS.map((seat) => {
+                const s = bySeat.get(seat);
+                return (
+                  <li key={seat} className="seat-places-item">
+                    {s ? (
+                      <SeatBear
+                        t={t}
+                        seat={seat}
+                        look={s.look}
+                        mine={seat === you}
+                        presence={s.presence}
+                        notBack={!s.ready}
+                      />
+                    ) : (
+                      <SeatBear t={t} seat={seat} empty />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
         {creator && seats ? (
           <div className="duo-start-area">

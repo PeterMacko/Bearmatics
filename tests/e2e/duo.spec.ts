@@ -118,11 +118,17 @@ test('a reload keeps the seat and the state; a 3rd device gets "already full"', 
   const { a, b, code } = await pairUp(browser);
   await tap(a, 0);
   const before = await names(b);
+  expect(before[0]).not.toMatch(/face down/);
   await a.reload();
   await expect(a.locator('.pexeso-card')).toHaveCount(12);
-  await expect.poll(() => names(a)).toEqual(before);
-  await expect(a.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  // SCRUM-434 (rooms v5): the player on turn going away (here: the reload) passes the turn at
+  // once and his open card closes; back in his seat he sees the same board as the friend.
+  await expect(b.locator('.duo-turn')).toHaveText('Your turn');
+  await expect(a.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect
+    .poll(async () => JSON.stringify(await names(a)))
+    .toBe(JSON.stringify(await names(b)));
+  expect((await names(a))[0]).toBe('Card 1, face down');
   const c = await duoPage(browser);
   await openHub(c);
   await joinGame(c, code);
@@ -150,7 +156,7 @@ test('cannot connect (rooms server down): the message, then Play alone starts a 
   await openHub(page, { rooms: DEAD_ROOMS, size: 15 });
   await page.locator('.duo-start').click();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(
-    'Playing with a friend doesn’t work right now',
+    'Playing with friends doesn’t work right now',
     { timeout: 15_000 },
   );
   await page.waitForTimeout(SETTLE_WAIT_MS);

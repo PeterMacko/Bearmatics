@@ -904,7 +904,9 @@
   line-height: 1;
 }
 .seat-bear-note {
-  max-width: 100%;
+  /* As wide as the frame (never wider: the row keeps its width), wrapping under it. */
+  width: 0;
+  min-width: 100%;
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1.1;
@@ -921,8 +923,13 @@
 }
 
 /* The waiting room: the code, the 4 places in one row, Start (creator) or the waiting line. */
+.seat-places-box {
+  container-type: inline-size;
+  width: 100%;
+}
+/* The bears take the row's room: 4 frames (one with the word) in one row, 40-56 px. */
 .seat-places {
-  --seat-bear: 44px;
+  --seat-bear: clamp(40px, calc((100cqi - 7.5rem) / 4), 56px);
   list-style: none;
   margin: 0;
   padding: 10px 0 0;
@@ -960,13 +967,6 @@
   color: var(--blue-ink);
 }
 
-/* Roomy windows (phones from 380 px wide and 700 px high, tablets, desktops): bigger bears in the
-   waiting room (four frames still one row at 390 px with the word). */
-@media (min-width: 380px) and (min-height: 700px) {
-  .seat-places {
-    --seat-bear: 56px;
-  }
-}
 /* The narrowest phones (320 px): 40 px bears, so four frames (one with the word) keep one row. */
 @media (max-width: 340px) {
   .seat-places {
@@ -1005,11 +1005,11 @@
 @media (max-height: 500px) and (orientation: landscape) and (max-width: 620px) {
   .menu-shell .duo-waiting .pick-panel {
     display: grid;
-    grid-template-columns: max-content minmax(7.5rem, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 10rem);
     align-items: center;
     column-gap: 12px;
   }
-  .menu-shell .duo-waiting .pick-panel > :not(.seat-places, .duo-start-area, .duo-wait-line) {
+  .menu-shell .duo-waiting .pick-panel > :not(.seat-places-box, .duo-start-area, .duo-wait-line) {
     grid-column: 1 / -1;
   }
   .menu-shell .duo-waiting .seat-places {

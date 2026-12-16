@@ -211,7 +211,7 @@ async function waitingRoom(
   await openHub(page, { rooms: MOCK_ROOMS, goto: false, sk });
   await page.locator('.duo-start-private').click();
   await expect(page.locator('.duo-tile').first()).toBeVisible();
-  const show = async (count: number) => {
+  const show = async (count: number, notBack: number[] = []) => {
     if (you > count) throw new Error('my seat must be taken');
     rooms.state({
       code: '3061',
@@ -224,7 +224,7 @@ async function waitingRoom(
         look: i === 1 ? ACCOUNT_LOOK : null,
         presence: 'here',
         pairs: 0,
-        ready: true,
+        ready: !notBack.includes(i + 1),
       })),
       board: [],
       open: [],
@@ -441,6 +441,22 @@ test('the public row with "2/4" keeps its height (the count removed from the sam
         without.height,
         0,
       );
+      await page.context().close();
+    }
+});
+
+test('after a game: a place "not back yet" (its words under the frame) keeps the 4 places in one row (320x568, 390x844, EN/SK)', async ({
+  browser,
+}) => {
+  for (const { width, height } of [DEVICE.smallPhone, DEVICE.phone])
+    for (const sk of [false, true]) {
+      const page = await duoPage(browser, { viewport: { width, height } });
+      const show = await waitingRoom(page, { n: 3, sk });
+      await show(3, [2, 3]);
+      await expect(page.locator('.seat-place[data-not-back]')).toHaveCount(2);
+      const p = await probe(page);
+      expect(p.oneRow, `${width}x${height} ${sk ? 'sk' : 'en'}`).toBe(true);
+      expect(p.scrollY).toBe(0);
       await page.context().close();
     }
 });

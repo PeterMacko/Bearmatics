@@ -151,7 +151,8 @@ test.describe('AC 2, 3: Private is never listed, Public is, one tap joins', () =
       await expect(r.locator('.duo-public-size')).toHaveText('10 pictures');
       await expect(r.locator('.duo-public-back')).toHaveAttribute('data-set', 'pokemon');
       await expect(r.locator('.duo-public-players')).toHaveText('1/4');
-      expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      // Firefox: 47.99997 px once the row sits at a fractional y (SCRUM-434: shorter hub intro).
+      expect(Math.round((await r.boundingBox())!.height)).toBeGreaterThanOrEqual(48);
       await tapRow(b, code);
       // SCRUM-434: the joiner waits in the waiting room until the creator presses Start.
       await expect(b.locator('.duo-waiting')).toBeVisible();

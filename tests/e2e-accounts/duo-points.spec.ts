@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createAccount, hideFromLeaderboard, uniqueName } from '../e2e/support/account';
-import { duoPage, joinGame, openHub, playToEnd, startGame } from '../e2e/support/duo';
+import { duoPage, joinGame, openHub, playToEnd, pressStart, startGame } from '../e2e/support/duo';
 import { SETTLE_WAIT_MS } from '../e2e/support/timing';
 
 // SCRUM-373: a finished 2-player game saves points for the signed-in device only (real server +
@@ -36,7 +36,13 @@ test('signed in: a finished game saves 2 (win/draw) or 1 (loss) once; signed out
   await openHub(b);
   await expect(b.locator('.duo-points-note')).toHaveCount(0);
   await joinGame(b, code);
-  await expect(a.locator('.duo-practice')).toBeVisible();
+  // SCRUM-434: the friend sees the creator's own dressed bear (the app bar's look) in seat 1.
+  const look = await a.locator('.account-button .bear-icon').getAttribute('data-look');
+  await expect(b.locator('.seat-place[data-seat="1"] .bear-icon')).toHaveAttribute(
+    'data-look',
+    look!,
+  );
+  await pressStart(a, 2, [a, b]);
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await playToEnd([a, b], { winner: a });
 
