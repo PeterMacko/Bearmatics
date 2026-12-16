@@ -23,7 +23,7 @@ export function useDuoLesson(
     play: (cue: 'flip' | 'correct') => void;
   },
 ) {
-  const { room, news, boardRun, running, gone, endRoom } = state;
+  const { room, news, boardRun, running, gone, endRoom, againBusy } = state;
   const { presentation, freshRun, beginDuo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -57,7 +57,7 @@ export function useDuoLesson(
   // SCRUM-439: the creator left (or cancelled the room): no new game here, Back to menu instead.
   // rv-app 1: the same when this seat was freed and the others started a new game.
   const noAgain = ended && againGone(room, gone);
-  const note = ended && endNote(t, room, gone) !== '';
+  const note = ended && endNote(t, room, gone, againBusy) !== '';
   const kind: LessonKind | null =
     room && running
       ? {
@@ -74,6 +74,7 @@ export function useDuoLesson(
               room={room}
               shown={endRoom ?? room}
               gone={gone}
+              busy={againBusy}
               noteId={AGAIN_NOTE}
             />
           ),

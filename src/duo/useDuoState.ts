@@ -213,6 +213,12 @@ export function useDuoState() {
    */
   const [gone, setGone] = useState<DuoGone>(null);
   /**
+   * f1 (SCRUM-437 review #1/#2): the creator's Play again was refused for now (too many games
+   * waiting: the non-terminal `again-slow-down`). The end screen stays, Play again stays usable,
+   * the busy line shows under it until the phase changes or he presses again.
+   */
+  const [againBusy, setAgainBusy] = useState(false);
+  /**
    * rv-app 3: the end screen's ranking is frozen per finished game: the first snapshot with a
    * result seen since the last board (its result and the seats' looks/pairs draw the ranking),
    * so a later Play again by the creator (it frees seats and filters the result) does not
@@ -280,6 +286,7 @@ export function useDuoState() {
       setRoom(null);
       setNews(null);
       setGone(null);
+      setAgainBusy(false);
       setEndRoom(null);
     },
     [release],
@@ -315,6 +322,8 @@ export function useDuoState() {
   const onEvent = useCallback(
     (e: RoomClientEvent) => {
       if (e.type === 'status') return setConn(e.status);
+      // f1: not an end: the creator's Play again must wait a little (the end screen stays).
+      if (e.type === 'again-slow-down') return setAgainBusy(true);
       if (e.type === 'ended') {
         const kind = screenRef.current?.kind;
         switch (e.reason) {
@@ -365,6 +374,7 @@ export function useDuoState() {
       last.current = s;
       storeCode(s.code);
       setRoom(s);
+      if (s.phase !== before?.phase) setAgainBusy(false); // f1: the next waiting room or game
       if (s.phase === 'playing') setEndRoom(null);
       else if (s.result) setEndRoom((frozen) => (frozen ? leftSince(frozen, s) : s));
       // The room's set: its card pictures start loading when the board first shows it.
@@ -488,7 +498,10 @@ export function useDuoState() {
     setScreenState(next);
   }, []);
   const flip = (index: number) => client.current?.flip(index);
-  const playAgain = () => client.current?.playAgain();
+  const playAgain = () => {
+    setAgainBusy(false); // a new try: the busy line goes until the server answers again
+    client.current?.playAgain();
+  };
   /** SCRUM-434: the creator's Start in the waiting room (the server checks who and how many). */
   const start = () => client.current?.start();
   /**
@@ -606,6 +619,8 @@ export function useDuoState() {
     setLook,
     /** The room went away while this end screen showed: Play again is unavailable (and why). */
     gone,
+    /** f1: the creator's Play again was refused for now (the busy line under it). */
+    againBusy,
     /** A menu-like duo screen is up (not the game). */
     menuScreen: screen !== null && screen.kind !== 'game',
   };

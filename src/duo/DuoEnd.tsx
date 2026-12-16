@@ -57,13 +57,17 @@ export function againGone(room: RoomSnapshot, gone: DuoGone): boolean {
   return gone === 'restarted' || creatorGone(room, gone);
 }
 
-/** The line under the ranking (the id is Play again's description). */
-export function endNote(t: Copy, room: RoomSnapshot, gone: DuoGone): string {
+/**
+ * The line under the ranking (the id is Play again's description). `busy` (f1): the creator's
+ * Play again was refused for now: "Lots of games are starting right now…".
+ */
+export function endNote(t: Copy, room: RoomSnapshot, gone: DuoGone, busy = false): string {
   const d = t.duo;
   if (gone === 'restarted') return d.othersStarted;
   if (creatorGone(room, gone)) return d.creatorLeft;
   if (gone === 'cancelled') return d.cancelledTitle;
   if (gone === 'left') return d.leftTitle;
+  if (busy) return d.busyText;
   if (room.phase === 'waiting' && mySeat(room)?.ready === false) return d.othersWaiting;
   return '';
 }
@@ -73,6 +77,7 @@ export default function DuoEndLines({
   room,
   shown = room,
   gone,
+  busy = false,
   noteId,
 }: {
   t: Copy;
@@ -84,6 +89,8 @@ export default function DuoEndLines({
    */
   shown?: RoomSnapshot;
   gone: DuoGone;
+  /** f1: the creator's Play again was refused for now (the busy line). */
+  busy?: boolean;
   noteId: string;
 }) {
   const d = t.duo;
@@ -156,7 +163,7 @@ export default function DuoEndLines({
         )}
       </div>
       <p id={noteId} className="duo-again-wait" role="status" aria-live="polite">
-        {endNote(t, room, gone)}
+        {endNote(t, room, gone, busy)}
       </p>
     </>
   );

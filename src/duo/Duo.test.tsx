@@ -2136,6 +2136,103 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     expect(rows()).toEqual(['2:1', '1:2']);
     expect(summary().querySelector('.duo-end-head')).toHaveTextContent('You found the most pairs!');
   });
+  test.each(['en', 'sk'] as const)(
+    'f1 outcome (%s): the creator’s Play again refused for now (again-slow-down, not an end): the end screen stays with the busy line, Play again stays usable; a new press clears it; the next waiting room comes',
+    (lang) => {
+      const sk = lang === 'sk';
+      const busy = sk
+        ? 'Práve sa začína veľa hier. Počkaj minútku a skús to znova.'
+        : 'Lots of games are starting right now. Wait a minute, then try again.';
+      const again = sk ? 'Hrať znova' : 'Play again';
+      toHub(6, lang);
+      click(button(sk ? 'Súkromná' : 'Private'));
+      send(snap({ seats: seats(2) }), { k: 'start' });
+      wait(700);
+      const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+      const ended = snap({
+        phase: 'ended',
+        board: found,
+        seats: seats(2, { ready: false }),
+        result: {
+          pairs: [
+            { seat: 1, pairs: 4 },
+            { seat: 2, pairs: 2 },
+          ],
+        },
+      });
+      send(ended, { k: 'end' });
+      wait(700);
+      click(button(again));
+      expect(client().calls.filter((c) => c === 'again')).toHaveLength(1);
+      act(() => client().emit({ type: 'again-slow-down' }));
+      const summary = document.querySelector<HTMLElement>('.summary')!;
+      expect(summary).toBeInTheDocument();
+      expect(summary.querySelector('.duo-again-wait')).toHaveTextContent(busy);
+      expect(summary.querySelector('.duo-again-wait')).toHaveAttribute('role', 'status');
+      const play = within(summary).getByRole('button', { name: again });
+      expect(play).not.toHaveAttribute('aria-disabled', 'true');
+      expect(play).toHaveAccessibleDescription(busy);
+      expect(summary).toHaveTextContent(
+        sk ? '1. miesto: ty, červený hráč, 4 dvojice' : '1st place: you, red player, 4 pairs',
+      );
+      // Pressed again: the line goes, the press is sent.
+      wait(700);
+      click(play);
+      expect(client().calls.filter((c) => c === 'again')).toHaveLength(2);
+      expect(summary.querySelector('.duo-again-wait')).toHaveTextContent('');
+      act(() => client().emit({ type: 'again-slow-down' }));
+      expect(summary.querySelector('.duo-again-wait')).toHaveTextContent(busy);
+      // Accepted later: the waiting room (the phase changed), no busy line left behind.
+      send(
+        snap({
+          phase: 'waiting',
+          board: [],
+          seats: seats(2).map((v) => ({ ...v, ready: v.seat === 1 })),
+          result: ended.result,
+        }),
+      );
+      expect(heading()).toHaveTextContent(sk ? 'Kód tvojej hry' : 'Your game code');
+      expect(document.querySelector('.duo-again-wait')).toBeNull();
+    },
+  );
+  test('f1 outcome: the creator left at the end; 2 min later the room ends with `cancelled`: the ranking stays with the creator-left note, Back to menu', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(snap({ you: 2, seats: seats(3) }), { k: 'start' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 2 }) as const);
+    const result = {
+      pairs: [
+        { seat: 1 as const, pairs: 1 },
+        { seat: 2 as const, pairs: 3 },
+        { seat: 3 as const, pairs: 2 },
+      ],
+    };
+    const end = (creator: 'here' | 'left') =>
+      snap({
+        you: 2,
+        phase: 'ended',
+        board: found,
+        seats: seats(3, { ready: false }).map((v) =>
+          v.seat === 1 ? { ...v, presence: creator } : v,
+        ),
+        result,
+      });
+    send(end('here'), { k: 'end' });
+    send(end('left'), { k: 'left', seat: 1 });
+    const summary = document.querySelector<HTMLElement>('.summary')!;
+    expect(summary).toHaveTextContent('The creator left. A new game is not possible here.');
+    act(() => client().emit({ type: 'ended', reason: 'cancelled' }));
+    expect(document.querySelector('.summary')).toBe(summary);
+    expect(summary).toHaveTextContent('1st place: you, blue player, 3 pairs');
+    expect(summary).toHaveTextContent('3rd place: red player, 1 pair, left');
+    expect(summary).toHaveTextContent('The creator left. A new game is not possible here.');
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
+    expect(within(summary).getByRole('button', { name: 'Back to menu' })).toHaveClass('primary');
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+  });
   test('StrictMode: one room connection per create; none left after Back', () => {
     render(
       <StrictMode>
