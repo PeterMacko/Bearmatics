@@ -95,6 +95,62 @@ describe('level block (waiting room)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Zvolená úroveň 2');
     expect(levelLine(sk, 10)).toBe('Úroveň 2 · 4×4 so stenami');
   });
+  describe('SCRUM-449: taps and quick choices', () => {
+    let now = 1000;
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+    const settle = () => {
+      now += 700;
+    };
+    test('rv-app #3: the double tap that opened the waiting room does not choose a level; keyboard passes', () => {
+      const onLevel = vi.fn();
+      render(<RaceLevelChoice t={en} level={9} creator onLevel={onLevel} shownAt={1} />);
+      const radios = screen.getAllByRole('radio');
+      // The second click of a double tap (Chromium: on the radio itself, detail 2) ...
+      fireEvent.click(radios[2], { detail: 2 });
+      // ... and Firefox touch: a second detail-1 click right after the screen appeared.
+      fireEvent.click(radios[2].closest('label')!, { detail: 1 });
+      fireEvent.click(radios[1], { detail: 1 });
+      expect(onLevel).not.toHaveBeenCalled();
+      // Keyboard (detail 0) is never held back.
+      fireEvent.click(radios[1], { detail: 0 });
+      expect(onLevel).toHaveBeenCalledWith(10);
+      // After the settle time a deliberate tap chooses; a double tap's second click does not.
+      settle();
+      fireEvent.click(radios[3], { detail: 1 });
+      fireEvent.click(radios[2], { detail: 2 });
+      expect(onLevel.mock.calls).toEqual([[10], [12]]);
+    });
+    test('rv-app #7: a new choice within 500 ms of the last is ignored; focus stays with the level that will be checked', () => {
+      const onLevel = vi.fn();
+      const { rerender } = render(<RaceLevelChoice t={en} level={9} creator onLevel={onLevel} />);
+      settle();
+      const radios = screen.getAllByRole('radio');
+      // Arrow down twice quickly (keyboard: the browser moves focus, then clicks with detail 0).
+      radios[1].focus();
+      fireEvent.click(radios[1], { detail: 0 });
+      now += 100;
+      radios[2].focus();
+      fireEvent.click(radios[2], { detail: 0 });
+      expect(onLevel.mock.calls).toEqual([[10]]);
+      expect(radios[1]).toHaveFocus();
+      // The server's level 10 arrives: checked and focus together on L2.
+      rerender(<RaceLevelChoice t={en} level={10} creator onLevel={onLevel} />);
+      expect(radios[1]).toBeChecked();
+      expect(radios[1]).toHaveFocus();
+      // 500 ms later the next choice goes.
+      now += 400;
+      radios[2].focus();
+      fireEvent.click(radios[2], { detail: 0 });
+      expect(onLevel.mock.calls).toEqual([[10], [11]]);
+      // A server level that is not the focused one (e.g. it ignored that choice): focus follows.
+      rerender(<RaceLevelChoice t={en} level={12} creator onLevel={onLevel} />);
+      expect(radios[3]).toHaveFocus();
+      expect(radios[3]).toBeChecked();
+    });
+  });
 });
 
 describe('countdown and clock', () => {
@@ -114,9 +170,12 @@ describe('countdown and clock', () => {
     expect(value()).toBe('2');
     act(() => vi.advanceTimersByTime(1_000));
     expect(value()).toBe('1');
+    expect(screen.getByRole('status')).toHaveTextContent('1');
     act(() => vi.advanceTimersByTime(1_000));
     expect(value()).toBe('Go!');
-    expect(screen.getByRole('status')).toHaveTextContent('Go!');
+    // SCRUM-449 (rv-app #4): the visible "Go!" stays, but the countdown does not say it (the
+    // race screen's polite line says "Go! Draw the trail." once).
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
     act(() => vi.advanceTimersByTime(1_100));
     expect(document.querySelector('.race-countdown')).toHaveAttribute('hidden');
   });
@@ -267,6 +326,36 @@ describe('race screen', () => {
     expect(said()).toBe('Time 2:00 of 3:00');
     rerender(<RaceView {...props} news={{ seq: 2, text: 'Time is up' }} />);
     expect(said()).toBe('Time is up');
+  });
+  test('SCRUM-449 (rv-app #6): "1 minute left" once per round, also after a new clock sample or a language change', () => {
+    const { rerender, props } = view({ goAt: 100_000 - 118_000 });
+    const said = () => document.querySelector('.race-said')?.textContent;
+    act(() => vi.advanceTimersByTime(2_100));
+    expect(said()).toBe('1 minute left');
+    // Another player's finish is said after it.
+    const news = { seq: 1, text: 'Blue player finished: 1:23' };
+    rerender(<RaceView {...props} news={news} />);
+    expect(said()).toBe('Blue player finished: 1:23');
+    // Still in the warning window: a better clock sample (a reconnect's pong), then SK.
+    rerender(<RaceView {...props} news={news} offset={300} />);
+    act(() => vi.advanceTimersByTime(100));
+    expect(said()).toBe('Blue player finished: 1:23');
+    rerender(<RaceView {...props} t={sk} news={news} offset={300} />);
+    act(() => vi.advanceTimersByTime(100));
+    expect(said()).toBe('Blue player finished: 1:23');
+    // A new round (another go) warns again.
+    rerender(<RaceView {...props} news={news} goAt={-18_500} />);
+    act(() => vi.advanceTimersByTime(100));
+    expect(said()).toBe('1 minute left');
+  });
+  test('SCRUM-449 (rv-app #1): reconnecting: the board is locked and the keys do not draw', () => {
+    const { onLine } = view({ line: [0, 1], conn: 'reconnecting' });
+    expect(document.querySelector('.duo-wait-banner')).toHaveTextContent('Connecting again…');
+    for (const sq of document.querySelectorAll('.trail-square'))
+      expect(sq).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }), { detail: 0 });
+    expect(onLine).not.toHaveBeenCalled();
   });
 });
 

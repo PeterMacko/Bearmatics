@@ -51,8 +51,13 @@ export async function raceGroup(
   return { pages: all, code };
 }
 
-/** The creator taps level `shown` (1-4) in the waiting room (the visible option, not the radio). */
+/**
+ * The creator taps level `shown` (1-4) in the waiting room (the visible option, not the radio).
+ * SCRUM-449: the options ignore taps in the waiting room's first 600 ms (rv-app #3) and a new
+ * choice within 500 ms of the last one (rv-app #7): a deliberate tap waits first.
+ */
 export async function chooseLevel(creator: Page, shown: 1 | 2 | 3 | 4) {
+  await creator.waitForTimeout(SETTLE_WAIT_MS);
   await creator
     .locator('.race-level-option')
     .nth(shown - 1)
