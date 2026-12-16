@@ -62,26 +62,33 @@ export function endNote(t: Copy, room: RoomSnapshot, gone: null | 'left' | 'canc
 export default function DuoEndLines({
   t,
   room,
+  shown = room,
   gone,
   noteId,
 }: {
   t: Copy;
+  /** The room now (the line under the ranking follows it). */
   room: RoomSnapshot;
+  /**
+   * rv-app 3: the finished game as first seen (headline, ranking, leavers and their bears), so a
+   * later Play again of the creator does not rewrite it. Default: `room`.
+   */
+  shown?: RoomSnapshot;
   gone: null | 'left' | 'cancelled';
   noteId: string;
 }) {
   const d = t.duo;
-  const view = (seat: Seat) => room.seats.find((v) => v.seat === seat);
-  const rows = ranking(room);
-  const left = leavers(room);
+  const view = (seat: Seat) => shown.seats.find((v) => v.seat === seat);
+  const rows = ranking(shown);
+  const left = leavers(shown);
   return (
     <>
-      <p className="completed-total duo-end-head">{endHeadline(t, room)}</p>
+      <p className="completed-total duo-end-head">{endHeadline(t, shown)}</p>
       <div className="duo-ranking-box">
         <ol className="duo-ranking" aria-label={d.ranking}>
           {rows.map((r) => {
             const v = view(r.seat);
-            const mine = r.seat === room.you;
+            const mine = r.seat === shown.you;
             const pairs = pointsText(d.pairUnits, r.pairs);
             const who = mine
               ? `${d.you.toLocaleLowerCase()}, ${seatName(d.seatNames, r.seat)}`

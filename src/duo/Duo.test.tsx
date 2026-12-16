@@ -1902,6 +1902,89 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
     expect(within(summary).getByRole('button', { name: 'Back to menu' })).toHaveClass('primary');
   });
+  test('rv-app 3: the ranking stays as the game ended when the creator’s Play again frees a seat that left from its end screen', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(snap({ you: 2, seats: seats(3) }), { k: 'start' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 3 }) as const);
+    const pairs = [1, 3, 4];
+    const ended = (o: Partial<SeatView>[] = []) =>
+      snap({
+        you: 2,
+        phase: 'ended',
+        board: found,
+        seats: seats(3).map((v, i) => ({ ...v, pairs: pairs[i], ready: false, ...o[i] })),
+        result: { pairs: ([1, 2, 3] as const).map((seat) => ({ seat, pairs: pairs[seat - 1] })) },
+      });
+    send(ended(), { k: 'end' });
+    const summary = () => document.querySelector<HTMLElement>('.summary')!;
+    const rows = () =>
+      [...summary().querySelectorAll('.duo-ranking:not(.duo-leavers) .duo-rank')].map(
+        (r) => `${r.getAttribute('data-seat')}:${r.getAttribute('data-place')}`,
+      );
+    expect(rows()).toEqual(['3:1', '2:2', '1:3']);
+    expect(summary().querySelector('.duo-end-head')).toHaveTextContent('Well played, everyone!');
+    // Yellow leaves from its end screen (still in the result, marked left).
+    send(ended([{}, {}, { presence: 'left' }]), { k: 'left', seat: 3 });
+    expect(rows()).toEqual(['3:1', '2:2', '1:3']);
+    // The creator presses Play again: the server frees seat 3 and filters it out of the result.
+    send(
+      snap({
+        you: 2,
+        phase: 'waiting',
+        board: [],
+        seats: [
+          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true },
+          { seat: 2, look: null, presence: 'here', pairs: 0, ready: false },
+        ],
+        result: {
+          pairs: [
+            { seat: 1, pairs: 1 },
+            { seat: 2, pairs: 3 },
+          ],
+        },
+      }),
+    );
+    // Still the end screen with the ranking as the game ended (no "You found the most pairs!").
+    expect(rows()).toEqual(['3:1', '2:2', '1:3']);
+    expect(summary().querySelector('.duo-end-head')).toHaveTextContent('Well played, everyone!');
+    expect(summary()).toHaveTextContent('1st place: yellow player, 4 pairs, left');
+    expect(summary()).toHaveTextContent('The others are in the waiting room.');
+    // My Play again, the creator's Start and a new end: a new ranking.
+    wait(700);
+    click(button('Play again'));
+    send(
+      snap({
+        you: 2,
+        seats: [
+          { seat: 1, look: null, presence: 'here', pairs: 0, ready: true },
+          { seat: 2, look: null, presence: 'here', pairs: 0, ready: true },
+        ],
+      }),
+      { k: 'start' },
+    );
+    wait(700);
+    send(
+      snap({
+        you: 2,
+        phase: 'ended',
+        board: found,
+        seats: seats(2, { ready: false }),
+        result: {
+          pairs: [
+            { seat: 1, pairs: 2 },
+            { seat: 2, pairs: 4 },
+          ],
+        },
+      }),
+      { k: 'end' },
+    );
+    expect(rows()).toEqual(['2:1', '1:2']);
+    expect(summary().querySelector('.duo-end-head')).toHaveTextContent('You found the most pairs!');
+  });
   test('StrictMode: one room connection per create; none left after Back', () => {
     render(
       <StrictMode>

@@ -140,6 +140,19 @@ function duoPoints(room: RoomSnapshot): number {
 export const mySeat = (room: RoomSnapshot) => room.seats.find((v) => v.seat === room.you);
 
 /**
+ * rv-app 3: the frozen end of a game, with the players who left since then marked left (a seat
+ * the creator's Play again freed is gone from `now`; a new player in it later stays unseen).
+ */
+function leftSince(frozen: RoomSnapshot, now: RoomSnapshot): RoomSnapshot {
+  const gone = new Set(now.seats.filter((v) => v.presence === 'left').map((v) => v.seat));
+  if (!frozen.seats.some((v) => gone.has(v.seat) && v.presence !== 'left')) return frozen;
+  return {
+    ...frozen,
+    seats: frozen.seats.map((v) => (gone.has(v.seat) ? { ...v, presence: 'left' } : v)),
+  };
+}
+
+/**
  * Which screen a snapshot belongs on: the board while playing; after a game the end screen
  * until this player pressed Play again (`ready`), then the waiting room (SCRUM-434).
  */
@@ -186,6 +199,13 @@ export function useDuoState() {
    * the end screen stays (this child's result), Play again is unavailable; the reason is shown.
    */
   const [gone, setGone] = useState<null | 'left' | 'cancelled'>(null);
+  /**
+   * rv-app 3: the end screen's ranking is frozen per finished game: the first snapshot with a
+   * result seen since the last board (its result and the seats' looks/pairs draw the ranking),
+   * so a later Play again by the creator (it frees seats and filters the result) does not
+   * rewrite the places or the headline. Cleared when a new board starts or the room is dropped.
+   */
+  const [endRoom, setEndRoom] = useState<RoomSnapshot | null>(null);
   /** SCRUM-434: this device's bear look (signed in) or null (a guest); sent with create/join. */
   const look = useRef<BearLook | null>(null);
   const setLook = useCallback((next: BearLook | null) => {
@@ -241,6 +261,7 @@ export function useDuoState() {
       setRoom(null);
       setNews(null);
       setGone(null);
+      setEndRoom(null);
     },
     [release],
   );
@@ -319,6 +340,8 @@ export function useDuoState() {
       last.current = s;
       storeCode(s.code);
       setRoom(s);
+      if (s.phase === 'playing') setEndRoom(null);
+      else if (s.result) setEndRoom((frozen) => (frozen ? leftSince(frozen, s) : s));
       // The room's set: its card pictures start loading when the board first shows it.
       if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
       setSize(s.size); // Play alone later uses the same board size
@@ -484,12 +507,13 @@ export function useDuoState() {
     () =>
       screen?.kind === 'game' && room && (room.phase === 'playing' || !!room.result)
         ? {
-            progress: duoProgress(room),
+            // rv-app 3: a finished game counts with its frozen result.
+            progress: duoProgress(room.phase === 'playing' ? room : (endRoom ?? room)),
             sounds: 'fanfare-only',
             summaryFocus: { preventScroll: true },
           }
         : null,
-    [screen, room],
+    [screen, room, endRoom],
   );
 
   return {
@@ -500,6 +524,8 @@ export function useDuoState() {
     cardSet,
     chooseSet,
     room,
+    /** rv-app 3: the finished game the end screen draws its ranking from (frozen per game). */
+    endRoom,
     conn,
     news,
     boardRun,

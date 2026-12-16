@@ -23,7 +23,7 @@ export function useDuoLesson(
     play: (cue: 'flip' | 'correct') => void;
   },
 ) {
-  const { room, news, boardRun, running, gone } = state;
+  const { room, news, boardRun, running, gone, endRoom } = state;
   const { presentation, freshRun, beginDuo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -66,7 +66,16 @@ export function useDuoLesson(
           trail: d.eyebrow,
           bear: room.closing ? { mood: 'thinking', reacting: true } : undefined,
           // SCRUM-439: the headline, the ranking with the bears and the line under it.
-          summaryLines: <DuoEndLines t={t} room={room} gone={gone} noteId={AGAIN_NOTE} />,
+          // rv-app 3: the ranking from the game as first seen (frozen), the note from the room now.
+          summaryLines: (
+            <DuoEndLines
+              t={t}
+              room={room}
+              shown={endRoom ?? room}
+              gone={gone}
+              noteId={AGAIN_NOTE}
+            />
+          ),
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
           // The room went away (everyone else left; or cancelled under the creator himself, which
           // the server never does): Play again is unavailable (the note says why).
