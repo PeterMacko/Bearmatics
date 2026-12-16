@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOSE,
   ROOMS_PROTOCOL_VERSION,
+  ROOM_CREATOR_GONE_MS,
   ROOM_WAIT_MS,
   WAITING_ROOMS_PER_CLIENT,
 } from '../shared/roomsProtocol';
@@ -807,5 +808,55 @@ describe('SCRUM-437: 2-4 seats through the Worker (protocol 5)', () => {
     expect(c.webSocket!.got.at(-1)).toEqual({ v, t: 'full' });
     expect(c.webSocket!.peer!.closedWith).toBe(CLOSE.full);
     expect((last(b).s as { seats: { seat: number }[] }).seats.map((x) => x.seat)).toEqual([1, 2]);
+  });
+
+  it('review #4: the creator left mid-game: after the end the others keep their end screen 2 min (again = no write, no message), then get cancelled (4008); room wiped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    const w = await load();
+    const a = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
+    const code = codeOf(a);
+    const b = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    const c = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    const { room, ctx } = w.rooms.get(code)!;
+    type Inner = {
+      state: { phase: string; turn: number; game: { cards: string[]; found: boolean[] } };
+    };
+    const inner = room as unknown as Inner;
+    const ws = (seat: number) =>
+      ctx.sockets.find((s) => s.tags.includes(`s${seat}`) && s.readyState === 1)!;
+    const msg = (seat: number, m: object) =>
+      room.webSocketMessage(ws(seat) as never, JSON.stringify({ v, ...m }));
+    await msg(1, { t: 'start' });
+    await msg(1, { t: 'leave' });
+    expect(a.webSocket!.peer!.closedWith).toBe(CLOSE.left);
+    while (inner.state.phase === 'playing') {
+      const g = inner.state.game;
+      const i = g.found.findIndex((f) => !f);
+      const j = g.cards.findIndex((p, k) => k !== i && p === g.cards[i]);
+      for (const k of [i, j]) {
+        await msg(inner.state.turn, { t: 'flip', i: k });
+        vi.setSystemTime(Date.now() + 100);
+      }
+    }
+    const endedAt = Date.now();
+    expect(ctx.storage.alarm).toBeLessThanOrEqual(endedAt + ROOM_CREATOR_GONE_MS);
+    const writes = ctx.storage.writes;
+    const seen = [b, c].map((r) => r.webSocket!.got.length);
+    await msg(2, { t: 'again' });
+    await msg(3, { t: 'again' });
+    expect(ctx.storage.writes).toBe(writes);
+    expect([b, c].map((r) => r.webSocket!.got.length)).toEqual(seen);
+    expect(inner.state.phase).toBe('ended');
+    // the alarm fires at the end-of-life deadline
+    vi.setSystemTime(ctx.storage.alarm!);
+    ctx.storage.alarm = null;
+    await room.alarm();
+    for (const r of [b, c]) {
+      expect(r.webSocket!.got.at(-1)).toEqual({ v, t: 'cancelled' });
+      expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.cancelled);
+    }
+    expect(ctx.storage.data.size).toBe(0);
+    expect(ctx.storage.alarm).toBeNull();
   });
 });

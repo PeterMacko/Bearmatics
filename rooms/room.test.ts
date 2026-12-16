@@ -11,6 +11,7 @@ import {
   ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
   ROOM_CLOSE_MS,
+  ROOM_CREATOR_GONE_MS,
   ROOM_EMPTY_MS,
   ROOM_MAX_AGE_MS,
   ROOM_WAIT_MS,
@@ -529,6 +530,38 @@ describe('room: end and Play again (AC7)', () => {
     expect(leave(t, 2, T0 + 1)).toEqual({ state: t, changed: false });
     // a plain disconnect of the left creator keeps the room ended
     expect(must(disconnect(s, 1, T0 + 20)).phase).toBe('ended');
+  });
+
+  it('review #4: a game that ends with the creator left closes 2 min after the end (cancelled); Play again there is no change; the alarm is the earliest deadline', () => {
+    expect(ROOM_CREATOR_GONE_MS).toBe(2 * 60_000);
+    let s = started(3);
+    s = must(leave(s, 1, T0)); // the creator leaves mid-game
+    // the others finish the game at T0 + 5000
+    for (const p of pairsOf(s))
+      if (!s.game!.found[p[0]])
+        s = must(flip(must(flip(s, s.turn, p[0], T0 + 5000)), s.turn, p[1], T0 + 5000));
+    expect(s.phase).toBe('ended');
+    expect(s.endBy).toBe(T0 + 5000 + ROOM_CREATOR_GONE_MS);
+    expect(nextDeadline(s)).toBe(T0 + 5000 + ROOM_CREATOR_GONE_MS);
+    // the others keep their end screen; their Play again changes nothing (no write, no broadcast)
+    expect(playAgain(s, 2, T0 + 6000)).toEqual({ state: s, changed: false });
+    expect(playAgain(s, 3, T0 + 6000)).toEqual({ state: s, changed: false });
+    expect(tick(s, T0 + 5000 + ROOM_CREATOR_GONE_MS - 1)).toEqual({ state: s, changed: false });
+    expect(tick(s, T0 + 5000 + ROOM_CREATOR_GONE_MS)).toEqual({
+      state: null,
+      changed: true,
+      gone: 'cancelled',
+    });
+    // the alarm is still the earliest deadline: a room near its 2 h max age ends by that first
+    const old = { ...s, created: s.endBy! - ROOM_MAX_AGE_MS - 1000 };
+    expect(nextDeadline(old)).toBe(s.endBy! - 1000);
+    // ... and the end-of-life deadline beats a later away timer
+    const away = must(disconnect(s, 2, T0 + 5500));
+    expect(nextDeadline(away)).toBe(s.endBy);
+    // a game that ends with the creator still in it gets no such deadline
+    const normal = finishAll(started(3));
+    expect(normal.endBy).toBeUndefined();
+    expect(must(playAgain(normal, 1, T0)).phase).toBe('waiting');
   });
 
   it('the creator leaving the waiting room after a game cancels it; the wait there is 10 min again', () => {

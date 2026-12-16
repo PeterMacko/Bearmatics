@@ -48,6 +48,12 @@ export const ROOM_AWAY_MS = 10 * 60_000;
 export const ROOM_EMPTY_MS = 10 * 60_000;
 /** Every room is deleted at most 2 h after it was created. */
 export const ROOM_MAX_AGE_MS = 2 * 60 * 60_000;
+/**
+ * A game that ended while the creator (seat 1) had left: nobody can open the next waiting room,
+ * so the room closes this long after the end (the others keep their end screen meanwhile, then
+ * get `cancelled`).
+ */
+export const ROOM_CREATOR_GONE_MS = 2 * 60_000;
 /** More than this many wrong join codes per minute from one client are refused (`slow-down`). */
 export const WRONG_JOINS_PER_MINUTE = 20;
 /**

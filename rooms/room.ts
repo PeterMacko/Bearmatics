@@ -18,7 +18,9 @@
 //   seats not left = `closed`.
 // - `ended`: Play again sets the seat ready; the creator's Play again opens the next waiting room
 //   (same seats, left seats freed). The creator leaving (leave or away ROOM_AWAY_MS) while ended
-//   or in a waiting room cancels the room.
+//   or in a waiting room cancels the room. A game that ends while the creator has left: nobody
+//   can open the next waiting room, so the room is cancelled ROOM_CREATOR_GONE_MS after the end.
+// - A seat that has left cannot leave again (a left creator back to watch cancels nothing).
 import { pickLook, validLook, type BearLook } from '../shared/bearLook';
 import {
   closeMiss,
@@ -33,6 +35,7 @@ import {
   ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
   ROOM_CLOSE_MS,
+  ROOM_CREATOR_GONE_MS,
   ROOM_EMPTY_MS,
   ROOM_MAX_AGE_MS,
   ROOM_SEATS,
@@ -98,6 +101,11 @@ export type RoomState = Readonly<{
   result: RoomSnapshot['result'];
   /** Since when nobody is connected. */
   emptySince: number | null;
+  /**
+   * Review #4: the game ended with the creator (seat 1) left: the room is cancelled at this time
+   * (ROOM_CREATOR_GONE_MS after the end). Absent = no such deadline.
+   */
+  endBy?: number;
 }>;
 
 /** null state = delete the room (storage.deleteAll) and close its sockets with `gone`. */
@@ -401,6 +409,9 @@ export function flip(state: RoomState, seat: Seat, i: number, now: number): Step
         result: { pairs },
         seats: s.seats.map((x) => (x ? { ...x, ready: false } : x)),
       };
+      // Review #4: the creator has left: nobody can open the next waiting room; the room
+      // closes ROOM_CREATOR_GONE_MS after the end (the others keep their end screen meanwhile).
+      if (seatOf(s, 1)?.left) s = { ...s, endBy: now + ROOM_CREATOR_GONE_MS };
       return { state: s, changed: true, ev: { k: 'end' } };
     }
     // Pair: the player keeps the turn.
@@ -420,12 +431,15 @@ export function flip(state: RoomState, seat: Seat, i: number, now: number): Step
  * Play again from `seat` (after a game): the seat is ready for the next Start. The creator's
  * Play again opens the next waiting room: same seats (the ones who have not pressed stay with
  * ready false and may still press it there), left seats freed, pairs 0, the result kept until
- * Start, a new ROOM_WAIT_MS. Repeated = no change.
+ * Start, a new ROOM_WAIT_MS. Repeated = no change. Review #4: after a game that ended with the
+ * creator left nobody can open a waiting room, so every Play again there is no change (no
+ * write, no broadcast); the room closes at `endBy`.
  */
 export function playAgain(state: RoomState, seat: Seat, now: number): Step {
   const cur = seatOf(state, seat);
   if (!cur || cur.left || cur.ready) return same(state);
   if (state.phase !== 'ended' && state.phase !== 'waiting') return same(state);
+  if (state.phase === 'ended' && seatOf(state, 1)?.left) return same(state);
   let s = patchSeat(state, seat, { ready: true });
   if (state.phase === 'ended' && seat === 1) {
     for (const t of taken(s)) if (seatOf(s, t)!.left) s = freeSeat(s, t);
@@ -453,6 +467,7 @@ export function nextDeadline(state: RoomState): number {
   if (creatorNeverConnected(state)) times.push(state.created + ROOM_ABANDONED_MS);
   if (state.closeAt !== null) times.push(state.closeAt);
   if (state.emptySince !== null) times.push(state.emptySince + ROOM_EMPTY_MS);
+  if (state.endBy !== undefined) times.push(state.endBy);
   if (state.phase !== 'closed') {
     for (const x of state.seats) {
       if (x && x.awaySince !== null) times.push(x.awaySince + ROOM_AWAY_MS);
@@ -463,6 +478,11 @@ export function nextDeadline(state: RoomState): number {
 
 /** Apply everything that is due at `now` (alarm). */
 export function tick(state: RoomState, now: number): Step {
+  // Review #4: the end screen of a game whose creator had left is over: closed for everyone
+  // (`cancelled`; the app keeps the ranking).
+  if (state.endBy !== undefined && now >= state.endBy) {
+    return { state: null, changed: true, gone: 'cancelled' };
+  }
   if (isExpired(state, now)) return { state: null, changed: true, gone: 'expired' };
   let s = state;
   let ev: RoomEvent | undefined;
