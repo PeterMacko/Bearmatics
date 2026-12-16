@@ -189,7 +189,7 @@ describe('messages (polite, one at a time)', () => {
     expect(m({ k: 'pair', seat: 1 }, {}, 'apple')).toBe('Máš dvojicu: jablko. Hráš znova!');
     expect(m({ k: 'pair', seat: 2 }, {}, 'apple')).toBe('Modrý hráč má dvojicu: jablko.');
     expect(m({ k: 'miss', seat: 1 })).toBe('Nie je to dvojica.');
-    expect(m({ k: 'miss', seat: 2 })).toBe('Modrý hráč: nie je to dvojica.');
+    expect(m({ k: 'miss', seat: 2 })).toBe('Modrý hráč nemá dvojicu.');
     expect(m({ k: 'away', seat: 2 }, { turn: 3 })).toBe(
       'Modrý hráč je preč. Jeho ťahy preskočíme.',
     );

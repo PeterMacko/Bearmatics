@@ -226,7 +226,7 @@ export const duoCopy = {
       pairYou: 'Máš dvojicu: {name}. Hráš znova!',
       pairOther: '{Who} má dvojicu: {name}.',
       missYou: 'Nie je to dvojica.',
-      missOther: '{Who}: nie je to dvojica.',
+      missOther: '{Who} nemá dvojicu.',
       awayNews: '{Who} je preč. Jeho ťahy preskočíme.',
       backNews: '{Who} je späť.',
       startYou: 'Hra začína. Začínaš ty.',
