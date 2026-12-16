@@ -24,8 +24,9 @@ export const SHOT_GROUPS = {
   lesson: ['bear-picks', 'summary'],
   signIn: ['app-bar', 'leaderboard'],
   // SCRUM-426: the Pexeso-with-a-friend hub with the public games list (inline), the compact
-  // Public games button of a small phone and its window.
-  friend: ['duo-hub', 'duo-compact', 'duo-public-games'],
+  // Public games button of a small phone and its window; SCRUM-434: the waiting room with 4
+  // bears, a 4-player game and the end screen with a tie at the top.
+  friend: ['duo-hub', 'duo-compact', 'duo-public-games', 'duo-waiting', 'duo-game', 'duo-end'],
 } as const;
 
 /** Every screenshot name, in page order (pure: dropped from the bundle, where only tests use it). */
@@ -157,14 +158,17 @@ export const aboutCopy = {
       'The profile is only a nickname and a bear your child dresses from parts (fur, background, something for the head, neck and eyes); the bear look is stored as five numbers, no photo or real name. The account can be deleted any time.',
       'Sign out and Delete account first ask a question for a grown-up, so a child cannot press them by mistake.',
     ],
-    // SCRUM-373: Matching pairs with a friend (2 devices), under "Games for two" (SCRUM-368).
-    friendTitle: 'Matching pairs with a friend',
+    // SCRUM-373: Matching pairs with a friend (SCRUM-368); SCRUM-434: 2-4 players, "Games with
+    // friends", the waiting room with bears and Start, seat colours, the ranking.
+    friendTitle: 'Matching pairs with friends',
     friend: [
       // SCRUM-426: Private or Public start, the public games list, Join private game.
-      'In “Games for two” (the last card on the home screen) two children can play Matching pairs together, each on their own device. One taps Private or Public and gets a 4-digit code (every digit has its own animal picture). For a private game, the other child taps Join private game and types the code. A public game also shows up in the list of public games on other players’ screens, and one tap on it joins the game, so children who do not know each other may play together. There are no names and no chat: the other player is always “Friend”. On small screens the list opens in a window from the Public games button. The children take turns; a pair found means another go.',
-      'What is sent: only the game itself (the card set, which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare). No names, nicknames, accounts or bears; the other player is just “Friend”. A public game is shown to other players in the list of public games with only its code pictures, number of pictures and card set, while it waits for a second player; a private game is never in the list.',
-      'How long: a game is deleted 10 minutes after both players left, at the latest 2 hours after it started. Codes are not logged, and nothing goes to third parties. To stop code guessing, wrong codes and new games are counted for one minute (games still waiting for a friend until they start, at most 10 minutes), in memory only, by a shortened scrambled form of the connection address (never stored).',
-      'Signed in, a finished game gives 2 points for a win or a draw and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing.',
+      'In “Games with friends” (the last card on the home screen) 2 to 4 children can play Matching pairs together, each on their own device. One child taps Private or Public and gets a 4-digit code (every digit has its own animal picture). For a private game, the others tap Join private game and type the code. A public game also shows up in the list of public games on other players’ screens, with the number of players, and one tap on it joins the game, so children who do not know each other may play together. On small screens the list opens in a window from the Public games button.',
+      'First everyone meets in a waiting room: each player is a bear in a frame of their own colour and shape, by the order of joining – red ●, blue ▲, yellow ■, green ★ – the same on every device. A signed-in child shows the bear dressed in the profile, without signing in it is a plain bear; your own frame also says “You”. As soon as at least one friend is there, the child who started the game taps Start; after that nobody else can join.',
+      'In the game, a row of the bears above the cards shows the pairs of each player, and the bear on turn glows on every device. The players take turns in that order; a pair found means another go. Other players are called only by their colour (“Blue player is playing”): there are no names and no chat. A player whose device drops out is shown grey and skipped until back. At the end the bears are ranked by their pairs (a tie shares the place), and Play again takes everyone back to the waiting room.',
+      'What is sent: only the game itself (the card set, which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare), and for a signed-in child the look of the bear (five numbers), which the other players in that game see. No names, nicknames or accounts. A public game is shown to other players in the list of public games with only its code pictures, number of pictures, card set and number of players, while it waits for more players; a private game is never in the list.',
+      'How long: a game is deleted 10 minutes after all players left, at the latest 2 hours after it started; a waiting room nobody starts goes after 10 minutes. Codes are not logged, and nothing goes to third parties. To stop code guessing, wrong codes and new games are counted for one minute (games still waiting for a friend until they start, at most 10 minutes), in memory only, by a shortened scrambled form of the connection address (never stored).',
+      'Signed in, a finished game gives 2 points for the most pairs (a tie at the top too) and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing.',
     ],
     dataTitle: 'Your data',
     data: [
@@ -175,7 +179,7 @@ export const aboutCopy = {
     shots: {
       course: {
         caption: 'Choosing a subject',
-        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button, the four subjects Maths, Logic, Memory and English, and Games for two.',
+        alt: 'Bearmatics on a phone: the bear, the Bear picks a game button, the four subjects Maths, Logic, Memory and English, and Games with friends.',
       },
       subject: {
         caption: 'A subject and its topics',
@@ -234,8 +238,8 @@ export const aboutCopy = {
         alt: 'The leaderboard with made-up players and their bear badges: places 1 to 10, two players sharing place 3, then places 12 to 14 with the test player Demo Bear at place 13.',
       },
       'duo-hub': {
-        caption: 'Matching pairs with a friend: public games',
-        alt: 'The Matching pairs with a friend screen on a phone: Pictures 6, 10 or 15, the Cards choice with Classic chosen, Start a game with the buttons Private and Public, the list of public games with two waiting games (each shows its 4-digit code with an animal picture for every digit, its number of pictures and the card back), 2 games waiting, and Join private game.',
+        caption: 'Matching pairs with friends: public games',
+        alt: 'The Play with friends screen on a phone: Pictures 6, 10 or 15, the Cards choice with Classic chosen, Start a game with the buttons Private and Public, the list of public games with two waiting games (each shows its 4-digit code with an animal picture for every digit, its number of pictures, a small bear with its players, 2/4 and 1/4, and the card back), 2 games waiting, Join private game and the points rule.',
       },
       'duo-compact': {
         caption: 'On a small phone: the Public games button',
@@ -243,7 +247,19 @@ export const aboutCopy = {
       },
       'duo-public-games': {
         caption: 'The public games window',
-        alt: 'The public games window open over the screen on a small phone: two waiting games, each a button with its 4-digit code and animal pictures, its number of pictures and the card back, the line 2 games waiting and a close button.',
+        alt: 'The public games window open over the screen on a small phone: two waiting games, each a button with its 4-digit code and animal pictures, its number of pictures, its players (2/4 and 1/4) and the card back, the line 2 games waiting and a close button.',
+      },
+      'duo-waiting': {
+        caption: 'The waiting room with 4 players',
+        alt: 'The waiting room on a phone: Your game code with the 4-digit code and its animal pictures, then four bears in frames of their colours: the red frame with the circle holds your own bear and the word You, then the blue triangle, the yellow square and the green star; below them the Start button.',
+      },
+      'duo-game': {
+        caption: 'A game of 4 players',
+        alt: 'A Matching pairs game of 4 players on a phone: the row of bears above the cards with each one’s pairs (You 2, blue 1, yellow 1, green 0); the blue bear glows, the line says Blue player is playing, and the green bear is grey with an hourglass (away). Found cards carry the colour and shape of the player who found them; one card is turned over.',
+      },
+      'duo-end': {
+        caption: 'The end: a tie at the top',
+        alt: 'The end screen: Same number at the top: you win together! The bears ranked by pairs: you (red) and the blue player in place 1 with 2 pairs each, the yellow and green players in place 3 with 1 pair each; the game time, +2 points with the bar to the next bear badge, Play again and Choose a game.',
       },
     } satisfies Record<Shot, ShotCopy>,
   },
@@ -340,12 +356,14 @@ export const aboutCopy = {
       'Profil je len prezývka a medvedík, ktorého si dieťa oblečie z dielikov (srsť, pozadie, niečo na hlavu, krk a oči); vzhľad medvedíka sa ukladá ako päť čísel, žiadna fotka ani skutočné meno. Účet sa dá kedykoľvek zmazať.',
       'Pri odhlásení a zmazaní účtu sa najprv objaví otázka pre dospelého, aby to dieťa neurobilo omylom.',
     ],
-    friendTitle: 'Pexeso s kamarátom',
+    friendTitle: 'Pexeso s kamarátmi',
     friend: [
-      'V časti „Hry pre dvoch“ (posledná karta na úvodnej obrazovke) môžu hrať dve deti spolu Pexeso, každé na svojom zariadení. Jedno ťukne na Súkromná alebo Verejná a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka). Pri súkromnej hre druhé dieťa ťukne na Pripojiť sa k súkromnej hre a kód napíše. Verejná hra sa navyše ukáže ostatným hráčom v zozname verejných hier a jedno ťuknutie na ňu stačí na pripojenie, takže spolu môžu hrať aj deti, ktoré sa nepoznajú. Nie sú tam žiadne mená ani chat: druhý hráč je vždy „Kamarát“. Na malých obrazovkách sa zoznam otvorí v okne tlačidlom Verejné hry. Deti sa striedajú; kto nájde dvojicu, hrá znova.',
-      'Čo sa posiela: iba samotná hra (sada kariet, ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare). Žiadne mená, prezývky, účty ani medvede; druhý hráč je len „Kamarát“. Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov a sadou kariet, kým čaká na druhého hráča; súkromná hra v zozname nikdy nie je.',
-      'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy a nové hry počítajú jednu minútu (hry čakajúce na kamaráta, kým nezačnú, najviac 10 minút) iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).',
-      'Po prihlásení dá dohraná hra 2 body za výhru alebo remízu a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
+      'V časti „Hry s kamarátmi“ (posledná karta na úvodnej obrazovke) môžu hrať Pexeso spolu 2 až 4 deti, každé na svojom zariadení. Jedno ťukne na Súkromná alebo Verejná a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka). Pri súkromnej hre ostatní ťuknú na Pripojiť sa k súkromnej hre a kód napíšu. Verejná hra sa navyše ukáže ostatným hráčom v zozname verejných hier aj s počtom hráčov a jedno ťuknutie na ňu stačí na pripojenie, takže spolu môžu hrať aj deti, ktoré sa nepoznajú. Na malých obrazovkách sa zoznam otvorí v okne tlačidlom Verejné hry.',
+      'Najprv sa všetci stretnú v čakárni: každý hráč je medvedík v rámčeku svojej farby a tvaru podľa poradia pripojenia – červený ●, modrý ▲, žltý ■, zelený ★ – na každom zariadení rovnako. Prihlásené dieťa má medvedíka oblečeného v profile, bez prihlásenia je to obyčajný medvedík; vo vlastnom rámčeku je aj slovo „Ty“. Keď je tam aspoň jeden kamarát, dieťa, ktoré hru založilo, ťukne na Začať; potom sa už nikto ďalší nepripojí.',
+      'V hre ukazuje rad medvedíkov nad kartami dvojice každého hráča a medvedík na ťahu svieti na každom zariadení. Hráči sa striedajú v tomto poradí; kto nájde dvojicu, hrá znova. Ostatných hráčov hra volá len podľa farby („Hrá modrý hráč“): žiadne mená ani chat. Hráč, ktorému vypadne spojenie, je sivý a jeho ťahy sa preskakujú, kým sa nevráti. Na konci sa medvedíky zoradia podľa dvojíc (pri zhode sa o miesto delia) a Hrať znova vráti všetkých do čakárne.',
+      'Čo sa posiela: iba samotná hra (sada kariet, ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare), a pri prihlásenom dieťati vzhľad medvedíka (päť čísel), ktorý vidia ostatní hráči v tej hre. Žiadne mená, prezývky ani účty. Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov, sadou kariet a počtom hráčov, kým čaká na ďalších hráčov; súkromná hra v zozname nikdy nie je.',
+      'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku; čakáreň, ktorú nikto nespustí, zmizne po 10 minútach. Kódy sa nezapisujú a nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy a nové hry počítajú jednu minútu (hry čakajúce na kamaráta, kým nezačnú, najviac 10 minút) iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).',
+      'Po prihlásení dá dohraná hra 2 body za najviac dvojíc (aj pri zhode na prvom mieste) a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
     ],
     dataTitle: 'Vaše údaje',
     data: [
@@ -356,7 +374,7 @@ export const aboutCopy = {
     shots: {
       course: {
         caption: 'Výber predmetu',
-        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru, štyri predmety Matematika, Logika, Pamäť a Angličtina a Hry pre dvoch.',
+        alt: 'Bearmatics na mobile: medveď, tlačidlo Medveď vyberie hru, štyri predmety Matematika, Logika, Pamäť a Angličtina a Hry s kamarátmi.',
       },
       subject: {
         caption: 'Predmet a jeho témy',
@@ -415,8 +433,8 @@ export const aboutCopy = {
         alt: 'Rebríček s vymyslenými hráčmi a ich medvedími odznakmi: miesta 1 až 10, dvaja hráči na spoločnom 3. mieste, potom miesta 12 až 14 s testovacím hráčom Demo Bear na 13. mieste.',
       },
       'duo-hub': {
-        caption: 'Pexeso s kamarátom: verejné hry',
-        alt: 'Obrazovka Pexesa s kamarátom na mobile: Obrázky 6, 10 alebo 15, výber Kariet s vybranými Klasickými, Začať hru s tlačidlami Súkromná a Verejná, zoznam verejných hier s dvoma čakajúcimi hrami (každá ukazuje svoj 4-miestny kód s obrázkom zvieratka pri každej číslici, počet obrázkov a rub kariet), Čakajú 2 hry a Pripojiť sa k súkromnej hre.',
+        caption: 'Pexeso s kamarátmi: verejné hry',
+        alt: 'Obrazovka Hraj s kamarátmi na mobile: Obrázky 6, 10 alebo 15, výber Kariet s vybranými Klasickými, Začať hru s tlačidlami Súkromná a Verejná, zoznam verejných hier s dvoma čakajúcimi hrami (každá ukazuje svoj 4-miestny kód s obrázkom zvieratka pri každej číslici, počet obrázkov, malého medvedíka s počtom hráčov 2/4 a 1/4 a rub kariet), Čakajú 2 hry, Pripojiť sa k súkromnej hre a pravidlo bodov.',
       },
       'duo-compact': {
         caption: 'Na malom mobile: tlačidlo Verejné hry',
@@ -424,7 +442,19 @@ export const aboutCopy = {
       },
       'duo-public-games': {
         caption: 'Okno verejných hier',
-        alt: 'Okno verejných hier otvorené nad obrazovkou na malom mobile: dve čakajúce hry, každá ako tlačidlo so svojím 4-miestnym kódom a obrázkami zvieratiek, počtom obrázkov a rubom kariet, riadok Čakajú 2 hry a tlačidlo na zatvorenie.',
+        alt: 'Okno verejných hier otvorené nad obrazovkou na malom mobile: dve čakajúce hry, každá ako tlačidlo so svojím 4-miestnym kódom a obrázkami zvieratiek, počtom obrázkov, počtom hráčov (2/4 a 1/4) a rubom kariet, riadok Čakajú 2 hry a tlačidlo na zatvorenie.',
+      },
+      'duo-waiting': {
+        caption: 'Čakáreň so 4 hráčmi',
+        alt: 'Čakáreň na mobile: Kód tvojej hry so 4-miestnym kódom a obrázkami zvieratiek, potom štyri medvedíky v rámčekoch svojich farieb: v červenom rámčeku s krúžkom je tvoj medvedík a slovo Ty, potom modrý trojuholník, žltý štvorec a zelená hviezda; pod nimi tlačidlo Začať.',
+      },
+      'duo-game': {
+        caption: 'Hra 4 hráčov',
+        alt: 'Hra Pexeso 4 hráčov na mobile: rad medvedíkov nad kartami s dvojicami každého (Ty 2, modrý 1, žltý 1, zelený 0); modrý medvedík svieti, riadok hovorí Hrá modrý hráč a zelený medvedík je sivý s presýpacími hodinami (preč). Každá nájdená dvojica má farbu a tvar svojho hráča; jedna karta je otočená.',
+      },
+      'duo-end': {
+        caption: 'Koniec: zhoda na prvom mieste',
+        alt: 'Záverečná obrazovka: Rovnako veľa na prvom mieste: vyhrali ste spolu! Medvedíky zoradené podľa dvojíc: ty (červený) a modrý hráč na 1. mieste s 2 dvojicami, žltý a zelený hráč na 3. mieste s 1 dvojicou; čas hry, +2 body s pásikom k ďalšiemu medvediemu odznaku, Hrať znova a Vyber si hru.',
       },
     } satisfies Record<Shot, ShotCopy>,
   },

@@ -1361,11 +1361,16 @@ Object.assign(STATES, {
 // private game. The rooms server's lobby socket is faked (no rooms server needed, the same list
 // every run); the About screenshots (scripts/about-screenshots.mjs) use the same steps.
 
-/** The made-up public games list (protocol 4 lobby message, exact keys); Classic only. */
+/**
+ * The made-up public games list (lobby message, exact keys; SCRUM-434: protocol 5 adds the
+ * players 1-3, shown as "2/4"); Classic only.
+ */
 export const LOBBY_GAMES = [
-  { code: '3701', size: 10, set: 'classic' },
-  { code: '5248', size: 6, set: 'classic' },
+  { code: '3701', size: 10, set: 'classic', players: 2 },
+  { code: '5248', size: 6, set: 'classic', players: 1 },
 ];
+/** SCRUM-434: the rooms protocol of the app (shared/roomsProtocol.ts ROOMS_PROTOCOL_VERSION). */
+export const ROOMS_V = 5;
 
 /** Defined devices where the hub shows the list on the page (signed out, 100% text). */
 export const DUO_INLINE = [
@@ -1404,7 +1409,7 @@ export async function duoHub(page, lang, mode, games = LOBBY_GAMES) {
     ws.onMessage((message) => {
       if (message === 'hb') ws.send('hb-ok');
     });
-    ws.send(JSON.stringify({ v: 4, t: 'lobby', games }));
+    ws.send(JSON.stringify({ v: ROOMS_V, t: 'lobby', games }));
   });
   await page.addInitScript(() => {
     localStorage.setItem('bearmatics-pexeso-cards', '"classic"');
@@ -1446,6 +1451,116 @@ Object.assign(STATES, {
     steps: (page, lang) => duoHub(page, lang, 'compact'),
   },
   'duo-hub-window': { devices: DUO_COMPACT, steps: (page, lang) => duoHub(page, lang, 'window') },
+});
+
+// SCRUM-434: Pexeso with friends for 2-4 players: the waiting room with 4 bears (creator), a
+// 4-player game (another player's turn, one player away) and the end screen with a tie at the
+// top. The rooms socket is faked (one protocol 5 snapshot per screen, as the server sends it);
+// the About screenshots use the same steps.
+
+/** Bear looks of the 4 seats (null = a guest: the plain bear); `mine` replaces seat 1's. */
+const SEAT_LOOKS = [
+  null,
+  { fur: 3, background: 2, head: 0, neck: 3, eyes: 0 },
+  null,
+  { fur: 5, background: 4, head: 4, neck: 1, eyes: 1 },
+];
+
+/**
+ * A 6-picture board of the 4-player game: found pairs (apple and boat by seat 1, fish by seat 2,
+ * star by seat 3) and, while playing, one card open (ball) for the player on turn.
+ */
+function roomBoard(ended) {
+  if (ended) {
+    const by = [1, 2, 1, 2, 3, 4]; // seats 1 and 2: 2 pairs each, seats 3 and 4: 1 each
+    const pics = ['apple', 'fish', 'boat', 'tree', 'star', 'ball'];
+    const order = [0, 3, 1, 4, 2, 5, 5, 2, 4, 1, 3, 0];
+    return order.map((i) => ({ p: pics[i], found: true, by: by[i] }));
+  }
+  const board = Array.from({ length: 12 }, () => null);
+  const pair = (a, b, p, by) => (board[a] = board[b] = { p, found: true, by });
+  pair(0, 7, 'apple', 1);
+  pair(3, 10, 'boat', 1);
+  pair(2, 9, 'fish', 2);
+  pair(5, 11, 'star', 3);
+  board[4] = { p: 'ball', found: false };
+  return board;
+}
+
+/** The protocol 5 snapshot of `kind` ('waiting', 'game' or 'end'); I am seat 1 (the creator). */
+export function roomSnapshot(kind, mine = null) {
+  const looks = [mine, ...SEAT_LOOKS.slice(1)];
+  const pairs = { waiting: [0, 0, 0, 0], game: [2, 1, 1, 0], end: [2, 2, 1, 1] }[kind];
+  const seats = looks.map((look, i) => ({
+    seat: i + 1,
+    look,
+    presence: kind === 'game' && i === 3 ? 'away' : 'here',
+    pairs: pairs[i],
+    ready: kind !== 'end',
+  }));
+  return {
+    code: '3061',
+    size: 6,
+    set: 'classic',
+    phase: { waiting: 'waiting', game: 'playing', end: 'ended' }[kind],
+    you: 1,
+    seats,
+    board: kind === 'waiting' ? [] : roomBoard(kind === 'end'),
+    open: kind === 'game' ? [4] : [],
+    closing: false,
+    turn: kind === 'game' ? 2 : 1,
+    result: kind === 'end' ? { pairs: seats.map((v) => ({ seat: v.seat, pairs: v.pairs })) } : null,
+  };
+}
+
+/**
+ * Opens the hub (Classic cards, an empty public list), taps Private and answers the create with
+ * the waiting room of 4 players; 'game' then sends the started game and 'end' the finished one
+ * (after the started game, so the app plays a whole game, as a points save needs). `mine` is my
+ * own bear look (a signed-in player) or null; `beforeEnd` runs right before the end snapshot (the
+ * About shot moves the clock there, for a real game time). Waits until the screen shows it.
+ */
+export async function duoRoom(page, lang, kind, { mine = null, beforeEnd } = {}) {
+  let sock = null;
+  const send = (s, ev) => sock.send(JSON.stringify({ v: ROOMS_V, t: 'state', now: 0, s, ev }));
+  await page.routeWebSocket(/\/lobby\?/, (ws) => {
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    ws.send(JSON.stringify({ v: ROOMS_V, t: 'lobby', games: [] }));
+  });
+  await page.routeWebSocket(/\/ws\?/, (ws) => {
+    sock = ws;
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    send(roomSnapshot('waiting', mine), { k: 'joined', seat: 4 });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('bearmatics-pexeso-cards', '"classic"');
+    localStorage.setItem('bearmatics-logic-demo-seen', '1');
+  });
+  await page.goto(`/${lang}/games-for-two/pexeso`);
+  if (LARGE.has(page)) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.locator('.duo-hub').waitFor();
+  await tick(page, 1_000); // the hub ignores taps in its first 600 ms
+  await page.locator('.duo-start-private').click();
+  await page.locator('.seat-places .seat-place[data-seat="4"][data-presence]').waitFor();
+  if (kind === 'waiting') return;
+  send(roomSnapshot('game', mine), kind === 'game' ? { k: 'away', seat: 4 } : { k: 'start' });
+  await page.locator('.duo-bears .seat-place[data-seat="2"][data-turn]').waitFor();
+  await tick(page, 1_000);
+  if (kind === 'game') return;
+  await beforeEnd?.();
+  send(roomSnapshot('end', mine), { k: 'end' });
+  await page.locator('.duo-ranking .duo-rank').nth(3).waitFor();
+  await tick(page, 3_000);
+}
+
+Object.assign(STATES, {
+  'duo-waiting-4': { steps: (page, lang) => duoRoom(page, lang, 'waiting') },
+  'duo-game-4': { steps: (page, lang) => duoRoom(page, lang, 'game') },
+  'duo-end-tie': { steps: (page, lang) => duoRoom(page, lang, 'end') },
 });
 
 /** The same state with the page text at 200% (browser text-size setting). */
