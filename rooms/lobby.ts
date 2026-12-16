@@ -1,7 +1,8 @@
 // SCRUM-429: the one `Lobby` Durable Object (`idFromName('lobby')`): the public games that wait
-// for player 2, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=4`).
-// Storage holds per public room ONLY its code, size, card set, created time and whether it is
-// shown now (its creator is connected), plus one random salt for socket tags (a random secret,
+// for players, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=5`).
+// Storage holds per public room ONLY its code, size, card set, since when it waits, how many
+// seats are taken (protocol 5) and whether it is shown now (its creator is connected and a seat
+// is free), plus one random salt for socket tags (a random secret,
 // not about any player). No addresses, tab ids or anything else; sockets carry a tag with a
 // salted hash of the client's limiter address (Cloudflare keeps tags with the socket, never in
 // our storage). Nothing is logged.
@@ -12,24 +13,45 @@ import {
   encodeLobby,
   LOBBY_MAX_SHOWN,
   PUBLIC_WAITING_TOTAL,
+  ROOM_SEATS,
   ROOM_WAIT_MS,
+  isLobbyPlayers,
+  isRoomSize,
   type LobbyGame,
   type RoomSize,
 } from '../shared/roomsProtocol';
-import type { PexesoSet } from '../src/logic/pexeso';
+import { isPexesoSet, type PexesoSet } from '../src/logic/pexeso';
 import type { Env } from './index';
 
-/** One stored public room. */
+/** One stored public room (protocol 5 shape; older rows are dropped on load). */
 export type LobbyEntry = Readonly<{
   code: string;
   size: RoomSize;
   set: PexesoSet;
-  created: number;
-  /** Shown in the list now: still waiting and the creator's socket is connected. */
+  /** When its current waiting room opened (creation, or the creator's Play again). */
+  since: number;
+  /** Seats taken (1-4). */
+  players: number;
+  /** Shown in the list now: still waiting, the creator's socket is connected, a seat is free. */
   listed: boolean;
 }>;
 
-/** A lost Room notification cannot keep a row longer than this after the room's creation. */
+const isEntry = (x: unknown): x is LobbyEntry => {
+  if (typeof x !== 'object' || x === null) return false;
+  const e = x as Record<string, unknown>;
+  return (
+    typeof e.code === 'string' &&
+    isRoomSize(e.size) &&
+    isPexesoSet(e.set) &&
+    typeof e.since === 'number' &&
+    Number.isInteger(e.players) &&
+    (e.players as number) >= 1 &&
+    (e.players as number) <= ROOM_SEATS &&
+    typeof e.listed === 'boolean'
+  );
+};
+
+/** A lost Room notification cannot keep a row longer than this after its wait began. */
 export const LOBBY_PURGE_MS = ROOM_WAIT_MS + 5000;
 /** A code that was listed this recently: a `from=list` join that finds no game is not a wrong code. */
 export const LOBBY_SEEN_MS = 2 * 60_000;
@@ -73,15 +95,20 @@ const KEY = 'g';
 const SEEN_MAX = 2000;
 
 const byAge = (a: LobbyEntry, b: LobbyEntry) =>
-  a.created - b.created || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+  a.since - b.since || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
 
-/** The list hubs see: listed rooms, longest waiting first, at most LOBBY_MAX_SHOWN. */
+/**
+ * The list hubs see: listed rooms with a free seat, longest waiting first, at most
+ * LOBBY_MAX_SHOWN; a row is exactly code, size, set and players (1-3).
+ */
 export function shownGames(entries: readonly LobbyEntry[]): LobbyGame[] {
-  return entries
-    .filter((e) => e.listed)
-    .sort(byAge)
-    .slice(0, LOBBY_MAX_SHOWN)
-    .map((e) => ({ code: e.code, size: e.size, set: e.set }));
+  const shown: LobbyGame[] = [];
+  for (const e of [...entries].sort(byAge)) {
+    if (!e.listed || !isLobbyPlayers(e.players)) continue;
+    shown.push({ code: e.code, size: e.size, set: e.set, players: e.players });
+    if (shown.length === LOBBY_MAX_SHOWN) break;
+  }
+  return shown;
 }
 
 export class Lobby extends DurableObject<Env> {
@@ -105,7 +132,10 @@ export class Lobby extends DurableObject<Env> {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('hb', 'hb-ok'));
     void ctx.blockConcurrencyWhile(async () => {
-      this.games = [...((await ctx.storage.get<LobbyEntry[]>(KEY)) ?? [])].sort(byAge);
+      // Rows stored by protocol 4 (no seat count) are dropped (their rooms are deleted on wake);
+      // the next save writes the list without them.
+      const stored = await ctx.storage.get<unknown>(KEY);
+      this.games = (Array.isArray(stored) ? stored.filter(isEntry) : []).sort(byAge);
       this.alarmAt = (await ctx.storage.getAlarm()) ?? null;
       // Hubs connected before a restart got this list last.
       this.lastSent = encodeLobby(shownGames(this.games));
@@ -219,13 +249,17 @@ export class Lobby extends DurableObject<Env> {
     this.reserved.shift();
   }
 
-  /** The Room reports a waiting public room: listed (creator connected) or not. */
+  /**
+   * The Room reports a waiting public room: listed (creator connected, a seat free) or not,
+   * since when it waits and how many seats are taken. No write when nothing changed.
+   */
   async update(
     code: string,
     size: RoomSize,
     set: PexesoSet,
-    created: number,
+    since: number,
     listed: boolean,
+    players: number,
   ): Promise<void> {
     const now = Date.now();
     this.checkCodes.delete(code); // the room is awake and tells us itself
@@ -234,12 +268,13 @@ export class Lobby extends DurableObject<Env> {
       old &&
       old.size === size &&
       old.set === set &&
-      old.created === created &&
-      old.listed === listed
+      old.since === since &&
+      old.listed === listed &&
+      old.players === players
     )
       return;
     if (old?.listed || listed) this.seen.set(code, now);
-    const entry: LobbyEntry = { code, size, set, created, listed };
+    const entry: LobbyEntry = { code, size, set, since, listed, players };
     await this.save([...this.games.filter((e) => e.code !== code), entry]);
   }
 
@@ -269,7 +304,7 @@ export class Lobby extends DurableObject<Env> {
       await this.checkRooms();
     }
     const now = Date.now();
-    const keep = this.games.filter((e) => e.created + LOBBY_PURGE_MS > now);
+    const keep = this.games.filter((e) => e.since + LOBBY_PURGE_MS > now);
     for (const e of this.games) if (e.listed && !keep.includes(e)) this.seen.set(e.code, now);
     if (keep.length !== this.games.length) await this.save(keep);
     else await this.syncAlarm();
@@ -300,7 +335,7 @@ export class Lobby extends DurableObject<Env> {
       if (!e) continue;
       if (listing === 'none') await this.remove(code);
       else if (listing === 'unlisted' && e.listed)
-        await this.update(code, e.size, e.set, e.created, false);
+        await this.update(code, e.size, e.set, e.since, false, e.players);
     }
   }
 
@@ -325,9 +360,7 @@ export class Lobby extends DurableObject<Env> {
 
   /** The earliest purge of a stored row (null: no rows). */
   private purgeAt(): number | null {
-    return this.games.length
-      ? Math.min(...this.games.map((e) => e.created + LOBBY_PURGE_MS))
-      : null;
+    return this.games.length ? Math.min(...this.games.map((e) => e.since + LOBBY_PURGE_MS)) : null;
   }
 
   private async syncAlarm(): Promise<void> {

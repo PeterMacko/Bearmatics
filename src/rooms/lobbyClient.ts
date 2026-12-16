@@ -1,4 +1,4 @@
-// SCRUM-429: the hub's live list of public games (one WebSocket to `/lobby?v=4` on the rooms
+// SCRUM-429: the hub's live list of public games (one WebSocket to `/lobby?v=5` on the rooms
 // Worker). No UI here: the hub subscribes to a small view { status, games }. The server pushes
 // the full list on every change (no polling). Same connect-timeout/wake rules as the room
 // connection (roomClient), but tuned for a socket that may stay open for hours (SCRUM-426
@@ -86,7 +86,13 @@ const EMPTY: readonly LobbyGame[] = [];
 
 const sameGames = (a: readonly LobbyGame[], b: readonly LobbyGame[]) =>
   a.length === b.length &&
-  a.every((g, i) => g.code === b[i].code && g.size === b[i].size && g.set === b[i].set);
+  a.every(
+    (g, i) =>
+      g.code === b[i].code &&
+      g.size === b[i].size &&
+      g.set === b[i].set &&
+      g.players === b[i].players,
+  );
 
 export function createLobbyClient(
   opts: Readonly<{ baseUrl: string; socket?: SocketFactory; page?: LobbyPageHooks | null }>,

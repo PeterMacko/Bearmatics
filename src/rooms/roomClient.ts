@@ -4,6 +4,9 @@
 // page becomes visible or the device comes online, send a heartbeat and reconnect if no answer
 // in 2.5 s; 5 s connect timeout; reconnect backoff 250 ms doubling, capped at 2 s. A reconnect
 // uses the same tab id, so the server gives back the same seat and a full snapshot.
+// Protocol 5 (SCRUM-437): 2-4 seats; who joined/left/is away arrives as `state` events (`ev`)
+// on the seats list; the creator starts the game with `start()`; `cancelled` is terminal.
+import type { BearLook } from '../../shared/bearLook';
 import {
   CLOSE,
   connectQuery,
@@ -51,7 +54,6 @@ export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'ended';
 
 export type RoomClientEvent =
   | Readonly<{ type: 'state'; state: RoomSnapshot; ev?: RoomEvent }>
-  | Readonly<{ type: 'friend'; status: 'away' | 'back' | 'left' }>
   | Readonly<{ type: 'status'; status: ConnectionStatus }>
   /** Terminal: `version` = this app is older/newer than the rooms server ("can't connect"). */
   | Readonly<{ type: 'ended'; reason: EndReason }>
@@ -90,17 +92,22 @@ export type RoomClient = {
    * Start a new room with 6/10/15 pictures of the card set `set`, public (listed in the public
    * games list while it waits) or private; the code arrives in the first `state`.
    */
-  create(size: RoomSize, set: PexesoSet, isPublic: boolean): void;
+  /** `look`: the signed-in player's bear (sent as `look=`), null for a guest. */
+  create(size: RoomSize, set: PexesoSet, isPublic: boolean, look: BearLook | null): void;
   /**
    * Join a friend's room (or come back to one's own seat after a reload). `listed`: the code was
    * tapped in the public games list (sent once as `from=list`; reconnects never send it).
+   * `look`: as in create (a rejoin may send it too; the server keeps the seat's first look).
    */
-  join(code: string, opts?: Readonly<{ listed?: boolean }>): void;
+  join(code: string, opts?: Readonly<{ listed?: boolean; look?: BearLook | null }>): void;
   flip(index: number): void;
+  /** Seat 1 in the waiting room: start the game (the server ignores it from anyone else). */
+  start(): void;
   playAgain(): void;
-  /** Leave for good (the friend gets friend-left), then stop. */
+  /** Leave for good (the others get a `left` event; the creator's leave in the waiting room
+   *  cancels the room for everyone), then stop. */
   leave(): void;
-  /** Stop without leaving (e.g. the screen unmounts); the server reports friend-away. */
+  /** Stop without leaving (e.g. the screen unmounts); the others get an `away` event. */
   close(): void;
   /** Clock/latency sample. */
   ping(): void;
@@ -121,6 +128,7 @@ const REASON_BY_CLOSE: Record<number, EndReason> = {
   [CLOSE.left]: 'left',
   [CLOSE.slowDown]: 'slow-down',
   [CLOSE.bad]: 'bad',
+  [CLOSE.cancelled]: 'cancelled',
 };
 
 export const browserSocket: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
@@ -255,16 +263,11 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
         state = m.s;
         // From now on (re)connect to this room's code with the same tab id.
         // A listed join reconnects as a plain rejoin too (never `from=list` again).
+        // The look goes with every reconnect (the server keeps the first one anyway).
         if (params?.op === 'create' || (params?.op === 'join' && params.listed))
-          params = { op: 'join', code: m.s.code, tab: opts.tab };
+          params = { op: 'join', code: m.s.code, tab: opts.tab, look: params.look };
         emit(m.ev ? { type: 'state', state: m.s, ev: m.ev } : { type: 'state', state: m.s });
         return;
-      case 'friend-away':
-        return emit({ type: 'friend', status: 'away' });
-      case 'friend-back':
-        return emit({ type: 'friend', status: 'back' });
-      case 'friend-left':
-        return emit({ type: 'friend', status: 'left' });
       case 'pong': {
         const sent = pings.get(m.c);
         pings.delete(m.c);
@@ -370,15 +373,16 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   };
 
   return {
-    create: (size, set, isPublic) =>
-      start({ op: 'create', size, set, public: isPublic, tab: opts.tab }),
+    create: (size, set, isPublic, look) =>
+      start({ op: 'create', size, set, public: isPublic, tab: opts.tab, look }),
     join: (code, o) =>
       start(
         o?.listed
-          ? { op: 'join', code, tab: opts.tab, listed: true }
-          : { op: 'join', code, tab: opts.tab },
+          ? { op: 'join', code, tab: opts.tab, listed: true, look: o.look ?? null }
+          : { op: 'join', code, tab: opts.tab, look: o?.look ?? null },
       ),
     flip: (i) => send({ t: 'flip', i }),
+    start: () => send({ t: 'start' }),
     playAgain: () => send({ t: 'again' }),
     leave() {
       send({ t: 'leave' });
