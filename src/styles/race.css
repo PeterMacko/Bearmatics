@@ -53,9 +53,26 @@
    (under the board on upright phones, beside it in two columns and on short landscape phones). */
 .race-status {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px 12px;
+  width: max-content;
+  max-width: 100%;
+}
+/* Larger windows: the clock, Start again (or my time) and the status line share the header
+   line (no extra row; the side holds only the bears). */
+.app-shell:not(.compact-practice) .race-status {
+  margin-bottom: 4px;
+}
+.app-shell:not(.compact-practice) .race-status .feedback {
+  min-height: 0;
+  text-align: start;
+}
+.app-shell:not(.compact-practice) .race-status .race-my-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
 }
 .race-status .race-actions {
   margin: 0;

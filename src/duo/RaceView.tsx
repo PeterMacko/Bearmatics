@@ -157,11 +157,15 @@ export default function RaceView(props: RaceViewProps) {
     onBackspace: () => keyChange(backStep(latestLine())),
     onEnter: () => {},
   });
-  // Upright phones: the clock and Start again beside the bear above the board (one row less);
-  // elsewhere both are in the side part with the bears (beside or under the board).
+  // The clock and Start again in the header row (where one-player shows the position line and
+  // Show me), so the bears are all that is added under or beside the board (the one-player cell
+  // size). Short landscape phones have no header row: there both go in the side column.
   const compact = useCompactPractice();
   const landscape = useMediaQuery('(orientation: landscape)');
-  const top = compact && !landscape;
+  const top = !(compact && landscape);
+  // Larger windows: my time and the status line join the header line too (the side holds only
+  // the bears, as tall as one-player's buttons there).
+  const wide = top && !compact;
   const startAgain = finished ? null : (
     <div className="answer-actions trail-actions race-actions">
       <button
@@ -182,6 +186,13 @@ export default function RaceView(props: RaceViewProps) {
     <RaceClock t={t} goAt={goAt} offset={offset} limitMs={limitMs} stoppedMs={myMs} onSay={say} />
   );
   const status = finished ? r.waitingOthers : checking ? r.checking : timeUp ? r.timeUp : '';
+  const myTime = finished && (
+    <p className="race-my-time">
+      <span className="race-my-time-label">{r.yourTime}</span>
+      <span className="race-my-time-value">{clockText(myMs)}</span>
+    </p>
+  );
+  const feedback = <FeedbackLine kind={finished ? 'correct' : 'ready'}>{status}</FeedbackLine>;
   return (
     <section
       ref={sectionRef}
@@ -201,6 +212,8 @@ export default function RaceView(props: RaceViewProps) {
           <div className="exercise-position race-status">
             {clockEl}
             {startAgain}
+            {wide && myTime}
+            {wide && feedback}
           </div>
         ) : (
           <span />
@@ -237,13 +250,8 @@ export default function RaceView(props: RaceViewProps) {
         <div className="trail-side race-side">
           {!top && clockEl}
           <RaceBearRow t={t} seats={props.seats} you={props.you} />
-          {finished && (
-            <p className="race-my-time">
-              <span className="race-my-time-label">{r.yourTime}</span>
-              <span className="race-my-time-value">{clockText(myMs)}</span>
-            </p>
-          )}
-          <FeedbackLine kind={finished ? 'correct' : 'ready'}>{status}</FeedbackLine>
+          {!wide && myTime}
+          {!wide && feedback}
           {!top && startAgain}
         </div>
       </div>
