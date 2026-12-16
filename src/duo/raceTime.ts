@@ -2,16 +2,11 @@
 // Every time comes from the server: `goAt` is the server's epoch ms of "go", and `offset` is
 // how far the server clock is ahead of this device's (server now = Date.now() + offset), so
 // every device counts from the same moment whatever its own clock says.
-import {
-  TRAIL_COUNTDOWN_MS,
-  TRAIL_LIMIT_MS,
-  type RaceState,
-  type SeatView,
-} from '../../shared/roomsProtocol';
+import type { RaceState, SeatView } from '../../shared/roomsProtocol';
 
-/** The rooms protocol's (v6) countdown and per-level limits. */
-export const RACE_COUNTDOWN_MS = TRAIL_COUNTDOWN_MS;
-export const RACE_LIMIT_MS = TRAIL_LIMIT_MS;
+// The countdown length and the time limit are never read from protocol constants: the clock
+// counts from the latest snapshot's `goAt` and shows its `limitMs` (helper 1: an e2e server may
+// run a short limit).
 /** "Go!" stays over the board this long after go. */
 export const RACE_GO_SHOWN_MS = 1000;
 /** The one "1 minute left" warning. */
