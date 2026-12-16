@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { ROOMS_PROTOCOL_VERSION } from '../../shared/roomsProtocol';
-import { ROOMS, duoPage, openHub } from './support/duo';
+import { ROOMS, duoPage, openHub, pressStart } from './support/duo';
 import { ALL_DEVICES } from './support/devices';
 import { mockSignedOut } from './support/mockApi';
 import { signedIn, signedOut } from './support/pexeso';
@@ -79,7 +79,10 @@ const boardSets = (page: Page) =>
     .evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-set')))]);
 
 /** A fake lobby in the page: the list it sends, and `send()` for a new list. */
-async function fakeLobby(page: Page, games: { code: string; size: number; set: string }[]) {
+async function fakeLobby(
+  page: Page,
+  games: { code: string; size: number; set: string; players: number }[],
+) {
   const socks: { send: (m: string) => void }[] = [];
   let opened = 0;
   await page.routeWebSocket(/\/lobby/, (ws) => {
@@ -101,6 +104,8 @@ const GAMES = (n: number) =>
     code: String(1000 + i * 731).slice(-4),
     size: [6, 10, 15][i % 3],
     set: 'classic',
+    // SCRUM-434: the players already in it (1-3), shown as "2/4".
+    players: (i % 3) + 1,
   }));
 const pageScroll = (page: Page) =>
   page.evaluate(
@@ -139,17 +144,20 @@ test.describe('AC 2, 3: Private is never listed, Public is, one tap joins', () =
       const r = row(b, code);
       await expect(r).toHaveAccessibleName(
         new RegExp(
-          `^Join game ${[...code].map((d) => `${d} \\w+`).join(', ')}\\. 10 pictures, Pokémon cards$`,
+          `^Join game ${[...code].map((d) => `${d} \\w+`).join(', ')}\\. 10 pictures, Pokémon cards, 1 of 4 players$`,
         ),
       );
       await expect(r.locator('.duo-public-tile')).toHaveCount(4);
       await expect(r.locator('.duo-public-size')).toHaveText('10 pictures');
       await expect(r.locator('.duo-public-back')).toHaveAttribute('data-set', 'pokemon');
+      await expect(r.locator('.duo-public-players')).toHaveText('1/4');
       expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(48);
       await tapRow(b, code);
-      await expect(b.locator('.duo-practice')).toBeVisible();
+      // SCRUM-434: the joiner waits in the waiting room until the creator presses Start.
+      await expect(b.locator('.duo-waiting')).toBeVisible();
       // Same context: A is a background tab now (like a second window behind).
       await a.bringToFront();
+      await pressStart(a, 2);
       await expect(a.locator('.duo-practice')).toBeVisible({ timeout: 10_000 });
       await expect(b.locator('.duo-practice')).toBeVisible();
       expect(await boardSets(a)).toEqual(['pokemon']);
@@ -215,55 +223,73 @@ test('AC 4: a listed game leaves every hub on join, on the creator’s Back and 
     () => a.context().close(),
     () => expect(row(watcher, code)).toHaveCount(0, { timeout: LIST_WAIT_MS }),
   );
-  // Joined.
+  // SCRUM-434: joined: the row stays (a free place left) and counts 1/4 → 2/4; Start unlists it.
   a = await hub(browser);
   code = await start(a, 'public');
   const b = await hub(browser);
   await expect(row(b, code)).toBeVisible({ timeout: LIST_WAIT_MS });
   await expect(row(watcher, code)).toBeVisible({ timeout: LIST_WAIT_MS });
+  await expect(row(watcher, code).locator('.duo-public-players')).toHaveText('1/4');
   await b.waitForTimeout(SETTLE_WAIT_MS);
   await timed(
-    'joined (incl. the 1.45 s deliberate-tap waits)',
+    'joined: 2/4 (incl. the 1.45 s deliberate-tap waits)',
     () => tapRow(b, code),
+    () =>
+      expect(row(watcher, code).locator('.duo-public-players')).toHaveText('2/4', {
+        timeout: LIST_WAIT_MS,
+      }),
+  );
+  await expect(row(watcher, code)).toHaveAccessibleName(/, 2 of 4 players$/);
+  await expect(a.locator('.duo-waiting')).toBeVisible();
+  await timed(
+    'Start (AC 2: unlisted)',
+    () => pressStart(a, 2, [a, b]),
     () => expect(row(watcher, code)).toHaveCount(0, { timeout: LIST_WAIT_MS }),
   );
-  await expect(a.locator('.duo-practice')).toBeVisible();
 });
 
-test('AC 5: two hubs tap the same row: one plays, the other sees "already full" and goes back to the hub', async ({
+test('AC 5: four hubs tap the same row of a 1/4 game: three get a place, the 4th sees "already full" and goes back to the hub', async ({
   browser,
 }) => {
+  test.setTimeout(120_000);
   const a = await hub(browser);
   const code = await start(a, 'public');
-  const [b, c] = [await hub(browser), await hub(browser)];
-  for (const p of [b, c]) await expect(row(p, code)).toBeVisible({ timeout: LIST_WAIT_MS });
-  await b.waitForTimeout(SETTLE_WAIT_MS);
-  // Both at once: each row focused, then Enter on both pages together (keyboard activation does
-  // not wait for the row, which leaves the list as soon as one of them joined, and is not held
+  const hubs = [await hub(browser), await hub(browser), await hub(browser), await hub(browser)];
+  for (const p of hubs) await expect(row(p, code)).toBeVisible({ timeout: LIST_WAIT_MS });
+  await hubs[0].waitForTimeout(SETTLE_WAIT_MS);
+  // All at once: each row focused, then Enter on every page together (keyboard activation does
+  // not wait for the row, which leaves the list as soon as the room is full, and is not held
   // back by the moved-row guard when other workers' games come and go above it).
-  for (const p of [b, c]) await row(p, code).focus();
-  await Promise.all([b, c].map((p) => p.keyboard.press('Enter')));
-  const board = (p: Page) => p.locator('.duo-practice');
+  for (const p of hubs) await row(p, code).focus();
+  await Promise.all(hubs.map((p) => p.keyboard.press('Enter')));
+  const room = (p: Page) => p.locator('.duo-waiting');
   const full = (p: Page) => p.locator('.duo-message-full');
   await expect(async () => {
     const states = await Promise.all(
-      [b, c].map(async (p) =>
-        (await board(p).count())
-          ? 'board'
+      hubs.map(async (p) =>
+        (await room(p).count())
+          ? 'room'
           : (await full(p).count())
             ? 'full'
             : await p.locator('main h2').first().innerText(),
       ),
     );
-    expect(states.sort()).toEqual(['board', 'full']);
+    expect(states.sort()).toEqual(['full', 'room', 'room', 'room']);
   }).toPass({ timeout: 10_000 });
-  const loser = (await full(b).count()) ? b : c;
+  await expect(a.locator('.seat-places .seat-place:not([data-empty])')).toHaveCount(4);
+  const loser = (await full(hubs[0]).count())
+    ? hubs[0]
+    : (await full(hubs[1]).count())
+      ? hubs[1]
+      : (await full(hubs[2]).count())
+        ? hubs[2]
+        : hubs[3];
   await expect(loser.locator('.duo-message-full h2')).toHaveText('This game is already full');
   await expect(loser.getByRole('button', { name: 'Type the code again' })).toHaveCount(0);
   await loser.waitForTimeout(SETTLE_WAIT_MS);
   await loser.getByRole('button', { name: 'Choose another game' }).click();
   await expect(loser.locator('.duo-hub h2')).toHaveText('Play with friends');
-  await expect(a.locator('.duo-practice')).toBeVisible();
+  await pressStart(a, 4, [a, ...hubs.filter((p) => p !== loser)]);
 });
 
 test.describe('AC 6: compact button and window on small screens, inline list on larger ones', () => {
@@ -344,8 +370,8 @@ test.describe('AC 6: compact button and window on small screens, inline list on 
     await expect(row(b, code)).toBeVisible({ timeout: LIST_WAIT_MS });
     await tapRow(b, code);
     await expect(dialog).toHaveCount(0);
-    await expect(b.locator('.duo-practice')).toBeVisible();
-    await expect(a.locator('.duo-practice')).toBeVisible();
+    await expect(b.locator('.duo-waiting')).toBeVisible();
+    await pressStart(a, 2, [a, b]);
   });
 });
 
@@ -409,8 +435,8 @@ test('AC 1, 11: order, names and keyboard: Tab goes Private → Public → the r
     expect(order[0]).toBe(sk ? 'Verejná' : 'Public');
     expect(order[1]).toMatch(
       sk
-        ? /^Pripojiť sa k hre 1 pes, 0 mačka, 0 mačka, 0 mačka\. 6 obrázkov, klasické karty$/
-        : /^Join game 1 dog, 0 cat, 0 cat, 0 cat\. 6 pictures, Classic cards$/,
+        ? /^Pripojiť sa k hre 1 pes, 0 mačka, 0 mačka, 0 mačka\. 6 obrázkov, klasické karty, 1 zo 4 hráčov$/
+        : /^Join game 1 dog, 0 cat, 0 cat, 0 cat\. 6 pictures, Classic cards, 1 of 4 players$/,
     );
     expect(order[2]).toMatch(sk ? /^Pripojiť sa k hre / : /^Join game /);
     expect(order[3]).toBe(sk ? 'Pripojiť sa k súkromnej hre' : 'Join private game');

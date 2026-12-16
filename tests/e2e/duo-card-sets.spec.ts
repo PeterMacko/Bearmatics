@@ -5,6 +5,7 @@ import { PEXESO_SETS, SET_PICTURES, type PexesoPicture } from '../../src/logic/p
 import {
   duoPage,
   joinGame,
+  pressStart,
   mockRooms,
   MOCK_ROOMS,
   onTurn,
@@ -58,6 +59,7 @@ test('the creator picks the second set: both boards show its backs and faces, Pl
   await openHub(b);
   await expect(b.locator('.duo-card-sets input[value="classic"]')).toBeChecked();
   await joinGame(b, code);
+  await pressStart(a, 2, [a, b]);
   for (const p of [a, b]) {
     await expect(p.locator('.duo-practice')).toBeVisible();
     await expect(p.locator('.pexeso-card')).toHaveCount(12);
@@ -83,6 +85,9 @@ test('the creator picks the second set: both boards show its backs and faces, Pl
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await a.getByRole('button', { name: 'Play again' }).click();
   await b.getByRole('button', { name: 'Play again' }).click();
+  // SCRUM-434: both back in the waiting room; the creator starts the new board.
+  await expect(b.locator('.duo-waiting')).toBeVisible();
+  await pressStart(a, 2, [a, b]);
   for (const p of [a, b]) {
     await expect(p.locator('.pexeso-card')).toHaveCount(12);
     await expect.poll(() => faces(p)).toEqual(Array(12).fill({ set: SECOND, picture: null }));

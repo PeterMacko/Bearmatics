@@ -14,8 +14,7 @@ export const duoCopy = {
       pexesoDetail: '6, 10 or 15 pictures: take turns finding the pairs',
       eyebrow: 'Matching pairs with friends',
       hubTitle: 'Play with friends',
-      hubIntro:
-        'Everyone needs their own device. One player starts a game, the others join it with the code.',
+      hubIntro: 'Everyone needs a device. One starts a game, the others join with the code.',
       pictures: 'Pictures',
       picturesWord: 'pictures',
       /** Since SCRUM-430 also the label of the Private / Public start buttons. */

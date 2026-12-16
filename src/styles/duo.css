@@ -922,6 +922,7 @@
 
 /* The waiting room: the code, the 4 places in one row, Start (creator) or the waiting line. */
 .seat-places {
+  --seat-bear: 44px;
   list-style: none;
   margin: 0;
   padding: 10px 0 0;
@@ -933,6 +934,12 @@
 }
 .seat-places-item {
   display: flex;
+}
+/* In the waiting room the bears (and the free places) take the room's size. */
+.seat-places .seat-bear-pic .bear-icon,
+.seat-places .seat-bear-hole {
+  width: var(--seat-bear) !important;
+  height: var(--seat-bear) !important;
 }
 .duo-start-area {
   display: grid;
@@ -951,4 +958,61 @@
   min-height: 1.2em;
   font-weight: 700;
   color: var(--blue-ink);
+}
+
+/* Roomy windows (phones from 380 px wide and 700 px high, tablets, desktops): bigger bears in the
+   waiting room (four frames still one row at 390 px with the word). */
+@media (min-width: 380px) and (min-height: 700px) {
+  .seat-places {
+    --seat-bear: 56px;
+  }
+}
+/* The narrowest phones (320 px): 40 px bears, so four frames (one with the word) keep one row. */
+@media (max-width: 340px) {
+  .seat-places {
+    --seat-bear: 40px;
+    column-gap: 6px;
+  }
+  .seat-places .seat-bear {
+    padding: 2px;
+  }
+  .seat-places .seat-place[data-turn] .seat-bear {
+    padding: 0;
+  }
+}
+/* Short landscape phones (568x320, 844x390) and wide-short windows: each code tile is one row
+   (number beside its picture) and the places sit closer, so the code, the 4 places and Start fit
+   without page scroll. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .duo-waiting .duo-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--target);
+    gap: 6px;
+    padding-block: 2px;
+  }
+  .duo-waiting .duo-tile-art {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+  .duo-waiting .seat-places {
+    padding-top: 6px;
+  }
+}
+/* 568x320 (one column beside the side app bar): the places and Start (or the waiting line) side
+   by side under the code. */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 620px) {
+  .menu-shell .duo-waiting .pick-panel {
+    display: grid;
+    grid-template-columns: max-content minmax(7.5rem, 1fr);
+    align-items: center;
+    column-gap: 12px;
+  }
+  .menu-shell .duo-waiting .pick-panel > :not(.seat-places, .duo-start-area, .duo-wait-line) {
+    grid-column: 1 / -1;
+  }
+  .menu-shell .duo-waiting .seat-places {
+    justify-content: start;
+  }
 }
