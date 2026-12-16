@@ -6,6 +6,9 @@
 // uses the same tab id, so the server gives back the same seat and a full snapshot.
 // Protocol 5 (SCRUM-437): 2-4 seats; who joined/left/is away arrives as `state` events (`ev`)
 // on the seats list; the creator starts the game with `start()`; `cancelled` is terminal.
+// Protocol 6 (SCRUM-447): a room plays Pexeso (`create`) or a Trail race (`createTrail`,
+// `setLevel`, `sendLine`). The race clock runs on SERVER time: `serverNow()` = this device's
+// clock + the offset learned from the server's `now` (best = lowest round-trip ping sample).
 import type { BearLook } from '../../shared/bearLook';
 import {
   CLOSE,
@@ -20,6 +23,7 @@ import {
   type RoomSize,
   type RoomSnapshot,
   type TerminalReason,
+  type TrailLevel,
 } from '../../shared/roomsProtocol';
 import type { PexesoSet } from '../logic/pexeso';
 
@@ -99,6 +103,8 @@ export type RoomClient = {
    */
   /** `look`: the signed-in player's bear (sent as `look=`), null for a guest. */
   create(size: RoomSize, set: PexesoSet, isPublic: boolean, look: BearLook | null): void;
+  /** Start a new Trail race room at `level` (the creator may change it in the waiting room). */
+  createTrail(level: TrailLevel, isPublic: boolean, look: BearLook | null): void;
   /**
    * Join a friend's room (or come back to one's own seat after a reload). `listed`: the code was
    * tapped in the public games list (sent once as `from=list`; reconnects never send it).
@@ -106,6 +112,10 @@ export type RoomClient = {
    */
   join(code: string, opts?: Readonly<{ listed?: boolean; look?: BearLook | null }>): void;
   flip(index: number): void;
+  /** Trail room, seat 1, waiting room: the level of the next round (ignored by the server otherwise). */
+  setLevel(level: TrailLevel): void;
+  /** Trail room, playing: the full drawn line (square indices); the server checks it. */
+  sendLine(line: readonly number[]): void;
   /** Seat 1 in the waiting room: start the game (the server ignores it from anyone else). */
   start(): void;
   playAgain(): void;
@@ -119,6 +129,14 @@ export type RoomClient = {
   subscribe(listener: (e: RoomClientEvent) => void): () => void;
   readonly state: RoomSnapshot | null;
   readonly status: ConnectionStatus;
+  /**
+   * Server clock minus this device's clock (ms), from the best sample so far: a `pong`
+   * (offset = server now + rtt/2 - receive time, lowest round trip wins) or, before any pong, the
+   * `now` of a state message. null before the first message from the server.
+   */
+  readonly serverOffset: number | null;
+  /** The server's clock now (this device's clock + serverOffset; the device clock before any). */
+  serverNow(): number;
 };
 
 const OPEN = 1;
@@ -179,6 +197,11 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   let unwake: (() => void) | undefined;
   const pings = new Map<number, number>();
   let pingSeq = 0;
+  let offset: number | null = null;
+  /** Round trip of the pong behind `offset` (Infinity = from a state message's `now`). */
+  let offsetRtt = Infinity;
+  /** This socket already asked for a clock sample (trail rooms ping once per socket). */
+  let clockAsked = false;
 
   const emit = (e: RoomClientEvent) => {
     for (const fn of listeners) fn(e);
@@ -266,6 +289,13 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     switch (m.t) {
       case 'state':
         state = m.s;
+        if (offsetRtt === Infinity && Number.isFinite(m.now)) offset = m.now - now();
+        // Trail rooms race on server time: one clock sample per socket (a reconnect may have
+        // a better or a changed route).
+        if (m.s.game === 'trail' && !clockAsked) {
+          clockAsked = true;
+          ping();
+        }
         // From now on (re)connect to this room's code with the same tab id.
         // A listed join reconnects as a plain rejoin too (never `from=list` again).
         // The look goes with every reconnect (the server keeps the first one anyway).
@@ -276,7 +306,14 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       case 'pong': {
         const sent = pings.get(m.c);
         pings.delete(m.c);
-        if (sent !== undefined) emit({ type: 'pong', rttMs: now() - sent, serverNow: m.now });
+        if (sent === undefined) return;
+        const t = now();
+        const rtt = t - sent;
+        if (Number.isFinite(m.now) && rtt <= offsetRtt) {
+          offsetRtt = rtt;
+          offset = Math.round(m.now + rtt / 2 - t);
+        }
+        emit({ type: 'pong', rttMs: rtt, serverNow: m.now });
         return;
       }
       case 'again-slow-down':
@@ -291,6 +328,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     clearTimeout(connectTimer);
     const sock = open(`${opts.url.replace(/\/$/, '')}/ws?${connectQuery(params)}`);
     ws = sock;
+    clockAsked = false;
     let opened = false;
     connectTimer = setTimeout(() => {
       if (ws === sock && sock.readyState === CONNECTING) {
@@ -336,6 +374,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     stop();
     params = p;
     state = null;
+    offset = null;
+    offsetRtt = Infinity;
+    pings.clear();
     attempts = 0;
     failedOpens = 0;
     everOpened = false;
@@ -380,9 +421,17 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     if (ws && ws.readyState === OPEN) ws.send(encode(m));
   };
 
+  function ping() {
+    const c = ++pingSeq;
+    pings.set(c, now());
+    send({ t: 'ping', c });
+  }
+
   return {
     create: (size, set, isPublic, look) =>
-      start({ op: 'create', size, set, public: isPublic, tab: opts.tab, look }),
+      start({ op: 'create', game: 'pexeso', size, set, public: isPublic, tab: opts.tab, look }),
+    createTrail: (level, isPublic, look) =>
+      start({ op: 'create', game: 'trail', level, public: isPublic, tab: opts.tab, look }),
     join: (code, o) =>
       start(
         o?.listed
@@ -390,6 +439,8 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
           : { op: 'join', code, tab: opts.tab, look: o?.look ?? null },
       ),
     flip: (i) => send({ t: 'flip', i }),
+    setLevel: (level) => send({ t: 'level', level }),
+    sendLine: (line) => send({ t: 'line', line: [...line] }),
     start: () => send({ t: 'start' }),
     playAgain: () => send({ t: 'again' }),
     leave() {
@@ -397,11 +448,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       end('left');
     },
     close: () => end('left'),
-    ping() {
-      const c = ++pingSeq;
-      pings.set(c, now());
-      send({ t: 'ping', c });
-    },
+    ping,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -412,5 +459,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
     get status() {
       return status;
     },
+    get serverOffset() {
+      return offset;
+    },
+    serverNow: () => now() + (offset ?? 0),
   };
 }

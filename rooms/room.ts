@@ -46,7 +46,7 @@ import {
   type RoomEvent,
   type RoomPhase,
   type RoomSize,
-  type RoomSnapshot,
+  type PexesoSnapshot,
   type Seat,
   type SeatView,
 } from '../shared/roomsProtocol';
@@ -98,7 +98,7 @@ export type RoomState = Readonly<{
   /** When the shown miss closes (and the turn passes). */
   closeAt: number | null;
   /** The last finished game (kept through the next waiting room until Start). */
-  result: RoomSnapshot['result'];
+  result: PexesoSnapshot['result'];
   /** Since when nobody is connected. */
   emptySince: number | null;
   /**
@@ -528,7 +528,7 @@ const presenceOf = (x: SeatState): SeatView['presence'] =>
  * What `you` sees: the taken seats (look, presence, pairs, ready; never tab ids), only open and
  * found cards carry their picture (hidden faces never leave the server). Exact keys (AC9).
  */
-export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
+export function snapshot(state: RoomState, you: Seat): PexesoSnapshot {
   const g = state.game;
   const board: CardView[] = g
     ? g.cards.map((p, i) =>
@@ -549,15 +549,17 @@ export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
       presence: presenceOf(x),
       pairs: x.pairs,
       ready: x.ready,
+      race: null,
     });
   }
   return {
     code: state.code,
-    size: state.size,
-    set: roomSet(state),
     phase: state.phase,
     you,
     seats,
+    game: 'pexeso',
+    size: state.size,
+    set: roomSet(state),
     board,
     open: g ? [...g.open] : [],
     closing: g?.closing ?? false,

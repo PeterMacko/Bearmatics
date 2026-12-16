@@ -1,6 +1,12 @@
 // SCRUM-368: the room connection module with a fake WebSocket and fake time.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLOSE, ROOMS_PROTOCOL_VERSION, type RoomSnapshot } from '../../shared/roomsProtocol';
+import {
+  CLOSE,
+  ROOMS_PROTOCOL_VERSION,
+  TRAIL_LIMIT_MS,
+  type PexesoSnapshot,
+  type TrailSnapshot,
+} from '../../shared/roomsProtocol';
 import { PEXESO_SETS } from '../logic/pexeso';
 import {
   BACKOFF_MAX_MS,
@@ -56,12 +62,13 @@ class FakeSocket implements SocketLike {
 }
 
 const LOOK = { fur: 7, background: 0, head: 5, neck: 1, eyes: 3 } as const;
-const TWO: RoomSnapshot['seats'] = [
-  { seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true },
-  { seat: 2, look: null, presence: 'here', pairs: 0, ready: true },
+const TWO: PexesoSnapshot['seats'] = [
+  { seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true, race: null },
+  { seat: 2, look: null, presence: 'here', pairs: 0, ready: true, race: null },
 ];
-const snap = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
+const snap = (over: Partial<PexesoSnapshot> = {}): PexesoSnapshot => ({
   code: '0042',
+  game: 'pexeso',
   size: 6,
   set: 'classic',
   phase: 'waiting',
@@ -70,7 +77,21 @@ const snap = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   open: [],
   closing: false,
   turn: 1,
-  seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true }],
+  seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
+  result: null,
+  ...over,
+});
+const tsnap = (over: Partial<TrailSnapshot> = {}): TrailSnapshot => ({
+  code: '0042',
+  phase: 'waiting',
+  you: 1,
+  seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
+  game: 'trail',
+  level: 9,
+  goAt: null,
+  limitMs: TRAIL_LIMIT_MS[9],
+  puzzle: null,
+  mine: null,
   result: null,
   ...over,
 });
@@ -106,7 +127,7 @@ describe('room client: create, join, messages', () => {
     const { client, sockets, events, last } = setup();
     client.create(10, 'classic', false, null);
     expect(last().url).toBe(
-      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=10&set=classic&public=0`,
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=10&set=classic&public=0`,
     );
     last().accept();
     last().receive({ v, t: 'state', s: snap(), now: 1 });
@@ -123,7 +144,7 @@ describe('room client: create, join, messages', () => {
       const { client, last, events } = setup();
       client.create(15, set, true, null);
       expect(last().url).toBe(
-        `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=15&set=${set}&public=1`,
+        `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=15&set=${set}&public=1`,
       );
       last().accept();
       last().receive({ v, t: 'state', s: snap({ set: 'Classic' as never }), now: 1 });
@@ -131,7 +152,7 @@ describe('room client: create, join, messages', () => {
       expect(events.filter((e) => e.type === 'state')).toEqual([]);
       expect(client.state).toBeNull();
       last().receive({ v, t: 'state', s: snap({ size: 15, set }), now: 1 });
-      expect(client.state?.set).toBe(set);
+      expect(client.state?.game === 'pexeso' && client.state.set).toBe(set);
       // reconnects join by code: no set in the address
       last().drop();
       vi.advanceTimersByTime(250);
@@ -213,7 +234,7 @@ describe('room client: create, join, messages', () => {
     const t = setup();
     t.client.create(6, 'classic', false, LOOK);
     expect(t.last().url).toBe(
-      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=6&set=classic&public=0&look=7.0.5.1.3`,
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0&look=7.0.5.1.3`,
     );
     // the reconnect after the first state keeps the look (the server keeps the first one)
     t.last().accept();
@@ -326,6 +347,158 @@ describe('room client: create, join, messages', () => {
     vi.advanceTimersByTime(5000);
     expect(sockets).toHaveLength(1);
     expect(events.at(-1)).toEqual({ type: 'ended', reason: 'replaced' });
+  });
+});
+
+describe('room client: trail race (protocol 6)', () => {
+  const PUZZLE = { size: 4 as const, clues: [0, 5, 10, 15], walls: [[1, 2] as const] };
+  const LINE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
+
+  it('createTrail builds game=trail&level (no size/set); reconnects join by code', () => {
+    for (const level of [9, 10, 11, 12] as const) {
+      const { client, last } = setup();
+      client.createTrail(level, true, LOOK);
+      expect(last().url).toBe(
+        `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=${level}&public=1&look=7.0.5.1.3`,
+      );
+      last().accept();
+      last().receive({ v, t: 'state', s: tsnap({ level }), now: 1 });
+      expect(client.state).toEqual(tsnap({ level }));
+      last().drop();
+      vi.advanceTimersByTime(250);
+      expect(last().url).toBe(
+        `wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042&look=7.0.5.1.3`,
+      );
+      client.close();
+    }
+    const t = setup();
+    t.client.createTrail(9, false, null);
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=0`,
+    );
+  });
+
+  it('create (Pexeso) now says game=pexeso', () => {
+    const { client, last } = setup();
+    client.create(6, 'pokemon', false, null);
+    expect(last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=pokemon&public=0`,
+    );
+  });
+
+  it('setLevel and sendLine send exact messages (only on an open socket)', () => {
+    const { client, last } = setup();
+    client.join('0042');
+    client.setLevel(11); // not open: dropped
+    last().accept();
+    client.setLevel(12);
+    client.sendLine(LINE);
+    expect(last().sent.map((s) => JSON.parse(s))).toEqual([
+      { v, t: 'level', level: 12 },
+      { v, t: 'line', line: LINE },
+    ]);
+    expect(last().sent[0]).toBe(`{"v":${v},"t":"level","level":12}`);
+  });
+
+  it('parses trail snapshots as is; a snapshot with a solution (or any extra key) is dropped', () => {
+    const { client, last, events } = setup();
+    client.join('0042');
+    last().accept();
+    const playing = tsnap({
+      phase: 'playing',
+      goAt: 1000,
+      puzzle: PUZZLE,
+      seats: [
+        {
+          seat: 1,
+          look: null,
+          presence: 'here',
+          pairs: 0,
+          ready: true,
+          race: { state: 'finished', ms: 4321 },
+        },
+        {
+          seat: 2,
+          look: null,
+          presence: 'away',
+          pairs: 0,
+          ready: true,
+          race: { state: 'solving', ms: null },
+        },
+      ],
+      mine: LINE,
+    });
+    last().receive({
+      v,
+      t: 'state',
+      s: { ...playing, puzzle: { ...PUZZLE, solution: LINE } },
+      now: 1,
+    });
+    last().receive({ v, t: 'state', s: { ...playing, solution: LINE }, now: 1 });
+    last().receive({ v, t: 'state', s: { ...playing, size: 6 }, now: 1 });
+    expect(client.state).toBeNull();
+    expect(events.filter((e) => e.type === 'state')).toEqual([]);
+    last().receive({ v, t: 'state', s: playing, ev: { k: 'finished', seat: 1, ms: 4321 }, now: 1 });
+    expect(client.state).toEqual(playing);
+    expect(events.at(-1)).toEqual({
+      type: 'state',
+      state: playing,
+      ev: { k: 'finished', seat: 1, ms: 4321 },
+    });
+  });
+
+  it('server clock: state now first, then the lowest round-trip pong; one ping per socket in a trail room', () => {
+    let clock = 10_000;
+    const sockets: FakeSocket[] = [];
+    const client = createRoomClient({
+      url: 'wss://rooms.test',
+      tab: TAB,
+      now: () => clock,
+      page: null,
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    expect(client.serverOffset).toBeNull();
+    expect(client.serverNow()).toBe(10_000);
+    client.join('0042');
+    const s = sockets[0];
+    s.accept();
+    s.receive({ v, t: 'state', s: tsnap(), now: 15_000 });
+    expect(client.serverOffset).toBe(5000);
+    // the trail room asked for one clock sample at once
+    expect(s.sent.map((x) => JSON.parse(x))).toEqual([{ v, t: 'ping', c: 1 }]);
+    s.receive({ v, t: 'state', s: tsnap(), now: 15_000 });
+    expect(s.sent).toHaveLength(1);
+    clock += 100; // rtt 100
+    s.receive({ v, t: 'pong', c: 1, now: 15_000 });
+    expect(client.serverOffset).toBe(15_000 + 50 - 10_100);
+    client.ping();
+    clock += 300; // worse rtt: ignored
+    s.receive({ v, t: 'pong', c: 2, now: 99_999 });
+    expect(client.serverOffset).toBe(4950);
+    // state `now` no longer overrides a pong sample
+    s.receive({ v, t: 'state', s: tsnap(), now: 1 });
+    expect(client.serverOffset).toBe(4950);
+    expect(client.serverNow()).toBe(clock + 4950);
+    // a new socket pings again
+    s.drop();
+    vi.advanceTimersByTime(250);
+    const s2 = sockets[1];
+    s2.accept();
+    s2.receive({ v, t: 'state', s: tsnap(), now: 1 });
+    expect(s2.sent.map((x) => JSON.parse(x))).toEqual([{ v, t: 'ping', c: 3 }]);
+    client.close();
+  });
+
+  it('a pexeso room never pings by itself', () => {
+    const { client, last } = setup();
+    client.join('0042');
+    last().accept();
+    last().receive({ v, t: 'state', s: snap(), now: 1 });
+    expect(last().sent).toEqual([]);
   });
 });
 
