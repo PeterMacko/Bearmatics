@@ -299,8 +299,11 @@ async function main() {
   console.log(
     `dist byte-identical: ${identical ? 'yes' : 'no'} (build ${Math.round(buildTime / 1000)} s)`,
   );
+  // SCRUM-426: a state with `devices` (ids) runs only on those devices.
+  const runs = (name, device) => !STATES[name].devices || STATES[name].devices.includes(device.id);
+  const per = devices.reduce((n, d) => n + names.filter((name) => runs(name, d)).length, 0);
   console.log(
-    `Matrix: ${names.length} states x ${devices.length} devices x ${langs.length} languages = ${names.length * devices.length * langs.length} per build and browser; browsers: ${engines.join(', ')}`,
+    `Matrix: ${names.length} states x ${devices.length} devices x ${langs.length} languages = ${per * langs.length} per build and browser (states with their own devices skip the others); browsers: ${engines.join(', ')}`,
   );
 
   const { chromium, firefox } = await import('@playwright/test');
@@ -313,7 +316,8 @@ async function main() {
     for (const device of devices)
       for (const lang of langs)
         for (const name of names)
-          for (const key of ['base', 'head']) tasks.push({ key, device, lang, name });
+          if (runs(name, device))
+            for (const key of ['base', 'head']) tasks.push({ key, device, lang, name });
     let next = 0;
     let done = 0;
     const errors = [];

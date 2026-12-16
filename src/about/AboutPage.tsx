@@ -3,7 +3,7 @@ import { copy, type Language } from '../i18n';
 import { MENU_TREE, type Topic } from '../menuTree';
 import { topicLevelName } from '../topicMenus';
 import { PrivacyList } from '../account/PrivacyList';
-import { aboutCopy, SHOT_GROUPS, SHOT_SIZE, type Shot } from './aboutCopy';
+import { aboutCopy, SHOT_GROUPS, shotSize, type Shot } from './aboutCopy';
 import { aboutHref, appHref } from './aboutRoute';
 import './about.css';
 
@@ -112,6 +112,7 @@ function focusTarget(event: MouseEvent<HTMLAnchorElement>) {
 function Screenshot({ language, shot }: { language: Language; shot: Shot }) {
   const { caption, alt } = aboutCopy[language].shots[shot];
   const src = `/about/${language}/${shot}.webp`;
+  const size = shotSize(shot);
   return (
     <figure className="about-shot">
       {/* The full-size picture in a new tab (Tester observation O1: the text is small). */}
@@ -124,8 +125,8 @@ function Screenshot({ language, shot }: { language: Language; shot: Shot }) {
       >
         <img
           src={src}
-          width={SHOT_SIZE.width}
-          height={SHOT_SIZE.height}
+          width={size.width}
+          height={size.height}
           loading="lazy"
           decoding="async"
           alt={alt}
@@ -230,6 +231,8 @@ export default function AboutPage({ language }: { language: Language }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          {/* SCRUM-426: the hub with the public games list, its compact button and window. */}
+          <Shots language={language} shots={SHOT_GROUPS.friend} />
         </section>
 
         <section aria-labelledby="about-data">

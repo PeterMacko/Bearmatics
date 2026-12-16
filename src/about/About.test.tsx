@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
@@ -9,7 +9,7 @@ import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
 import { topicLevelName } from '../topicMenus';
 import AboutPage from './AboutPage';
-import { aboutCopy, SHOTS } from './aboutCopy';
+import { aboutCopy, SHOTS, shotSize } from './aboutCopy';
 import { aboutHref, aboutRoute, browserLanguage } from './aboutRoute';
 
 describe('About page addresses (SCRUM-218)', () => {
@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the fifteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail), lazily, sized and with alt text', () => {
+  it('shows the eighteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -94,17 +94,75 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'summary',
         'app-bar',
         'leaderboard',
+        'duo-hub',
+        'duo-compact',
+        'duo-public-games',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(15);
+    expect(SHOTS).toHaveLength(18);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
-      expect(image).toHaveAttribute('width', '390');
-      expect(image).toHaveAttribute('height', '844');
+      // SCRUM-426: the compact hub and its window are small-phone shots (320 x 568).
+      const small = ['duo-compact', 'duo-public-games'].includes(SHOTS[index]);
+      expect(image).toHaveAttribute('width', small ? '320' : '390');
+      expect(image).toHaveAttribute('height', small ? '568' : '844');
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(15);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(18);
+  });
+
+  it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots)', () => {
+    for (const shot of SHOTS) {
+      const file = readFileSync(
+        resolve(process.cwd(), 'public', 'about', language, `${shot}.webp`),
+      );
+      expect([file.toString('latin1', 0, 4), file.toString('latin1', 8, 12)]).toEqual([
+        'RIFF',
+        'WEBP',
+      ]);
+      expect({ shot, ...webpSize(file) }).toEqual({ shot, ...shotSize(shot) });
+    }
+  });
+
+  it('SCRUM-426: the Pexeso-with-a-friend text names the hub buttons as the app shows them, and the public list privacy', () => {
+    const d = copy[language].duo;
+    const friend = a.friend.join(' ');
+    for (const label of [d.startPrivate, d.startPublic, d.joinGame, d.publicTitle, d.friend])
+      expect(friend).toContain(label);
+    // The old single Start / Join buttons are gone from the text.
+    expect(friend).not.toContain(language === 'en' ? 'Start a game' : 'Začať hru');
+    expect(friend).not.toMatch(language === 'en' ? /Join a game/ : /Pripojiť sa a/);
+    const sent = a.friend.find((line) =>
+      line.startsWith(language === 'en' ? 'What is sent: ' : 'Čo sa posiela: '),
+    )!;
+    expect(sent).toContain(
+      language === 'en'
+        ? 'A public game is shown to other players in the list of public games with only its code pictures, number of pictures and card set, while it waits for a second player; a private game is never in the list.'
+        : 'Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov a sadou kariet, kým čaká na druhého hráča; súkromná hra v zozname nikdy nie je.',
+    );
+    // What we store (also on this page): one line about the public list, right after the rooms line.
+    const privacy = t.account.privacy;
+    const start =
+      language === 'en'
+        ? 'Public games (Matching pairs with a friend): '
+        : 'Verejné hry (Pexeso s kamarátom): ';
+    const at = privacy.findIndex((line) => line.startsWith(start));
+    expect(privacy.filter((line) => line.startsWith(start))).toHaveLength(1);
+    expect(privacy[at - 1]).toMatch(
+      language === 'en' ? /^Matching pairs with a friend: / : /^Pexeso s kamarátom: /,
+    );
+    expect(privacy[at]).toMatch(
+      language === 'en'
+        ? /code pictures, its number of pictures and its card set/
+        : /obrázkami jej kódu, počtom obrázkov a sadou kariet/,
+    );
+    expect(privacy[at]).toMatch(
+      language === 'en' ? /Private is never in the list/ : /Súkromná v zozname nikdy nie je/,
+    );
+    expect(privacy[at]).toMatch(
+      language === 'en' ? /no names, nicknames or accounts/ : /žiadne mená, prezývky ani účty/,
+    );
   });
 
   it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {
@@ -553,3 +611,17 @@ test.each([
     expect(aboutCopy[language].lesson.some((item) => item.includes('web'))).toBe(false);
   },
 );
+
+/** Width and height of a WebP file from its first chunk (lossy VP8, lossless VP8L or VP8X). */
+function webpSize(file: Buffer): { width: number; height: number } {
+  const chunk = file.toString('latin1', 12, 16);
+  if (chunk === 'VP8 ')
+    return { width: file.readUInt16LE(26) & 0x3fff, height: file.readUInt16LE(28) & 0x3fff };
+  if (chunk === 'VP8L') {
+    const bits = file.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === 'VP8X')
+    return { width: file.readUIntLE(24, 3) + 1, height: file.readUIntLE(27, 3) + 1 };
+  throw new Error(`unknown WebP chunk ${chunk}`);
+}

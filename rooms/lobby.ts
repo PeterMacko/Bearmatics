@@ -1,0 +1,356 @@
+// SCRUM-429: the one `Lobby` Durable Object (`idFromName('lobby')`): the public games that wait
+// for player 2, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=4`).
+// Storage holds per public room ONLY its code, size, card set, created time and whether it is
+// shown now (its creator is connected), plus one random salt for socket tags (a random secret,
+// not about any player). No addresses, tab ids or anything else; sockets carry a tag with a
+// salted hash of the client's limiter address (Cloudflare keeps tags with the socket, never in
+// our storage). Nothing is logged.
+import { DurableObject } from 'cloudflare:workers';
+import {
+  CLOSE,
+  encode,
+  encodeLobby,
+  LOBBY_MAX_SHOWN,
+  PUBLIC_WAITING_TOTAL,
+  ROOM_WAIT_MS,
+  type LobbyGame,
+  type RoomSize,
+} from '../shared/roomsProtocol';
+import type { PexesoSet } from '../src/logic/pexeso';
+import type { Env } from './index';
+
+/** One stored public room. */
+export type LobbyEntry = Readonly<{
+  code: string;
+  size: RoomSize;
+  set: PexesoSet;
+  created: number;
+  /** Shown in the list now: still waiting and the creator's socket is connected. */
+  listed: boolean;
+}>;
+
+/** A lost Room notification cannot keep a row longer than this after the room's creation. */
+export const LOBBY_PURGE_MS = ROOM_WAIT_MS + 5000;
+/** A code that was listed this recently: a `from=list` join that finds no game is not a wrong code. */
+export const LOBBY_SEEN_MS = 2 * 60_000;
+/** A create's place in the total (reserve -> release) frees itself after this (a lost release). */
+export const LOBBY_RESERVE_MS = 60_000;
+/** Open hub sockets per client / in total; one more is refused (`slow-down`). A class or family
+ * behind one IPv4 shares one client (SCRUM-426 review #2: 10 was too few); the total protects
+ * the Lobby. */
+export const LOBBY_SOCKETS_PER_CLIENT = 50;
+export const LOBBY_SOCKETS_TOTAL = 2000;
+/**
+ * Internal headers from the Worker (never from a browser: the Worker builds the request). The
+ * address header carries the client's limiter address (IPv4, or an IPv6 /64) only for this call:
+ * the Lobby turns it into a salted hash for the socket tag at once and never stores it.
+ */
+export const LOBBY_ADDRESS_HEADER = 'x-lobby-addr';
+export const LOBBY_FREE_HEADER = 'x-lobby-free';
+/** Storage key of the random salt for socket tags (a random secret, not about any player). */
+export const LOBBY_SALT_KEY = 'salt';
+/** A Room whose Lobby call failed tells the Lobby again after this (Room alarm). */
+export const ROOM_LOBBY_RETRY_MS = 5000;
+/**
+ * A restarted Room (deploy, eviction) that is listed per storage but has no creator socket waits
+ * this long for the creator to reconnect, then unlists itself (Room alarm).
+ */
+export const ROOM_RESTART_GRACE_MS = 30_000;
+
+/**
+ * A restarted (deployed, evicted) Room is only constructed again when something wakes it, so its
+ * restart grace never starts while its creator stays away (QA L3, SCRUM-432). At its start the
+ * Lobby therefore asks every row that is listed then (at most LOBBY_CHECK_MAX) this much later,
+ * once, to check itself against its live sockets (`Room.check`): a creator who did not come back
+ * by then is unlisted. Longer than the Room's own grace, so a reconnecting creator always wins.
+ */
+export const LOBBY_RESTART_CHECK_MS = 35_000;
+/** At most this many rooms are checked per Lobby start (the public total). */
+export const LOBBY_CHECK_MAX = PUBLIC_WAITING_TOTAL;
+
+const OPEN = 1;
+const KEY = 'g';
+const SEEN_MAX = 2000;
+
+const byAge = (a: LobbyEntry, b: LobbyEntry) =>
+  a.created - b.created || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+
+/** The list hubs see: listed rooms, longest waiting first, at most LOBBY_MAX_SHOWN. */
+export function shownGames(entries: readonly LobbyEntry[]): LobbyGame[] {
+  return entries
+    .filter((e) => e.listed)
+    .sort(byAge)
+    .slice(0, LOBBY_MAX_SHOWN)
+    .map((e) => ({ code: e.code, size: e.size, set: e.set }));
+}
+
+export class Lobby extends DurableObject<Env> {
+  private games: LobbyEntry[] = [];
+  /** Times of creates in flight (memory only). */
+  private reserved: number[] = [];
+  /** code -> when it was last listed (memory only; for listed joins that find no game). */
+  private readonly seen = new Map<string, number>();
+  /** The last list sent to hubs (nothing is sent when it would be the same). */
+  private lastSent = encodeLobby([]);
+  /** The alarm as set now (null = none). */
+  private alarmAt: number | null = null;
+  /** The socket-tag salt (from storage, made on the first hub; see `tagOf`). */
+  private salt: Promise<Uint8Array> | null = null;
+  /** QA L3: when the rooms listed at this start check themselves (memory; null = none due). */
+  private checkAt: number | null = null;
+  /** Their codes; a room that told the Lobby something since then is dropped (it is awake). */
+  private readonly checkCodes = new Set<string>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('hb', 'hb-ok'));
+    void ctx.blockConcurrencyWhile(async () => {
+      this.games = [...((await ctx.storage.get<LobbyEntry[]>(KEY)) ?? [])].sort(byAge);
+      this.alarmAt = (await ctx.storage.getAlarm()) ?? null;
+      // Hubs connected before a restart got this list last.
+      this.lastSent = encodeLobby(shownGames(this.games));
+      // QA L3: a listed room whose creator never comes back after a restart is never woken;
+      // ask each one to check itself a little later (one alarm, nothing else stored). A
+      // restart drops every hub socket; a wake-up from hibernation keeps them (nothing
+      // restarted: no check). The Lobby also starts again for its own alarm, so an alarm that
+      // is not the purge time is a check still due: keep it (never push it further out).
+      const listed = this.games.filter((g) => g.listed).slice(0, LOBBY_CHECK_MAX);
+      const pending = this.alarmAt !== null && this.alarmAt !== this.purgeAt();
+      if (listed.length && (pending || this.ctx.getWebSockets().length === 0)) {
+        for (const e of listed) this.checkCodes.add(e.code);
+        this.checkAt = pending ? this.alarmAt : Date.now() + LOBBY_RESTART_CHECK_MS;
+        await this.syncAlarm();
+      }
+    });
+  }
+
+  private sockets(tag?: string): WebSocket[] {
+    return this.ctx.getWebSockets(tag).filter((ws) => ws.readyState === OPEN);
+  }
+
+  /**
+   * The socket tag for a client address: SHA-256 of a random 32-byte salt + the address,
+   * shortened. The salt is made once and kept in storage, so tags stay the same after a Lobby
+   * restart (the per-client cap still counts hibernated sockets) but cannot be reversed by
+   * hashing all IPv4 addresses (SCRUM-426 review #7).
+   */
+  private async tagOf(address: string): Promise<string> {
+    // One promise, so parallel first hubs cannot make two salts (a failed load is tried again).
+    this.salt ??= this.loadSalt().catch((e: unknown) => {
+      this.salt = null;
+      throw e;
+    });
+    const salt = await this.salt;
+    const addr = new TextEncoder().encode(address);
+    const data = new Uint8Array(salt.length + addr.length);
+    data.set(salt);
+    data.set(addr, salt.length);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /** The stored salt, or a new random one (stored once, kept for good). */
+  private async loadSalt(): Promise<Uint8Array> {
+    let hex = await this.ctx.storage.get<string>(LOBBY_SALT_KEY);
+    if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      await this.ctx.storage.put(LOBBY_SALT_KEY, hex);
+    }
+    return new Uint8Array(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  }
+
+  /** A hub connects (the Worker checked origin and version and set the internal headers). */
+  async fetch(req: Request): Promise<Response> {
+    const address = req.headers.get(LOBBY_ADDRESS_HEADER) ?? '';
+    const free = req.headers.get(LOBBY_FREE_HEADER) === '1';
+    const pair = new WebSocketPair();
+    const tag = `c:${await this.tagOf(address)}`;
+    const full =
+      this.sockets().length >= LOBBY_SOCKETS_TOTAL ||
+      (!free && this.sockets(tag).length >= LOBBY_SOCKETS_PER_CLIENT);
+    if (full) {
+      pair[1].accept();
+      pair[1].send(encode({ t: 'slow-down' }));
+      pair[1].close(CLOSE.slowDown, 'slow-down');
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    this.ctx.acceptWebSocket(pair[1], [tag]);
+    pair[1].send(encodeLobby(shownGames(this.games)));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  /** Hubs send nothing but the auto-answered `hb`: anything else is closed as `bad`. */
+  async webSocketMessage(ws: WebSocket): Promise<void> {
+    try {
+      ws.send(encode({ t: 'bad' }));
+      ws.close(CLOSE.bad, 'bad');
+    } catch {
+      // already closing
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
+    } catch {
+      // already closed
+    }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws, 1011);
+  }
+
+  /**
+   * A public create wants a place in the total (every public room still waiting, connected or
+   * not, plus creates in flight). Checks and counts in one call; false = `slow-down`.
+   */
+  reserve(): boolean {
+    const now = Date.now();
+    this.reserved = this.reserved.filter((t) => now - t < LOBBY_RESERVE_MS);
+    if (this.reserved.length + this.games.length >= PUBLIC_WAITING_TOTAL) return false;
+    this.reserved.push(now);
+    return true;
+  }
+
+  /** The create finished (its room, if any, is in `games` by now): free the reserved place. */
+  release(): void {
+    this.reserved.shift();
+  }
+
+  /** The Room reports a waiting public room: listed (creator connected) or not. */
+  async update(
+    code: string,
+    size: RoomSize,
+    set: PexesoSet,
+    created: number,
+    listed: boolean,
+  ): Promise<void> {
+    const now = Date.now();
+    this.checkCodes.delete(code); // the room is awake and tells us itself
+    const old = this.games.find((e) => e.code === code);
+    if (
+      old &&
+      old.size === size &&
+      old.set === set &&
+      old.created === created &&
+      old.listed === listed
+    )
+      return;
+    if (old?.listed || listed) this.seen.set(code, now);
+    const entry: LobbyEntry = { code, size, set, created, listed };
+    await this.save([...this.games.filter((e) => e.code !== code), entry]);
+  }
+
+  /** The room stopped waiting (joined, left, expired, deleted). */
+  async remove(code: string): Promise<void> {
+    this.checkCodes.delete(code);
+    const old = this.games.find((e) => e.code === code);
+    if (!old) return;
+    if (old.listed) this.seen.set(code, Date.now());
+    await this.save(this.games.filter((e) => e.code !== code));
+  }
+
+  /** Was `code` listed now or within LOBBY_SEEN_MS (a listed join that found no game)? */
+  wasListed(code: string): boolean {
+    const now = Date.now();
+    if (this.games.some((e) => e.code === code && e.listed)) return true;
+    this.pruneSeen(now);
+    const t = this.seen.get(code);
+    return t !== undefined && now - t < LOBBY_SEEN_MS;
+  }
+
+  /** Purge rows a lost notification left behind; QA L3: rooms listed at the start check themselves. */
+  async alarm(): Promise<void> {
+    this.alarmAt = null; // a fired alarm is gone
+    if (this.checkAt !== null && this.checkAt <= Date.now()) {
+      this.checkAt = null;
+      await this.checkRooms();
+    }
+    const now = Date.now();
+    const keep = this.games.filter((e) => e.created + LOBBY_PURGE_MS > now);
+    for (const e of this.games) if (e.listed && !keep.includes(e)) this.seen.set(e.code, now);
+    if (keep.length !== this.games.length) await this.save(keep);
+    else await this.syncAlarm();
+  }
+
+  /**
+   * QA L3: one `check` call per room still listed since the start (in parallel, at most
+   * LOBBY_CHECK_MAX). The Room reconciles with its live sockets and tells the Lobby itself as
+   * usual (unlisted when its creator's socket is gone); its answer also fixes the row here when
+   * that call got lost, and removes a row whose room is gone. A failed check changes nothing
+   * (the purge after the wait still ends the row). No write when nothing changed.
+   */
+  private async checkRooms(): Promise<void> {
+    const codes = [...this.checkCodes].filter((c) =>
+      this.games.some((e) => e.code === c && e.listed),
+    );
+    this.checkCodes.clear();
+    const answers = await Promise.allSettled(
+      codes.map(async (code) => {
+        const listing = await this.env.ROOM.get(this.env.ROOM.idFromName(code)).check();
+        return { code, listing };
+      }),
+    );
+    for (const a of answers) {
+      if (a.status !== 'fulfilled') continue;
+      const { code, listing } = a.value;
+      const e = this.games.find((g) => g.code === code);
+      if (!e) continue;
+      if (listing === 'none') await this.remove(code);
+      else if (listing === 'unlisted' && e.listed)
+        await this.update(code, e.size, e.set, e.created, false);
+    }
+  }
+
+  private pruneSeen(now: number): void {
+    for (const [code, t] of this.seen) if (now - t >= LOBBY_SEEN_MS) this.seen.delete(code);
+    for (const code of this.seen.keys()) {
+      if (this.seen.size <= SEEN_MAX) break;
+      this.seen.delete(code);
+    }
+  }
+
+  /** Store the new list (only called when something changed), set the alarm, tell hubs. */
+  private async save(next: LobbyEntry[]): Promise<void> {
+    this.games = [...next].sort(byAge);
+    this.pruneSeen(Date.now());
+    // Hubs first (no delay for the 2 s promise), then storage.
+    this.broadcast();
+    if (this.games.length) await this.ctx.storage.put(KEY, this.games);
+    else await this.ctx.storage.delete(KEY);
+    await this.syncAlarm();
+  }
+
+  /** The earliest purge of a stored row (null: no rows). */
+  private purgeAt(): number | null {
+    return this.games.length
+      ? Math.min(...this.games.map((e) => e.created + LOBBY_PURGE_MS))
+      : null;
+  }
+
+  private async syncAlarm(): Promise<void> {
+    const purge = this.purgeAt();
+    const want =
+      this.checkAt === null ? purge : purge === null ? this.checkAt : Math.min(purge, this.checkAt);
+    if (want === this.alarmAt) return;
+    this.alarmAt = want;
+    if (want === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(want);
+  }
+
+  /** Send the full list to every hub, only when the shown list changed. */
+  private broadcast(): void {
+    const text = encodeLobby(shownGames(this.games));
+    if (text === this.lastSent) return;
+    this.lastSent = text;
+    for (const ws of this.sockets()) {
+      try {
+        ws.send(text);
+      } catch {
+        // closing; its close handler cleans up
+      }
+    }
+  }
+}

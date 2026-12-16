@@ -42,7 +42,14 @@ export default function HintDialog({
   }, [nextDisabled]);
   const onKeyDown = useModalFocus(dialogRef, { onEscape: onClose, restoreTo: triggerRef });
   // A tap on the shade closes (start and end on the shade; stray second taps swallowed).
-  const { shadeProps, settling } = useShadeClose(onClose, { enabled: closeOnShade, settleMs });
+  const { shadeProps, settling, close } = useShadeClose(onClose, {
+    enabled: closeOnShade,
+    settleMs,
+  });
+  // SCRUM-430 review: a window that closes on a shade tap or settles after opening (it covers a
+  // page that taps can reach) closes by × the same way: a pointer close swallows the stray second
+  // tap of a double tap, so it does not press what the window uncovered (a hub radio at 320x568).
+  const closeByX = closeOnShade || settleMs > 0 ? (event: MouseEvent) => close(event) : onClose;
   // With `settleMs` (QA287-01): the second tap of a double tap on the opener presses no button
   // in the window (X, Cancel, Keep my account, Save may lie under the finger): button clicks
   // with detail > 1, or within the first `settleMs`, are ignored. Keyboard (detail 0) passes.
@@ -77,7 +84,7 @@ export default function HintDialog({
             className="dialog-close"
             aria-label={closeLabel}
             title={closeLabel}
-            onClick={onClose}
+            onClick={closeByX}
           >
             <span aria-hidden="true">×</span>
           </button>

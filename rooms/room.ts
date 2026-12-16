@@ -28,8 +28,8 @@ import {
 } from '../shared/roomsProtocol';
 
 /**
- * Everything a room keeps in Durable Object storage: board, card set, turn, scores, phase, 2 tab
- * ids, times.
+ * Everything a room keeps in Durable Object storage: board, card set, public flag, turn, scores,
+ * phase, 2 tab ids, times.
  */
 export type RoomState = Readonly<{
   code: string;
@@ -39,6 +39,8 @@ export type RoomState = Readonly<{
    * Missing in rooms stored before protocol 3: those are Classic (`roomSet`).
    */
   set?: PexesoSet;
+  /** SCRUM-429 (protocol 4): listed in the public games list while it waits. Missing = private. */
+  public?: boolean;
   created: number;
   phase: RoomPhase;
   /** Random per-tab ids of seat 1 and seat 2 (null until seat 2 joins). */
@@ -89,11 +91,13 @@ export function createRoom(
   set: PexesoSet,
   tab: string,
   now: number,
+  isPublic = false,
 ): RoomState {
   return {
     code,
     size,
     set,
+    public: isPublic,
     created: now,
     phase: 'waiting',
     tabs: [tab, null],

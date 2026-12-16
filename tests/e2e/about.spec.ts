@@ -148,8 +148,9 @@ test('the About link in a lesson with work asks first; leaving opens the page', 
 test('a screenshot opens its full-size file in a new tab (O1)', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/about/sk');
-  // The last of the 15 screenshots (SCRUM-309 added Bear picks a game, SCRUM-324 Pexeso,
-  // SCRUM-403 a subject screen and the Matching pairs menu, SCRUM-418 Number trail).
+  // The 15th of the 18 screenshots (SCRUM-309 added Bear picks a game, SCRUM-324 Pexeso,
+  // SCRUM-403 a subject screen and the Matching pairs menu, SCRUM-418 Number trail; SCRUM-426
+  // added three Pexeso-with-a-friend shots after it).
   const link = page.getByRole('link', { name: /otvorí sa na novej karte/ }).nth(14);
   await expect(link).toHaveAttribute('href', '/about/sk/leaderboard.webp');
   await link.scrollIntoViewIfNeeded();

@@ -2,10 +2,13 @@
 // SCRUM-222: phone screenshots for the About page (SCRUM-218), 10 per language (SCRUM-262: Logic;
 // SCRUM-289: Logic level 2; SCRUM-241: Word search; SCRUM-299: Logic level 3 patterns;
 // SCRUM-324: the Logic menu with Levels 6-8 and a Pexeso board; SCRUM-403: the menu tree, Home ->
-// subject -> topic -> levels: a subject screen, and the Matching pairs menu instead of Logic's).
+// subject -> topic -> levels: a subject screen, and the Matching pairs menu instead of Logic's;
+// SCRUM-426: the Pexeso-with-a-friend hub with the public games list, inline and compact, and
+// the public games window, with a faked lobby of two Classic games).
 // Usage: npm run about:shots  (builds, then runs this script), or
 //        node scripts/about-screenshots.mjs [--dist dist] [--langs en,sk] [--shots course,leaderboard]
-// Renders the built app (dist/) in Chromium at 390 x 844 (phone, portrait, touch) with /api mocked
+// Renders the built app (dist/) in Chromium at 390 x 844 (phone, portrait, touch; the compact hub
+// and its window at 320 x 568, SMALL_SHOTS) with /api mocked
 // by made-up demo data (scripts/about-demo.json: player "Demo Bear" and a 14-player leaderboard;
 // no real children, no server or database needed), a seeded Math.random (same exercises every
 // run), a fixed clock and reduced motion. Writes public/about/<lang>/<name>.webp (WebP encoded by
@@ -18,6 +21,7 @@ import { chromium } from '@playwright/test';
 import { settle } from './equivalence/capture.mjs';
 import {
   drawTrail,
+  duoHub,
   initScript,
   skipTrailDemo,
   startTrail,
@@ -36,6 +40,13 @@ const { values: args } = parseArgs({
   },
 });
 const VIEWPORT = { width: 390, height: 844 };
+/**
+ * SCRUM-426: the compact public games button and its window only exist on small phones: these
+ * shots are 320 x 568 (the same list as SMALL_SHOTS in src/about/aboutCopy.ts; About.test reads
+ * every file's size).
+ */
+const SMALL_VIEWPORT = { width: 320, height: 568 };
+const SMALL_SHOTS = ['duo-compact', 'duo-public-games'];
 const MAX_BYTES = 60 * 1024;
 const CLOCK = new Date('2026-06-15T09:00:00+02:00');
 /** Demo lesson time on the summary shot (SCRUM-211). */
@@ -423,6 +434,13 @@ const STEPS = {
     await page.locator('.app-bar .bar-progress').click();
     await page.locator('.leaderboard-table').waitFor();
   },
+  // SCRUM-426: the hub with Private / Public, the public games list with two Classic games
+  // inline (390 x 844) and Join private game; the lobby is faked (LOBBY_GAMES in states.mjs).
+  'duo-hub': (page, lang) => duoHub(page, lang, 'inline'),
+  // SCRUM-426: the same hub on a small phone (320 x 568): the compact Public games button, 2.
+  'duo-compact': (page, lang) => duoHub(page, lang, 'compact'),
+  // SCRUM-426: the public games window opened from that button (320 x 568).
+  'duo-public-games': (page, lang) => duoHub(page, lang, 'window'),
 };
 
 /** PNG -> WebP in the browser (no extra tools): the best quality that stays under MAX_BYTES. */
@@ -452,7 +470,7 @@ const seedOf = (name) => [...name].reduce((h, c) => (Math.imul(h, 31) + c.charCo
 async function shoot(browser, url, lang, name) {
   const context = await browser.newContext({
     baseURL: url,
-    viewport: VIEWPORT,
+    viewport: SMALL_SHOTS.includes(name) ? SMALL_VIEWPORT : VIEWPORT,
     deviceScaleFactor: 1,
     hasTouch: true,
     isMobile: true,

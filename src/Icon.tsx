@@ -10,6 +10,8 @@ type IconName =
   | 'play'
   | 'door'
   | 'unlock'
+  | 'lock'
+  | 'lockOpen'
   | 'cross'
   | 'tick'
   | 'back'
@@ -49,6 +51,22 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <rect x="4.5" y="11" width="15" height="9.5" rx="2" />
       <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />
+    </>
+  ),
+  // Closed padlock (SCRUM-430): the private game buttons. The open padlock with its shackle down.
+  lock: (
+    <>
+      <rect x="4.5" y="11" width="15" height="9.5" rx="2" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    </>
+  ),
+  // Wide-open padlock (SCRUM-430 review): Public. The shackle swung up and out to the side of a
+  // narrower body, so it reads as open at 19 px next to the closed `lock` (`unlock`'s small gap
+  // did not).
+  lockOpen: (
+    <>
+      <rect x="8.5" y="11" width="12" height="9.5" rx="2" />
+      <path d="M12 11V5.8a3.5 3.5 0 0 0-7 0v2.4" />
     </>
   ),
   // Cross: No thanks.

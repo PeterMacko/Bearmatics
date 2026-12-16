@@ -10,13 +10,14 @@ import { PexesoBack } from '../logic/PexesoArt';
 import * as art from '../logic/PokemonArt';
 import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
+import type { LobbyView } from '../rooms/lobbyClient';
 import type { RoomClientEvent } from '../rooms/roomClient';
 import { fakeServer, reply, type Call } from '../testing/fakeServer';
 import { openGamesForTwo, openLogic } from '../testing/openCourse';
 import { COURSE_MENU } from '../courseMenus';
 import { button } from '../testing/ui';
 import { CODE_PICTURES, digitName } from './codePictures';
-import { DUO_GIVE_UP_MS, DUO_ROOM_KEY } from './useDuoState';
+import { DUO_GIVE_UP_MS, DUO_ROOM_KEY, DUO_ROOM_PUBLIC_KEY } from './useDuoState';
 
 // SCRUM-372/373: Pexeso with a friend in the app, against a fake rooms client (the server's
 // rules are tested in rooms/; here: screens, code pictures, keypad, turn lock, messages,
@@ -30,7 +31,43 @@ type Fake = {
   /** Subscribed listeners right now. */
   listeners: Set<(e: RoomClientEvent) => void>;
 };
-const h = vi.hoisted(() => ({ clients: [] as Fake[] }));
+const h = vi.hoisted(() => ({ clients: [] as Fake[], lobbies: [] as FakeLobby[] }));
+/** SCRUM-430: a fake lobby client (the hub's public games list). */
+type FakeLobby = {
+  closed: boolean;
+  baseUrl: string;
+  set: (view: LobbyView) => void;
+  listeners: Set<(view: LobbyView) => void>;
+};
+vi.mock('../rooms/lobbyClient', () => ({
+  createLobbyClient: ({ baseUrl }: { baseUrl: string }) => {
+    let view: LobbyView = { status: 'connecting', games: [] };
+    const listeners = new Set<(v: LobbyView) => void>();
+    const fake: FakeLobby = {
+      closed: false,
+      baseUrl,
+      listeners,
+      set: (v) => {
+        view = v;
+        [...listeners].forEach((fn) => fn(v));
+      },
+    };
+    h.lobbies.push(fake);
+    return {
+      get view() {
+        return view;
+      },
+      subscribe: (fn: (v: LobbyView) => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      close: () => {
+        fake.closed = true;
+        listeners.clear();
+      },
+    };
+  },
+}));
 vi.mock('../rooms/roomClient', () => ({
   createRoomClient: () => {
     const listeners = new Set<(e: RoomClientEvent) => void>();
@@ -43,8 +80,10 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number, set: string) => fake.calls.push(`create ${size} ${set}`),
-      join: (code: string) => fake.calls.push(`join ${code}`),
+      create: (size: number, set: string, isPublic: boolean) =>
+        fake.calls.push(`create ${size} ${set}${isPublic ? ' public' : ''}`),
+      join: (code: string, o?: { listed?: boolean }) =>
+        fake.calls.push(`join ${code}${o?.listed ? ' listed' : ''}`),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
       playAgain: log('again'),
       leave: log('leave'),
@@ -90,6 +129,7 @@ const wait = (ms: number) => {
 beforeEach(() => {
   now = 1000;
   h.clients.length = 0;
+  h.lobbies.length = 0;
   sessionStorage.clear();
   vi.useFakeTimers();
   vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -204,7 +244,7 @@ describe('menu and Start (AC 1, 2)', () => {
     expect(heading()).toHaveFocus();
     expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
     click(screen.getByRole('radio', { name: /^10 pictures/ }));
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
     send(snap({ phase: 'waiting', size: 10, board: [] }));
@@ -229,8 +269,8 @@ describe('menu and Start (AC 1, 2)', () => {
     openGamesForTwo();
     wait(700);
     click(button('Matching pairs'));
-    fireEvent.click(button('Start a game'), { detail: 2 });
-    click(button('Start a game')); // within 600 ms of the screen change
+    fireEvent.click(button('Private'), { detail: 2 });
+    click(button('Private')); // within 600 ms of the screen change
     expect(h.clients).toHaveLength(0);
   });
 });
@@ -238,7 +278,7 @@ describe('menu and Start (AC 1, 2)', () => {
 describe('Join keypad (AC 2, 11)', () => {
   test('every key has number + picture names; typing by number, picture and hardware keys', () => {
     toHub(6, 'sk');
-    click(button('Pripojiť sa'));
+    click(button('Pripojiť sa k súkromnej hre'));
     expect(heading()).toHaveTextContent('Napíš kód od kamaráta');
     wait(700); // the keypad ignores taps in its first 600 ms (the rest of the Join tap)
     const keypad = screen.getByRole('group', { name: 'Klávesy kódu' });
@@ -283,7 +323,7 @@ describe('Join keypad (AC 2, 11)', () => {
 describe('messages (AC 6, 9)', () => {
   const join = () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     for (const k of '1234') fireEvent.keyDown(window, { key: k });
   };
   test.each([
@@ -302,7 +342,7 @@ describe('messages (AC 6, 9)', () => {
   });
   test('cannot connect (no answer in 8 s or a version mismatch): Play alone / Back to menu', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     wait(DUO_GIVE_UP_MS);
     expect(heading()).toHaveTextContent('Playing with a friend doesn’t work right now');
     expect(client().calls).toContain('close');
@@ -319,7 +359,7 @@ describe('messages (AC 6, 9)', () => {
   });
   test('the friend leaves: "Your friend left", Back to menu shows the game list', () => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap());
     act(() => client().emit({ type: 'friend', status: 'left' }));
     expect(heading()).toHaveTextContent('Your friend left');
@@ -334,7 +374,7 @@ describe('messages (AC 6, 9)', () => {
 describe('the game (AC 3, 4, 7, 11)', () => {
   const play = (o: Partial<RoomSnapshot> = {}) => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap(o), { k: 'joined' });
     wait(700);
   };
@@ -489,7 +529,7 @@ describe('the game (AC 3, 4, 7, 11)', () => {
   });
   test('Slovak: Back in the game and on the end screen says "Vyber si hru"', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap(), { k: 'joined' });
     wait(700);
     expect(screen.queryByRole('button', { name: 'Vybrať úroveň' })).toBeNull();
@@ -536,7 +576,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       expect(within(group).getByRole('radio', { name: setName(lang, 'classic') })).toBeChecked();
       // after the picture count, before Start / Join (DOM = visual = keyboard order)
       const sizes = screen.getByRole('group', { name: copy[lang].duo.pictures });
-      const start = button(copy[lang].duo.startGame);
+      const start = button(copy[lang].duo.startPrivate);
       expect(sizes.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(group.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(stored()).toBeNull(); // opening the hub writes nothing
@@ -547,7 +587,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(SECOND));
     toHub(10);
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 10 ${SECOND}`]);
   });
 
@@ -559,13 +599,13 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     click(screen.getByRole('radio', { name: setName('en', 'classic') }));
     expect(stored()).toBe(JSON.stringify('classic'));
     click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
     // Back from the code to the hub keeps the choice; a later Start sends it again
     click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     wait(700);
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
   });
 
@@ -586,7 +626,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     expect(screen.getByRole('radio', { name: setName('en', 'classic') })).toBeChecked();
     click(screen.getByRole('radio', { name: setName('en', SECOND) }));
     expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    click(button('Start a game'));
+    click(button('Private'));
     expect(client().calls).toEqual([`create 6 ${SECOND}`]);
   });
 
@@ -598,7 +638,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       localStorage.setItem(CARD_SET_KEY, JSON.stringify(mine));
       toHub();
       expect(screen.getByRole('radio', { name: setName('en', mine) })).toBeChecked();
-      click(button('Join a game'));
+      click(button('Join private game'));
       wait(700);
       for (const d of '3061') fireEvent.keyDown(window, { key: d });
       expect(client().calls).toEqual(['join 3061']); // no set when joining
@@ -629,7 +669,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('both seats: every card back and face of the board is the room set (also the end state)', () => {
     for (const set of PEXESO_SETS) {
       toHub();
-      click(button('Start a game'));
+      click(button('Private'));
       send(snap({ set, phase: 'waiting', board: [] }));
       send(snap({ set }), { k: 'joined' });
       const downs = faces();
@@ -662,7 +702,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('the room set starts loading its card pictures once, when the board first shows that set', () => {
     const preload = vi.spyOn(art, 'preloadSetArt');
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ set: SECOND, phase: 'waiting', board: [] }));
     expect(preload).toHaveBeenCalledTimes(1);
     expect(preload).toHaveBeenLastCalledWith(SECOND, SET_PICTURES[SECOND]);
@@ -675,7 +715,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('Classic and the second set have different backs on the board', () => {
     const backOf = (set: (typeof PEXESO_SETS)[number]) => {
       toHub();
-      click(button('Start a game'));
+      click(button('Private'));
       send(snap({ set }), { k: 'joined' });
       const html = faces()[0].innerHTML;
       act(() => client().emit({ type: 'ended', reason: 'expired' }));
@@ -687,7 +727,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
 
   test('a snapshot without a known set is dropped (the screen stays as it was)', () => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send({ ...snap({ phase: 'waiting', board: [] }), set: 'Classic' as never });
     send({ ...snap({ phase: 'waiting', board: [] }), set: undefined as never });
     expect(screen.queryByRole('list', { name: /^Game code/ })).toBeNull();
@@ -708,7 +748,7 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     };
     const flip = { k: 'flip', i: 0, seat: 1 } as const;
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ set: SECOND }), { k: 'joined' });
     expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set([SECOND]));
     // The same room with the other set (and a Classic face): dropped, the board stays as it was.
@@ -785,7 +825,7 @@ describe('points (AC 13)', () => {
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
     fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap({ you, size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'joined' });
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
@@ -847,7 +887,7 @@ describe('points (AC 13)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/api/progress/lessons')).toHaveLength(1),
@@ -881,7 +921,7 @@ describe('points (AC 13)', () => {
     render(<App />);
     fireEvent.click(button('Games for two'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(button('Start a game'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
     send(snap(), { k: 'joined' });
     const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
     send(snap({ phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 } }), {
@@ -897,7 +937,7 @@ describe('points (AC 13)', () => {
 describe('code review fixes (SCRUM-373)', () => {
   const play = (o: Partial<RoomSnapshot> = {}) => {
     toHub();
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap(o), { k: 'joined' });
     wait(700);
   };
@@ -968,7 +1008,7 @@ describe('code review fixes (SCRUM-373)', () => {
   );
   test('A2: Slovak: the end screen says "Kamarát odišiel"', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap(), { k: 'joined' });
     ended();
     act(() => client().emit({ type: 'friend', status: 'left' }));
@@ -1021,7 +1061,7 @@ describe('code review fixes (SCRUM-373)', () => {
   const typed = () => document.querySelector('.duo-tiles')!.getAttribute('aria-label');
   test('A5: the rest of the Join tap (double tap, quick second tap) types nothing', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     fireEvent.click(screen.getByRole('button', { name: '7, owl' }), { detail: 2 });
     click(screen.getByRole('button', { name: '4, duck' }));
     expect(typed()).toBe('No number typed yet');
@@ -1033,7 +1073,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('A5: after "Type the code again" too; then fast repeated taps type 1111', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     for (const k of '1234') fireEvent.keyDown(window, { key: k });
     act(() => client().emit({ type: 'ended', reason: 'no-game' }));
     wait(700);
@@ -1051,7 +1091,7 @@ describe('code review fixes (SCRUM-373)', () => {
 
   test('keys: a held-down key (auto-repeat) types once; nothing is typed behind Settings', () => {
     toHub();
-    click(button('Join a game'));
+    click(button('Join private game'));
     fireEvent.keyDown(window, { key: '1' });
     for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: '1', repeat: true });
     expect(typed()).toBe('Code typed so far: 1, dog');
@@ -1097,7 +1137,7 @@ describe('code review fixes (SCRUM-373)', () => {
 
   test('the starter’s waiting room runs out: a gentle line and Start a game (not "No game")', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     send(snap({ phase: 'waiting', size: 10, board: [] }));
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('That took too long');
@@ -1118,7 +1158,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('a refused Start (many games starting on this connection): its own gentle line and Start a game', () => {
     toHub(10);
-    click(button('Start a game'));
+    click(button('Private'));
     act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
     expect(heading()).toHaveTextContent('Let’s wait a moment');
     const text = document.querySelector('.duo-screen')!.textContent;
@@ -1133,7 +1173,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('Slovak: a refused Start', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     act(() => client().emit({ type: 'ended', reason: 'slow-down' }));
     expect(heading()).toHaveTextContent('Chvíľku počkajme');
     expect(document.querySelector('.duo-screen')).toHaveTextContent(
@@ -1142,7 +1182,7 @@ describe('code review fixes (SCRUM-373)', () => {
   });
   test('Slovak: the starter’s waiting room runs out', () => {
     toHub(6, 'sk');
-    click(button('Začať hru'));
+    click(button('Súkromná'));
     send(snap({ phase: 'waiting', board: [] }));
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(heading()).toHaveTextContent('Trvalo to pridlho');
@@ -1164,5 +1204,211 @@ describe('code review fixes (SCRUM-373)', () => {
     send({ ...snap(), ...bad } as unknown as RoomSnapshot);
     expect(document.querySelector('.duo-practice')!.innerHTML).toBe(before);
     expect(cards()).toHaveLength(12);
+  });
+});
+
+describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join)', () => {
+  const live = () => h.lobbies.filter((l) => !l.closed);
+  const lobby = () => h.lobbies[h.lobbies.length - 1];
+  const G = (code: string, size: 6 | 10 | 15 = 10) => ({ code, size, set: 'classic' as const });
+  const row = (code: string) =>
+    document.querySelector<HTMLButtonElement>(`.duo-public-row[data-code="${code}"]`)!;
+
+  test('one lobby connection while the hub is shown (the rooms address), none on any other screen', () => {
+    openGamesForTwo();
+    expect(h.lobbies).toHaveLength(0); // home and the game list: no lobby
+    wait(700);
+    click(button('Matching pairs'));
+    expect(live()).toHaveLength(1);
+    expect(lobby().baseUrl).toMatch(/^wss?:\/\//);
+    // Start → the code screen: the lobby closes.
+    wait(700);
+    click(button('Private'));
+    expect(live()).toHaveLength(0);
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('Play with a friend');
+    expect(live()).toHaveLength(1);
+    // The keypad: closed again; Back to the game list: none.
+    wait(700);
+    click(button('Join private game'));
+    expect(live()).toHaveLength(0);
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(live()).toHaveLength(1);
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(heading()).toHaveTextContent('Choose a game');
+    expect(live()).toHaveLength(0);
+    expect(h.lobbies.every((l) => l.listeners.size === 0)).toBe(true);
+  });
+  test('StrictMode (dev double mount): one lobby connection left on the hub, none after leaving it', () => {
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    click(button('Games for two'));
+    wait(700);
+    click(button('Matching pairs'));
+    expect(live()).toHaveLength(1);
+    expect(lobby().listeners.size).toBe(1);
+    wait(700);
+    click(button('Public'));
+    expect(live()).toHaveLength(0);
+  });
+  test('the list follows the lobby: rows come and go, the count line updates', () => {
+    toHub();
+    expect(document.querySelector('.duo-public-status')).toHaveTextContent('Loading public games…');
+    act(() => lobby().set({ status: 'open', games: [G('3701'), G('1234', 6)] }));
+    expect(screen.getAllByRole('button', { name: /^Join game / })).toHaveLength(2);
+    expect(document.querySelector('.duo-public-status')).toHaveTextContent('2 games waiting');
+    act(() => lobby().set({ status: 'open', games: [G('1234', 6)] }));
+    expect(screen.getAllByRole('button', { name: /^Join game / })).toHaveLength(1);
+    act(() => lobby().set({ status: 'unavailable', games: [] }));
+    expect(document.querySelector('.duo-public-status')).toHaveTextContent(
+      'Public games can’t be shown right now.',
+    );
+    // AC9: Start and Join private still work.
+    click(button('Public'));
+    expect(client().calls).toEqual(['create 6 classic public']);
+  });
+  test('Private starts a private game, Public a public one (its code screen says it is listed); Back cancels both', () => {
+    toHub(10);
+    click(button('Private'));
+    expect(client().calls).toEqual(['create 10 classic']);
+    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    expect(document.querySelector('.duo-code')).not.toHaveTextContent('list of public games');
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(client().calls).toContain('leave');
+    wait(700);
+    click(button('Public'));
+    expect(client().calls).toEqual(['create 6 classic public'.replace('6', '10')]);
+    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    expect(document.querySelector('.duo-code')).toHaveTextContent(
+      'Your game is in the list of public games.',
+    );
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(client().calls).toContain('leave');
+    expect(heading()).toHaveTextContent('Play with a friend');
+  });
+  test('a double tap on Private or Public starts one game', () => {
+    toHub();
+    const pub = button('Public');
+    fireEvent.click(pub, { detail: 1 });
+    fireEvent.click(pub, { detail: 2 });
+    expect(h.clients).toHaveLength(1);
+    expect(client().calls).toEqual(['create 6 classic public']);
+    expect(heading()).toHaveTextContent('Your game code');
+  });
+  test('a tapped row joins as a listed join and plays; nothing is typed', () => {
+    toHub();
+    act(() => lobby().set({ status: 'open', games: [G('3701')] }));
+    wait(700);
+    click(row('3701'));
+    expect(client().calls).toEqual(['join 3701 listed']);
+    expect(live()).toHaveLength(0);
+    send(snap({ code: '3701', you: 2, size: 10, board: Array.from({ length: 20 }, () => null) }), {
+      k: 'joined',
+    });
+    expect(cards()).toHaveLength(20);
+  });
+  test.each([
+    ['full', 'This game is already full'],
+    ['no-game', 'No game with this code'],
+  ] as const)(
+    'listed join → %s: "Choose another game" returns to the hub; the keypad join keeps "Type the code again"',
+    (reason, title) => {
+      toHub();
+      act(() => lobby().set({ status: 'open', games: [G('3701')] }));
+      wait(700);
+      click(row('3701'));
+      act(() => client().emit({ type: 'ended', reason }));
+      expect(heading()).toHaveTextContent(title);
+      expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
+      wait(700);
+      click(button('Choose another game'));
+      expect(heading()).toHaveTextContent('Play with a friend');
+      expect(live()).toHaveLength(1);
+      // A keypad join that ends the same way: Type the code again → keypad.
+      wait(700);
+      click(button('Join private game'));
+      wait(700);
+      for (const n of [3, 7, 0, 1])
+        click(screen.getByRole('button', { name: digitName(copy.en.duo.names, n) }));
+      expect(client().calls).toEqual(['join 3701']);
+      act(() => client().emit({ type: 'ended', reason }));
+      expect(screen.queryByRole('button', { name: 'Choose another game' })).toBeNull();
+      wait(700);
+      click(button('Type the code again'));
+      expect(heading()).toHaveTextContent('Type your friend’s code');
+    },
+  );
+  test('Slovak: Súkromná / Verejná, Pripojiť sa k súkromnej hre, Vyber si inú hru', () => {
+    toHub(6, 'sk');
+    act(() => lobby().set({ status: 'open', games: [G('3701', 15)] }));
+    expect(
+      screen.getByRole('button', {
+        name: 'Pripojiť sa k hre 3 žaba, 7 sova, 0 mačka, 1 pes. 15 obrázkov, klasické karty',
+      }),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.duo-public-status')).toHaveTextContent('Čaká 1 hra');
+    wait(700);
+    click(row('3701'));
+    act(() => client().emit({ type: 'ended', reason: 'full' }));
+    expect(heading()).toHaveTextContent('Táto hra je už plná');
+    wait(700);
+    click(button('Vyber si inú hru'));
+    expect(heading()).toHaveTextContent('Hraj s kamarátom');
+  });
+  test.each([
+    ['Public', '1', 'create 6 classic public', true],
+    ['Private', null, 'create 6 classic', false],
+  ] as const)(
+    'rv-app #7: %s is kept with the stored room: after a reload the code screen line and Start again keep the kind',
+    (start, stored, again, line) => {
+      toHub();
+      click(button(start));
+      send(snap({ phase: 'waiting', board: [] }));
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
+      expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBe(stored);
+      // Reload: the tab comes back to its room and still knows the kind.
+      cleanup();
+      render(<App />);
+      expect(client().calls).toEqual(['join 3061']);
+      send(snap({ phase: 'waiting', board: [] }));
+      expect(heading()).toHaveTextContent('Your game code');
+      const listed = 'Your game is in the list of public games.';
+      if (line) expect(document.querySelector('.duo-code')).toHaveTextContent(listed);
+      else expect(document.querySelector('.duo-code')).not.toHaveTextContent(listed);
+      // Nobody came: Start a game starts the same kind again; the stored room is forgotten.
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+      wait(700);
+      click(button('Start a game'));
+      expect(client().calls).toEqual([again]);
+    },
+  );
+  test('rv-app #7: Back forgets the kind; a join (keypad or list) is never stored as Public', () => {
+    toHub();
+    click(button('Public'));
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBe('1');
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+    // A left-over mark (no room) never survives a join: the keypad...
+    sessionStorage.setItem(DUO_ROOM_PUBLIC_KEY, '1');
+    wait(700);
+    click(button('Join private game'));
+    wait(700);
+    for (const n of [3, 7, 0, 1])
+      click(screen.getByRole('button', { name: digitName(copy.en.duo.names, n) }));
+    expect(client().calls).toEqual(['join 3701']);
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
+    // ...and a row of the list.
+    click(screen.getByRole('button', { name: 'Back' }));
+    act(() => lobby().set({ status: 'open', games: [G('3701')] }));
+    wait(700);
+    sessionStorage.setItem(DUO_ROOM_PUBLIC_KEY, '1');
+    click(row('3701'));
+    expect(client().calls).toEqual(['join 3701 listed']);
+    expect(sessionStorage.getItem(DUO_ROOM_PUBLIC_KEY)).toBeNull();
   });
 });

@@ -495,3 +495,280 @@
     line-height: 1.25;
   }
 }
+
+/* SCRUM-430: Start a game = Private (filled, the default) and Public side by side on one row,
+   then the public games (inline list or the compact button), then Join private game. */
+.duo-start-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+/* Like the Pictures / Cards legends above it. */
+.duo-start-label {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.duo-start-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.duo-start-row > button {
+  min-height: var(--target);
+  padding-block: 4px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 8px;
+}
+/* rv-app #4: bigger lock pictures in Private / Public (pre-readers tell them apart by the lock).
+   The row's gap is the only space between lock and word, and the side padding is a little
+   smaller, so "Súkromná" still fits inside its button at 320 px (Firefox's wider text too). */
+.duo-start-row > button {
+  gap: 6px;
+  padding-inline: 6px;
+}
+.duo-start-row > button > .button-icon {
+  width: 1.4em;
+  height: 1.4em;
+  margin-block: calc((1lh - 1.4em) / 2);
+  margin-inline-end: 0;
+}
+.duo-public {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+  /* useCompactList: the room the list may take without page scroll (it scrolls inside). */
+  max-height: var(--duo-public-room, none);
+}
+/* rv-app #3: inline, the area is always as tall as its measured room (at least the heading, the
+   status line and two rows), so Join private game below it never moves as games come and go; the
+   rows scroll inside. */
+.duo-public-inline {
+  height: var(--duo-public-room, auto);
+}
+.duo-public-heading {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.duo-public-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.duo-public-rows {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: grid;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* rv-app #2: its own look, the same inline and in the window (not the browser's native button
+   look inline, nor `.hint-dialog button` in the window): the window's light blue button. Two
+   classes, so `.hint-dialog button` (class + element) does not win in the window. */
+.duo-public-list .duo-public-row {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border: 1px solid #91afd2;
+  border-radius: 10px;
+  background: #deedff;
+  color: var(--blue-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: start;
+}
+.duo-public-list .duo-public-row:hover {
+  background: #cfe3fb;
+  border-color: var(--blue-ink);
+}
+/* Inside the scrolling list: the ring is drawn inside the row so the list's edge cannot clip it. */
+.duo-public-list .duo-public-row:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.duo-public-tiles {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.duo-public-tile {
+  display: grid;
+  justify-items: center;
+  width: 1.9rem;
+}
+.duo-public-digit {
+  font-size: 0.95rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--blue-ink);
+}
+.duo-public-art {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.duo-public-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.duo-public-size {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+}
+.duo-public-back {
+  --card: 36px;
+  flex: none;
+}
+.duo-public-back .pexeso-face {
+  animation: none;
+}
+.duo-public-status {
+  margin: 0;
+}
+/* Not the 2-column icon grid of `button:has(> .button-icon)`: icon, words and badge on one line. */
+.duo-public .duo-public-open {
+  width: 100%;
+  min-height: var(--target);
+  padding-block: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.duo-public-badge {
+  display: inline-grid;
+  place-items: center;
+  place-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--blue-ink);
+  color: #fff;
+  font-weight: 900;
+  line-height: 1;
+}
+.duo-public-line {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* Short landscape phones (568x320, 844x390) and small upright phones (320x568): the menus'
+   compact heading (the intro stays for screen readers only, like the course menus when space is
+   short) and the legends of Pictures / Cards leave the screen (the radios say "6 pictures" and
+   the set names; the groups keep their names), so the start row, the public games button and
+   Join private game fit without page scroll. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-shell .duo-hub .pick-panel {
+    row-gap: 4px;
+  }
+  /* Signed in, the points note is two lines in Firefox (one in Chromium): a little tighter. */
+  .menu-shell .duo-hub .duo-points-note {
+    line-height: 1.15;
+  }
+  /* Beside the start row (568x320) the compact button takes the Cards column's width, and Join
+     private game (across both columns) does not widen it either: the Pictures radios keep one
+     row, as before. */
+  .menu-shell .duo-hub .duo-public-compact,
+  .menu-shell .duo-hub .pick-panel > .duo-actions {
+    contain: inline-size;
+  }
+  .menu-shell .duo-hub .duo-public .duo-public-open {
+    padding-inline: 6px;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .menu-shell .duo-hub .menu-heading .intro,
+  .menu-shell .duo-hub .pick-panel > fieldset legend,
+  .menu-shell .duo-hub .duo-start-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* rv-app #5: upright windows up to 840 px high get the short-window spacing of 700 px windows
+   (the app's `max-height: 700px` menu rule: smaller heading, no panel bottom padding; plus the
+   hub's 4 px gaps). With it only up to 700 px, a 700 px window had more room for the list than a
+   710-770 px one, and the hub went inline, compact, inline as the window grew (Firefox EN/SK,
+   Chromium SK). Now the room only grows with the height, so the mode switches once. Taller
+   upright windows (390x844 and up) are unchanged. */
+@media (max-height: 840px) and (orientation: portrait) {
+  .menu-shell .duo-hub .menu-heading h2 {
+    font-size: 1.5rem;
+    line-height: 1.15;
+  }
+  .menu-shell .duo-hub .pick-panel {
+    row-gap: 4px;
+    padding-bottom: 0;
+  }
+  .menu-shell .duo-hub .duo-start-group {
+    gap: 4px;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .menu-shell .duo-hub .menu-heading .intro {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Narrow list (the window on small phones, 200% text): smaller tiles so a row never runs past
+   the window's edge; the picture count wraps under itself ("10 / pictures"). */
+.duo-public-list {
+  container-type: inline-size;
+}
+@container (max-width: 19rem) {
+  .duo-public-list .duo-public-row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .duo-public-tiles {
+    gap: 2px;
+  }
+  .duo-public-tile {
+    width: 1.6rem;
+  }
+  .duo-public-art {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+}
+/* Very large text in a narrow panel (200% text on phones and 1280x520): Private and Public
+   would not fit side by side, so they stack (at 100% text they always share one row). */
+.duo-start-group {
+  container-type: inline-size;
+}
+@container (max-width: 15em) {
+  .duo-start-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

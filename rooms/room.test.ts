@@ -211,8 +211,8 @@ describe('room: turns (AC3)', () => {
       expect(snapshot(s, you).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 2 });
       expect(snapshot(s, you).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 2 });
     }
-    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set
-    expect(ROOMS_PROTOCOL_VERSION).toBe(3);
+    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set; 4 (SCRUM-429) public games
+    expect(ROOMS_PROTOCOL_VERSION).toBe(4);
   });
 
   it('a miss: both cards stay open 1.5 s, then close and the turn passes', () => {
@@ -506,7 +506,7 @@ describe('room: expiry and privacy (AC8)', () => {
     expect(admit(s, A, T0 + ROOM_MAX_AGE_MS)).toEqual({ kind: 'expired' });
   });
 
-  it('stores only board, card set, turn, scores, phase, times and the two tab ids', () => {
+  it('stores only board, card set, public flag, turn, scores, phase, times and the two tab ids', () => {
     const s = started();
     expect(Object.keys(s).sort()).toEqual(
       [
@@ -521,6 +521,7 @@ describe('room: expiry and privacy (AC8)', () => {
         'left',
         'phase',
         'present',
+        'public',
         'scores',
         'set',
         'size',
