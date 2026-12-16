@@ -1,0 +1,186 @@
+/* SCRUM-448: Trail race with friends. Part of index.css (after duo.css): the race icon, the
+   waiting room's level block, the countdown over the board, the clock, the race bear row and
+   the finished (frozen) view. The board itself is the one-player Number trail board
+   (number-trail.css) with its own --cell from useTrailFit. */
+.race-icon {
+  position: relative;
+  display: block;
+}
+.race-icon > svg:first-child {
+  border-radius: 14px;
+}
+.race-icon .race-stopwatch {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 42%;
+  height: 42%;
+}
+.course-icon .race-icon .race-stopwatch {
+  width: 42% !important;
+  height: 42% !important;
+}
+
+/* The level block: the creator's radios (filled when chosen) or one read-only line. */
+.race-levels {
+  margin: 0;
+}
+.race-levels label > span {
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+}
+.race-level-n {
+  font-weight: 800;
+}
+.race-level-name {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.race-level-read {
+  display: grid;
+  justify-items: center;
+}
+.race-level-line {
+  margin: 0;
+  padding: 6px 14px;
+  border: 2px solid var(--blue-soft);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 800;
+  color: var(--blue-ink);
+  text-align: center;
+}
+
+/* The race's header: the bear row and the clock on one line when there is room. */
+.race-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.race-bear {
+  min-width: 52px;
+}
+.race-bear-state {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--blue-ink);
+  white-space: nowrap;
+}
+.race-bear[data-race='finished'] .race-bear-state {
+  color: var(--good, #2a7d3c);
+}
+.race-clock {
+  flex: none;
+}
+.race-clock-button {
+  min-height: var(--target, 48px);
+  min-width: var(--target, 48px);
+  padding: 4px 12px;
+  border: 2px solid var(--blue-soft);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--blue-ink);
+  font: inherit;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.race-clock-time {
+  font-size: 1.25rem;
+}
+.race-clock-limit {
+  font-size: 0.95rem;
+  opacity: 0.8;
+}
+
+/* The countdown covers the board area (before go there is only an empty board-sized box). */
+.race-practice .trail-stage {
+  position: relative;
+}
+.race-board-placeholder {
+  width: calc(var(--cell) * 4 + var(--trail-gap) * 3);
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blue-soft) 35%, transparent);
+}
+.race-countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.race-countdown[hidden] {
+  display: none;
+}
+.race-countdown-value {
+  display: grid;
+  place-items: center;
+  min-width: 2.2em;
+  min-height: 2.2em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 4px solid var(--accent);
+  color: var(--blue-ink);
+  font-size: 3rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 15%);
+  animation: race-count 0.9s ease-out both;
+}
+.race-countdown[data-value='go'] .race-countdown-value {
+  border-color: var(--good, #2a7d3c);
+}
+.race-countdown[data-reduced] .race-countdown-value {
+  animation: none;
+}
+@keyframes race-count {
+  from {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-countdown-value {
+    animation: none;
+  }
+}
+
+/* Finished: my time big, "Waiting for the others…" under it; the board is frozen. */
+.race-my-time {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+}
+.race-my-time-label {
+  font-weight: 700;
+}
+.race-my-time-value {
+  font-size: 2.2rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-ink);
+}
+
+/* A race row in the public list: its picture where a Pexeso row has its card back. */
+.duo-public-race {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+.duo-public-race .race-icon svg:first-child {
+  display: block;
+  width: 36px;
+  height: 36px;
+}

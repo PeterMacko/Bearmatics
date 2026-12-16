@@ -281,6 +281,8 @@ describe('no "friend" / "for two" wording left (AC 13)', () => {
       'gamesTitle',
       'hubTitle',
       'offlineTitle',
+      // SCRUM-448: "Trail race with friends" (plural).
+      'race.eyebrow',
       'startHint',
     ];
     expect(hits(en)).toEqual(both);

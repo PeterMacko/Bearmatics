@@ -247,7 +247,8 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     expect(heading()).toHaveFocus();
     expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent('Games with friends');
     const list = screen.getByRole('list', { name: 'Games with friends' });
-    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    // SCRUM-448: Pexeso and Trail race.
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
     expect(button('Matching pairs')).toHaveAccessibleDescription(
       '6, 10 or 15 pictures: take turns finding the pairs',
     );

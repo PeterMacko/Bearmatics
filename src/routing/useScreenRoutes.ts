@@ -91,12 +91,21 @@ export function useScreenRoutes({
   const screen = ((): Screen => {
     if (lesson.on) {
       if (picks.game) return { name: 'bear-picks-play' };
-      if (lesson.duo) return { name: 'pexeso' };
+      if (lesson.duo) return { name: duo.game === 'trail' ? 'trail-race' : 'pexeso' };
       if (topic) return { name: 'lesson', topic, level: topicLevel(topic) };
     }
     if (accountScreen) return { name: ACCOUNT_ROUTE[accountScreen] };
-    // Every Pexeso-with-a-friend screen past the game list keeps the Pexeso address.
-    if (duo.screen) return { name: duo.screen.kind === 'games' ? 'games-for-two' : 'pexeso' };
+    // Every Pexeso-with-a-friend screen past the game list keeps the Pexeso address (SCRUM-448:
+    // every Trail race screen the race's).
+    if (duo.screen)
+      return {
+        name:
+          duo.screen.kind === 'games'
+            ? 'games-for-two'
+            : duo.game === 'trail'
+              ? 'trail-race'
+              : 'pexeso',
+      };
     if (picks.pick) return { name: 'bear-picks' };
     if (topic) {
       const level = topicLevel(topic);
@@ -139,7 +148,7 @@ export function useScreenRoutes({
         (s.name === 'topic' && screen.name === 'topic' && screen.topic === s.topic));
     if (lesson.on) endPractice();
     const toAccount = s.name in ACCOUNT_SCREEN;
-    const toDuo = s.name === 'games-for-two' || s.name === 'pexeso';
+    const toDuo = s.name === 'games-for-two' || s.name === 'pexeso' || s.name === 'trail-race';
     const toPicks = s.name === 'bear-picks' || s.name === 'bear-picks-play';
     if (!toAccount && accountScreen) openAccount(null);
     if (!toDuo && duo.screen) duo.end();
@@ -169,6 +178,9 @@ export function useScreenRoutes({
         break;
       case 'pexeso':
         duo.openHub();
+        break;
+      case 'trail-race':
+        duo.openRace();
         break;
       default:
         openAccountAddress(ACCOUNT_SCREEN[s.name], replaceNext);
@@ -203,7 +215,10 @@ export function useScreenRoutes({
     if (start.screen.name !== 'home') show(start, replaceNext);
     focus.focusNext(false);
     // SCRUM-381: a Games for two address takes no focus on load either (like every screen).
-    const duoStart = start.screen.name === 'games-for-two' || start.screen.name === 'pexeso';
+    const duoStart =
+      start.screen.name === 'games-for-two' ||
+      start.screen.name === 'pexeso' ||
+      start.screen.name === 'trail-race';
     if (duoStart) focus.quietDuo();
     setReady(true);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, with the start address

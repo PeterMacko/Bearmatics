@@ -12,6 +12,7 @@ import { isSeat, ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
 import { readCardSet, writeCardSet } from '../logic/cardSet';
 import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
+import type { TrailLevel } from '../logic/numberTrail';
 import { preloadSetArt } from '../logic/PokemonArt';
 import {
   createRoomClient,
@@ -202,6 +203,13 @@ export function useDuoState() {
    * never reads or writes it: a joined room shows the creator's set (`room.set`).
    */
   const [cardSet, setCardSet] = useState<PexesoSet>(() => readCardSet());
+  /**
+   * SCRUM-448: the game of the screens past the game list (Pexeso or Trail race): the hub, the
+   * waiting room, the messages and the address. A joined room's game comes from its snapshot.
+   */
+  const [game, setGame] = useState<'pexeso' | 'trail'>('pexeso');
+  /** SCRUM-448: the race room's level (L1 = 9 by default; the server's from the snapshot). */
+  const [level, setLevel] = useState<TrailLevel>(9);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [conn, setConn] = useState<ConnectionStatus>('connecting');
   const [news, setNews] = useState<DuoNews | null>(null);
@@ -432,10 +440,19 @@ export function useDuoState() {
   const openGames = () => setScreen({ kind: 'games' });
   /** Pexeso in the game list: the hub, 6 pictures and this device's remembered card set chosen. */
   const openHub = () => {
+    setGame('pexeso');
     setSize(6);
     setCardSet(readCardSet());
     setScreen({ kind: 'hub' });
   };
+  /** SCRUM-448: Trail race in the game list: its create screen (no size or cards). */
+  const openRace = () => {
+    setGame('trail');
+    setLevel(9);
+    setScreen({ kind: 'hub' });
+  };
+  /** SCRUM-448: the creator's level choice in the race waiting room. */
+  const chooseLevel = (next: TrailLevel) => setLevel(next);
   /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
   const chooseSet = (set: PexesoSet) => {
     setCardSet(set);
@@ -598,6 +615,10 @@ export function useDuoState() {
     running,
     openGames,
     openHub,
+    openRace,
+    game,
+    level,
+    chooseLevel,
     toGames,
     create,
     publicGame,

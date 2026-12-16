@@ -8,10 +8,13 @@ import { CodeArt } from './CodeArt';
 import CardSetChoice from '../logic/CardSetChoice';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
 import type { PexesoSet } from '../logic/pexeso';
+import type { TrailLevel } from '../logic/numberTrail';
 import { digitName } from './codePictures';
 import { PublicGamesArea } from './PublicGames';
 import { useCompactList } from './useCompactList';
 import { usePublicGames } from './usePublicGames';
+import RaceGameIcon from './RaceGameIcon';
+import RaceLevelChoice from './RaceLevelChoice';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 import WaitingRoom from './WaitingRoom';
 
@@ -117,6 +120,13 @@ type Props = {
   keysActive: boolean;
   /** The game list's Pexeso: the hub. */
   onPexeso: () => void;
+  /** SCRUM-448: the game of the hub, waiting room and messages (Pexeso or Trail race). */
+  game: 'pexeso' | 'trail';
+  /** SCRUM-448: the game list's Trail race: its create screen. */
+  onRace: () => void;
+  /** SCRUM-448: the race room's level (the creator chooses it in the waiting room). */
+  level: TrailLevel;
+  onLevel: (level: TrailLevel) => void;
   onSize: (size: RoomSize) => void;
   onCardSet: (set: PexesoSet) => void;
   /** SCRUM-430: Private (false) or Public (true). */
@@ -179,44 +189,80 @@ export default function DuoScreens(props: Props) {
                 </span>
               </button>
             </li>
+            <li>
+              {/* SCRUM-448: Trail race (the same Number trail for everyone, on time). */}
+              <button
+                type="button"
+                className="level-option course-option duo-game-race"
+                aria-labelledby="duo-game-race-title"
+                aria-describedby="duo-game-race-detail"
+                onClick={(event) => {
+                  if (!guard(event, shownAt.current)) props.onRace();
+                }}
+              >
+                <span className="course-icon">
+                  <RaceGameIcon />
+                </span>
+                <span>
+                  <span id="duo-game-race-title" className="level-title course-title">
+                    {d.race.title}
+                  </span>
+                  <span id="duo-game-race-detail" className="level-detail">
+                    {d.race.detail}
+                  </span>
+                </span>
+                <span className="course-arrow" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            </li>
           </ul>
         </div>
       </section>
     );
+  const race = props.game === 'trail';
   if (screen.kind === 'hub')
     return (
-      <section className="selection pick-screen duo-screen duo-hub">
+      <section
+        className={`selection pick-screen duo-screen duo-hub${race ? ' duo-race-hub' : ''}`}
+        data-game={props.game}
+      >
         <MenuHeading
-          eyebrow={d.eyebrow}
+          eyebrow={race ? d.race.eyebrow : d.eyebrow}
           title={d.hubTitle}
           intro={d.hubIntro}
           headingRef={headingRef}
         />
         <div className="pick-panel">
-          <fieldset className="session-options duo-sizes">
-            <legend>{d.pictures}</legend>
-            {ROOM_SIZES.map((n) => (
-              <label key={n}>
-                <input
-                  type="radio"
-                  name="duo-size"
-                  checked={props.size === n}
-                  onChange={() => props.onSize(n)}
-                />
-                <span>
-                  {n} <span>{d.picturesWord}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          {/* SCRUM-391: the creator picks the cards; the friend who joins sees the same set. */}
-          <CardSetChoice
-            t={t}
-            name="duo-cards"
-            value={props.cardSet}
-            className="duo-card-sets"
-            onChange={props.onCardSet}
-          />
+          {/* SCRUM-448: a race has no pictures or cards (its level is chosen in the room). */}
+          {!race && (
+            <>
+              <fieldset className="session-options duo-sizes">
+                <legend>{d.pictures}</legend>
+                {ROOM_SIZES.map((n) => (
+                  <label key={n}>
+                    <input
+                      type="radio"
+                      name="duo-size"
+                      checked={props.size === n}
+                      onChange={() => props.onSize(n)}
+                    />
+                    <span>
+                      {n} <span>{d.picturesWord}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              {/* SCRUM-391: the creator picks the cards; the friend who joins sees the same set. */}
+              <CardSetChoice
+                t={t}
+                name="duo-cards"
+                value={props.cardSet}
+                className="duo-card-sets"
+                onChange={props.onCardSet}
+              />
+            </>
+          )}
           {/* SCRUM-430: Start a game: Private (the filled default) or Public, one row. */}
           <div className="duo-start-group" role="group" aria-labelledby="duo-start-label">
             <p id="duo-start-label" className="duo-start-label">
@@ -276,12 +322,27 @@ export default function DuoScreens(props: Props) {
         shownAt={key}
         headingRef={headingRef}
         onStart={props.onStart}
+        eyebrow={race ? d.race.eyebrow : undefined}
+        levelBlock={
+          race ? (
+            <RaceLevelChoice
+              t={t}
+              level={props.level}
+              creator={props.you === 1}
+              onLevel={props.onLevel}
+            />
+          ) : undefined
+        }
       />
     );
   if (screen.kind === 'rejoin')
     return (
       <section className="selection pick-screen duo-screen duo-code">
-        <MenuHeading eyebrow={d.eyebrow} title={d.reconnecting} headingRef={headingRef} />
+        <MenuHeading
+          eyebrow={props.game === 'trail' ? d.race.eyebrow : d.eyebrow}
+          title={d.reconnecting}
+          headingRef={headingRef}
+        />
         <div className="pick-panel">
           <p className="duo-wait-line" role="status" aria-live="polite" />
         </div>
@@ -332,6 +393,7 @@ function keyTooSoon(event: MouseEvent, shownAt: number | null) {
 /** Join: the typed tiles and the big keypad (number + picture on every key; hardware digits too). */
 function JoinScreen({
   t,
+  game,
   screen,
   headingRef,
   keysActive,
@@ -366,7 +428,7 @@ function JoinScreen({
   return (
     <section className="selection pick-screen duo-screen duo-join-screen">
       <MenuHeading
-        eyebrow={d.eyebrow}
+        eyebrow={game === 'trail' ? d.race.eyebrow : d.eyebrow}
         title={d.joinTitle}
         intro={d.joinIntro}
         headingRef={headingRef}
@@ -459,6 +521,7 @@ const MESSAGES: Record<
  */
 function MessageScreen({
   t,
+  game,
   message,
   headingRef,
   guardAt,
@@ -476,7 +539,7 @@ function MessageScreen({
   return (
     <section className={`selection pick-screen duo-screen duo-message duo-message-${message}`}>
       <MenuHeading
-        eyebrow={d.eyebrow}
+        eyebrow={game === 'trail' ? d.race.eyebrow : d.eyebrow}
         title={d[m.title]}
         intro={d[m.text]}
         headingRef={headingRef}

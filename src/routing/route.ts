@@ -11,6 +11,7 @@
 //   /en/bear-picks  /en/bear-picks/play            Bear picks a game, its lesson
 //   /en/sign-in /en/sign-up /en/profile /en/privacy
 //   /en/games-for-two  /en/games-for-two/pexeso    (every Pexeso-with-a-friend screen)
+//   /en/games-for-two/trail-race                   (every Trail race screen, SCRUM-448)
 // An address holds only the screen, its level and the language: never anything about the child.
 import { fill, type Copy, type Language } from '../i18n';
 import {
@@ -34,7 +35,8 @@ export type Screen =
   | Readonly<{ name: 'bear-picks-play' }>
   | Readonly<{ name: AccountRoute }>
   | Readonly<{ name: 'games-for-two' }>
-  | Readonly<{ name: 'pexeso' }>;
+  | Readonly<{ name: 'pexeso' }>
+  | Readonly<{ name: 'trail-race' }>;
 
 export type Route = Readonly<{ language: Language; screen: Screen }>;
 
@@ -74,7 +76,11 @@ function screenOf(parts: readonly string[]): Screen {
       : { name: 'bear-picks' };
   if ((ACCOUNT_ROUTES as readonly string[]).includes(first)) return { name: first as AccountRoute };
   if (first === 'games-for-two')
-    return second === 'pexeso' ? { name: 'pexeso' } : { name: 'games-for-two' };
+    return second === 'pexeso'
+      ? { name: 'pexeso' }
+      : second === 'trail-race'
+        ? { name: 'trail-race' }
+        : { name: 'games-for-two' };
   return { name: 'home' };
 }
 
@@ -129,6 +135,8 @@ export function format({ language, screen }: Route): string {
       return `${base}games-for-two`;
     case 'pexeso':
       return `${base}games-for-two/pexeso`;
+    case 'trail-race':
+      return `${base}games-for-two/trail-race`;
     default:
       return `${base}${screen.name}`;
   }
@@ -209,6 +217,8 @@ export function title({ screen }: Route, t: Copy): string {
         return t.duo.gamesTitle;
       case 'pexeso':
         return t.duo.eyebrow;
+      case 'trail-race':
+        return t.duo.race.eyebrow;
     }
   })();
   return name ? fill(titles.page, { screen: name }) : titles.home;

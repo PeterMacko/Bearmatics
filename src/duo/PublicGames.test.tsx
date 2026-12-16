@@ -64,6 +64,10 @@ function props(lang: 'en' | 'sk', over: Over = {}) {
     headingRef: createRef<HTMLHeadingElement>(),
     keysActive: true,
     onPexeso: vi.fn(),
+    game: 'pexeso' as const,
+    onRace: vi.fn(),
+    level: 9 as const,
+    onLevel: vi.fn(),
     onSize: vi.fn(),
     onCardSet: vi.fn(),
     onCreate: vi.fn(),
@@ -471,5 +475,43 @@ describe('SCRUM-434: the player count in a row', () => {
     expect(count.getAttribute('aria-hidden')).toBe('true');
     expect(count.querySelector('.bear-icon')).toBeTruthy();
     expect(row.getAttribute('aria-label')).toContain(', 2 of 4 players');
+  });
+});
+
+describe('SCRUM-448: game choice, race create screen and race rows', () => {
+  test('the game list offers Pexeso and Trail race (icon, name, detail); Trail race opens its screen', () => {
+    const { p } = hub('en', { screen: { kind: 'games' } });
+    const list = screen.getByRole('list', { name: 'Games with friends' });
+    const race = within(list).getByRole('button', { name: 'Trail race' });
+    expect(race).toHaveAccessibleDescription('Everyone draws the same trail against the clock');
+    expect(race.querySelector('.race-icon .race-stopwatch')).not.toBeNull();
+    wait(700);
+    tap(race);
+    expect(p.onRace).toHaveBeenCalledOnce();
+  });
+  test('SK: Preteky na cestičke', () => {
+    hub('sk', { screen: { kind: 'games' } });
+    expect(screen.getByRole('button', { name: 'Preteky na cestičke' })).toBeInTheDocument();
+  });
+  test('race create screen: Private/Public, Join and the one public list, no pictures or cards', () => {
+    const race = { code: '1234', game: 'trail' as const, level: 12 as const, players: 1 as const };
+    const { p } = hub('en', {
+      game: 'trail',
+      lobby: { status: 'open', games: [G('5678'), race as unknown as LobbyGame] },
+    });
+    expect(document.querySelector('.duo-screen .eyebrow')).toHaveTextContent(
+      'Trail race with friends',
+    );
+    expect(screen.queryByRole('group', { name: 'Pictures' })).toBeNull();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Join private game' })).toBeInTheDocument();
+    const row = screen.getByRole('button', { name: /Trail race, level 4/ });
+    expect(row).toHaveAttribute('data-game', 'trail');
+    expect(row.querySelector('.duo-public-size')).toHaveTextContent('L4');
+    expect(row.querySelector('.race-icon')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /10 pictures, Classic cards/ })).toBeInTheDocument();
+    wait(700);
+    tap(screen.getByRole('button', { name: 'Public' }));
+    expect(p.onCreate).toHaveBeenCalledWith(true);
   });
 });
