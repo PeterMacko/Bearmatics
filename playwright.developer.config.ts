@@ -2,6 +2,10 @@ import process from 'node:process';
 import { defineConfig } from '@playwright/test';
 import base from './playwright.config';
 
+// SCRUM-449: the short-limit rooms server below (the specs read E2E_ROOMS_SHORT; workers load
+// this config too, so they see it).
+process.env.E2E_ROOMS_SHORT ??= 'ws://127.0.0.1:8794';
+
 // Isolated developer checks; never silently reuse a different build/server.
 export default defineConfig(base, {
   outputDir: process.env.DEVELOPER_OUTPUT_DIR || './test-results/developer',
@@ -36,6 +40,16 @@ export default defineConfig(base, {
       // rooms/guard.ts `limitsOff`). `npm run rooms:dev` alone keeps the real limits.
       command: 'npm run rooms:dev -- --var ROOMS_LOCAL_NO_LIMITS:1',
       url: 'http://127.0.0.1:8790/health',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    // SCRUM-449 (Dev's review 5b): a second local rooms server with a 20 s Trail race limit
+    // (helper 1's local-only switch, honoured only with the no-limits switch from loopback), so
+    // the time-limit and didn't-finish tests run here (E2E_ROOMS_SHORT, set above).
+    {
+      command:
+        'npx wrangler dev -c rooms/wrangler.jsonc --env preview --ip 127.0.0.1 --port 8794 --inspector-port 9234 --persist-to .wrangler/rooms-short --var ROOMS_LOCAL_NO_LIMITS:1 --var ROOMS_LOCAL_TRAIL_LIMIT_MS:20000',
+      url: 'http://127.0.0.1:8794/health',
       reuseExistingServer: false,
       timeout: 120_000,
     },

@@ -118,6 +118,7 @@ export default function RaceEndLines({
                 data-mine={mine || undefined}
               >
                 <span className="duo-rank-row" aria-hidden="true">
+                  {row.fastest && <RaceCup />}
                   {row.place !== null && <span className="duo-rank-place">{row.place}.</span>}
                   <SeatBear
                     t={t}
@@ -127,14 +128,12 @@ export default function RaceEndLines({
                     size={40}
                     presence={leftNow ? 'left' : 'here'}
                   />
-                  <span className="race-end-time">
-                    {row.fastest && <RaceCup />}
-                    {row.place !== null
-                      ? clockText(row.ms ?? 0)
-                      : row.state === 'dnf'
-                        ? r.dnf
-                        : d.seatLeftWord}
-                  </span>
+                  {/* A left player's frame says "left" itself (as in Pexeso): no second word. */}
+                  {row.state !== 'left' && (
+                    <span className="race-end-time">
+                      {row.place !== null ? clockText(row.ms ?? 0) : r.dnf}
+                    </span>
+                  )}
                 </span>
                 <span className="sr-only">
                   {raceRowSentence(t, row, shown.you, v?.presence === 'left')}

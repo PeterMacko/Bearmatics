@@ -401,25 +401,44 @@
   display: contents;
 }
 .race-ranking .race-end-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .race-ranking .race-end-row:not([data-place]) .race-end-time {
-  max-width: 5.2em;
-  font-size: 0.8rem;
+  max-width: 4.6em;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.1;
   text-align: center;
   color: var(--muted);
 }
-.race-ranking .race-end-row[data-state='left'] .race-end-time {
-  font-style: italic;
-}
+/* The cup sits on the frame's top left corner (the place on the top edge, the shape badge on the
+   top right), so it adds no width to the row. */
 .race-cup {
-  width: 1em;
-  height: 1em;
-  flex: none;
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: -5px;
+  width: 20px;
+  height: 20px;
+}
+/* Short landscape windows: the place, bear and time stand side by side (Pexeso's rule); the cup
+   sits over the place, and "didn't finish" stays under its bear (as on phones), so four players
+   keep one row. */
+@media (max-height: 500px) and (orientation: landscape) {
+  @container duo-ranking (min-width: 460px) {
+    .race-cup {
+      top: -6px;
+      left: -2px;
+      width: 16px;
+      height: 16px;
+    }
+    .race-ranking .race-end-row:not([data-place]) .duo-rank-row {
+      grid-auto-flow: row;
+    }
+    .race-ranking .race-end-row:not([data-place]) .race-end-time {
+      max-width: none;
+      white-space: nowrap;
+    }
+  }
 }

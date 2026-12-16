@@ -200,7 +200,7 @@ test('AC6/AC8: time limit: finished, then didn’t finish, then left (no place, 
       ['3', 'left', null],
     ]);
     expect(rows[1][3]).toBe('didn’t finish');
-    expect(rows[2][3]).toBe('left');
+    expect(rows[2][3]).toBe('');
   }
   await expect(b.locator('.race-place-said')).toHaveText('You didn’t finish this time');
 });

@@ -165,7 +165,9 @@ describe('the rendered recap', () => {
       'Blue player, left',
     ]);
     expect(rows[2].querySelector('.seat-place')).toHaveAttribute('data-presence', 'left');
-    expect(rows[2].querySelector('.race-end-time')).toHaveTextContent('left');
+    // The frame says "left" itself (as Pexeso's); no second word, no time.
+    expect(rows[2].querySelector('.race-end-time')).toBeNull();
+    expect(rows[2].querySelector('.duo-rank-row')).toHaveTextContent('left');
   });
   test('Slovak rows and the polite place line (gender-neutral)', () => {
     vi.useFakeTimers();
