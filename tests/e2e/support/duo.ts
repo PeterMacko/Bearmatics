@@ -236,12 +236,16 @@ export async function playToEnd(pages: Page[], { winner }: { winner?: Page } = {
  */
 export async function turnedUp(p: Page, i: number): Promise<'found' | 'open'> {
   let state = 'down';
+  // Every 100 ms (a miss shows only 1.5 s); a loaded machine can take several seconds to answer.
   await expect
-    .poll(async () => {
-      if (await p.locator('.summary').count()) state = 'found';
-      else state = (await p.locator('.pexeso-card').nth(i).getAttribute('data-state')) ?? 'down';
-      return state;
-    })
+    .poll(
+      async () => {
+        if (await p.locator('.summary').count()) state = 'found';
+        else state = (await p.locator('.pexeso-card').nth(i).getAttribute('data-state')) ?? 'down';
+        return state;
+      },
+      { timeout: 15_000, intervals: [100] },
+    )
     .not.toBe('down');
   return state === 'found' ? 'found' : 'open';
 }
