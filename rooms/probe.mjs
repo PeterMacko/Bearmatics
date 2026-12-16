@@ -32,7 +32,10 @@
 // local server started with `--var ROOMS_LOCAL_NO_LIMITS:1 --var ROOMS_LOCAL_TRAIL_LIMIT_MS:<ms>`
 // (PROBE_ONLY=trail-limit); deployed servers never shorten it.
 // Env PROBE_ONLY=lobby runs only the public games part; PROBE_ONLY=four only the 4-player part;
-// PROBE_ONLY=trail only the trail race; PROBE_ONLY=trail-limit only the time-limit round.
+// PROBE_ONLY=trail only the trail race; PROBE_ONLY=trail-limit only the time-limit round;
+// PROBE_ONLY=level-spam only the level-spam check (SCRUM-444 review #1: 20 level toggles/s for
+// 3 s on a public trail room; counts accepted changes and the hub's row pushes). The full run
+// does it too, after the trail race.
 // Prints one JSON object with the results; exit code 1 when a check failed.
 import { build } from 'esbuild';
 import net from 'node:net';
@@ -1069,6 +1072,83 @@ async function trailLimit() {
   for (const p of [A, B]) p.c.close();
 }
 
+/**
+ * SCRUM-444 review #1: the creator of a public trail room toggles the level 20 times a second
+ * for 3 s. The server takes at most one change per 500 ms, and the Lobby gets a level change at
+ * most once a second (held back by the Room alarm, latest level wins): a raw hub socket counts
+ * the pushes that change this room's row; the row ends at the creator's level within 2 s.
+ */
+async function levelSpam() {
+  const S = (out.levelSpam = {});
+  const raw = rawHub();
+  const H = hubClient('HS');
+  await H.until((v) => v.status === 'open', now(), 8000);
+  const A = player('SA');
+  A.c.createTrail(9, true, null);
+  const code = (await A.waitFor(isState)).state.code;
+  await H.until(has(code), now());
+  const rowOf = (text) => {
+    try {
+      return JSON.parse(text).games?.find((g) => g.code === code) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const fromRaw = raw.msgs.length;
+  const fromLog = A.log.length;
+  const t0 = now();
+  let sent = 0;
+  while (now() - t0 < 3000) {
+    A.c.setLevel(sent % 2 ? 11 : 10);
+    sent++;
+    await sleep(50);
+  }
+  const spamMs = now() - t0;
+  const accepted = A.log.slice(fromLog).filter(stateEv('level')).length;
+  const tEnd = now();
+  const settled = await H.until(
+    (v) => v.games.some((g) => g.code === code && g.level === A.c.state?.level),
+    tEnd,
+    4000,
+  );
+  await sleep(2500); // a held-back sync that comes late would show here
+  let last = null;
+  let rowPushes = 0;
+  for (const text of raw.msgs.slice(fromRaw)) {
+    const r = rowOf(text);
+    if (r && last && r.level !== last.level) rowPushes++;
+    if (r) last = r;
+  }
+  Object.assign(S, {
+    code,
+    sent,
+    spamMs: +spamMs.toFixed(0),
+    perSecond: +((sent * 1000) / spamMs).toFixed(1),
+    acceptedLevelChanges: accepted,
+    hubMessages: raw.msgs.length - fromRaw,
+    rowLevelPushes: rowPushes,
+    finalRow: last,
+    creatorLevel: A.c.state?.level ?? null,
+    rowSettledAfterSpamMs: settled,
+    creatorSocket: A.c.status ?? null,
+  });
+  check('levelSpamThrottled', accepted >= 2 && accepted <= Math.ceil(spamMs / 500) + 1, {
+    accepted,
+    sent,
+  });
+  check('levelSpamLobbyCoalesced', rowPushes <= Math.ceil(spamMs / 1000) + 1, {
+    rowPushes,
+  });
+  check(
+    'levelSpamRowEndsAtCreatorLevel',
+    settled !== null && settled <= 2000 && last?.level === A.c.state?.level,
+    { settled, row: last, creatorLevel: A.c.state?.level },
+  );
+  A.c.close();
+  H.c.close();
+  raw.ws.close();
+}
+
 if (process.env.PROBE_ONLY === 'trail' || process.env.PROBE_ONLY === 'trail-limit') {
   try {
     if (process.env.PROBE_ONLY === 'trail') await trailRace();
@@ -1083,9 +1163,14 @@ if (process.env.PROBE_ONLY === 'trail' || process.env.PROBE_ONLY === 'trail-limi
   process.exit(out.ok ? 0 : 1);
 }
 
-if (process.env.PROBE_ONLY === 'lobby' || process.env.PROBE_ONLY === 'four') {
+if (
+  process.env.PROBE_ONLY === 'lobby' ||
+  process.env.PROBE_ONLY === 'four' ||
+  process.env.PROBE_ONLY === 'level-spam'
+) {
   try {
     if (process.env.PROBE_ONLY === 'lobby') await lobbyChecks();
+    else if (process.env.PROBE_ONLY === 'level-spam') await levelSpam();
     else await fourPlayers();
   } catch (e) {
     out.error = String(e?.stack ?? e);
@@ -1399,7 +1484,8 @@ try {
   await fourPlayers();
   // 8d. SCRUM-447: Trail race with 3 players.
   await trailRace();
-
+  // 8e. SCRUM-444 review #1: level spam on a public trail room.
+  await levelSpam();
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);
   const reasons = [];
