@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { TrailSnapshot } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
-import { clearLessonStart } from '../lessonTime';
 import type { LessonKind } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
 import DuoEndLines, { againGone, endNote } from './DuoEnd';
@@ -33,7 +32,7 @@ export function useDuoLesson(
   },
 ) {
   const { room, news, boardRun, running, gone, endRoom, againBusy } = state;
-  const { presentation, freshRun, beginDuo } = lessonRun;
+  const { presentation, freshRun, beginDuo, beginRace } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Every new board on this device (first deal, Play again, a reload mid-game) is a new run:
@@ -41,11 +40,11 @@ export function useDuoLesson(
   const pairs = room?.game === 'pexeso' ? room.size : null;
   useEffect(() => {
     if (!boardRun) return;
-    // SCRUM-448: a race round: fresh sounds; its times are the race's own (no lesson clock),
-    // and no points yet (SCRUM-449 adds them).
+    // SCRUM-448/449: a race round: fresh sounds; its times are the race's own (no lesson clock);
+    // its points record as a game with friends (saved once, when the round ends).
     if (room?.game === 'trail') {
       freshRun();
-      clearLessonStart();
+      beginRace();
       return;
     }
     if (!pairs) return;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LessonKindName } from '../../shared/lessonSizes';
+import { DUO_POINTS, type LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
 import { finishLesson, startLesson, type Offer, type Progress } from './api';
 import { fixMultiplier, newLesson, savedView, type Lesson, type LessonPlace } from './lessonRecord';
@@ -118,6 +118,9 @@ export function useLessonSave({
     const current = lesson.current;
     if (finishedFirstTry === null || !current || current.saved) return;
     current.saved = true;
+    // SCRUM-449: a game with friends that gave this player nothing (a race this seat left) is
+    // not saved: the server's least for a 'duo' game is the loser's point.
+    if (current.kind === 'duo' && finishedFirstTry < DUO_POINTS.loss) return;
     onFinished();
     void saveLesson(finishedFirstTry);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs when a lesson finishes

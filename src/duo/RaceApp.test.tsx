@@ -167,8 +167,17 @@ describe('create and the waiting room', () => {
     expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
     click(screen.getByRole('radio', { name: 'Level 3 · 6×6' }));
     expect(client().calls).toEqual(['createTrail 9', 'level 11']);
-    expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+    // SCRUM-449: the radios show the server's level only (it may ignore a change).
+    expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
     send(race({ level: 11 }), { k: 'level', level: 11 });
+    expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+    // A change the server ignores (too soon after the last one): no snapshot, the radio stays.
+    click(screen.getByRole('radio', { name: 'Level 4 · 6×6 with walls' }));
+    expect(client().calls.at(-1)).toBe('level 12');
+    expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Level 4 · 6×6 with walls' })).not.toBeChecked();
+    // Another snapshot (a player joins) still carries the server's level.
+    send(race({ level: 11, seats: [seat(1), seat(2), seat(3)] }), { k: 'joined', seat: 3 });
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
   });
   test('a joiner (keypad on the Pexeso screen) lands on the race address; the level is read-only', () => {

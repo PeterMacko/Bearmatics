@@ -30,6 +30,7 @@ import {
 import { roomsUrl, tabId } from '../rooms/roomsUrl';
 import type { LessonProgress } from '../session';
 import { clearRaceLine, restoreRaceLine, roundKey, storeRaceLine, toTrailPuzzle } from './raceLine';
+import { racePoints } from './raceRank';
 
 /** The room code of the game this tab is in (a reload comes back to it; cleared on leave/end). */
 export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
@@ -205,17 +206,19 @@ function duoProgress(room: RoomSnapshot): LessonProgress {
 }
 
 /**
- * SCRUM-448: a race as lesson progress: one "exercise" (the puzzle), done once the round ended
- * (the short end screen; helper 3's recap and points come later: no points yet).
+ * SCRUM-448: a race as lesson progress: one "exercise" (the puzzle), done once the round ended.
+ * SCRUM-449: its first-try score is this device's points of the round (AC10, `racePoints` of
+ * the ended round's times: fastest 2, the others still there 1, left 0 = nothing saved).
  */
 function raceProgress(room: TrailSnapshot): LessonProgress {
+  const done = room.phase !== 'playing' && room.phase !== 'countdown';
   return {
     exercises: [0],
     index: 0,
-    firstTry: 0,
+    firstTry: done ? racePoints(room.result?.times ?? [], room.you) : 0,
     attempts: 0,
     solved: false,
-    done: room.phase !== 'playing' && room.phase !== 'countdown',
+    done,
     feedback: 'ready',
     reviewing: false,
   };
@@ -586,14 +589,14 @@ export function useDuoState() {
     setScreen({ kind: 'hub' });
   };
   /**
-   * SCRUM-448: the creator's level choice in the race waiting room (shown at once; the server's
-   * snapshot confirms it, and ignores it from anyone else or after Start).
+   * SCRUM-448: the creator's level choice in the race waiting room. SCRUM-449: only sent; the
+   * radios show the server's level from its next snapshot (it ignores a change from anyone
+   * else, after Start, or too soon after the last one).
    */
   const chooseLevel = (next: TrailLevel) => {
     const room = last.current;
     if (room?.game !== 'trail' || room.phase !== 'waiting' || room.you !== 1) return;
     if (!isTrailLevel(next) || next === room.level) return;
-    setLevel(next);
     client.current?.setLevel(next);
   };
   /**
@@ -793,7 +796,12 @@ export function useDuoState() {
     openHub,
     openRace,
     game,
-    level,
+    /**
+     * SCRUM-448: the race level. SCRUM-449: in a room always the server's (its snapshot): the
+     * server may ignore a change (e.g. one < 500 ms after the last), so a tap shows nothing
+     * until the server confirms it.
+     */
+    level: room?.game === 'trail' ? room.level : level,
     chooseLevel,
     /** SCRUM-448: the race (server clock offset, puzzle, my line, checking). */
     offset,
