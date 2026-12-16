@@ -6,7 +6,10 @@
 // SCRUM-426: the Pexeso-with-a-friend hub with the public games list, inline and compact, and
 // the public games window, with a faked lobby of two Classic games; SCRUM-434: Pexeso with
 // friends for 2-4 players: the waiting room with 4 bears, a 4-player game and the end screen
-// with a tie at the top, with a faked rooms socket; the Demo Bear is the creator, seat 1).
+// with a tie at the top, with a faked rooms socket; the Demo Bear is the creator, seat 1;
+// SCRUM-444: rooms protocol 6, the game choice of Games with friends and Trail race: the waiting
+// room with the level choice, a race with one bear finished, my frozen board and the recap with a
+// tie at the top, +2 points; the race clock is paused, so its times are the same every run).
 // Take them from a build WITHOUT the owner's Pokémon card files (README, equivalence check).
 // Usage: npm run about:shots  (builds, then runs this script), or
 //        node scripts/about-screenshots.mjs [--dist dist] [--langs en,sk] [--shots course,leaderboard]
@@ -26,7 +29,10 @@ import {
   drawTrail,
   duoHub,
   duoRoom,
+  FROZEN,
   initScript,
+  raceHub,
+  raceRoom,
   skipTrailDemo,
   startTrail,
   trailSolution,
@@ -477,6 +483,35 @@ const STEPS = {
     await page.clock.runFor(10_000);
     await page.clock.runFor(10_000);
   },
+  // SCRUM-444: Games with friends: the game choice (Pexeso and Trail race).
+  'friends-games': (page, lang) => raceHub(page, lang),
+  // SCRUM-444: the Trail race waiting room of the creator (the Demo Bear, seat 1) with 2 friends
+  // joined and the level choice at Level 3 (6 x 6).
+  'race-waiting': (page, lang) => raceRoom(page, lang, 'waiting', { mine: demo.account.look }),
+  // SCRUM-444: a race of 4 at 1:23 of 6:00: the blue player finished in 1:01, my line half
+  // drawn (the clock is paused, so the time is the same every run).
+  'race-game': (page, lang) => raceRoom(page, lang, 'playing', { mine: demo.account.look }),
+  // SCRUM-444: my board frozen after my finish (1:34), waiting for the others.
+  'race-frozen': (page, lang) => raceRoom(page, lang, 'frozen', { mine: demo.account.look }),
+  // SCRUM-444: the recap: a tie at the top (1:01, 1:01: places 1, 1), 1:23 and didn't finish;
+  // the points saved as the real server answers a 'duo' game of the fastest (+2 points).
+  'race-end': async (page, lang) => {
+    await page.route('**/api/progress/lessons/finish', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...demo.progress,
+          points: demo.progress.points + 2,
+          added: 2,
+          offer: null,
+        }),
+      }),
+    );
+    await raceRoom(page, lang, 'end', { mine: demo.account.look });
+    // The points animation runs on timers after the (mocked) save: run it out.
+    await page.clock.runFor(10_000);
+    await page.clock.runFor(10_000);
+  },
 };
 
 /** PNG -> WebP in the browser (no extra tools): the best quality that stays under MAX_BYTES. */
@@ -529,7 +564,7 @@ async function shoot(browser, url, lang, name) {
       const active = document.activeElement;
       if (active && active !== document.body && !active.matches('input, textarea')) active.blur();
     });
-    await page.evaluate(settle);
+    await page.evaluate(settle, !FROZEN.has(page));
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
     const { webp, quality } = await toWebp(page, png);
     const dir = join(args.out, lang);

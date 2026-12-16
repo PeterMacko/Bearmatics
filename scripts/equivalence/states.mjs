@@ -1681,7 +1681,7 @@ export async function raceRoom(page, lang, kind, { mine = null, beforeEnd } = {}
   await page.locator('.seat-places .seat-place[data-seat="4"][data-presence]').waitFor();
   await pause(page);
   let now = await pageNow();
-  const goAt = now - 83_000;
+  const goAt = now - 81_000; // with the 2 s of taps below, the clock shows 1:23
   send(raceSnapshot('playing', { mine, goAt }), { k: 'go' }, now);
   await page.locator('.race-practice[data-phase="playing"] .trail-board').waitFor();
   await tick(page, 1_000); // the board ignores taps in its first 600 ms
@@ -1689,8 +1689,9 @@ export async function raceRoom(page, lang, kind, { mine = null, beforeEnd } = {}
   await page.locator('.trail-square[data-end][data-square="9"]').waitFor();
   await tick(page, 1_000);
   if (kind === 'playing') return;
-  now = await pageNow();
   if (kind === 'frozen') {
+    await tick(page, 11_000); // I finish at 1:34
+    now = await pageNow();
     send(raceSnapshot('frozen', { mine, goAt }), { k: 'finished', seat: 1, ms: 94_000 }, now);
     await page.locator('.race-practice[data-finished]').waitFor();
     await tick(page, 1_000);

@@ -25,8 +25,22 @@ export const SHOT_GROUPS = {
   signIn: ['app-bar', 'leaderboard'],
   // SCRUM-426: the Pexeso-with-a-friend hub with the public games list (inline), the compact
   // Public games button of a small phone and its window; SCRUM-434: the waiting room with 4
-  // bears, a 4-player game and the end screen with a tie at the top.
-  friend: ['duo-hub', 'duo-compact', 'duo-public-games', 'duo-waiting', 'duo-game', 'duo-end'],
+  // bears, a 4-player game and the end screen with a tie at the top; SCRUM-444: the game choice
+  // first, then Trail race: the waiting room with the level choice, a race with one bear
+  // finished, my frozen board and the recap with a tie at the top.
+  friend: [
+    'friends-games',
+    'duo-hub',
+    'duo-compact',
+    'duo-public-games',
+    'duo-waiting',
+    'duo-game',
+    'duo-end',
+    'race-waiting',
+    'race-game',
+    'race-frozen',
+    'race-end',
+  ],
 } as const;
 
 /** Every screenshot name, in page order (pure: dropped from the bundle, where only tests use it). */
@@ -159,16 +173,21 @@ export const aboutCopy = {
       'Sign out and Delete account first ask a question for a grown-up, so a child cannot press them by mistake.',
     ],
     // SCRUM-373: Matching pairs with a friend (SCRUM-368); SCRUM-434: 2-4 players, "Games with
-    // friends", the waiting room with bears and Start, seat colours, the ranking.
-    friendTitle: 'Matching pairs with friends',
+    // friends", the waiting room with bears and Start, seat colours, the ranking; SCRUM-444: two
+    // games (the game choice), Trail race.
+    friendTitle: 'Games with friends: Matching pairs and Trail race',
     friend: [
       // SCRUM-426: Private or Public start, the public games list, Join private game.
-      'In “Games with friends” (the last card on the home screen) 2 to 4 children can play Matching pairs together, each on their own device. One child taps Private or Public and gets a 4-digit code (every digit has its own animal picture). For a private game, the others tap Join private game and type the code. A public game also shows up in the list of public games on other players’ screens, with the number of players, and one tap on it joins the game, so children who do not know each other may play together. On small screens the list opens in a window from the Public games button.',
+      'In “Games with friends” (the last card on the home screen) 2 to 4 children play together, each on their own device. First they choose a game: Matching pairs or Trail race. One child taps Private or Public and gets a 4-digit code (every digit has its own animal picture). For a private game, the others tap Join private game and type the code. A public game also shows up in the list of public games on other players’ screens, with the number of players, and one tap on it joins the game, so children who do not know each other may play together. On small screens the list opens in a window from the Public games button.',
       'First everyone meets in a waiting room: each player is a bear in a frame of their own colour and shape, by the order of joining – red ●, blue ▲, yellow ■, green ★ – the same on every device. A signed-in child shows the bear dressed in the profile, without signing in it is a plain bear; your own frame also says “You”. As soon as at least one friend is there, the child who started the game taps Start; after that nobody else can join.',
-      'In the game, a row of the bears above the cards shows the pairs of each player, and the bear on turn glows on every device. The players take turns in that order; a pair found means another go. Other players are called only by their colour (“Blue player is playing”): there are no names and no chat. A player whose device drops out is shown grey and skipped until back. At the end the bears are ranked by their pairs (a tie shares the place), and Play again takes everyone back to the waiting room.',
-      'What is sent: only the game itself (the card set, which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare), and for a signed-in child the look of the bear (five numbers), which the other players in that game see. No names, nicknames or accounts. A public game is shown to other players in the list of public games with only its code pictures, number of pictures, card set and number of players, while it waits for more players; a private game is never in the list.',
+      'In Matching pairs, a row of the bears above the cards shows the pairs of each player, and the bear on turn glows on every device. The players take turns in that order; a pair found means another go. Other players are called only by their colour (“Blue player is playing”): there are no names and no chat. A player whose device drops out is shown grey and skipped until back. At the end the bears are ranked by their pairs (a tie shares the place), and Play again takes everyone back to the waiting room.',
+      // SCRUM-444: Trail race with friends.
+      'In Trail race, everyone solves the same Number trail at the same moment, as fast as they can. In the waiting room the child who started the game picks the level (1–4, as in Number trail; the others see the choice). After Start a 3-2-1 countdown runs on every device, and only then the new puzzle appears for everyone. A clock shows the time and the time limit: 3 minutes on the 4×4 levels, 6 minutes on the 6×6 levels. There is no help in the race (no Next step and no Show me); Start again clears the line.',
+      'The row of bears shows how the others are doing: “solving…”, or a tick with their time as soon as they finish. A finished board freezes with its trail and time and says “Waiting for the others…”. The race ends when everyone still playing has finished or the time is up (“didn’t finish”); a player who leaves with Back is not waited for. The rooms server measures the times, not the devices.',
+      'At the end the bears are ranked by their time in whole seconds: equal seconds share a place, then come the players who did not finish, and players who left come last. Next game takes everyone back to the waiting room, and every round has a new puzzle.',
+      'What is sent: only the game itself (the card set, which cards are turned, the pairs of each player) and the code, to a separate Bearmatics rooms server (also on Cloudflare; in Trail race the level, the puzzle, each finished trail and the times, which the other players in the room see), and for a signed-in child the look of the bear (five numbers), which the other players in that game see. No names, nicknames or accounts. A public game is shown to other players in the list of public games with only its code pictures, number of pictures, card set and number of players, while it waits for more players; a private game is never in the list. A public Trail race shows its level instead of pictures and cards.',
       'How long: a game is deleted 10 minutes after all players left, at the latest 2 hours after it started; a waiting room nobody starts goes after 10 minutes. Cloudflare, which runs the rooms server, keeps a standard log of each connection for 7 days: the game code, the random tab number and the numbers of the bear’s look in its web address, the IP address with Cloudflare’s estimate of its location (country, city, postal code, approximate coordinates, internet provider) and the browser’s name; never game moves, drawn trails, times or names. Nothing goes to third parties. To stop code guessing, wrong codes and new games are counted for one minute (games still waiting for a friend until they start, at most 10 minutes), in memory only, by a shortened scrambled form of the connection address (never stored).',
-      'Signed in, a finished game gives 2 points for the most pairs (a tie at the top too) and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing.',
+      'Signed in, a finished game gives 2 points for the most pairs (a tie at the top too) and 1 point otherwise, once per game on each device; it counts for the streak. A game left before the end gives nothing. In Trail race the fastest player (a tie at the top too) gets 2 points and every other player still in the race 1 point, also without finishing in time; once per round.',
     ],
     dataTitle: 'Your data',
     data: [
@@ -237,9 +256,13 @@ export const aboutCopy = {
         caption: 'Leaderboard',
         alt: 'The leaderboard with made-up players and their bear badges: places 1 to 10, two players sharing place 3, then places 12 to 14 with the test player Demo Bear at place 13.',
       },
+      'friends-games': {
+        caption: 'Games with friends: choose a game',
+        alt: 'The Games with friends screen on a phone: Choose a game, with two buttons: Matching pairs (6, 10 or 15 pictures: take turns finding the pairs) and Trail race (Everyone draws the same trail against the clock).',
+      },
       'duo-hub': {
         caption: 'Matching pairs with friends: public games',
-        alt: 'The Play with friends screen on a phone: Pictures 6, 10 or 15, the Cards choice with Classic chosen, Start a game with the buttons Private and Public, the list of public games with two waiting games (each shows its 4-digit code with an animal picture for every digit, its number of pictures, a small bear with its players, 2/4 and 1/4, and the card back), 2 games waiting, Join private game and the points rule.',
+        alt: 'The Play with friends screen on a phone: Pictures 6, 10 or 15, the Cards choice with Classic chosen, Start a game with the buttons Private and Public, the list of public games with two waiting games, each with its 4-digit code (an animal picture for every digit) and a small bear with its players: a Matching pairs game with 10 pictures, 2/4 and the card back, and a Trail race at L3 with 1/4 and the race picture; 2 games waiting, Join private game and the points rule.',
       },
       'duo-compact': {
         caption: 'On a small phone: the Public games button',
@@ -247,7 +270,7 @@ export const aboutCopy = {
       },
       'duo-public-games': {
         caption: 'The public games window',
-        alt: 'The public games window open over the screen on a small phone: two waiting games, each a button with its 4-digit code and animal pictures, its number of pictures, its players (2/4 and 1/4) and the card back, the line 2 games waiting and a close button.',
+        alt: 'The public games window open over the screen on a small phone: two waiting games, each a button with its 4-digit code and animal pictures and its players: a Matching pairs game with 10 pictures, 2/4 and the card back, and a Trail race at L3 with 1/4 and the race picture; the line 2 games waiting and a close button.',
       },
       'duo-waiting': {
         caption: 'The waiting room with 4 players',
@@ -260,6 +283,22 @@ export const aboutCopy = {
       'duo-end': {
         caption: 'The end: a tie at the top',
         alt: 'The end screen: Same number at the top: you win together! The bears ranked by pairs: you (red) and the blue player in place 1 with 2 pairs each, the yellow and green players in place 3 with 1 pair each; the game time, +2 points with the bar to the next bear badge, Play again and Choose a game.',
+      },
+      'race-waiting': {
+        caption: 'Trail race: the waiting room with the level choice',
+        alt: 'The Trail race waiting room on a phone: Your game code with the 4-digit code and its animal pictures, three bears in their frames (your own red one with You, the blue and the yellow one) and a free place, then Level with Level 1 4×4, Level 2 4×4 with walls, Level 3 6×6 (chosen) and Level 4 6×6 with walls, and the Start button.',
+      },
+      'race-game': {
+        caption: 'The race: the same trail for everyone',
+        alt: 'A Trail race of 4 players on a phone, level 3: the clock 1:23 / 6:00 and Start again beside the bear, a 6 by 6 board with the numbers 1 to 8 and a line drawn from 1 past 2; below it the bears: you solving…, the blue player ✓ 1:01, the yellow and the green player solving….',
+      },
+      'race-frozen': {
+        caption: 'Finished: the board freezes',
+        alt: 'The same race after your finish: the whole trail from 1 to 8 on the frozen board, the clock stopped at 1:34, the bears you ✓ 1:34, blue ✓ 1:01, yellow and green solving…, then Your time 1:34 and Waiting for the others….',
+      },
+      'race-end': {
+        caption: 'The recap: a tie at the top',
+        alt: 'The end of the race: The race is over and the bears ranked by time: you (red) and the blue player in place 1 with 1:01 each, the yellow player in place 3 with 1:23 and the green player last with didn’t finish; +2 points with the bar to the next bear badge, Next game and Choose a game.',
       },
     } satisfies Record<Shot, ShotCopy>,
   },
@@ -356,14 +395,17 @@ export const aboutCopy = {
       'Profil je len prezývka a medvedík, ktorého si dieťa oblečie z dielikov (srsť, pozadie, niečo na hlavu, krk a oči); vzhľad medvedíka sa ukladá ako päť čísel, žiadna fotka ani skutočné meno. Účet sa dá kedykoľvek zmazať.',
       'Pri odhlásení a zmazaní účtu sa najprv objaví otázka pre dospelého, aby to dieťa neurobilo omylom.',
     ],
-    friendTitle: 'Pexeso s kamarátmi',
+    friendTitle: 'Hry s kamarátmi: Pexeso a Preteky na cestičke',
     friend: [
-      'V časti „Hry s kamarátmi“ (posledná karta na úvodnej obrazovke) môžu hrať Pexeso spolu 2 až 4 deti, každé na svojom zariadení. Jedno ťukne na Súkromná alebo Verejná a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka). Pri súkromnej hre ostatní ťuknú na Pripojiť sa k súkromnej hre a kód napíšu. Verejná hra sa navyše ukáže ostatným hráčom v zozname verejných hier aj s počtom hráčov a jedno ťuknutie na ňu stačí na pripojenie, takže spolu môžu hrať aj deti, ktoré sa nepoznajú. Na malých obrazovkách sa zoznam otvorí v okne tlačidlom Verejné hry.',
+      'V časti „Hry s kamarátmi“ (posledná karta na úvodnej obrazovke) hrajú spolu 2 až 4 deti, každé na svojom zariadení. Najprv si vyberú hru: Pexeso alebo Preteky na cestičke. Jedno ťukne na Súkromná alebo Verejná a dostane 4-miestny kód (každá číslica má svoj obrázok zvieratka). Pri súkromnej hre ostatní ťuknú na Pripojiť sa k súkromnej hre a kód napíšu. Verejná hra sa navyše ukáže ostatným hráčom v zozname verejných hier aj s počtom hráčov a jedno ťuknutie na ňu stačí na pripojenie, takže spolu môžu hrať aj deti, ktoré sa nepoznajú. Na malých obrazovkách sa zoznam otvorí v okne tlačidlom Verejné hry.',
       'Najprv sa všetci stretnú v čakárni: každý hráč je medvedík v rámčeku svojej farby a tvaru podľa poradia pripojenia – červený ●, modrý ▲, žltý ■, zelený ★ – na každom zariadení rovnako. Prihlásené dieťa má medvedíka oblečeného v profile, bez prihlásenia je to obyčajný medvedík; vo vlastnom rámčeku je aj slovo „Ty“. Keď je tam aspoň jeden kamarát, dieťa, ktoré hru založilo, ťukne na Začať; potom sa už nikto ďalší nepripojí.',
-      'V hre ukazuje rad medvedíkov nad kartami dvojice každého hráča a medvedík na ťahu svieti na každom zariadení. Hráči sa striedajú v tomto poradí; kto nájde dvojicu, hrá znova. Ostatných hráčov hra volá len podľa farby („Hrá modrý hráč“): žiadne mená ani chat. Hráč, ktorému vypadne spojenie, je sivý a jeho ťahy sa preskakujú, kým sa nevráti. Na konci sa medvedíky zoradia podľa dvojíc (pri zhode sa o miesto delia) a Hrať znova vráti všetkých do čakárne.',
-      'Čo sa posiela: iba samotná hra (sada kariet, ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare), a pri prihlásenom dieťati vzhľad medvedíka (päť čísel), ktorý vidia ostatní hráči v tej hre. Žiadne mená, prezývky ani účty. Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov, sadou kariet a počtom hráčov, kým čaká na ďalších hráčov; súkromná hra v zozname nikdy nie je.',
+      'V Pexese ukazuje rad medvedíkov nad kartami dvojice každého hráča a medvedík na ťahu svieti na každom zariadení. Hráči sa striedajú v tomto poradí; kto nájde dvojicu, hrá znova. Ostatných hráčov hra volá len podľa farby („Hrá modrý hráč“): žiadne mená ani chat. Hráč, ktorému vypadne spojenie, je sivý a jeho ťahy sa preskakujú, kým sa nevráti. Na konci sa medvedíky zoradia podľa dvojíc (pri zhode sa o miesto delia) a Hrať znova vráti všetkých do čakárne.',
+      'V Pretekoch na cestičke riešia všetci tú istú Číselnú cestičku v tej istej chvíli, čo najrýchlejšie. V čakárni vyberie úroveň dieťa, ktoré hru založilo (1–4 ako v Číselnej cestičke; ostatní výber vidia). Po Začať beží na každom zariadení odpočítavanie 3-2-1 a až potom sa všetkým ukáže nová tabuľa. Hodiny ukazujú čas a časový limit: 3 minúty na úrovniach 4×4, 6 minút na úrovniach 6×6. V pretekoch nie je pomoc (žiadny Ďalší krok ani Ukáž mi); Začať znova čiaru zmaže.',
+      'Rad medvedíkov ukazuje, ako sú na tom ostatní: „rieši…“ alebo fajka s časom, hneď ako sú v cieli. Dokončená tabuľa zamrzne s cestičkou a časom a ukáže „Čakáme na ostatných…“. Preteky skončia, keď sú v cieli všetci, čo ešte hrajú, alebo keď vyprší čas („nestihnuté“); na hráča, ktorý odíde tlačidlom Späť, sa nečaká. Časy meria server hier, nie zariadenia.',
+      'Na konci sa medvedíky zoradia podľa času v celých sekundách: pri rovnakých sekundách sa o miesto delia, potom idú hráči, ktorí to nestihli, a nakoniec tí, čo odišli. Ďalšia hra vráti všetkých do čakárne a každé kolo má novú tabuľu.',
+      'Čo sa posiela: iba samotná hra (sada kariet, ktoré karty sú otočené, dvojice každého hráča) a kód, na samostatný server hier Bearmatics (tiež na Cloudflare; pri Pretekoch na cestičke aj úroveň, tabuľa, každá dokončená cestička a časy, ktoré vidia ostatní hráči v hre), a pri prihlásenom dieťati vzhľad medvedíka (päť čísel), ktorý vidia ostatní hráči v tej hre. Žiadne mená, prezývky ani účty. Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov, sadou kariet a počtom hráčov, kým čaká na ďalších hráčov; súkromná hra v zozname nikdy nie je. Verejné preteky na cestičke ukazujú namiesto obrázkov a kariet svoju úroveň.',
       'Ako dlho: hra sa zmaže 10 minút po tom, čo v nej nikto nezostane, najneskôr 2 hodiny od začiatku; čakáreň, ktorú nikto nespustí, zmizne po 10 minútach. Cloudflare, na ktorom server hier beží, uchováva 7 dní bežný záznam o každom pripojení: v jeho webovej adrese kód hry, náhodné číslo karty prehliadača a čísla vzhľadu medvedíka, ďalej IP adresu s približnou polohou podľa Cloudflare (krajina, mesto, PSČ, približné súradnice, poskytovateľ internetu) a názov prehliadača; nikdy nie ťahy v hre, nakreslené cestičky, časy ani mená. Nič nejde tretím stranám. Proti hádaniu kódov sa nesprávne kódy a nové hry počítajú jednu minútu (hry čakajúce na kamaráta, kým nezačnú, najviac 10 minút) iba v pamäti, podľa skráteného zakódovaného tvaru adresy pripojenia (nikde sa neukladá).',
-      'Po prihlásení dá dohraná hra 2 body za najviac dvojíc (aj pri zhode na prvom mieste) a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič.',
+      'Po prihlásení dá dohraná hra 2 body za najviac dvojíc (aj pri zhode na prvom mieste) a 1 bod inak, raz za hru na každom zariadení; počíta sa do série. Hra opustená pred koncom nedá nič. V Pretekoch na cestičke dostane najrýchlejší hráč (aj pri zhode na prvom mieste) 2 body a každý ďalší hráč, ktorý v pretekoch zostal, 1 bod, aj keď cestičku nestihne dokončiť; raz za kolo.',
     ],
     dataTitle: 'Vaše údaje',
     data: [
@@ -432,9 +474,13 @@ export const aboutCopy = {
         caption: 'Rebríček',
         alt: 'Rebríček s vymyslenými hráčmi a ich medvedími odznakmi: miesta 1 až 10, dvaja hráči na spoločnom 3. mieste, potom miesta 12 až 14 s testovacím hráčom Demo Bear na 13. mieste.',
       },
+      'friends-games': {
+        caption: 'Hry s kamarátmi: vyber si hru',
+        alt: 'Obrazovka Hry s kamarátmi na mobile: Vyber si hru s dvoma tlačidlami: Pexeso (6, 10 alebo 15 obrázkov: striedajte sa v hľadaní dvojíc) a Preteky na cestičke (Všetci kreslia tú istú cestičku na čas).',
+      },
       'duo-hub': {
         caption: 'Pexeso s kamarátmi: verejné hry',
-        alt: 'Obrazovka Hraj s kamarátmi na mobile: Obrázky 6, 10 alebo 15, výber Kariet s vybranými Klasickými, Začať hru s tlačidlami Súkromná a Verejná, zoznam verejných hier s dvoma čakajúcimi hrami (každá ukazuje svoj 4-miestny kód s obrázkom zvieratka pri každej číslici, počet obrázkov, malého medvedíka s počtom hráčov 2/4 a 1/4 a rub kariet), Čakajú 2 hry, Pripojiť sa k súkromnej hre a pravidlo bodov.',
+        alt: 'Obrazovka Hraj s kamarátmi na mobile: Obrázky 6, 10 alebo 15, výber Kariet s vybranými Klasickými, Začať hru s tlačidlami Súkromná a Verejná, zoznam verejných hier s dvoma čakajúcimi hrami, každá so svojím 4-miestnym kódom (obrázok zvieratka pri každej číslici) a malým medvedíkom s počtom hráčov: Pexeso s 10 obrázkami, 2/4 a rubom kariet a Preteky na cestičke na úrovni L3 s 1/4 a obrázkom pretekov; Čakajú 2 hry, Pripojiť sa k súkromnej hre a pravidlo bodov.',
       },
       'duo-compact': {
         caption: 'Na malom mobile: tlačidlo Verejné hry',
@@ -442,7 +488,7 @@ export const aboutCopy = {
       },
       'duo-public-games': {
         caption: 'Okno verejných hier',
-        alt: 'Okno verejných hier otvorené nad obrazovkou na malom mobile: dve čakajúce hry, každá ako tlačidlo so svojím 4-miestnym kódom a obrázkami zvieratiek, počtom obrázkov, počtom hráčov (2/4 a 1/4) a rubom kariet, riadok Čakajú 2 hry a tlačidlo na zatvorenie.',
+        alt: 'Okno verejných hier otvorené nad obrazovkou na malom mobile: dve čakajúce hry, každá ako tlačidlo so svojím 4-miestnym kódom, obrázkami zvieratiek a počtom hráčov: Pexeso s 10 obrázkami, 2/4 a rubom kariet a Preteky na cestičke na úrovni L3 s 1/4 a obrázkom pretekov; riadok Čakajú 2 hry a tlačidlo na zatvorenie.',
       },
       'duo-waiting': {
         caption: 'Čakáreň so 4 hráčmi',
@@ -455,6 +501,22 @@ export const aboutCopy = {
       'duo-end': {
         caption: 'Koniec: zhoda na prvom mieste',
         alt: 'Záverečná obrazovka: Rovnako veľa na prvom mieste: vyhrali ste spolu! Medvedíky zoradené podľa dvojíc: ty (červený) a modrý hráč na 1. mieste s 2 dvojicami, žltý a zelený hráč na 3. mieste s 1 dvojicou; čas hry, +2 body s pásikom k ďalšiemu medvediemu odznaku, Hrať znova a Vyber si hru.',
+      },
+      'race-waiting': {
+        caption: 'Preteky na cestičke: čakáreň s výberom úrovne',
+        alt: 'Čakáreň Pretekov na cestičke na mobile: Kód tvojej hry so 4-miestnym kódom a obrázkami zvieratiek, tri medvedíky v rámčekoch (tvoj červený so slovom Ty, modrý a žltý) a voľné miesto, potom Úroveň s možnosťami Úroveň 1 4×4, Úroveň 2 4×4 so stenami, Úroveň 3 6×6 (vybraná) a Úroveň 4 6×6 so stenami a tlačidlo Začať.',
+      },
+      'race-game': {
+        caption: 'Preteky: tá istá cestička pre všetkých',
+        alt: 'Preteky na cestičke 4 hráčov na mobile, úroveň 3: hodiny 1:23 / 6:00 a Začať znova vedľa medveďa, tabuľa 6 krát 6 s číslami 1 až 8 a čiara nakreslená od 1 cez 2; pod ňou medvedíky: ty rieši…, modrý hráč ✓ 1:01, žltý a zelený hráč rieši….',
+      },
+      'race-frozen': {
+        caption: 'V cieli: tabuľa zamrzne',
+        alt: 'Tie isté preteky po tvojom dobehnutí do cieľa: celá cestička od 1 po 8 na zamrznutej tabuli, hodiny zastavené na 1:34, medvedíky ty ✓ 1:34, modrý ✓ 1:01, žltý a zelený rieši…, potom Tvoj čas 1:34 a Čakáme na ostatných….',
+      },
+      'race-end': {
+        caption: 'Výsledky: zhoda na prvom mieste',
+        alt: 'Koniec pretekov: Preteky skončili a medvedíky zoradené podľa času: ty (červený) a modrý hráč na 1. mieste, každý s 1:01, žltý hráč na 3. mieste s 1:23 a zelený hráč na konci s nestihnuté; +2 body s pásikom k ďalšiemu medvediemu odznaku, Ďalšia hra a Vyber si hru.',
       },
     } satisfies Record<Shot, ShotCopy>,
   },

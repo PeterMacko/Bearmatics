@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the twenty-one screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window; SCRUM-434: the waiting room, a 4-player game and the end with a tie), lazily, sized and with alt text', () => {
+  it('shows the twenty-six screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window; SCRUM-434: the waiting room, a 4-player game and the end with a tie; SCRUM-444: the game choice and Trail race: waiting room, race, frozen board, recap), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -94,15 +94,20 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'summary',
         'app-bar',
         'leaderboard',
+        'friends-games',
         'duo-hub',
         'duo-compact',
         'duo-public-games',
         'duo-waiting',
         'duo-game',
         'duo-end',
+        'race-waiting',
+        'race-game',
+        'race-frozen',
+        'race-end',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(21);
+    expect(SHOTS).toHaveLength(26);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       // SCRUM-426: the compact hub and its window are small-phone shots (320 x 568).
@@ -112,7 +117,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(21);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(26);
   });
 
   it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots)', () => {
@@ -680,6 +685,34 @@ describe.each([
       expect(text).not.toMatch(c.old);
     render(<AboutPage language={language} />);
     expect(screen.getByText(c.logs)).toBeInTheDocument();
+  });
+  it('the friends section names both games and Trail race with the words the app shows', () => {
+    const a = aboutCopy[language];
+    const r = copy[language].duo.race;
+    expect(a.friendTitle).toContain(copy[language].duo.pexesoTitle);
+    expect(a.friendTitle).toContain(r.title);
+    const friend = a.friend.join(' ');
+    for (const word of [r.nextGame, r.waitingOthers, r.dnf, r.solving, '3-2-1'])
+      expect(friend).toContain(word);
+    expect(friend).toContain(
+      language === 'en'
+        ? '3 minutes on the 4×4 levels, 6 minutes on the 6×6 levels'
+        : '3 minúty na úrovniach 4×4, 6 minút na úrovniach 6×6',
+    );
+    expect(friend).toContain(
+      language === 'en'
+        ? 'equal seconds share a place'
+        : 'pri rovnakých sekundách sa o miesto delia',
+    );
+    expect(friend).toContain(language === 'en' ? 'Start again' : 'Začať znova');
+    expect(friend).toMatch(
+      language === 'en' ? /no Next step and no Show me/ : /Ďalší krok ani Ukáž mi/,
+    );
+    expect(friend).toContain(
+      language === 'en'
+        ? 'In Trail race the fastest player (a tie at the top too) gets 2 points and every other player still in the race 1 point'
+        : 'V Pretekoch na cestičke dostane najrýchlejší hráč (aj pri zhode na prvom mieste) 2 body a každý ďalší hráč, ktorý v pretekoch zostal, 1 bod',
+    );
   });
 });
 
