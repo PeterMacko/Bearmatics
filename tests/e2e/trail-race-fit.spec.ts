@@ -65,6 +65,8 @@ const raceFit = (page: Page) =>
 
 /** One-player Number trail's square size at this window (level 3 = 6×6, level 1 = 4×4). */
 async function onePlayerCell(page: Page, shown: 1 | 3) {
+  // Leave the mocked room first: a stored room code would come back on load.
+  await page.evaluate(() => sessionStorage.clear());
   await page.goto('/');
   await startTrail(page, shown);
   await page.waitForTimeout(300);
@@ -76,6 +78,7 @@ async function onePlayerCell(page: Page, shown: 1 | 3) {
 
 async function showRace(page: Page, size: 4 | 6, sk: boolean) {
   const m = await mockRace(page);
+  if (page.url().startsWith('http')) await page.evaluate(() => sessionStorage.clear());
   await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
   await openRaceHub(page, { goto: false, sk });
   await page.locator('.duo-start-private').click();

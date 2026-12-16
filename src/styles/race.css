@@ -356,3 +356,15 @@
     display: none;
   }
 }
+
+/* The narrowest phones (320 px): the legend is heard, not shown (the options say "Level n"). */
+@media (max-width: 340px) {
+  .duo-waiting .race-levels legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
