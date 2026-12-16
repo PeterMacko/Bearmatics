@@ -271,12 +271,11 @@ describe('no "friend" / "for two" wording left (AC 13)', () => {
         .map(([k]) => k)
         .sort();
     // Plural (size-neutral): gamesTitle, gamesDetail, gamesIntro, eyebrow, hubTitle, codeIntro,
-    // offlineTitle. startHint: the approved text ("at least one friend"). friend: read by the
-    // About page test only (docs helper), never shown by the game.
+    // offlineTitle. startHint: the approved text ("at least one friend"). (The unused `friend`
+    // key is gone since the docs no longer read it.)
     const both = [
       'codeIntro',
       'eyebrow',
-      'friend',
       'gamesDetail',
       'gamesIntro',
       'gamesTitle',
