@@ -1,0 +1,208 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
+import { MOCK_ROOMS, mockRooms, mockSnap, openHub } from './support/duo';
+import { bigText } from './support/layout';
+import { mockSignedOut } from './support/mockApi';
+import { skipTrailDemo, startTrail } from './support/numberTrail';
+import { signedIn } from './support/pexeso';
+import { mockRace, openRaceHub, raceSnap, snakePuzzle } from './support/race';
+
+// SCRUM-448 AC12: the race screens fit the defined devices (mocked rooms server, any state at
+// once). Race screen with 4 bears (one finished) and the clock: 6×6 and 4×4 boards keep the
+// one-player cell size, no page scroll, nothing sideways, the clock, the bears and Start again
+// on screen and >= 48 px, the bears beside the board on short landscape phones. The race waiting
+// room (1, 2, 4 players) adds no page scroll where the Pexeso one has none. EN signed in (a
+// 12-character nickname in the bar), SK signed out. 200% text (320x568, 390x844, 1280x520):
+// usable (nothing sideways, squares and buttons >= 48 px; the page may scroll).
+// Negative controls (injected CSS, RACE_NEGATIVE=scroll|cell|side) prove the checks fail.
+
+test.describe.configure({ timeout: 120_000 });
+
+const NEGATIVE = process.env.RACE_NEGATIVE ?? '';
+const NEGATIVE_CSS: Record<string, string> = {
+  scroll: '.race-side { margin-bottom: 400px !important; }',
+  cell: '.race-practice .trail-square { width: 40px !important; height: 40px !important; }',
+  side: '.race-side { display: none !important; }',
+};
+const SHORT_LANDSCAPE = (d: Device) => d.height <= 500 && d.width <= 950 && d.width >= 480;
+const solving = { state: 'solving', ms: null };
+const seats4 = [1, 2, 3, 4].map((seat) => ({ seat: seat as 1 | 2 | 3 | 4 }));
+
+const scrollY = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  );
+
+async function setUp(page: Page, sk: boolean) {
+  await page.context().addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+  await skipTrailDemo(page);
+  if (sk) await mockSignedOut(page, '401');
+  else await signedIn(page);
+}
+
+/** The race screen's numbers: page scroll, square size, where the parts are, target sizes. */
+const raceFit = (page: Page) =>
+  page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)?.getBoundingClientRect() ?? null;
+    const board = box('.trail-board')!;
+    const bears = box('.race-bears')!;
+    const visible = (r: DOMRect | null) =>
+      !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+    const targets = [
+      ...document.querySelectorAll<HTMLElement>('.race-clock-button, .trail-start-again'),
+    ];
+    return {
+      scroll: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      xScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      cell: document.querySelector<HTMLElement>('.trail-square')!.offsetWidth,
+      bearsBeside: bears.left >= board.right - 1,
+      bearsVisible: visible(bears),
+      clockVisible: visible(box('.race-clock')),
+      startVisible: visible(box('.trail-start-again')),
+      minTarget: Math.min(...targets.map((t) => Math.min(t.offsetWidth, t.offsetHeight))),
+    };
+  });
+
+/** One-player Number trail's square size at this window (level 3 = 6×6, level 1 = 4×4). */
+async function onePlayerCell(page: Page, shown: 1 | 3) {
+  await page.goto('/');
+  await startTrail(page, shown);
+  await page.waitForTimeout(300);
+  return page
+    .locator('.trail-square')
+    .first()
+    .evaluate((e) => (e as HTMLElement).offsetWidth);
+}
+
+async function showRace(page: Page, size: 4 | 6, sk: boolean) {
+  const m = await mockRace(page);
+  await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
+  await openRaceHub(page, { goto: false, sk });
+  await page.locator('.duo-start-private').click();
+  await page.locator('.duo-waiting').waitFor();
+  const p = snakePuzzle(size);
+  await m.state(
+    raceSnap({
+      phase: 'playing',
+      level: size === 6 ? 11 : 9,
+      limitMs: size === 6 ? 360_000 : 180_000,
+      goAt: Date.now() - 83_000,
+      puzzle: { size, clues: p.clues, walls: [] },
+      seats: seats4.map((s) => ({
+        ...s,
+        race: s.seat === 2 ? { state: 'finished', ms: 61_000 } : solving,
+      })),
+    }),
+    { k: 'go' },
+  );
+  await expect(page.locator('.trail-board')).toBeVisible();
+  if (NEGATIVE) await page.addStyleTag({ content: NEGATIVE_CSS[NEGATIVE] });
+  await page.waitForTimeout(600);
+}
+
+for (const d of ALL_DEVICES)
+  for (const sk of [false, true])
+    test(`race screen fits: ${d.name} ${d.width}x${d.height} ${sk ? 'SK signed out' : 'EN signed in'}`, async ({
+      browser,
+    }, info) => {
+      const ctx = await browser.newContext({ viewport: { width: d.width, height: d.height } });
+      const page = await ctx.newPage();
+      await setUp(page, sk);
+      const row: Record<string, unknown> = { engine: info.project.name, d: d.name, sk };
+      for (const size of [6, 4] as const) {
+        await showRace(page, size, sk);
+        const fit = await raceFit(page);
+        const one = await onePlayerCell(page, size === 6 ? 3 : 1);
+        row[`race${size}`] = { ...fit, one };
+        expect(fit.scroll, `page scroll ${size}x${size}`).toBeLessThanOrEqual(1);
+        expect(fit.xScroll, `sideways ${size}x${size}`).toBe(0);
+        expect(fit.cell, `cell = one-player's (${size}x${size})`).toBe(one);
+        expect(fit.bearsVisible && fit.clockVisible && fit.startVisible).toBe(true);
+        expect(fit.minTarget).toBeGreaterThanOrEqual(48);
+        if (SHORT_LANDSCAPE(d)) expect(fit.bearsBeside, 'bears beside the board').toBe(true);
+      }
+      console.log(`FIT ${JSON.stringify(row)}`);
+      await ctx.close();
+    });
+
+for (const d of ALL_DEVICES)
+  test(`race waiting room adds no scroll where Pexeso's has none: ${d.name} ${d.width}x${d.height}`, async ({
+    browser,
+  }, info) => {
+    const row: Record<string, unknown> = { engine: info.project.name, d: d.name, wait: true };
+    for (const sk of [false, true]) {
+      const ctx = await browser.newContext({ viewport: { width: d.width, height: d.height } });
+      const page = await ctx.newPage();
+      await setUp(page, sk);
+      const m = await mockRace(page);
+      await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}${sk ? '&lang=sk' : ''}`);
+      await openRaceHub(page, { goto: false, sk });
+      await page.locator('.duo-start-private').click();
+      await page.locator('.duo-waiting').waitFor();
+      const race: number[] = [];
+      for (const n of [1, 2, 4]) {
+        await m.state(raceSnap({ seats: seats4.slice(0, n) }));
+        await expect(page.locator('.seat-place:not([data-empty])')).toHaveCount(n);
+        if (NEGATIVE === 'scroll')
+          await page.addStyleTag({ content: '.race-level { margin-bottom: 600px !important; }' });
+        await page.waitForTimeout(250);
+        race.push(await scrollY(page));
+      }
+      await ctx.close();
+      const ctx2 = await browser.newContext({ viewport: { width: d.width, height: d.height } });
+      const p2 = await ctx2.newPage();
+      await setUp(p2, sk);
+      const r = await mockRooms(p2);
+      await openHub(p2, { rooms: MOCK_ROOMS, sk });
+      await p2.locator('.duo-start-private').click();
+      await p2.locator('.duo-waiting').waitFor();
+      const pexeso: number[] = [];
+      for (const n of [1, 2, 4]) {
+        await r.state(
+          mockSnap(6, {
+            phase: 'waiting',
+            board: [],
+            open: [],
+            seats: [1, 2, 3, 4]
+              .slice(0, n)
+              .map((seat) => ({ seat, look: null, presence: 'here', pairs: 0, ready: true })),
+          }),
+        );
+        await expect(p2.locator('.seat-place:not([data-empty])')).toHaveCount(n);
+        await p2.waitForTimeout(250);
+        pexeso.push(await scrollY(p2));
+      }
+      await ctx2.close();
+      row[sk ? 'sk' : 'en'] = { race, pexeso };
+      race.forEach((v, i) => {
+        if (pexeso[i] <= 1)
+          expect(v, `${sk ? 'SK' : 'EN'} ${[1, 2, 4][i]} players`).toBeLessThanOrEqual(1);
+      });
+    }
+    console.log(`FIT ${JSON.stringify(row)}`);
+  });
+
+for (const d of [DEVICE.smallPhone, DEVICE.phone, DEVICE.wideShort])
+  test(`200% text usable: race screen 6x6, ${d.width}x${d.height}, EN/SK signed in`, async ({
+    browser,
+  }, info) => {
+    for (const sk of [false, true]) {
+      const ctx = await browser.newContext({ viewport: { width: d.width, height: d.height } });
+      const page = await ctx.newPage();
+      await page
+        .context()
+        .addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+      await signedIn(page);
+      await showRace(page, 6, sk);
+      await bigText(page);
+      await page.waitForTimeout(600);
+      const fit = await raceFit(page);
+      console.log(
+        `FIT ${JSON.stringify({ engine: info.project.name, d: `${d.name} 200%`, sk, ...fit })}`,
+      );
+      expect(fit.xScroll).toBe(0);
+      expect(fit.cell).toBeGreaterThanOrEqual(48);
+      expect(fit.minTarget).toBeGreaterThanOrEqual(48);
+      await ctx.close();
+    }
+  });

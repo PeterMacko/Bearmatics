@@ -293,12 +293,14 @@
 }
 .race-levels legend {
   grid-column: 1 / -1;
+  margin-bottom: 2px;
 }
 .race-levels label {
   min-width: 0;
 }
 .race-levels label > span {
-  padding: 4px;
+  padding: 2px;
+  line-height: 1.15;
   min-height: var(--target, 48px);
   align-content: center;
   overflow-wrap: anywhere;
@@ -334,8 +336,14 @@
     padding: 2px;
     line-height: 1.1;
   }
+  /* The legend is heard, not shown, in this tight layout (the options say "Level n"). */
   .menu-shell .duo-waiting .race-levels legend {
-    margin-bottom: 2px;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .menu-shell .duo-waiting:has(.race-level) .seat-places {
     justify-content: start;
