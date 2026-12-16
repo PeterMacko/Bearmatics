@@ -219,13 +219,31 @@ export async function playToEnd(pages: Page[], { winner }: { winner?: Page } = {
         free2[0];
     await p.waitForTimeout(TURN_WAIT_MS);
     await p.locator('.pexeso-card').nth(second).click();
-    // A pair keeps the turn; a miss shows 1.5 s, then the turn passes.
-    await p.waitForTimeout(250);
+    // rv-app 4: wait for the room's snapshot (the second card up), no fixed sleep; a pair shows
+    // as found and keeps the turn, a miss shows 1.5 s, then the turn passes.
+    const pair = (await turnedUp(p, second)) === 'found';
     const after = await names(p);
     if (after.length && after[second]) known.set(second, pictureOf(after[second]));
-    if (known.get(second) !== known.get(first)) await p.waitForTimeout(1600);
+    if (!pair) await p.waitForTimeout(1600);
   }
   throw new Error('game did not end');
+}
+
+/**
+ * rv-app 4: after the second tap, waits (no fixed sleep) until the room's snapshot turned card
+ * `i` up: 'found' (a pair) or 'open' (a miss). The last pair ends the game (the end screen
+ * replaces the board): 'found'.
+ */
+export async function turnedUp(p: Page, i: number): Promise<'found' | 'open'> {
+  let state = 'down';
+  await expect
+    .poll(async () => {
+      if (await p.locator('.summary').count()) state = 'found';
+      else state = (await p.locator('.pexeso-card').nth(i).getAttribute('data-state')) ?? 'down';
+      return state;
+    })
+    .not.toBe('down');
+  return state === 'found' ? 'found' : 'open';
 }
 
 /** A board for a mocked room: one pair found by each player and one card open. */

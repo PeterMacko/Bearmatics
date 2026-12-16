@@ -11,6 +11,7 @@ import {
   playToEnd,
   pressStart,
   states,
+  turnedUp,
 } from './support/duo';
 import { ALL_DEVICES, DEVICE, type Device } from './support/devices';
 import { signedIn, signedOut } from './support/pexeso';
@@ -105,9 +106,10 @@ async function move(p: Page, known: Map<number, string>, { pair = false } = {}) 
       free.find((j) => j !== first)!);
   await p.waitForTimeout(TURN_WAIT_MS);
   await p.locator('.pexeso-card').nth(second).click();
-  await p.waitForTimeout(200);
+  // rv-app 4: no fixed sleep: the room's snapshot turns the second card up (found = a pair,
+  // open = a miss), however slow the server is.
+  const found = (await turnedUp(p, second)) === 'found';
   await learn();
-  const found = known.get(first) === known.get(second);
   // A miss shows 1.5 s, then the turn passes.
   if (!found) await p.waitForTimeout(1700);
   return found;
@@ -361,6 +363,49 @@ test('AC 7: the others are in the waiting room: a player who did not press yet k
   await b.waitForTimeout(SETTLE_WAIT_MS);
   await b.getByRole('button', { name: 'Play again' }).click();
   await expect(b.locator('.seat-places')).toBeVisible();
+  // rv-app 1: the creator starts with the two who are back: yellow's seat is freed. Yellow's end
+  // screen keeps the ranking (as the game ended), says why and offers only Back to menu (no
+  // "already full", no "Type the code again").
+  const before = await ranking(c);
+  await pressStart(a, 3, [a, b]);
+  await expect(c.locator('.duo-again-wait')).toHaveText('The others started a new game.', {
+    timeout: SHOW_MS,
+  });
+  expect(await ranking(c)).toEqual(before);
+  await expect(c.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+  await expect(c.getByText('This game is already full')).toHaveCount(0);
+  const menu = c.locator('.summary button.primary');
+  await expect(menu).toHaveText(/Back to menu/);
+  await c.waitForTimeout(SETTLE_WAIT_MS);
+  await menu.click();
+  await expect(c.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
+  // The new game goes on for the two others.
+  for (const p of [a, b]) expect((await row(p)).map((x) => x.seat)).toEqual(['1', '2']);
+});
+
+test('rv-app 6: a reload on the end screen: not pressed yet → the end screen (ranking); pressed → the waiting room "Waiting for the creator…"', async ({
+  browser,
+}) => {
+  const { pages } = await groupUp(browser, 2);
+  const [a, b] = pages;
+  await pressStart(a, 2, pages);
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await playToEnd(pages);
+  for (const p of pages) await expect(p.locator('.summary')).toBeVisible({ timeout: 4000 });
+  const first = await ranking(b);
+  // Ended, not pressed: the end screen again with the same ranking (same tab = same seat).
+  await b.reload();
+  await expect(b.locator('.summary .duo-ranking')).toBeVisible({ timeout: 8000 });
+  expect(await ranking(b)).toEqual(first);
+  await expect(b.getByRole('button', { name: 'Play again' })).toBeVisible();
+  // Ended, pressed: the waiting room, waiting for the creator.
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  await b.getByRole('button', { name: 'Play again' }).click();
+  await expect(b.getByText('Waiting for the creator to start…')).toBeVisible();
+  await b.reload();
+  await expect(b.locator('.seat-places')).toBeVisible({ timeout: 8000 });
+  await expect(b.getByText('Waiting for the creator to start…')).toBeVisible();
+  await expect(b.locator('.summary')).toHaveCount(0);
 });
 
 test('AC 7 (mocked, deterministic): a tie at the top of 3 shares 1st place (1, 1, 3); headlines per device; the creator left: no Play again, the note, Back to menu', async ({
@@ -673,7 +718,93 @@ test('negative control: the layout checks catch a stacked row, small bears, a ro
   }
 });
 
-test('end screen at the defined devices, 2 and 4 players, EN/SK, signed out/in: nothing sideways, ranking one row (4 players at 100%), bears >= 40, buttons >= 48 and reachable', async ({
+/**
+ * rv-app 5: h3's measured end-screen page scroll per device (signed in, 2/4 players, both
+ * engines, EN/SK: the largest value), the budget it must not exceed. Other devices: none.
+ */
+const END_SCROLL_MAX: Record<string, number> = {
+  '360x640': 54,
+  '320x568': 67,
+  '844x390': 17,
+  '568x320': 146,
+};
+
+type EndProbe = {
+  scrollX: number;
+  scrollY: number;
+  viewH: number;
+  rows: number;
+  bear: number;
+  buttons: number[];
+  /** Play again's top in page coordinates (null: no Play again shown). */
+  againTop: number | null;
+};
+
+const probeEnd = (page: Page): Promise<EndProbe> =>
+  page.evaluate(() => {
+    const doc = document.documentElement;
+    const ranks = [...document.querySelectorAll('.duo-ranking .seat-place')].map((e) =>
+      e.getBoundingClientRect(),
+    );
+    const buttons = [...document.querySelectorAll<HTMLElement>('.summary button')];
+    const again = buttons.find((b) =>
+      /^(Play again|Hrať znova)$/.test(b.textContent?.trim() ?? ''),
+    );
+    return {
+      scrollX: doc.scrollWidth - doc.clientWidth,
+      scrollY: doc.scrollHeight - doc.clientHeight,
+      viewH: doc.clientHeight,
+      rows: new Set(ranks.map((r) => Math.round(r.top))).size,
+      bear: Math.min(
+        ...[...document.querySelectorAll('.duo-ranking .bear-icon')].map(
+          (e) => e.getBoundingClientRect().width,
+        ),
+      ),
+      buttons: buttons.map((b) => b.offsetHeight),
+      againTop: again ? again.getBoundingClientRect().top + window.scrollY : null,
+    };
+  });
+
+/** What is wrong with an end screen (empty = fine); rv-app 5: these can fail. */
+function endProblems(p: EndProbe, d: { width: number; height: number }): string[] {
+  const out: string[] = [];
+  const budget = END_SCROLL_MAX[`${d.width}x${d.height}`] ?? 0;
+  if (p.scrollX > 0) out.push(`sideways ${p.scrollX}`);
+  if (p.scrollY > budget) out.push(`page scroll ${p.scrollY} > ${budget}`);
+  if (p.rows !== 1) out.push(`ranking rows ${p.rows}`);
+  if (p.bear < 40) out.push(`bear ${p.bear}`);
+  if (p.buttons.some((h) => h < 48)) out.push(`button ${Math.min(...p.buttons)}`);
+  // At 320x568 Play again starts inside the window (h3: Back may be below it).
+  if (d.width === 320 && d.height === 568 && (p.againTop === null || p.againTop >= p.viewH))
+    out.push(`Play again top ${p.againTop} outside ${p.viewH}`);
+  return out;
+}
+
+/** The end screen of a mocked game: `n` players (2: 4/2 pairs; 4: 2/2/1/1). */
+async function showEnd(page: Page, rooms: Awaited<ReturnType<typeof mockRooms>>, n: number) {
+  const pairs = n === 4 ? [2, 2, 1, 1] : [4, 2];
+  rooms.state(
+    {
+      ...gameState(n, 6),
+      phase: 'ended',
+      seats: pairs.map((x, i) => ({
+        seat: i + 1,
+        look: null,
+        presence: 'here',
+        pairs: x,
+        ready: false,
+      })),
+      board: mockBoard(6).map(() => ({ p: 'ball', found: true, by: 1 })),
+      open: [],
+      result: { pairs: pairs.map((x, i) => ({ seat: i + 1, pairs: x })) },
+    },
+    { k: 'end' },
+  );
+  await expect(page.locator('.summary .duo-ranking')).toBeVisible();
+  await page.waitForTimeout(250);
+}
+
+test('end screen at the defined devices, 2 and 4 players, EN/SK, signed out/in: nothing sideways, ranking one row (4 players at 100%), bears >= 40, buttons >= 48, page scroll within h3’s measured budget, Play again starts in the window at 320x568', async ({
   browser,
 }, info) => {
   for (const d of LAYOUT_DEVICES)
@@ -682,46 +813,8 @@ test('end screen at the defined devices, 2 and 4 players, EN/SK, signed out/in: 
         const { page, rooms, show } = await gamePage(browser, d, { sk, account });
         for (const n of [2, 4]) {
           await show(n, 6);
-          const pairs = n === 4 ? [2, 2, 1, 1] : [4, 2];
-          rooms.state(
-            {
-              ...gameState(n, 6),
-              phase: 'ended',
-              seats: pairs.map((x, i) => ({
-                seat: i + 1,
-                look: null,
-                presence: 'here',
-                pairs: x,
-                ready: false,
-              })),
-              board: mockBoard(6).map(() => ({ p: 'ball', found: true, by: 1 })),
-              open: [],
-              result: { pairs: pairs.map((x, i) => ({ seat: i + 1, pairs: x })) },
-            },
-            { k: 'end' },
-          );
-          await expect(page.locator('.summary .duo-ranking')).toBeVisible();
-          await page.waitForTimeout(250);
-          const p = await page.evaluate(() => {
-            const doc = document.documentElement;
-            const ranks = [...document.querySelectorAll('.duo-ranking .seat-place')].map((e) =>
-              e.getBoundingClientRect(),
-            );
-            const buttons = [...document.querySelectorAll<HTMLElement>('.summary button')];
-            return {
-              scrollX: doc.scrollWidth - doc.clientWidth,
-              scrollY: doc.scrollHeight - doc.clientHeight,
-              rows: new Set(ranks.map((r) => Math.round(r.top))).size,
-              bear: Math.min(
-                ...[...document.querySelectorAll('.duo-ranking .bear-icon')].map(
-                  (e) => e.getBoundingClientRect().width,
-                ),
-              ),
-              buttons: buttons.map((b) => b.offsetHeight),
-              lastBottom: buttons.at(-1)!.getBoundingClientRect().bottom + window.scrollY,
-              docHeight: doc.scrollHeight,
-            };
-          });
+          await showEnd(page, rooms, n);
+          const p = await probeEnd(page);
           const where = `${d.name} ${sk ? 'sk' : 'en'} signed ${account}, ${n} players`;
           record({
             engine: info.project.name,
@@ -734,17 +827,33 @@ test('end screen at the defined devices, 2 and 4 players, EN/SK, signed out/in: 
             n,
             ...p,
           });
-          expect(p.scrollX, `${where}: sideways`).toBe(0);
-          expect(p.rows, `${where}: ranking rows`).toBe(1);
-          expect(p.bear, `${where}: bear`).toBeGreaterThanOrEqual(40);
-          for (const h of p.buttons) expect(h, `${where}: button`).toBeGreaterThanOrEqual(48);
-          expect(p.lastBottom, `${where}: buttons reachable`).toBeLessThanOrEqual(
-            p.docHeight + 0.5,
-          );
+          expect(endProblems(p, d), where).toEqual([]);
           // Back to a board for the next case.
           rooms.state(gameState(n, 6), { k: 'start' });
           await expect(page.locator('.duo-practice')).toBeVisible();
         }
         await page.context().close();
       }
+});
+
+test('rv-app 5 negative control: the end-screen checks fail when the screen grows (page scroll over budget, Play again below the window at 320x568)', async ({
+  browser,
+}) => {
+  for (const [d, css, expected] of [
+    [
+      DEVICE.smallPhone,
+      '.duo-ranking-box{margin-bottom:400px !important}',
+      /page scroll .*Play again top/,
+    ],
+    [DEVICE.smallPhoneLandscape, '.duo-end-head{padding-top:60px !important}', /page scroll/],
+  ] as const) {
+    const { page, rooms, show } = await gamePage(browser, d, { account: 'in' });
+    await show(4, 6);
+    await showEnd(page, rooms, 4);
+    expect(endProblems(await probeEnd(page), d), 'before').toEqual([]);
+    await page.addStyleTag({ content: css });
+    await page.waitForTimeout(250);
+    expect(endProblems(await probeEnd(page), d).join('; '), css).toMatch(expected);
+    await page.context().close();
+  }
 });
