@@ -57,6 +57,13 @@ describe('SCRUM-368 crfix3: the local no-limits switch is only in the Playwright
     expect(readFileSync(file, 'utf8')).not.toContain('ROOMS_LOCAL_NO_LIMITS');
   });
 
+  it('SCRUM-447: no deployed env and no npm script has the local trail time limit', () => {
+    for (const c of [live, preview])
+      expect(c.vars).not.toHaveProperty('ROOMS_LOCAL_TRAIL_LIMIT_MS');
+    expect(readFileSync(file, 'utf8')).not.toContain('ROOMS_LOCAL_TRAIL_LIMIT_MS');
+    for (const s of Object.values(scripts)) expect(s).not.toContain('ROOMS_LOCAL_TRAIL_LIMIT_MS');
+  });
+
   it('no npm script sets it (rooms:dev keeps the real limits for QA)', () => {
     for (const s of Object.values(scripts)) expect(s).not.toContain('ROOMS_LOCAL_NO_LIMITS');
     expect(scripts['rooms:dev']).toContain('--ip 127.0.0.1');

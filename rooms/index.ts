@@ -7,9 +7,14 @@
 // never leave the server. Nothing is logged (observability off, no console output).
 // SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object (`lobby.ts`); the Room
 // tells it every change of its listing (listed / unlisted / gone) and (protocol 5) of its
-// number of taken seats.
+// number of taken seats and (protocol 6) of what it plays (a trail room's level).
+// SCRUM-447 (protocol 6): Trail race rooms. Storage adds, for a trail room, the level, goAt, the
+// round's puzzle (with its solution, never sent), per seat the race state/ms and the accepted
+// solved line of the current round; the alarm also fires the countdown's go and the time limit.
+// The puzzle is generated at go with crypto random (`rng`).
 import { DurableObject } from 'cloudflare:workers';
 import { isPexesoSet } from '../src/logic/pexeso';
+import { isTrailLevel } from '../src/logic/numberTrail';
 import {
   CLOSE,
   CREATES_PER_MINUTE,
@@ -50,17 +55,20 @@ import {
   admit,
   connect,
   createRoom,
+  createTrailRoom,
   disconnect,
   flip,
   isExpired,
+  kindOf,
   leave,
   nextDeadline,
   isRoomState,
   playAgain,
   reconcile,
-  roomSet,
   seatOf,
   seatsTaken,
+  sendLine,
+  setLevel,
   snapshot,
   start,
   tick,
@@ -75,6 +83,19 @@ export interface Env {
   ROOMS_ENV: RoomsEnvName;
   /** Local Playwright rooms server only (`wrangler dev --var`); never set in wrangler.jsonc. */
   ROOMS_LOCAL_NO_LIMITS?: string;
+  /**
+   * SCRUM-447, local Playwright rooms server only (`--var ROOMS_LOCAL_TRAIL_LIMIT_MS:20000`):
+   * the time limit of trail rooms created there. Used only together with the no-limits switch
+   * (preview env + loopback client + ROOMS_LOCAL_NO_LIMITS); never set in wrangler.jsonc.
+   */
+  ROOMS_LOCAL_TRAIL_LIMIT_MS?: string;
+}
+
+/** A local e2e trail time limit: 1 s .. 10 min, whole ms; anything else = none. */
+export function localTrailLimit(raw: string | undefined): number | null {
+  if (raw === undefined || !/^[1-9][0-9]{3,5}$/.test(raw)) return null;
+  const ms = Number(raw);
+  return ms >= 1000 && ms <= 600_000 ? ms : null;
 }
 
 const CLOSE_FOR: Record<TerminalReason, number> = {
@@ -197,9 +218,10 @@ export default {
     const key = await clientKey(req, await saltOf(env));
     // The creator's socket keeps the key (review #1/#2), never on the local no-limits server.
     const client: Record<string, string> = free ? {} : { client: key };
-    // Step-1 stub (SCRUM-447): trail rooms come with the server step.
-    if (p.op === 'create' && p.game === 'trail') return refuse('bad');
     if (p.op === 'create') {
+      // SCRUM-447: a short trail time limit only on the local no-limits e2e server.
+      const limit = free ? localTrailLimit(env.ROOMS_LOCAL_TRAIL_LIMIT_MS) : null;
+      const trailLimit: Record<string, string> = limit !== null ? { limit: String(limit) } : {};
       // One atomic Guard call: a waiting-room place (and a public one), a create of this minute.
       if (!free && !(await guard.create(key, p.public))) return refuse('slow-down');
       let made = false;
@@ -219,8 +241,9 @@ export default {
               internalUrl({
                 op: 'create',
                 code,
-                size: String(p.size),
-                set: p.set,
+                ...(p.game === 'pexeso'
+                  ? { game: 'pexeso', size: String(p.size), set: p.set }
+                  : { game: 'trail', level: String(p.level), ...trailLimit }),
                 public: p.public ? '1' : '0',
                 tab: p.tab,
                 ...(p.look ? { look: encodeLook(p.look) } : {}),
@@ -438,11 +461,15 @@ const listingOf = (s: RoomState | null): Listing => {
 /** What the Lobby was told: the listing and, for a waiting public room, its taken seats. */
 const lobbyKey = (s: RoomState | null): string => {
   const l = listingOf(s);
-  return l === 'none' ? l : `${l}:${seatsTaken(s!)}`;
+  if (l === 'none') return l;
+  const k = kindOf(s!);
+  return `${l}:${seatsTaken(s!)}:${k.game === 'pexeso' ? `${k.size}:${k.set}` : k.level}`;
 };
 
 export class Room extends DurableObject<Env> {
   private state: RoomState | null = null;
+  /** Random source of deals and trail puzzles (crypto; a test may put a seeded one here). */
+  rng: () => number = cryptoRandom;
   /** Message limit per open socket (memory only; a hibernated room starts fresh, accepted). */
   private readonly rates = new WeakMap<WebSocket, MessageRate>();
   /**
@@ -538,14 +565,7 @@ export class Room extends DurableObject<Env> {
     this.lobbyStub ??= lobbyOf(this.env);
     try {
       if (s && want !== 'none') {
-        await this.lobbyStub.update(
-          code,
-          s.size,
-          roomSet(s),
-          s.waitSince,
-          want === 'listed',
-          seatsTaken(s),
-        );
+        await this.lobbyStub.update(code, kindOf(s), s.waitSince, want === 'listed', seatsTaken(s));
       } else await this.lobbyStub.remove(code);
       // (a parallel call through the same stub may have failed meanwhile: keep its retry)
       if (this.listing !== 'unknown') this.lobbyRetryAt = null;
@@ -619,6 +639,15 @@ export class Room extends DurableObject<Env> {
     await this.syncAlarm();
     if (step.changed) {
       const now = Date.now();
+      // Trail: an earlier event first with its own snapshot (e.g. the last `finished`, then
+      // the round's `end`), only to seats that are still in the new state.
+      if (step.before) {
+        for (const seat of SEATS) {
+          if (!seatOf(step.state, seat) || !seatOf(step.before.state, seat)) continue;
+          const s = snapshot(step.before.state, seat);
+          this.send(seat, encode({ t: 'state', s, ev: step.before.ev, now }));
+        }
+      }
       for (const seat of SEATS) {
         if (!seatOf(step.state, seat)) {
           // A seat freed while a socket of it is still open (not ready at Start, a left seat
@@ -671,19 +700,26 @@ export class Room extends DurableObject<Env> {
     if (op === 'create') {
       if (this.state && !isExpired(this.state, now)) return new Response(null, { status: 409 });
       if (this.state) await this.wipe(true);
-      const size = Number(q.get('size')) as RoomState['size'];
-      // The Worker checked the set (parseConnectQuery); an unknown one here deals Classic.
-      const set = q.get('set');
       const isPublic = q.get('public') === '1';
-      this.state = createRoom(
-        code,
-        size,
-        isPexesoSet(set) ? set : 'classic',
-        tab,
-        now,
-        isPublic,
-        look,
-      );
+      const level = Number(q.get('level'));
+      if (q.get('game') === 'trail' && isTrailLevel(level)) {
+        // The Worker checked the level (parseConnectQuery) and set `limit` only locally.
+        const limit = localTrailLimit(q.get('limit') ?? undefined);
+        this.state = createTrailRoom(code, level, tab, now, isPublic, look, limit ?? undefined);
+      } else {
+        const size = Number(q.get('size')) as RoomState['size'];
+        // The Worker checked the set (parseConnectQuery); an unknown one here deals Classic.
+        const set = q.get('set');
+        this.state = createRoom(
+          code,
+          size,
+          isPexesoSet(set) ? set : 'classic',
+          tab,
+          now,
+          isPublic,
+          look,
+        );
+      }
     }
     const a = admit(this.state, tab, now);
     if (a.kind !== 'seat') {
@@ -768,8 +804,7 @@ export class Room extends DurableObject<Env> {
           listing !== 'none' &&
           (await lobbyOf(this.env).relist(
             code,
-            first.size,
-            roomSet(first),
+            kindOf(first),
             first.waitSince,
             listing === 'listed',
             seatsTaken(first),
@@ -852,7 +887,9 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (m.t === 'flip') await this.apply(flip(state, seat, m.i, now));
-    else if (m.t === 'start') await this.apply(start(state, seat, cryptoRandom));
+    else if (m.t === 'level') await this.apply(setLevel(state, seat, m.level));
+    else if (m.t === 'line') await this.apply(sendLine(state, seat, m.line, now));
+    else if (m.t === 'start') await this.apply(start(state, seat, this.rng, now));
     else if (m.t === 'again') await this.again(ws, seat, state, now);
     else if (m.t === 'leave') {
       try {
@@ -913,6 +950,10 @@ export class Room extends DurableObject<Env> {
     }
     // reconcile: a creator who did not come back after a restart is away (unlisted); apply
     // (force) sets the next alarm and tells the Lobby again if its last call failed.
-    await this.apply(tick(reconcile(this.state, this.connectedSeats(), now), now), true, true);
+    await this.apply(
+      tick(reconcile(this.state, this.connectedSeats(), now), now, this.rng),
+      true,
+      true,
+    );
   }
 }

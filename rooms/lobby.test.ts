@@ -48,6 +48,8 @@ installFakeRuntime();
 
 type W = Awaited<ReturnType<typeof load>>;
 const T0 = 1_800_000_000_000;
+/** A Pexeso room's row kind (protocol 6). */
+const PX = { game: 'pexeso', size: 6, set: 'classic' } as const;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -55,7 +57,7 @@ beforeEach(() => {
 });
 
 const create = (w: W, pub: boolean, ip?: string, t = tab(), size = 6, set = 'classic') =>
-  w.call(`op=create&size=${size}&set=${set}&public=${pub ? 1 : 0}&tab=${t}`, ip);
+  w.call(`op=create&game=pexeso&size=${size}&set=${set}&public=${pub ? 1 : 0}&tab=${t}`, ip);
 
 /** Raw lobby messages a hub received. */
 const raw = (hub: FakeResponse) => hub.webSocket!.peer!.sent;
@@ -97,7 +99,7 @@ describe('AC8/AC9: the lobby message carries only code, size, set, players and o
     const code = codeOf(a);
     expect(raw(hub)).toEqual([
       `{"v":${v},"t":"lobby","games":[]}`,
-      `{"v":${v},"t":"lobby","games":[{"code":"${code}","size":10,"set":"pokemon","players":1}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","size":10,"set":"pokemon","players":1}]}`,
     ]);
     // a hub that connects later gets the same list at once
     const late = await w.hub();
@@ -108,12 +110,11 @@ describe('AC8/AC9: the lobby message carries only code, size, set, players and o
     const w = await load();
     const a = await create(w, true, '198.51.100.20');
     expect(Object.keys(stored(w)[0]).sort()).toEqual(
-      ['code', 'since', 'listed', 'players', 'set', 'size'].sort(),
+      ['code', 'since', 'listed', 'players', 'kind'].sort(),
     );
     expect(stored(w)[0]).toEqual({
       code: codeOf(a),
-      size: 6,
-      set: 'classic',
+      kind: PX,
       since: T0,
       players: 1,
       listed: true,
@@ -186,7 +187,7 @@ describe('AC2/AC4: listing rules', () => {
     const w = await load();
     const hub = await w.hub();
     // the Room's remove never arrives: report a room directly
-    await w.lobby.obj.update('4321', 6, 'classic', T0, true, 1);
+    await w.lobby.obj.update('4321', PX, T0, true, 1);
     expect(codes(hub)).toEqual(['4321']);
     expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
     vi.setSystemTime(T0 + LOBBY_PURGE_MS - 1);
@@ -223,18 +224,18 @@ describe('AC2/AC4: listing rules', () => {
   it('nothing changed = no storage write, no alarm reset, no send', async () => {
     const w = await load();
     const hub = await w.hub();
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
+    await w.lobby.obj.update('1111', PX, T0, true, 1);
     const writes = w.lobby.ctx.storage.writes;
     const sent = raw(hub).length;
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
+    await w.lobby.obj.update('1111', PX, T0, true, 1);
     await w.lobby.obj.remove('2222');
     await fireLobbyAlarm(w); // nothing due: same alarm, no write
     expect(w.lobby.ctx.storage.writes).toBe(writes + 1); // only the re-set alarm after it fired
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
+    await w.lobby.obj.update('1111', PX, T0, true, 1);
     expect(w.lobby.ctx.storage.writes).toBe(writes + 1);
     expect(raw(hub)).toHaveLength(sent);
     // a second game created later does not move the alarm
-    await w.lobby.obj.update('3333', 6, 'classic', T0 + 1000, true, 1);
+    await w.lobby.obj.update('3333', PX, T0 + 1000, true, 1);
     expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
   });
 
@@ -244,7 +245,7 @@ describe('AC2/AC4: listing rules', () => {
     const code = codeOf(await create(w, true));
     await w.restartLobby();
     const sent = raw(hub).length;
-    await w.lobby.obj.update(code, 6, 'classic', T0, true, 1);
+    await w.lobby.obj.update(code, PX, T0, true, 1);
     expect(raw(hub)).toHaveLength(sent);
     const late = await w.hub();
     expect(codes(late)).toEqual([code]);
@@ -458,9 +459,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     ).toBe(101);
   });
 
-  it('a protocol 3 or 4 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
+  it('a protocol 3, 4 or 5 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
     const w = await load();
-    for (const q of ['v=3', 'v=4', '', 'v=6']) {
+    for (const q of ['v=3', 'v=4', 'v=5', '', 'v=7']) {
       const r = await w.hub(q);
       expect(r.webSocket!.got).toEqual([{ v, t: 'version' }]);
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.version);
@@ -471,10 +472,12 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.bad);
     }
     for (const query of [
-      `v=3&op=create&size=6&set=classic&tab=${tab()}`,
+      `v=3&op=create&game=pexeso&size=6&set=classic&tab=${tab()}`,
       `v=3&op=join&code=1234&tab=${tab()}`,
-      `v=4&op=create&size=6&set=classic&public=1&tab=${tab()}`,
+      `v=4&op=create&game=pexeso&size=6&set=classic&public=1&tab=${tab()}`,
       `v=4&op=join&code=1234&tab=${tab()}&from=list`,
+      `v=5&op=create&size=6&set=classic&public=1&tab=${tab()}`,
+      `v=5&op=join&code=1234&tab=${tab()}`,
     ]) {
       const r = (await w.mod.default.fetch(
         new Request(`https://rooms.test/ws?${query}`, {
@@ -491,7 +494,7 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
   it('a public create without a valid public=0|1 is bad before any room is touched', async () => {
     const w = await load();
     for (const bad of ['', '&public=yes', '&public=1&public=1']) {
-      const r = await w.call(`op=create&size=6&set=classic${bad}&tab=${tab()}`);
+      const r = await w.call(`op=create&game=pexeso&size=6&set=classic${bad}&tab=${tab()}`);
       expect(firstMsg(r), bad).toBe('bad');
     }
     expect(w.roomCalls()).toBe(0);
@@ -906,7 +909,7 @@ describe('QA L3: a restart whose creator never comes back (the Room is never wok
   it(`at most ${LOBBY_CHECK_MAX} rooms are checked per Lobby start; a Lobby with no listed row sets no alarm`, async () => {
     const w = await load();
     for (let i = 0; i < LOBBY_CHECK_MAX + 5; i++)
-      await w.lobby.obj.update(String(1000 + i), 6, 'classic', T0, true, 1);
+      await w.lobby.obj.update(String(1000 + i), PX, T0, true, 1);
     await w.restartLobby();
     vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
     await fireLobbyAlarm(w);
@@ -958,21 +961,21 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     const w = await load();
     const hub = await w.hub();
     const code = codeOf(await create(w, true));
-    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 1 }]);
+    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 1 }]);
     const tabs = [tab(), tab(), tab()];
     await w.call(`op=join&code=${code}&tab=${tabs[0]}`, '192.0.2.5');
-    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 2 }]);
+    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 2 }]);
     expect(raw(hub).at(-1)).toBe(
-      `{"v":${v},"t":"lobby","games":[{"code":"${code}","size":6,"set":"classic","players":2}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","size":6,"set":"classic","players":2}]}`,
     );
     await w.call(`op=join&code=${code}&tab=${tabs[1]}`, '192.0.2.6');
-    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
     await w.call(`op=join&code=${code}&tab=${tabs[2]}`, '192.0.2.7');
     expect(rowsOf(hub)).toEqual([]);
     expect(row(w, code)).toMatchObject({ listed: false, players: 4 }); // still counts in the 30
     // seat 3 leaves the waiting room: a seat is free, listed again with 3
     await send(w, code, 3, { t: 'leave' });
-    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
     // Start: gone from the list and from the total
     await send(w, code, 1, { t: 'start' });
     expect(rowsOf(hub)).toEqual([]);
@@ -1003,7 +1006,7 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(rowsOf(hub)).toEqual([]);
     expect(row(w, code)).toMatchObject({ listed: false, players: 3 });
     await w.call(`op=join&code=${code}&tab=${creator}`);
-    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
     await send(w, code, 1, { t: 'leave' });
     for (const p of [p2, p3]) {
       expect(p.webSocket!.got.at(-1)).toEqual({ v, t: 'cancelled' });
@@ -1034,6 +1037,7 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(inner(w, code).state!.phase).toBe('waiting');
     expect(rowsOf(hub).find((g) => g.code === code)).toEqual({
       code,
+      game: 'pexeso',
       size: 6,
       set: 'classic',
       players: 2,
@@ -1054,15 +1058,22 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(w.lobbyCalls.filter((c) => c !== 'fetch')).toEqual([]);
   });
 
-  it('rows stored by protocol 4 (no players) are dropped when the Lobby starts (no crash, not shown)', async () => {
+  it('rows stored by protocol 4 (no players) or 5 (no kind) are dropped when the Lobby starts (no crash, not shown)', async () => {
     const w = await load();
     w.lobby.ctx.storage.data.set('g', [
       { code: '4444', size: 6, set: 'classic', created: T0, listed: true },
       { code: '5555', size: 6, set: 'classic', since: T0, players: 2, listed: true },
+      { code: '6666', kind: PX, since: T0, players: 2, listed: true },
+      { code: '7777', kind: { game: 'trail', level: 12 }, since: T0 + 1, players: 1, listed: true },
+      { code: '8888', kind: { game: 'trail', level: 13 }, since: T0, players: 1, listed: true },
+      { code: '9999', kind: { game: 'trail', size: 6 }, since: T0, players: 1, listed: true },
       null,
     ]);
     await w.restartLobby(true);
     const hub = await w.hub();
-    expect(rowsOf(hub)).toEqual([{ code: '5555', size: 6, set: 'classic', players: 2 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code: '6666', game: 'pexeso', size: 6, set: 'classic', players: 2 },
+      { code: '7777', game: 'trail', level: 12, players: 1 },
+    ]);
   });
 });
