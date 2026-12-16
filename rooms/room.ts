@@ -319,7 +319,9 @@ function freeSeat(state: RoomState, seat: Seat): RoomState {
 /** Seat `seat` is gone for good (leave, or away ROOM_AWAY_MS). */
 function goneForGood(state: RoomState, seat: Seat, now: number): Step {
   const cur = seatOf(state, seat);
-  if (!cur) return same(state);
+  // Review #3: a seat that already left (e.g. a creator who left mid-game and came back to
+  // watch) cannot leave again: no cancel, no change.
+  if (!cur || cur.left) return same(state);
   // The creator gone from a waiting room or after a game: cancelled for everyone.
   if (seat === 1 && (state.phase === 'waiting' || state.phase === 'ended')) {
     return { state: null, changed: true, gone: 'cancelled' };
@@ -333,13 +335,15 @@ function goneForGood(state: RoomState, seat: Seat, now: number): Step {
   }
   let s = patchSeat(state, seat, { left: true, present: false, awaySince: null, ready: false });
   s = closeIfAlone(passIfGone(withEmpty(s, now)));
-  if (cur.left || state.phase === 'closed') return { state: s, changed: true };
+  if (state.phase === 'closed') return { state: s, changed: true };
   return { state: s, changed: true, ev: { k: 'left', seat } };
 }
 
 /** `leave` from `seat` (Back / Leave in the app). */
 export function leave(state: RoomState, seat: Seat, now: number): Step {
-  if (!seatOf(state, seat)) return same(state);
+  const cur = seatOf(state, seat);
+  // A left seat that came back to watch: nothing changes (its socket's close marks it gone).
+  if (!cur || cur.left) return same(state);
   return goneForGood(patchSeat(state, seat, { present: false }), seat, now);
 }
 

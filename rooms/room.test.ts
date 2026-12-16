@@ -513,6 +513,24 @@ describe('room: end and Play again (AC7)', () => {
     expect(l.result).toEqual(s.result);
   });
 
+  it('review #3: a creator who left mid-game and came back to watch cannot cancel the end screen (leave = no change)', () => {
+    let s = started(3);
+    s = must(leave(s, 1, T0)); // the creator leaves mid-game: marked left, the game goes on
+    expect(s.phase).toBe('playing');
+    s = must(connect(s, 1, A)); // the same tab comes back to watch
+    expect(seatsOf(s)[0].presence).toBe('left');
+    s = finishAll(s);
+    expect(s.phase).toBe('ended');
+    // Back on the end screen: no cancel, nothing changes, the others keep their result
+    expect(leave(s, 1, T0 + 10)).toEqual({ state: s, changed: false });
+    // the same for a non-creator who left and came back
+    let t = must(leave(started(3), 2, T0));
+    t = must(connect(t, 2, B));
+    expect(leave(t, 2, T0 + 1)).toEqual({ state: t, changed: false });
+    // a plain disconnect of the left creator keeps the room ended
+    expect(must(disconnect(s, 1, T0 + 20)).phase).toBe('ended');
+  });
+
   it('the creator leaving the waiting room after a game cancels it; the wait there is 10 min again', () => {
     let s = must(playAgain(finishAll(started(2)), 1, T0 + 30 * 60_000));
     expect(leave(s, 1, T0 + 30 * 60_000)).toMatchObject({ state: null, gone: 'cancelled' });
