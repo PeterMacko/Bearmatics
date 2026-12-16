@@ -3,8 +3,10 @@ import { ROOMS_PROTOCOL_VERSION } from '../../../shared/roomsProtocol';
 import { mockSignedOut } from './mockApi';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './timing';
 
-// SCRUM-372/373: Pexeso with a friend against the local rooms server (`npm run rooms:dev`,
+// SCRUM-372/373: Pexeso with friends against the local rooms server (`npm run rooms:dev`,
 // started by playwright.developer.config.ts on :8790; E2E_ROOMS points a private run elsewhere).
+// SCRUM-434 (protocol 5): every game starts in the waiting room; the creator presses Start
+// (`pressStart`); `groupUp` seats 2-4 players in join order.
 
 export const ROOMS = process.env.E2E_ROOMS ?? 'ws://127.0.0.1:8790';
 /** A port nothing listens on: "Playing with a friend does not work right now". */
@@ -58,12 +60,12 @@ type OpenHub = {
 
 /** Home → the "Games for two" card: the game list, its heading focused. */
 export async function openGames(page: Page, { sk = false } = {}) {
-  await page.getByRole('button', { name: sk ? /^Hry pre dvoch/ : /^Games for two/ }).click();
+  await page.getByRole('button', { name: sk ? /^Hry s kamarátmi/ : /^Games with friends/ }).click();
   await expect(page.locator('.duo-games h2')).toBeFocused();
   await page.waitForTimeout(SETTLE_WAIT_MS);
 }
 
-/** Start a game: returns the code read from the tiles' accessible name. */
+/** Create a game (Private): returns the code read from the tiles' accessible name. */
 export async function startGame(page: Page): Promise<string> {
   await page.locator('.duo-start').click();
   const tiles = page.locator('.duo-tiles');
@@ -83,7 +85,57 @@ export async function joinGame(page: Page, code: string, how: 'keys' | 'pictures
   }
 }
 
-/** Two players in one room (A started, B joined); both boards shown. */
+/** SCRUM-434: the taken places in a waiting room (frames with a bear). */
+export const takenPlaces = (page: Page) =>
+  page.locator('.seat-places .seat-place:not([data-empty])');
+
+/**
+ * SCRUM-434: the creator presses Start in the waiting room once `players` places are taken
+ * there (and Start is enabled); then every page in `boards` shows the board.
+ */
+export async function pressStart(creator: Page, players: number, boards: Page[] = [creator]) {
+  await expect(takenPlaces(creator)).toHaveCount(players);
+  const start = creator.locator('.duo-room-start');
+  await expect(start).not.toHaveAttribute('aria-disabled', 'true');
+  await creator.waitForTimeout(SETTLE_WAIT_MS);
+  await start.click();
+  for (const p of boards) await expect(p.locator('.duo-practice')).toBeVisible();
+}
+
+/**
+ * SCRUM-434: `n` players (2-4) in one waiting room: the first creates, the others join one
+ * after another (each waits until the creator sees it, so seats follow the page order).
+ */
+export async function groupUp(
+  browser: Browser,
+  n: number,
+  { size = 6 as 6 | 10 | 15, isPublic = false, pages = [] as Page[] } = {},
+) {
+  const all = [...pages];
+  while (all.length < n) all.push(await duoPage(browser));
+  const [a, ...others] = all;
+  await openHub(a, { size });
+  if (isPublic) await a.locator('.duo-start-public').click();
+  const code = isPublic ? await readCode(a) : await startGame(a);
+  let seated = 1;
+  for (const p of others) {
+    await openHub(p, { size });
+    await joinGame(p, code);
+    seated++;
+    await expect(takenPlaces(a)).toHaveCount(seated);
+    await expect(p.locator('.seat-place[data-mine]')).toHaveAttribute('data-seat', String(seated));
+  }
+  return { pages: all, code };
+}
+
+/** The code on a waiting room's tiles. */
+export async function readCode(page: Page): Promise<string> {
+  const tiles = page.locator('.duo-tiles');
+  await expect(tiles).toHaveAttribute('aria-label', /\d.*\d.*\d.*\d/);
+  return ((await tiles.getAttribute('aria-label')) ?? '').match(/\d/g)!.join('');
+}
+
+/** Two players in one room (A started, B joined, A pressed Start); both boards shown. */
 export async function pairUp(
   browser: Browser,
   { size = 6 as 6 | 10 | 15, how = 'keys' as 'keys' | 'pictures' } = {},
@@ -94,8 +146,7 @@ export async function pairUp(
   const code = await startGame(a);
   await openHub(b, { size });
   await joinGame(b, code, how);
-  await expect(a.locator('.duo-practice')).toBeVisible();
-  await expect(b.locator('.duo-practice')).toBeVisible();
+  await pressStart(a, 2, [a, b]);
   await a.waitForTimeout(SETTLE_WAIT_MS);
   return { a, b, code };
 }
@@ -136,7 +187,7 @@ export async function tap(p: Page, i: number) {
  * Plays the whole board with both pages from memory (both screens see every turned card).
  * `winner`: that page takes every pair it can and the other always misses when it can.
  */
-export async function playToEnd(pages: [Page, Page], { winner }: { winner?: Page } = {}) {
+export async function playToEnd(pages: Page[], { winner }: { winner?: Page } = {}) {
   const known = new Map<number, string>();
   for (let guard = 0; guard < 200; guard++) {
     const p = await onTurn(pages);
@@ -168,18 +219,45 @@ export async function playToEnd(pages: [Page, Page], { winner }: { winner?: Page
         free2[0];
     await p.waitForTimeout(TURN_WAIT_MS);
     await p.locator('.pexeso-card').nth(second).click();
-    // A pair keeps the turn; a miss shows 1.5 s, then the turn passes.
-    await p.waitForTimeout(250);
+    // rv-app 4: wait for the room's snapshot (the second card up), no fixed sleep; a pair shows
+    // as found and keeps the turn, a miss shows 1.5 s, then the turn passes.
+    const pair = (await turnedUp(p, second)) === 'found';
     const after = await names(p);
     if (after.length && after[second]) known.set(second, pictureOf(after[second]));
-    if (known.get(second) !== known.get(first)) await p.waitForTimeout(1600);
+    if (!pair) await p.waitForTimeout(1600);
   }
   throw new Error('game did not end');
 }
 
+/**
+ * rv-app 4: after the second tap, waits (no fixed sleep) until the room's snapshot turned card
+ * `i` up: 'found' (a pair) or 'open' (a miss). The last pair ends the game (the end screen
+ * replaces the board): 'found'.
+ */
+export async function turnedUp(p: Page, i: number): Promise<'found' | 'open'> {
+  let state = 'down';
+  // Every 100 ms (a miss shows only 1.5 s); a loaded machine can take several seconds to answer.
+  // One read of the page (no auto-waiting locator: the last pair replaces the board by the end
+  // screen, and a waiting getAttribute on the gone card would hang the poll).
+  await expect
+    .poll(
+      async () => {
+        state = await p.evaluate((k) => {
+          if (document.querySelector('.summary')) return 'found';
+          const card = document.querySelectorAll('.pexeso-card')[k];
+          return card?.getAttribute('data-state') ?? 'down';
+        }, i);
+        return state;
+      },
+      { timeout: 15_000, intervals: [100] },
+    )
+    .not.toBe('down');
+  return state === 'found' ? 'found' : 'open';
+}
+
 /** A board for a mocked room: one pair found by each player and one card open. */
 export function mockBoard(size: number) {
-  const cards: (null | { p: string; found: boolean; by?: 1 | 2 })[] = Array.from(
+  const cards: (null | { p: string; found: boolean; by?: 1 | 2 | 3 | 4 })[] = Array.from(
     { length: size * 2 },
     () => null,
   );
@@ -189,23 +267,58 @@ export function mockBoard(size: number) {
   return cards;
 }
 
-/** A room snapshot (protocol 3: with the room's card set) for the mocked rooms server. */
-export const mockSnap = (size: number, o: Record<string, unknown> = {}) => ({
-  code: '3061',
-  size,
-  set: 'classic',
-  phase: 'playing',
-  you: 1,
-  board: mockBoard(size),
-  open: [4],
-  closing: false,
-  turn: 1,
-  scores: [1, 1],
-  again: [false, false],
-  result: null,
-  friend: 'here',
-  ...o,
-});
+type Legacy = Record<string, unknown> & {
+  scores?: readonly number[];
+  again?: readonly boolean[];
+  friend?: 'none' | 'here' | 'away' | 'left';
+  result?: null | { winner?: number | null; pairs?: unknown };
+};
+/**
+ * SCRUM-434: a protocol 5 snapshot from the 2-player shorthand the older specs use: `scores`,
+ * `again` and `friend` become seats 1 and 2 (`friend: 'none'` = only my seat), `result.winner`
+ * the result's pairs; `seats` given = used as is.
+ */
+export function v5(o: Legacy): Record<string, unknown> {
+  const { scores = [0, 0], again, friend = 'here', result = null, ...rest } = o;
+  const phase = (rest.phase as string) ?? 'playing';
+  const you = (rest.you as number) ?? 1;
+  const seat = (n: 1 | 2) => ({
+    seat: n,
+    look: null,
+    presence: n === you || friend === 'none' ? 'here' : friend,
+    pairs: phase === 'waiting' ? 0 : (scores[n - 1] ?? 0),
+    ready: again ? !!again[n - 1] : phase !== 'ended',
+  });
+  const seats = rest.seats ?? (friend === 'none' ? [seat(you as 1 | 2)] : [seat(1), seat(2)]);
+  const res =
+    result && 'winner' in result
+      ? {
+          pairs: [
+            { seat: 1, pairs: scores[0] ?? 0 },
+            { seat: 2, pairs: scores[1] ?? 0 },
+          ],
+        }
+      : result;
+  return { ...rest, seats, result: res };
+}
+
+/** A room snapshot (protocol 5: seats; the room's card set) for the mocked rooms server. */
+export const mockSnap = (size: number, o: Legacy = {}) =>
+  v5({
+    code: '3061',
+    size,
+    set: 'classic',
+    phase: 'playing',
+    you: 1,
+    board: mockBoard(size),
+    open: [4],
+    closing: false,
+    turn: 1,
+    scores: [1, 1],
+    result: null,
+    friend: 'here',
+    ...o,
+  });
 
 /**
  * A mocked rooms server (no rooms:dev needed): `create` answers a waiting room, `state()` sends
@@ -240,10 +353,19 @@ export async function mockRooms(page: Page) {
       );
   });
   return {
-    state: (s: object, ev?: object) =>
+    /** A snapshot (v5, or the 2-player shorthand that `v5()` converts). */
+    state: (s: Legacy, ev?: object) =>
       m.sock!.send(
-        JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'state', s, ...(ev ? { ev } : {}), now: 0 }),
+        JSON.stringify({
+          v: ROOMS_PROTOCOL_VERSION,
+          t: 'state',
+          s: v5(s),
+          ...(ev ? { ev } : {}),
+          now: 0,
+        }),
       ),
+    /** Any other message, e.g. `{ t: 'cancelled' }` (SCRUM-434). */
+    send: (msg: object) => m.sock!.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, ...msg })),
     /** The address of the last socket (SCRUM-391: the create carries the set). */
     url: () => m.sock?.url() ?? '',
   };

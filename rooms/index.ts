@@ -1,17 +1,24 @@
 // SCRUM-368: `bearmatics-rooms` Worker. One Durable Object `Room` per 4-digit code
 // (`idFromName`), WebSocket Hibernation (idle rooms cost nothing), heartbeat "hb" -> "hb-ok"
 // answered by Cloudflare without waking the room. The game rules live in `room.ts` (pure).
-// Privacy: storage holds only the board, card set, public flag, turn, scores, phase, times and two
-// random tab ids; no names, accounts or addresses. Nothing is logged (observability off, no
-// console output). SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object
-// (`lobby.ts`); the Room tells it every change of its listing (listed / unlisted / gone).
+// Privacy: storage holds only the board, card set, public flag, turn, phase, times and per seat
+// (up to 4) a random tab id, the bear look (5 part numbers, signed-in players only), presence,
+// pairs and ready; no names, accounts or addresses; everything is deleted with the room. Tab ids
+// never leave the server. Nothing is logged (observability off, no console output).
+// SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object (`lobby.ts`); the Room
+// tells it every change of its listing (listed / unlisted / gone) and (protocol 5) of its
+// number of taken seats.
 import { DurableObject } from 'cloudflare:workers';
 import { isPexesoSet } from '../src/logic/pexeso';
 import {
   CLOSE,
   CREATES_PER_MINUTE,
   PUBLIC_WAITING_PER_CLIENT,
+  ROOM_SEATS,
+  SEATS,
   encode,
+  encodeLook,
+  parseLook,
   parseClientMessage,
   parseConnectQuery,
   parseLobbyQuery,
@@ -48,10 +55,14 @@ import {
   isExpired,
   leave,
   nextDeadline,
+  isRoomState,
   playAgain,
   reconcile,
   roomSet,
+  seatOf,
+  seatsTaken,
   snapshot,
+  start,
   tick,
   type RoomState,
   type Step,
@@ -73,6 +84,7 @@ const CLOSE_FOR: Record<TerminalReason, number> = {
   'slow-down': CLOSE.slowDown,
   version: CLOSE.version,
   bad: CLOSE.bad,
+  cancelled: CLOSE.cancelled,
 };
 
 /** Answer a WebSocket upgrade with one message and a close (a plain HTTP error makes browsers retry forever). */
@@ -85,14 +97,36 @@ export function refuse(reason: TerminalReason): Response {
 }
 
 /**
- * A hash of the client's address (IPv4 in full, IPv6 by its /64), only for the wrong-join and
- * create counters in memory.
+ * A salted hash of the client's address (IPv4 in full, IPv6 by its /64), only for the wrong-join
+ * and create counters in memory and (SCRUM-437 review #1/#2) the creator's socket attachment,
+ * so the creator's Play again can be counted after a Guard restart. The salt is a random secret
+ * the Guard keeps in its storage (not about any player), so the hash cannot be reversed by
+ * hashing every IPv4 address, and stays the same across restarts.
  */
-async function clientKey(req: Request): Promise<string> {
+async function clientKey(req: Request, salt: string): Promise<string> {
   const ip = limiterAddress(req.headers.get('CF-Connecting-IP') ?? 'unknown');
-  const data = new TextEncoder().encode(`bearmatics-rooms:${ip}`);
+  const data = new TextEncoder().encode(`bearmatics-rooms:${salt}:${ip}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A client key as made by `clientKey` (anything else from a request is ignored). */
+const CLIENT_KEY_RE = /^[0-9a-f]{32}$/;
+
+/** The Guard's salt, fetched once per Worker instance (per Guard namespace; a failure retries). */
+const salts = new WeakMap<object, Promise<string>>();
+function saltOf(env: Env): Promise<string> {
+  let p = salts.get(env.GUARD);
+  if (!p) {
+    p = guardOf(env)
+      .salt()
+      .catch((e: unknown) => {
+        salts.delete(env.GUARD);
+        throw e;
+      });
+    salts.set(env.GUARD, p);
+  }
+  return p;
 }
 
 const internalUrl = (q: Record<string, string>) =>
@@ -159,8 +193,10 @@ export default {
     }
     const p = parseConnectQuery(url.searchParams);
     if (p === 'version' || p === 'bad') return refuse(p);
-    const key = await clientKey(req);
     const guard = guardOf(env);
+    const key = await clientKey(req, await saltOf(env));
+    // The creator's socket keeps the key (review #1/#2), never on the local no-limits server.
+    const client: Record<string, string> = free ? {} : { client: key };
     if (p.op === 'create') {
       // One atomic Guard call: a waiting-room place (and a public one), a create of this minute.
       if (!free && !(await guard.create(key, p.public))) return refuse('slow-down');
@@ -185,6 +221,8 @@ export default {
                 set: p.set,
                 public: p.public ? '1' : '0',
                 tab: p.tab,
+                ...(p.look ? { look: encodeLook(p.look) } : {}),
+                ...client,
               }),
               req,
             ),
@@ -219,7 +257,16 @@ export default {
     try {
       const stub = env.ROOM.get(env.ROOM.idFromName(p.code));
       const res = await stub.fetch(
-        new Request(internalUrl({ op: 'join', code: p.code, tab: p.tab }), req),
+        new Request(
+          internalUrl({
+            op: 'join',
+            code: p.code,
+            tab: p.tab,
+            ...(p.look ? { look: encodeLook(p.look) } : {}),
+            ...client,
+          }),
+          req,
+        ),
       );
       outcome = res.headers.get('x-room-result');
       return toBrowser(res);
@@ -239,10 +286,11 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /**
- * Wrong-join, create and waiting-room counters shared by every Worker instance; memory only, nothing in
- * storage (a restart or redeploy of the Guard forgets them, accepted). Each method checks and
- * counts in one call: a Durable Object runs one call at a time, so parallel requests cannot all
- * pass a check before any of them is counted.
+ * Wrong-join, create and waiting-room counters shared by every Worker instance; memory only (a
+ * restart or redeploy of the Guard forgets them, accepted). The only thing in storage is the
+ * random salt of client keys (`salt`). Each method checks and counts in one call: a Durable
+ * Object runs one call at a time, so parallel requests cannot all pass a check before any of
+ * them is counted.
  */
 export class Guard extends DurableObject<Env> {
   private readonly joins = new SlidingLimiter(WRONG_JOINS_PER_MINUTE);
@@ -294,27 +342,112 @@ export class Guard extends DurableObject<Env> {
     this.creates.refund(key);
   }
 
-  /** The room `code` stopped waiting (a friend joined, or it was deleted): its places are free. */
+  /**
+   * The room `code` was deleted (expired, cancelled, gone): its places (waiting or paused) are
+   * free.
+   */
   roomDone(code: string): void {
     this.waiting.release(code);
     this.publicWaiting.release(code);
   }
+
+  /**
+   * SCRUM-437 review #1/#2: the room `code` started. Its places count nothing now but stay
+   * (paused, memory only, 10 min from now) so the creator's Play again can take them again.
+   */
+  roomStarted(code: string): void {
+    const now = Date.now();
+    this.waiting.pause(code, now);
+    this.publicWaiting.pause(code, now);
+  }
+
+  /**
+   * SCRUM-437 review #1/#2: the creator's Play again reopens the waiting room `code`: take its
+   * creator client's places again, exactly like a create (WAITING_ROOMS_PER_CLIENT, and for a
+   * public room PUBLIC_WAITING_PER_CLIENT; no create-per-minute count), each for a fresh 10
+   * min. The client is the one that created the room (paused place), or `key` (the creator's
+   * socket) when this Guard does not know the room (restarted since). One atomic call; false =
+   * refused, nothing taken (the room stays ended).
+   */
+  rewait(code: string, key: string | null, isPublic: boolean): boolean {
+    const now = Date.now();
+    if (!this.waiting.rewait(code, key, now)) return false;
+    if (isPublic && !this.publicWaiting.rewait(code, key, now)) {
+      this.waiting.pause(code, now); // back as it was: paused
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * SCRUM-437 review #1: the reopened public room `code` is not listed (the 30 public games are
+   * full): it waits as a private one, so its public place is free.
+   */
+  offList(code: string): void {
+    this.publicWaiting.release(code);
+  }
+
+  /**
+   * The random salt of client keys (see `clientKey` in the Worker): made once, kept in storage
+   * for good (a random secret, not about any player); the only thing the Guard stores.
+   */
+  salt(): Promise<string> {
+    this.saltHex ??= this.loadSalt().catch((e: unknown) => {
+      this.saltHex = null;
+      throw e;
+    });
+    return this.saltHex;
+  }
+
+  private saltHex: Promise<string> | null = null;
+
+  private async loadSalt(): Promise<string> {
+    let hex = await this.ctx.storage.get<string>(GUARD_SALT_KEY);
+    if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      await this.ctx.storage.put(GUARD_SALT_KEY, hex);
+    }
+    return hex;
+  }
 }
 
-type Attachment = { seat: Seat };
+/** Guard storage key of the client-key salt. */
+const GUARD_SALT_KEY = 'salt';
+
+/**
+ * Kept with each socket (Cloudflare keeps it while the socket is open, never in our storage):
+ * the seat and, for seat 1 only, the creator's salted client key (review #1/#2: the creator's
+ * Play again is counted for that client even after a Guard restart).
+ */
+type Attachment = { seat: Seat; key?: string };
 const OPEN = 1;
 
-/** How the Lobby should show a room: listed, waiting but unlisted (creator away), or not at all. */
+/**
+ * How the Lobby should show a room: listed, waiting but unlisted (creator away, or all 4 seats
+ * taken), or not at all (private, started, ended, deleted, or reopened off the list because
+ * the 30 public games were full).
+ */
 export type Listing = 'listed' | 'unlisted' | 'none';
-const listingOf = (s: RoomState | null): Listing =>
-  !s || s.public !== true || s.phase !== 'waiting' ? 'none' : s.present[0] ? 'listed' : 'unlisted';
+const listingOf = (s: RoomState | null): Listing => {
+  if (!s || s.public !== true || s.offList === true || s.phase !== 'waiting') return 'none';
+  return seatOf(s, 1)?.present && seatsTaken(s) < ROOM_SEATS ? 'listed' : 'unlisted';
+};
+/** What the Lobby was told: the listing and, for a waiting public room, its taken seats. */
+const lobbyKey = (s: RoomState | null): string => {
+  const l = listingOf(s);
+  return l === 'none' ? l : `${l}:${seatsTaken(s!)}`;
+};
 
 export class Room extends DurableObject<Env> {
   private state: RoomState | null = null;
   /** Message limit per open socket (memory only; a hibernated room starts fresh, accepted). */
   private readonly rates = new WeakMap<WebSocket, MessageRate>();
-  /** SCRUM-429: what the Lobby was last told about this room (memory; from storage on start). */
-  private listing: Listing | 'unknown' = 'none';
+  /**
+   * SCRUM-429: what the Lobby was last told about this room (memory; from storage on start):
+   * `lobbyKey` (listing + taken seats), or `unknown` after a failed call.
+   */
+  private listing: string = 'none';
   private listedCode: string | null = null;
   /** One stub for every Lobby call: calls through one stub arrive in the order they were made. */
   private lobbyStub: ReturnType<typeof lobbyOf> | null = null;
@@ -327,16 +460,47 @@ export class Room extends DurableObject<Env> {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('hb', 'hb-ok'));
     void ctx.blockConcurrencyWhile(async () => {
-      this.state = (await ctx.storage.get<RoomState>('s')) ?? null;
-      this.listing = listingOf(this.state);
+      const stored = await ctx.storage.get<unknown>('s');
+      if (stored !== undefined && !isRoomState(stored)) {
+        await this.dropOldRoom(stored);
+        return;
+      }
+      this.state = stored ?? null;
+      this.listing = lobbyKey(this.state);
       this.listedCode = this.state?.code ?? null;
       // Review #4: restarted (deploy, eviction) while listed, but the creator's socket is gone:
       // give the creator a short grace to reconnect, then the alarm's reconcile unlists it.
-      if (this.listing === 'listed' && this.sockets(1).length === 0) {
+      if (listingOf(this.state) === 'listed' && this.sockets(1).length === 0) {
         this.graceAt = Date.now() + ROOM_RESTART_GRACE_MS;
         await this.syncAlarm();
       }
     });
+  }
+
+  /**
+   * SCRUM-437: a room stored by protocol 4 (2-seat tuples) found after the v5 deploy is deleted
+   * cleanly: its (v4) sockets get `version` + close 4003 (the old app shows "doesn't work right
+   * now"), storage and alarm are wiped, its Lobby row and Guard place are dropped. No crash.
+   */
+  private async dropOldRoom(stored: unknown): Promise<void> {
+    for (const ws of this.sockets()) {
+      try {
+        ws.send(encode({ t: 'version' }));
+        ws.close(CLOSE.version, 'version');
+      } catch {
+        // already closing
+      }
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    const code = (stored as { code?: unknown } | null)?.code;
+    if (typeof code !== 'string') return;
+    try {
+      await lobbyOf(this.env).remove(code);
+    } catch {
+      // The Lobby purges a lost row after the wait anyway.
+    }
+    await this.doneWaiting(code);
   }
 
   /** The room's next alarm: its own deadline, or an earlier Lobby retry / restart grace. */
@@ -363,18 +527,26 @@ export class Room extends DurableObject<Env> {
   private async syncLobby(): Promise<void> {
     const s = this.state;
     const want = listingOf(s);
-    if (want === this.listing) return;
+    const key = lobbyKey(s);
+    if (key === this.listing) return;
     const code = s?.code ?? this.listedCode;
-    this.listing = want;
+    this.listing = key;
     if (code === null) return;
     this.listedCode = code;
     this.lobbyStub ??= lobbyOf(this.env);
     try {
       if (s && want !== 'none') {
-        await this.lobbyStub.update(code, s.size, roomSet(s), s.created, want === 'listed');
+        await this.lobbyStub.update(
+          code,
+          s.size,
+          roomSet(s),
+          s.waitSince,
+          want === 'listed',
+          seatsTaken(s),
+        );
       } else await this.lobbyStub.remove(code);
       // (a parallel call through the same stub may have failed meanwhile: keep its retry)
-      if ((this.listing as Listing | 'unknown') !== 'unknown') this.lobbyRetryAt = null;
+      if (this.listing !== 'unknown') this.lobbyRetryAt = null;
     } catch {
       this.lobbyStub = null;
       this.listing = 'unknown';
@@ -410,13 +582,17 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Delete the room: tell connected players, close their sockets, wipe storage and alarm. */
-  private async wipe(tell: boolean): Promise<void> {
-    const waiting = this.state?.phase === 'waiting' ? this.state.code : null;
+  /**
+   * Delete the room: tell connected players why (`expired`, or `cancelled` when the creator left
+   * the waiting room / the ended game, or the end screen after the creator left is over), close
+   * their sockets, wipe storage and alarm; its Guard places (waiting or paused) are freed.
+   */
+  private async wipe(tell: boolean, why: 'expired' | 'cancelled' = 'expired'): Promise<void> {
+    const code = this.state?.code ?? null;
     for (const ws of this.sockets()) {
       try {
-        if (tell) ws.send(encode({ t: 'expired' }));
-        ws.close(CLOSE.closed, 'room closed');
+        if (tell) ws.send(encode({ t: why }));
+        ws.close(why === 'cancelled' ? CLOSE.cancelled : CLOSE.closed, `room ${why}`);
       } catch {
         // already closing
       }
@@ -426,30 +602,50 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     await this.syncLobby();
-    if (waiting !== null) await this.doneWaiting(waiting);
+    if (code !== null) await this.doneWaiting(code);
   }
 
   private async apply(step: Step, tell = true, force = false): Promise<void> {
-    if (step.state === null) return this.wipe(tell);
-    // Nothing changed (illegal flip, repeated again, ...): no storage write, no alarm reset.
-    // `force` (the alarm): a fired alarm is gone, so always set the next one.
-    if (!force && step.state === this.state && !step.changed && step.notes.length === 0) return;
-    const joined = this.state?.phase === 'waiting' && step.state.phase !== 'waiting';
+    if (step.state === null) return this.wipe(tell, step.gone);
+    // Nothing changed (illegal flip, repeated again, start from seat 2, ...): no storage write,
+    // no alarm reset. `force` (the alarm): a fired alarm is gone, so always set the next one.
+    if (!force && step.state === this.state && !step.changed) return;
+    const started = this.state?.phase === 'waiting' && step.state.phase !== 'waiting';
     this.state = step.state;
     await this.ctx.storage.put('s', step.state);
     // The room's deadline, or an earlier Lobby retry / restart grace (no write when unchanged).
     await this.syncAlarm();
-    for (const note of step.notes) this.send(note.to, encode({ t: note.t }));
     if (step.changed) {
       const now = Date.now();
-      for (const seat of [1, 2] as const) {
+      for (const seat of SEATS) {
+        if (!seatOf(step.state, seat)) {
+          // A seat freed while a socket of it is still open (not ready at Start, a left seat
+          // that came back to watch, freed at Play again): the new game goes on without it.
+          for (const ws of this.sockets(seat)) {
+            try {
+              ws.send(encode({ t: 'full' }));
+              ws.close(CLOSE.full, 'full');
+            } catch {
+              // already closing
+            }
+          }
+          continue;
+        }
         const s = snapshot(step.state, seat);
         this.send(seat, encode({ t: 'state', s, ...(step.ev ? { ev: step.ev } : {}), now }));
       }
     }
-    // After the snapshots (a joined friend sees the board without waiting for the Lobby/Guard).
+    // After the snapshots (a joined player sees the room without waiting for the Lobby/Guard).
     await this.syncLobby();
-    if (joined) await this.doneWaiting(step.state.code);
+    // Start: the creator's waiting places in the Guard count nothing now; they stay paused so
+    // the creator's Play again can take them again (review #1/#2).
+    if (started) {
+      try {
+        await guardOf(this.env).roomStarted(step.state.code);
+      } catch {
+        // The places free themselves after 10 min anyway.
+      }
+    }
   }
 
   private send(seat: Seat, text: string): void {
@@ -467,6 +663,8 @@ export class Room extends DurableObject<Env> {
     const op = q.get('op');
     const code = q.get('code') ?? '';
     const tab = q.get('tab') ?? '';
+    // The Worker checked the look (parseConnectQuery); anything else here = guest.
+    const look = parseLook(q.get('look') ?? '');
     const now = Date.now();
     if (op === 'create') {
       if (this.state && !isExpired(this.state, now)) return new Response(null, { status: 409 });
@@ -475,7 +673,15 @@ export class Room extends DurableObject<Env> {
       // The Worker checked the set (parseConnectQuery); an unknown one here deals Classic.
       const set = q.get('set');
       const isPublic = q.get('public') === '1';
-      this.state = createRoom(code, size, isPexesoSet(set) ? set : 'classic', tab, now, isPublic);
+      this.state = createRoom(
+        code,
+        size,
+        isPexesoSet(set) ? set : 'classic',
+        tab,
+        now,
+        isPublic,
+        look,
+      );
     }
     const a = admit(this.state, tab, now);
     if (a.kind !== 'seat') {
@@ -492,8 +698,13 @@ export class Room extends DurableObject<Env> {
     for (const old of this.sockets(a.seat)) old.close(CLOSE.replaced, 'replaced');
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [`s${a.seat}`]);
-    pair[1].serializeAttachment({ seat: a.seat } satisfies Attachment);
-    await this.apply(connect(state, a.seat, tab, now, cryptoRandom));
+    // Seat 1 keeps the creator's client key from the Worker (internal query, never a browser's).
+    const key = q.get('client') ?? '';
+    pair[1].serializeAttachment({
+      seat: a.seat,
+      ...(a.seat === 1 && CLIENT_KEY_RE.test(key) ? { key } : {}),
+    } satisfies Attachment);
+    await this.apply(connect(state, a.seat, tab, look));
     return new Response(null, {
       status: 101,
       webSocket: pair[0],
@@ -502,6 +713,107 @@ export class Room extends DurableObject<Env> {
         ...(this.listing === 'unknown' ? { [ROOM_LOBBY_HEADER]: 'unknown' } : {}),
       },
     });
+  }
+
+  /** The creator's reopen (Guard + Lobby calls) is in flight: a repeated Play again waits for it. */
+  private reopening = false;
+
+  /**
+   * Play again from `seat`. Only the creator's Play again that opens the next waiting room takes
+   * places (review #1/#2), like a create: the Guard re-takes the creator client's waiting place
+   * (and public place) atomically; refused = the room stays ended and only the creator's socket
+   * gets `again-slow-down` (not terminal: the socket stays open, nobody else is told). A public
+   * room then asks the Lobby for a row in the 30 (`relist`, atomic); full = the room waits off
+   * the list (like a private one; its public place is given back), the code still works.
+   */
+  private async again(ws: WebSocket, seat: Seat, state: RoomState, now: number): Promise<void> {
+    const step = playAgain(state, seat, now);
+    if (state.phase !== 'ended' || step.state?.phase !== 'waiting') return this.apply(step);
+    if (this.reopening) return; // the same Play again twice: the first one decides
+    this.reopening = true;
+    try {
+      await this.reopen(ws, state, now);
+    } finally {
+      this.reopening = false;
+    }
+  }
+
+  private async reopen(ws: WebSocket, state: RoomState, now: number): Promise<void> {
+    const code = state.code;
+    const guard = guardOf(this.env);
+    const key = (ws.deserializeAttachment() as Attachment).key ?? null;
+    let ok = false;
+    try {
+      ok = await guard.rewait(code, key, state.public);
+    } catch {
+      // The Guard cannot be asked: refused (the creator may press again).
+    }
+    if (!ok) {
+      try {
+        ws.send(encode({ t: 'again-slow-down' }));
+      } catch {
+        // closing
+      }
+      return;
+    }
+    let offList = false;
+    let told: string | null = null;
+    const first = playAgain(state, 1, now).state!;
+    if (state.public) {
+      try {
+        const listing = listingOf(first);
+        if (
+          listing !== 'none' &&
+          (await lobbyOf(this.env).relist(
+            code,
+            first.size,
+            roomSet(first),
+            first.waitSince,
+            listing === 'listed',
+            seatsTaken(first),
+          ))
+        ) {
+          told = lobbyKey(first);
+        } else offList = true;
+      } catch {
+        // Not known whether the row was added: off the list, and the row is removed below.
+        offList = true;
+        told = 'unknown';
+      }
+      if (offList) {
+        try {
+          await guard.offList(code);
+        } catch {
+          // The public place frees itself after 10 min anyway.
+        }
+      }
+    }
+    // The room may have changed while the Guard/Lobby answered (deleted, the creator left).
+    const cur = this.state;
+    const next = cur && cur.phase === 'ended' ? playAgain(cur, 1, now) : null;
+    if (!next?.state || next.state.phase !== 'waiting') {
+      if (told !== null) {
+        this.listing = told;
+        this.listedCode = code;
+      }
+      if (!cur) {
+        await this.syncLobby();
+        await this.doneWaiting(code);
+      } else {
+        try {
+          await guard.roomStarted(code); // back to paused (the room is not waiting)
+        } catch {
+          // frees itself after 10 min
+        }
+        await this.syncLobby();
+      }
+      return;
+    }
+    if (told !== null) {
+      this.listing = told;
+      this.listedCode = code;
+    }
+    await this.apply({ ...next, state: { ...next.state, offList } });
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -538,14 +850,16 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (m.t === 'flip') await this.apply(flip(state, seat, m.i, now));
-    else if (m.t === 'again') await this.apply(playAgain(state, seat, cryptoRandom));
+    else if (m.t === 'start') await this.apply(start(state, seat, cryptoRandom));
+    else if (m.t === 'again') await this.again(ws, seat, state, now);
     else if (m.t === 'leave') {
       try {
         ws.close(CLOSE.left, 'left');
       } catch {
         // already closing
       }
-      await this.apply(leave(state, seat, now), false);
+      // The leaver's socket is closed (`left`); a cancel tells everyone else.
+      await this.apply(leave(state, seat, now));
     }
   }
 
@@ -579,7 +893,7 @@ export class Room extends DurableObject<Env> {
     if (next !== state) {
       // The restart grace (if this start set one) is done by this check.
       this.graceAt = null;
-      await this.apply({ state: next, changed: true, notes: [] });
+      await this.apply({ state: next, changed: true });
     } else if (this.listing === 'unknown') await this.syncLobby();
     return listingOf(this.state);
   }

@@ -73,20 +73,23 @@ export class SlidingLimiter {
   }
 }
 
-type WaitingEntry = { code: string | null; until: number };
+type WaitingEntry = { code: string | null; until: number; paused?: true };
 
 /**
  * Waiting rooms per client (SCRUM-371 re-review #1), memory only: at most `limit` at a time.
  * `reserve` checks and takes a place in one call (a create in flight already holds one, so
  * parallel creates cannot get past it); `bind` gives it the room's code once the room exists,
- * `cancel` frees it when no room was made, `release` frees it when the room was joined or
- * deleted. A place frees itself `ttlMs` (the 10-minute waiting time) after it was taken, so a
- * lost `release` or a Guard restart never blocks a client for longer. Keys are hashes made by
- * the Worker; at most `maxKeys` clients are kept (the least recently used go first).
+ * `cancel` frees it when no room was made, `release` frees it when the room was deleted. A place
+ * frees itself `ttlMs` (the 10-minute waiting time) after it was taken, so a lost `release` or a
+ * Guard restart never blocks a client for longer. Keys are hashes made by the Worker; at most
+ * `maxKeys` clients are kept (the least recently used go first).
+ * SCRUM-437 review #1/#2: at Start the place is `pause`d, not dropped: it counts nothing but
+ * remembers `code -> client` (same TTL, from the Start) so the creator's Play again can take
+ * it again with `rewait` (checking the limit like a create).
  */
 export class WaitingRooms {
   private readonly byKey = new Map<string, WaitingEntry[]>();
-  /** code -> client key of the room that waits with this code. */
+  /** code -> client key of the room that waits (or is paused) with this code. */
   private readonly owner = new Map<string, string>();
 
   constructor(
@@ -104,17 +107,25 @@ export class WaitingRooms {
     return list;
   }
 
-  /** Take a place for a create; false = this client already has `limit` waiting rooms. */
-  reserve(key: string, now: number): boolean {
-    const list = this.live(key, now);
-    if (list.length >= this.limit) return false;
-    this.byKey.delete(key); // re-insert: the Map order is then least recently used first
-    this.byKey.set(key, [...list, { code: null, until: now + this.ttlMs }]);
+  /** Places that count (waiting or a create in flight; paused ones do not). */
+  private counted = (list: readonly WaitingEntry[]) => list.filter((e) => !e.paused).length;
+
+  /** Put `list` as the newest client (Map order = least recently used first) and cap the map. */
+  private put(key: string, list: WaitingEntry[]): void {
+    this.byKey.delete(key);
+    this.byKey.set(key, list);
     for (const k of this.byKey.keys()) {
       if (this.byKey.size <= this.maxKeys) break;
       for (const e of this.byKey.get(k) ?? []) if (e.code !== null) this.owner.delete(e.code);
       this.byKey.delete(k);
     }
+  }
+
+  /** Take a place for a create; false = this client already has `limit` waiting rooms. */
+  reserve(key: string, now: number): boolean {
+    const list = this.live(key, now);
+    if (this.counted(list) >= this.limit) return false;
+    this.put(key, [...list, { code: null, until: now + this.ttlMs }]);
     return true;
   }
 
@@ -147,6 +158,39 @@ export class WaitingRooms {
     const rest = list.filter((e) => e.code !== code);
     if (rest.length) this.byKey.set(key, rest);
     else this.byKey.delete(key);
+  }
+
+  /**
+   * The room with `code` started (no longer waiting): its place counts nothing now but is kept
+   * (paused, `ttlMs` from now) so `rewait` knows whose room it is. Unknown code: nothing.
+   */
+  pause(code: string, now: number): void {
+    const key = this.owner.get(code);
+    const entry = key === undefined ? undefined : this.byKey.get(key)?.find((e) => e.code === code);
+    if (!entry) return;
+    entry.paused = true;
+    entry.until = now + this.ttlMs;
+  }
+
+  /**
+   * The creator's Play again: the room `code` waits again. Takes the place of the client that
+   * owns the paused room (or `key` when it is unknown here, e.g. after a Guard restart) for a
+   * fresh `ttlMs`, checking the limit like a create; false = that client already has `limit`
+   * waiting rooms (nothing taken). Already waiting = true (nothing more taken). No key at all =
+   * true, nothing taken (nothing to count by: only the local no-limits server).
+   */
+  rewait(code: string, key: string | null, now: number): boolean {
+    const old = this.owner.get(code);
+    if (old !== undefined) this.live(old, now); // an expired paused place is forgotten here
+    const k = this.owner.get(code) ?? key;
+    if (k === null) return true;
+    const list = this.live(k, now);
+    const mine = list.find((e) => e.code === code);
+    if (mine && !mine.paused) return true;
+    if (this.counted(list) >= this.limit) return false;
+    this.put(k, [...list.filter((e) => e !== mine), { code, until: now + this.ttlMs }]);
+    this.owner.set(code, k);
+    return true;
   }
 
   get size(): number {

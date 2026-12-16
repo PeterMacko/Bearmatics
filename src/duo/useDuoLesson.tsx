@@ -1,12 +1,13 @@
-// SCRUM-373: the 2-player game as a lesson for the shell (board, end screen, points run).
+// SCRUM-373: the game with friends as a lesson for the shell (board, end screen, points run).
 import { useEffect, useRef } from 'react';
-import { fill, type Copy } from '../i18n';
+import type { Copy } from '../i18n';
 import type { LessonKind } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
+import DuoEndLines, { againGone, endNote } from './DuoEnd';
 import DuoGameView from './DuoGameView';
 import type { DuoState } from './useDuoState';
 
-/** The end screen's line under the counts (waiting for the friend's Play again / friend left). */
+/** The end screen's line under the ranking (why Play again is gone; the others wait). */
 const AGAIN_NOTE = 'duo-again-note';
 
 export function useDuoLesson(
@@ -22,12 +23,12 @@ export function useDuoLesson(
     play: (cue: 'flip' | 'correct') => void;
   },
 ) {
-  const { room, news, boardRun, running, friendGone } = state;
+  const { room, news, boardRun, running, gone, endRoom, againBusy } = state;
   const { presentation, freshRun, beginDuo } = lessonRun;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Every new board on this device (first deal, Play again, a reload mid-game) is a new run:
-  // fresh sounds, the clock and (signed in) the points record of a 2-player game.
+  // fresh sounds, the clock and (signed in) the points record of a game with friends.
   const pairs = room?.size;
   useEffect(() => {
     if (!boardRun || !pairs) return;
@@ -41,9 +42,9 @@ export function useDuoLesson(
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
   }, [presentation, boardRun]);
-  // A card turned face up (this player's or the friend's): the soft flip (follows Mute). A found
-  // pair also rings the correct chime, as in single-player Pexeso, on both devices (SCRUM-368
-  // review); the last pair ('end') gets the completion fanfare instead, as single-player's.
+  // A card turned face up (anyone's): the soft flip (follows Mute). A found pair also rings the
+  // correct chime, as in single-player Pexeso, on every device (SCRUM-368 review); the last
+  // pair ('end') gets the completion fanfare instead, as single-player's.
   useEffect(() => {
     const k = news?.ev.k;
     if (k === 'flip' || k === 'pair' || k === 'miss' || k === 'end') play('flip');
@@ -52,44 +53,40 @@ export function useDuoLesson(
   }, [news?.seq]);
 
   const d = t.duo;
+  const ended = !!room && room.phase !== 'playing';
+  // SCRUM-439: the creator left (or cancelled the room): no new game here, Back to menu instead.
+  // rv-app 1: the same when this seat was freed and the others started a new game.
+  const noAgain = ended && againGone(room, gone);
+  const note = ended && endNote(t, room, gone, againBusy) !== '';
   const kind: LessonKind | null =
     room && running
       ? {
           ...running,
-          // Leaving a running game ends it for the friend too: Back always asks first.
+          // Leaving a running game ends it for the others too: Back always asks first.
           hasWork: room.phase === 'playing',
           trail: d.eyebrow,
-          bear:
-            room.closing || room.friend === 'away'
-              ? { mood: 'thinking', reacting: room.closing }
-              : undefined,
+          bear: room.closing ? { mood: 'thinking', reacting: true } : undefined,
+          // SCRUM-439: the headline, the ranking with the bears and the line under it.
+          // rv-app 3: the ranking from the game as first seen (frozen), the note from the room now.
           summaryLines: (
-            <>
-              <p className="completed-total duo-end-scores">
-                {fill(d.endScores, {
-                  you: room.scores[room.you - 1],
-                  friend: room.scores[2 - room.you],
-                })}
-              </p>
-              <p className="first-try duo-end-praise">
-                {room.result?.winner === null ? d.endDraw : d.endPraise}
-              </p>
-              {/* The friend left the end screen: Play again is unavailable, this line says why. */}
-              <p id={AGAIN_NOTE} className="duo-again-wait" role="status" aria-live="polite">
-                {friendGone
-                  ? d.leftTitle
-                  : room.again[room.you - 1] && !room.again[2 - room.you]
-                    ? d.againWaiting
-                    : ''}
-              </p>
-            </>
+            <DuoEndLines
+              t={t}
+              room={room}
+              shown={endRoom ?? room}
+              gone={gone}
+              busy={againBusy}
+              noteId={AGAIN_NOTE}
+            />
           ),
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
-          againPending: room.again[room.you - 1] || friendGone,
-          againNote: friendGone ? AGAIN_NOTE : undefined,
+          // The room went away (everyone else left; or cancelled under the creator himself, which
+          // the server never does): Play again is unavailable (the note says why).
+          againPending: !!gone && !noAgain,
+          againHidden: noAgain,
+          againNote: note ? AGAIN_NOTE : undefined,
           onAgain: state.playAgain,
           // Back (app bar, end screen) goes to the game list (useDuoState.end → games).
-          backLabel: d.gamesChoose,
+          backLabel: noAgain ? d.backToMenu : d.gamesChoose,
           practice: () => (
             <DuoGameView
               key={presentation}

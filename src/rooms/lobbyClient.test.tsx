@@ -68,8 +68,8 @@ class FakeSocket implements SocketLike {
   }
 }
 
-const G1: LobbyGame = { code: '3701', size: 10, set: 'classic' };
-const G2: LobbyGame = { code: '0042', size: 6, set: 'pokemon' };
+const G1: LobbyGame = { code: '3701', size: 10, set: 'classic', players: 1 };
+const G2: LobbyGame = { code: '0042', size: 6, set: 'pokemon', players: 3 };
 
 function setup(baseUrl = 'wss://rooms.test/', startHidden = false) {
   const sockets: FakeSocket[] = [];
@@ -139,20 +139,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('lobby messages (protocol 4)', () => {
-  it('lobby address query is exactly v=4', () => {
+describe('lobby messages (protocol 5)', () => {
+  it('lobby address query is exactly v=5', () => {
     expect(lobbyQuery()).toBe(`v=${v}`);
     expect(parseLobbyQuery(new URLSearchParams(lobbyQuery()))).toBe('ok');
     expect(parseLobbyQuery(new URLSearchParams('v=3'))).toBe('version');
+    expect(parseLobbyQuery(new URLSearchParams('v=4'))).toBe('version');
     expect(parseLobbyQuery(new URLSearchParams(''))).toBe('version');
     expect(parseLobbyQuery(new URLSearchParams(`v=${v}&x=1`))).toBe('bad');
     expect(parseLobbyQuery(new URLSearchParams(`v=${v}&v=${v}`))).toBe('bad');
   });
 
-  it('encodes exactly code, size and set in order', () => {
-    const extra = { ...G1, created: 5, ip: 'x' } as LobbyGame;
+  it('encodes exactly code, size, set and players in order', () => {
+    const extra = { ...G1, created: 5, ip: 'x', tab: 'abcdefghijkl' } as LobbyGame;
     expect(encodeLobby([extra, G2])).toBe(
-      `{"v":${v},"t":"lobby","games":[{"code":"3701","size":10,"set":"classic"},{"code":"0042","size":6,"set":"pokemon"}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"3701","size":10,"set":"classic","players":1},{"code":"0042","size":6,"set":"pokemon","players":3}]}`,
     );
     expect(encodeLobby([])).toBe(`{"v":${v},"t":"lobby","games":[]}`);
   });
@@ -164,6 +165,7 @@ describe('lobby messages (protocol 4)', () => {
         code: String(i).padStart(4, '0'),
         size: 6,
         set: 'classic',
+        players: 2,
       }));
     expect(
       parseLobbyMessage(JSON.stringify({ v, t: 'lobby', games: games(LOBBY_MAX_SHOWN) })),
@@ -176,6 +178,12 @@ describe('lobby messages (protocol 4)', () => {
       { v, t: 'state', games: [] },
       { v, t: 'lobby', games: [{ ...G1, ts: 1 }] },
       { v, t: 'lobby', games: [{ code: '3701', size: 10 }] },
+      { v, t: 'lobby', games: [{ code: '3701', size: 10, set: 'classic' }] },
+      { v, t: 'lobby', games: [{ ...G1, players: 0 }] },
+      { v, t: 'lobby', games: [{ ...G1, players: 4 }] },
+      { v, t: 'lobby', games: [{ ...G1, players: 1.5 }] },
+      { v, t: 'lobby', games: [{ ...G1, players: '2' }] },
+      { v, t: 'lobby', games: [{ ...G1, players: null }] },
       { v, t: 'lobby', games: [{ ...G1, code: '123' }] },
       { v, t: 'lobby', games: [{ ...G1, code: 3701 }] },
       { v, t: 'lobby', games: [{ ...G1, size: 8 }] },
@@ -194,6 +202,8 @@ describe('lobby messages (protocol 4)', () => {
     expect(parseLobbyMessage(42)).toBeNull();
     expect(parseLobbyMessage(JSON.stringify({ v, t: 'version' }))).toBe('version');
     expect(parseLobbyMessage(JSON.stringify({ v: 3, t: 'lobby', games: [] }))).toBe('version');
+    // a v4 server (rows without players) is another version
+    expect(parseLobbyMessage(JSON.stringify({ v: 4, t: 'lobby', games: [] }))).toBe('version');
   });
 });
 

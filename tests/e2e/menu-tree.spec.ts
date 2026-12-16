@@ -150,7 +150,7 @@ test.describe('AC1-AC2: Home, subjects, topics, levels', () => {
       await expect(page.locator('.bear-picks-button')).toBeVisible();
       expect(await cardNames(page)).toEqual([
         ...SUBJECTS[lang],
-        lang === 'en' ? 'Games for two' : 'Hry pre dvoch',
+        lang === 'en' ? 'Games with friends' : 'Hry s kamarátmi',
       ]);
       // Bear picks comes first in the DOM (and keyboard) order.
       const order = await page

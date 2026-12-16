@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type RefObject,
 } from 'react';
+import BearIcon from '../account/BearIcon';
 import HintDialog from '../HintDialog';
 import Icon from '../Icon';
 import { fill, pointsText, type Copy } from '../i18n';
@@ -31,13 +32,23 @@ const form = (n: number) => (n === 1 ? 0 : n >= 2 && n <= 4 ? 1 : 2);
 const spokenDigits = (t: Copy, code: string) =>
   [...code].map((c) => `${c} ${t.duo.names[CODE_PICTURES[Number(c)]]}`).join(', ');
 
-/** A row's spoken name: "Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards". */
-export const gameName = (t: Copy, game: LobbyGame) =>
-  fill(t.duo.publicRow, {
+/** SCRUM-434: the players in a listed game (1-3; the lobby client checks it). */
+const playersOf = (game: LobbyGame): number | null =>
+  game.players >= 1 && game.players <= 3 ? game.players : null;
+
+/**
+ * A row's spoken name: "Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards, 2 of
+ * 4 players".
+ */
+export function gameName(t: Copy, game: LobbyGame): string {
+  const name = fill(t.duo.publicRow, {
     code: spokenDigits(t, game.code),
     size: pointsText(t.duo.sizeUnits, game.size),
     cards: t.duo.listCards[game.set],
   });
+  const n = playersOf(game);
+  return n === null ? name : `${name}, ${fill(t.duo.publicPlayers[form(n)], { n })}`;
+}
 
 /** The polite status line: count, empty, can't load, or (after a moment) loading. */
 export function statusText(t: Copy, view: LobbyView, loadingShown: boolean): string {
@@ -120,6 +131,13 @@ function GameRow({
         <span className="duo-public-size" aria-hidden="true">
           {pointsText(t.duo.sizeUnits, game.size)}
         </span>
+        {playersOf(game) !== null && (
+          // SCRUM-434: the players as a small bear and "2/4" (pre-readers see the number).
+          <span className="duo-public-players" aria-hidden="true">
+            <BearIcon size={18} />
+            <span>{playersOf(game)}/4</span>
+          </span>
+        )}
         <span
           className="pexeso-card duo-public-back"
           data-state="down"

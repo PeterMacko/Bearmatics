@@ -8,10 +8,20 @@
 // Protocol 4 (SCRUM-426/429): a create says `public=0|1`; public waiting games are listed to
 // every open hub over one lobby socket (`/lobby?v=4`, see LobbyMessage); a join tapped in that
 // list says `from=list` (a listed code never counts as a wrong join).
+// Protocol 5 (SCRUM-434/437): 2-4 seats. Seats are taken in join order (lowest free seat);
+// the creator starts the game from the waiting room (`start`); each seat may carry the
+// player's bear look (`look=<fur>.<background>.<head>.<neck>.<eyes>`, absent = guest); the
+// snapshot lists the taken seats (look, presence, pairs, ready) instead of the 2-seat tuples;
+// the creator leaving the waiting room ends it for everyone (`cancelled`); a lobby row says
+// how many seats are taken (`players`). The creator's Play again counts like a create (per-client
+// waiting/public limits); refused = the non-terminal `again-slow-down` to the creator only.
+import { LOOK_PARTS, validLook, type BearLook } from './bearLook';
 import { isPexesoSet, type PexesoSet } from '../src/logic/pexeso';
 
 /** Bump on every incompatible change of the messages or the game rules. */
-export const ROOMS_PROTOCOL_VERSION = 4;
+export const ROOMS_PROTOCOL_VERSION = 5;
+/** Seats per room (the creator is seat 1). */
+export const ROOM_SEATS = 4;
 /** At most this many public games are sent to hubs (longest waiting first). */
 export const LOBBY_MAX_SHOWN = 12;
 /** Public waiting games per client / in total; one more public create = `slow-down`. */
@@ -27,7 +37,9 @@ export const ROOM_SIZES = [6, 10, 15] as const;
 export type RoomSize = (typeof ROOM_SIZES)[number];
 export const isRoomSize = (n: unknown): n is RoomSize => ROOM_SIZES.includes(n as RoomSize);
 
-export type Seat = 1 | 2;
+export type Seat = 1 | 2 | 3 | 4;
+export const SEATS: readonly Seat[] = [1, 2, 3, 4];
+export const isSeat = (n: unknown): n is Seat => SEATS.includes(n as Seat);
 
 /** Two open cards that are not a pair stay open this long, then the turn passes. */
 export const ROOM_CLOSE_MS = 1500;
@@ -37,6 +49,12 @@ export const ROOM_AWAY_MS = 10 * 60_000;
 export const ROOM_EMPTY_MS = 10 * 60_000;
 /** Every room is deleted at most 2 h after it was created. */
 export const ROOM_MAX_AGE_MS = 2 * 60 * 60_000;
+/**
+ * A game that ended while the creator (seat 1) had left: nobody can open the next waiting room,
+ * so the room closes this long after the end (the others keep their end screen meanwhile, then
+ * get `cancelled`).
+ */
+export const ROOM_CREATOR_GONE_MS = 2 * 60_000;
 /** More than this many wrong join codes per minute from one client are refused (`slow-down`). */
 export const WRONG_JOINS_PER_MINUTE = 20;
 /**
@@ -70,16 +88,50 @@ export const CLOSE = {
   left: 4005,
   slowDown: 4006,
   bad: 4007,
+  /** The creator left the waiting room: the room is gone for everyone. */
+  cancelled: 4008,
 } as const;
 
 /**
  * `?op=create&size=6&set=classic&public=0` or `?op=join&code=1234` (also used to come back to
  * one's own seat). Joining needs no set: the room has the creator's. A join tapped in the public
  * games list adds `from=list` (`listed: true`); a rejoin after a reload is never listed.
+ * `look` (protocol 5): the signed-in player's bear parts, or null for a guest (no `look`).
+ * Nothing else from the account is ever sent.
  */
 export type ConnectParams =
-  | Readonly<{ op: 'create'; size: RoomSize; set: PexesoSet; public: boolean; tab: string }>
-  | Readonly<{ op: 'join'; code: string; tab: string; listed?: boolean }>;
+  | Readonly<{
+      op: 'create';
+      size: RoomSize;
+      set: PexesoSet;
+      public: boolean;
+      tab: string;
+      look: BearLook | null;
+    }>
+  | Readonly<{
+      op: 'join';
+      code: string;
+      tab: string;
+      listed?: boolean;
+      look: BearLook | null;
+    }>;
+
+/** `fur.background.head.neck.eyes`, e.g. `2.0.3.0.1`. */
+export const encodeLook = (look: BearLook): string => LOOK_PARTS.map((p) => look[p]).join('.');
+
+const LOOK_RE =
+  /^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$/;
+
+/** Strict parse of a `look` value: exactly 5 decimal ints (no signs/leading zeros), each in range. */
+export function parseLook(raw: string): BearLook | null {
+  const m = LOOK_RE.exec(raw);
+  if (!m) return null;
+  const look = {} as Record<string, number>;
+  LOOK_PARTS.forEach((part, i) => {
+    look[part] = Number(m[i + 1]);
+  });
+  return validLook(look) ? (look as BearLook) : null;
+}
 
 /** Query string for the WebSocket address `/ws?...` (includes the protocol version). */
 export function connectQuery(p: ConnectParams): string {
@@ -92,6 +144,8 @@ export function connectQuery(p: ConnectParams): string {
     q.set('code', p.code);
     if (p.listed) q.set('from', 'list');
   }
+  // A look the app holds but that is out of range is never sent (the server would say `bad`).
+  if (p.look && validLook(p.look)) q.set('look', encodeLook(p.look));
   return q.toString();
 }
 
@@ -100,6 +154,11 @@ export function parseConnectQuery(search: URLSearchParams): ConnectParams | 'ver
   if (search.get('v') !== String(ROOMS_PROTOCOL_VERSION)) return 'version';
   const tab = search.get('tab') ?? '';
   if (!TAB_ID_RE.test(tab)) return 'bad';
+  // `look` is either absent (guest) or exactly one valid look.
+  const looks = search.getAll('look');
+  if (looks.length > 1) return 'bad';
+  const look = looks.length === 1 ? parseLook(looks[0]) : null;
+  if (looks.length === 1 && !look) return 'bad';
   const op = search.get('op');
   if (op === 'create') {
     const size = Number(search.get('size'));
@@ -111,25 +170,35 @@ export function parseConnectQuery(search: URLSearchParams): ConnectParams | 'ver
     // Exactly one `public`, `0` or `1` (missing, repeated or anything else = bad).
     const pub = search.getAll('public');
     if (pub.length !== 1 || (pub[0] !== '0' && pub[0] !== '1')) return 'bad';
-    return { op, size, set, public: pub[0] === '1', tab };
+    return { op, size, set, public: pub[0] === '1', tab, look };
   }
   if (op === 'join') {
     const code = search.get('code') ?? '';
     if (!ROOM_CODE_RE.test(code)) return 'bad';
     // `from` is either absent or exactly one `list`.
     const from = search.getAll('from');
-    if (from.length === 0) return { op, code, tab };
-    return from.length === 1 && from[0] === 'list' ? { op, code, tab, listed: true } : 'bad';
+    if (from.length === 0) return { op, code, tab, look };
+    return from.length === 1 && from[0] === 'list' ? { op, code, tab, listed: true, look } : 'bad';
   }
   return 'bad';
 }
 
 // ---------------------------------------------------------------- lobby (public games list)
 
-/** One listed public game: its join code, size and card set. Nothing else, ever (AC8). */
-export type LobbyGame = Readonly<{ code: string; size: RoomSize; set: PexesoSet }>;
+/**
+ * One listed public game: its join code, size, card set and how many seats are taken (1-3).
+ * Nothing else, ever (SCRUM-426 AC8, SCRUM-434 AC9).
+ */
+export type LobbyGame = Readonly<{
+  code: string;
+  size: RoomSize;
+  set: PexesoSet;
+  players: 1 | 2 | 3;
+}>;
+export const isLobbyPlayers = (n: unknown): n is LobbyGame['players'] =>
+  n === 1 || n === 2 || n === 3;
 
-/** Lobby address query: `v=4`. */
+/** Lobby address query: `v=5`. */
 export function lobbyQuery(): string {
   return new URLSearchParams({ v: String(ROOMS_PROTOCOL_VERSION) }).toString();
 }
@@ -147,12 +216,12 @@ export function parseLobbyQuery(search: URLSearchParams): 'ok' | 'version' | 'ba
  */
 export type LobbyMessage = Readonly<{ v: number; t: 'lobby'; games: readonly LobbyGame[] }>;
 
-/** `{"v":4,"t":"lobby","games":[{"code","size","set"}]}` with exactly these keys. */
+/** `{"v":5,"t":"lobby","games":[{"code","size","set","players"}]}` with exactly these keys. */
 export function encodeLobby(games: readonly LobbyGame[]): string {
   return JSON.stringify({
     v: ROOMS_PROTOCOL_VERSION,
     t: 'lobby',
-    games: games.map((g) => ({ code: g.code, size: g.size, set: g.set })),
+    games: games.map((g) => ({ code: g.code, size: g.size, set: g.set, players: g.players })),
   });
 }
 
@@ -182,11 +251,11 @@ export function parseLobbyMessage(raw: unknown): LobbyMessage | 'version' | null
   for (const g of list as unknown[]) {
     if (typeof g !== 'object' || g === null || Array.isArray(g)) return null;
     const x = g as Record<string, unknown>;
-    if (!sameKeys(x, ['code', 'size', 'set'])) return null;
+    if (!sameKeys(x, ['code', 'size', 'set', 'players'])) return null;
     if (typeof x.code !== 'string' || !ROOM_CODE_RE.test(x.code) || seen.has(x.code)) return null;
-    if (!isRoomSize(x.size) || !isPexesoSet(x.set)) return null;
+    if (!isRoomSize(x.size) || !isPexesoSet(x.set) || !isLobbyPlayers(x.players)) return null;
     seen.add(x.code);
-    games.push({ code: x.code, size: x.size, set: x.set });
+    games.push({ code: x.code, size: x.size, set: x.set, players: x.players });
   }
   return { v: ROOMS_PROTOCOL_VERSION, t: 'lobby', games };
 }
@@ -198,13 +267,16 @@ export type ClientMessage =
   | Readonly<{ v: number; t: 'again' }>
   | Readonly<{ v: number; t: 'leave' }>
   /** Clock/latency sample: the server answers `pong` with the same `c`. */
-  | Readonly<{ v: number; t: 'ping'; c: number }>;
+  | Readonly<{ v: number; t: 'ping'; c: number }>
+  /** Seat 1 in the waiting room: start the game (ignored from others / with < 2 ready seats). */
+  | Readonly<{ v: number; t: 'start' }>;
 
 export type ClientMessageBody =
   | Readonly<{ t: 'flip'; i: number }>
   | Readonly<{ t: 'again' }>
   | Readonly<{ t: 'leave' }>
-  | Readonly<{ t: 'ping'; c: number }>;
+  | Readonly<{ t: 'ping'; c: number }>
+  | Readonly<{ t: 'start' }>;
 
 /** Parse one message from a client; `version` for another protocol version, null for junk. */
 export function parseClientMessage(raw: unknown): ClientMessage | 'version' | null {
@@ -219,7 +291,7 @@ export function parseClientMessage(raw: unknown): ClientMessage | 'version' | nu
   const o = m as Record<string, unknown>;
   if (o.v !== ROOMS_PROTOCOL_VERSION) return 'version';
   if (o.t === 'flip') return Number.isInteger(o.i) ? { v: o.v, t: 'flip', i: o.i as number } : null;
-  if (o.t === 'again' || o.t === 'leave') return { v: o.v, t: o.t };
+  if (o.t === 'again' || o.t === 'leave' || o.t === 'start') return { v: o.v, t: o.t };
   if (o.t === 'ping') return Number.isFinite(o.c) ? { v: o.v, t: 'ping', c: o.c as number } : null;
   return null;
 }
@@ -237,25 +309,42 @@ export type CardView =
   | Readonly<{ p: string; found: true; by: Seat | null }>;
 
 export type RoomPhase =
-  /** Seat 2 has not joined yet (the code is shown). */
+  /** The code is shown; players join; seat 1 presses Start (also again after Play again). */
   | 'waiting'
   | 'playing'
-  /** All pairs found; `result` is set; both may press Play again. */
+  /** All pairs found; `result` is set; everyone may press Play again. */
   | 'ended'
-  /** A player left (or was away 10 min): the game is over for good. */
+  /** Fewer than 2 players are left (or the room was deleted): the game is over for good. */
   | 'closed';
 
-/** Where the other player is: not joined yet, connected, disconnected (waiting), or gone. */
-export type FriendStatus = 'none' | 'here' | 'away' | 'left';
+/** A seat's player: connected, disconnected (seat kept up to ROOM_AWAY_MS), or gone. */
+export type SeatPresence = 'here' | 'away' | 'left';
+export const SEAT_PRESENCES: readonly SeatPresence[] = ['here', 'away', 'left'];
+
+export type SeatView = Readonly<{
+  seat: Seat;
+  /** The player's bear parts; null = guest (the app draws the plain bear). */
+  look: BearLook | null;
+  presence: SeatPresence;
+  /** Pairs found in this game (0 in the waiting room). */
+  pairs: number;
+  /**
+   * In the room for the next Start: true for every seat in the first waiting room; after a
+   * game, true once that player pressed Play again (or joined fresh).
+   */
+  ready: boolean;
+}>;
 
 export type RoomSnapshot = Readonly<{
   code: string;
   size: RoomSize;
-  /** The room's card set (the creator chose it; both seats show its faces and backs). */
+  /** The room's card set (the creator chose it; every seat shows its faces and backs). */
   set: PexesoSet;
   phase: RoomPhase;
   /** Your seat. Seat 1 created the room. */
   you: Seat;
+  /** Taken seats only, in seat order (free seats are absent). */
+  seats: readonly SeatView[];
   /** Empty while waiting. */
   board: readonly CardView[];
   /** Face-up cards that are not found yet (0, 1 or 2 indices). */
@@ -263,39 +352,45 @@ export type RoomSnapshot = Readonly<{
   /** A miss is shown; the server closes it after ROOM_CLOSE_MS and passes the turn. */
   closing: boolean;
   turn: Seat;
-  /** Pairs per seat: [seat 1, seat 2]. */
-  scores: readonly [number, number];
-  /** Pressed Play again: [seat 1, seat 2]. */
-  again: readonly [boolean, boolean];
-  /** Set when phase is 'ended': the winner seat or null for a draw. */
-  result: null | Readonly<{ winner: Seat | null }>;
-  friend: FriendStatus;
+  /**
+   * The last finished game: pairs per seat that played it; kept through the next waiting
+   * room until Start.
+   */
+  result: null | Readonly<{ pairs: readonly Readonly<{ seat: Seat; pairs: number }>[] }>;
 }>;
 
-/** What just happened (for sounds/animation); the snapshot is always the full truth. */
+/** What just happened (for sounds/animation/announcements); the snapshot is always the full truth. */
 export type RoomEvent =
-  | Readonly<{ k: 'joined' }>
+  | Readonly<{ k: 'joined'; seat: Seat }>
+  | Readonly<{ k: 'left'; seat: Seat }>
+  | Readonly<{ k: 'away'; seat: Seat }>
+  | Readonly<{ k: 'back'; seat: Seat }>
+  | Readonly<{ k: 'start' }>
   | Readonly<{ k: 'flip'; i: number; seat: Seat }>
   | Readonly<{ k: 'pair'; seat: Seat }>
   | Readonly<{ k: 'miss'; seat: Seat }>
   | Readonly<{ k: 'turn'; seat: Seat }>
   | Readonly<{ k: 'end' }>
-  | Readonly<{ k: 'again'; seat: Seat }>
-  | Readonly<{ k: 'new-game' }>;
+  | Readonly<{ k: 'again'; seat: Seat }>;
 
 export type ServerMessage =
   | Readonly<{ v: number; t: 'state'; s: RoomSnapshot; ev?: RoomEvent; now: number }>
   | Readonly<{ v: number; t: 'pong'; c: number; now: number }>
-  | Readonly<{ v: number; t: 'friend-away' }>
-  | Readonly<{ v: number; t: 'friend-back' }>
-  | Readonly<{ v: number; t: 'friend-left' }>
+  /**
+   * SCRUM-437 review #1/#2 (NOT terminal, the socket stays open): only to the creator whose
+   * Play again could not open the next waiting room because too many games are waiting (the
+   * per-client limits). The room stays `ended` for everyone; the creator may press again later.
+   */
+  | Readonly<{ v: number; t: 'again-slow-down' }>
   /** Terminal answers (the socket is closed right after; do not reconnect). */
   | Readonly<{ v: number; t: 'full' }>
   | Readonly<{ v: number; t: 'no-game' }>
   | Readonly<{ v: number; t: 'expired' }>
   | Readonly<{ v: number; t: 'slow-down' }>
   | Readonly<{ v: number; t: 'version' }>
-  | Readonly<{ v: number; t: 'bad' }>;
+  | Readonly<{ v: number; t: 'bad' }>
+  /** The creator left the waiting room (or the ended game): the room is gone. */
+  | Readonly<{ v: number; t: 'cancelled' }>;
 
 export type ServerMessageType = ServerMessage['t'];
 
@@ -307,6 +402,7 @@ export const TERMINAL_MESSAGES = [
   'slow-down',
   'version',
   'bad',
+  'cancelled',
 ] as const;
 export type TerminalReason = (typeof TERMINAL_MESSAGES)[number];
 
@@ -331,9 +427,52 @@ export function parseServerMessage(raw: unknown): ServerMessage | 'version' | nu
   if (o.t === 'version') return 'version';
   if (o.v !== ROOMS_PROTOCOL_VERSION) return 'version';
   if (o.t === 'state') {
-    const snap: unknown = (o as { s?: unknown }).s;
-    if (typeof snap !== 'object' || snap === null) return null;
-    if (!isPexesoSet((snap as { set?: unknown }).set)) return null;
+    if (!isSnapshot((o as { s?: unknown }).s)) return null;
   }
   return o;
+}
+
+const isSeatView = (x: unknown): x is SeatView => {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  return (
+    isSeat(o.seat) &&
+    (o.look === null || validLook(o.look)) &&
+    SEAT_PRESENCES.includes(o.presence as SeatPresence) &&
+    Number.isInteger(o.pairs) &&
+    (o.pairs as number) >= 0 &&
+    typeof o.ready === 'boolean'
+  );
+};
+
+/**
+ * Shape check of a v5 snapshot (the server is trusted for the game rules; this only keeps junk
+ * and older shapes out of the screens): a valid set and size, `you`/`turn` seats, `seats` in
+ * strict seat order containing `you`, arrays for board/open, result null or pairs per seat.
+ */
+function isSnapshot(snap: unknown): snap is RoomSnapshot {
+  if (typeof snap !== 'object' || snap === null || Array.isArray(snap)) return false;
+  const o = snap as Record<string, unknown>;
+  if (!isPexesoSet(o.set) || !isRoomSize(o.size) || typeof o.code !== 'string') return false;
+  if (!isSeat(o.you) || !isSeat(o.turn)) return false;
+  if (!['waiting', 'playing', 'ended', 'closed'].includes(o.phase as string)) return false;
+  if (!Array.isArray(o.seats) || o.seats.length > ROOM_SEATS) return false;
+  let prev = 0;
+  for (const v of o.seats as unknown[]) {
+    if (!isSeatView(v) || v.seat <= prev) return false;
+    prev = v.seat;
+  }
+  if (!(o.seats as SeatView[]).some((v) => v.seat === o.you)) return false;
+  if (!Array.isArray(o.board) || !Array.isArray(o.open) || typeof o.closing !== 'boolean')
+    return false;
+  if (o.result !== null) {
+    const r = o.result as { pairs?: unknown };
+    if (typeof r !== 'object' || !Array.isArray(r.pairs)) return false;
+    for (const p of r.pairs as unknown[]) {
+      const x = p as { seat?: unknown; pairs?: unknown } | null;
+      if (typeof x !== 'object' || x === null || !isSeat(x.seat) || !Number.isInteger(x.pairs))
+        return false;
+    }
+  }
+  return true;
 }

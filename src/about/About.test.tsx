@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the eighteen screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window), lazily, sized and with alt text', () => {
+  it('shows the twenty-one screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window; SCRUM-434: the waiting room, a 4-player game and the end with a tie), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -97,9 +97,12 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'duo-hub',
         'duo-compact',
         'duo-public-games',
+        'duo-waiting',
+        'duo-game',
+        'duo-end',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(18);
+    expect(SHOTS).toHaveLength(21);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       // SCRUM-426: the compact hub and its window are small-phone shots (320 x 568).
@@ -109,7 +112,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(18);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(21);
   });
 
   it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots)', () => {
@@ -128,8 +131,20 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
   it('SCRUM-426: the Pexeso-with-a-friend text names the hub buttons as the app shows them, and the public list privacy', () => {
     const d = copy[language].duo;
     const friend = a.friend.join(' ');
-    for (const label of [d.startPrivate, d.startPublic, d.joinGame, d.publicTitle, d.friend])
+    // SCRUM-434: "Games with friends" and Start (the waiting room) as the app shows them; the
+    // other player is no longer "Friend" (players are named by colour).
+    for (const label of [
+      d.gamesTitle,
+      d.startPrivate,
+      d.startPublic,
+      d.joinGame,
+      d.publicTitle,
+      d.start,
+      t.again,
+    ])
       expect(friend).toContain(label);
+    expect(friend).not.toMatch(language === 'en' ? /“Friend”|for two/ : /„Kamarát“|pre dvoch/);
+    expect(friend).toContain(language === 'en' ? '2 to 4 children' : '2 až 4 deti');
     // The old single Start / Join buttons are gone from the text.
     expect(friend).not.toContain(language === 'en' ? 'Start a game' : 'Začať hru');
     expect(friend).not.toMatch(language === 'en' ? /Join a game/ : /Pripojiť sa a/);
@@ -138,19 +153,36 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     )!;
     expect(sent).toContain(
       language === 'en'
-        ? 'A public game is shown to other players in the list of public games with only its code pictures, number of pictures and card set, while it waits for a second player; a private game is never in the list.'
-        : 'Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov a sadou kariet, kým čaká na druhého hráča; súkromná hra v zozname nikdy nie je.',
+        ? 'A public game is shown to other players in the list of public games with only its code pictures, number of pictures, card set and number of players, while it waits for more players; a private game is never in the list.'
+        : 'Verejnú hru vidia ostatní hráči v zozname verejných hier len s obrázkami kódu, počtom obrázkov, sadou kariet a počtom hráčov, kým čaká na ďalších hráčov; súkromná hra v zozname nikdy nie je.',
+    );
+    // SCRUM-434: the bear look of a signed-in child is sent and seen by the other players.
+    expect(sent).toContain(
+      language === 'en'
+        ? 'and for a signed-in child the look of the bear (five numbers), which the other players in that game see. No names, nicknames or accounts.'
+        : 'a pri prihlásenom dieťati vzhľad medvedíka (päť čísel), ktorý vidia ostatní hráči v tej hre. Žiadne mená, prezývky ani účty.',
     );
     // What we store (also on this page): one line about the public list, right after the rooms line.
     const privacy = t.account.privacy;
     const start =
       language === 'en'
-        ? 'Public games (Matching pairs with a friend): '
-        : 'Verejné hry (Pexeso s kamarátom): ';
+        ? 'Public games (Matching pairs with friends): '
+        : 'Verejné hry (Pexeso s kamarátmi): ';
     const at = privacy.findIndex((line) => line.startsWith(start));
     expect(privacy.filter((line) => line.startsWith(start))).toHaveLength(1);
     expect(privacy[at - 1]).toMatch(
-      language === 'en' ? /^Matching pairs with a friend: / : /^Pexeso s kamarátom: /,
+      language === 'en' ? /^Matching pairs with friends: / : /^Pexeso s kamarátmi: /,
+    );
+    // SCRUM-434: the other players see a signed-in child's bear look (never the nickname), kept
+    // only while the game exists; guests show a plain bear. No line says bears are never sent.
+    expect(privacy[at - 1]).toContain(
+      language === 'en'
+        ? 'When a signed-in child plays with friends, the other players in that game see the child’s bear (only how the bear looks, never the nickname), and the rooms server keeps it only while the game exists; without signing in, a plain bear is shown.'
+        : 'Keď prihlásené dieťa hrá s kamarátmi, ostatní hráči v tej hre vidia jeho medvedíka (len to, ako medvedík vyzerá, nikdy nie prezývku) a server hier ho uchováva len dovtedy, kým hra existuje; bez prihlásenia sa ukáže obyčajný medvedík.',
+    );
+    expect(privacy.join(' ')).not.toMatch(/or bears|ani medvede/);
+    expect(privacy[at]).toMatch(
+      language === 'en' ? /and how many players are in it/ : /a s počtom hráčov v nej/,
     );
     expect(privacy[at]).toMatch(
       language === 'en'

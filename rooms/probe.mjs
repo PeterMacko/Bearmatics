@@ -12,7 +12,16 @@
 // never; a listed join removes it; the creator's disconnect unlists it and a reconnect within
 // the wait relists it; the 4th public waiting game of one client is refused (`slow-down`; run
 // against a server WITHOUT ROOMS_LOCAL_NO_LIMITS); a v3 hub gets `version`.
-// Env PROBE_ONLY=lobby runs only the public games part.
+// Protocol 5 (SCRUM-437): 2-4 seats. Joins land in the waiting room; the creator starts. The
+// 4-player part: join order + bear looks in the snapshot, the 5th device full, a start by a
+// non-creator ignored, start with 4, a join after Start full, the player on turn goes away (turn
+// passes, his turns are skipped) and comes back, a player leaves (keeps his marks, no turns),
+// play to the end (cheat-free: only pictures the server revealed), Play again -> the waiting
+// room with the same seats, the creator starts again; the public list row counts players
+// 1 -> 2 -> 3 and is gone at 4 and on Start; the creator's Back in a waiting room cancels it
+// for everyone; a v4 app gets `version` on /ws and /lobby. Counts every message and connect of
+// the 4-player room's lifecycle (request budget).
+// Env PROBE_ONLY=lobby runs only the public games part; PROBE_ONLY=four only the 4-player part.
 // Prints one JSON object with the results; exit code 1 when a check failed.
 import { build } from 'esbuild';
 import net from 'node:net';
@@ -38,6 +47,7 @@ const bundled = await build({
       "export { createRoomClient } from './src/rooms/roomClient.ts';",
       "export { createLobbyClient } from './src/rooms/lobbyClient.ts';",
       "export { ROOMS_PROTOCOL_VERSION, CLOSE, PUBLIC_WAITING_PER_CLIENT } from './shared/roomsProtocol.ts';",
+      "export { randomLook } from './shared/bearLook.ts';",
       "export { PEXESO_SETS, SET_PICTURES } from './src/logic/pexeso.ts';",
     ].join('\n'),
     resolveDir: root,
@@ -58,6 +68,7 @@ const {
   PUBLIC_WAITING_PER_CLIENT,
   PEXESO_SETS,
   SET_PICTURES,
+  randomLook,
 } = await import(pathToFileURL(join(dir, 'client.mjs')).href);
 const V = ROOMS_PROTOCOL_VERSION;
 /** The set that is not Classic (room 1). */
@@ -131,10 +142,28 @@ const worst = (a) => (a.length ? +Math.max(...a).toFixed(1) : null);
 const SEND_GAP_MS = 60;
 const tab = () =>
   Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10).padEnd(8, '0');
-const socket = (viaProxy) => (url) =>
-  new WebSocket(viaProxy ? url.replace(/^wss?:\/\/[^/]+/, PROXY) : url, {
+/** Traffic of every probe socket (request budget): connects and messages sent by type. */
+const traffic = { connects: 0, sent: {} };
+const socket = (viaProxy) => (url) => {
+  const ws = new WebSocket(viaProxy ? url.replace(/^wss?:\/\/[^/]+/, PROXY) : url, {
     headers: { Origin: ORIGIN },
   });
+  traffic.connects++;
+  const send = ws.send.bind(ws);
+  ws.send = (d) => {
+    const t = d === 'hb' ? 'hb' : (JSON.parse(d).t ?? '?');
+    traffic.sent[t] = (traffic.sent[t] ?? 0) + 1;
+    send(d);
+  };
+  return ws;
+};
+const snapTraffic = () => ({ connects: traffic.connects, sent: { ...traffic.sent } });
+const diffTraffic = (a, b) => {
+  const sent = {};
+  for (const k of new Set([...Object.keys(a.sent), ...Object.keys(b.sent)]))
+    sent[k] = (b.sent[k] ?? 0) - (a.sent[k] ?? 0);
+  return { connects: b.connects - a.connects, sent };
+};
 
 function player(name, { viaProxy = false, id = tab() } = {}) {
   const c = createRoomClient({ url: base, tab: id, socket: socket(viaProxy), page: null });
@@ -191,7 +220,7 @@ const firstAnswer = (query) =>
     ws.onclose = (e) => resolve({ msg, close: e.code });
     setTimeout(() => resolve('timeout'), 5000);
   });
-const view = (s) => JSON.stringify({ ...s, you: 0, friend: 0 });
+const view = (s) => JSON.stringify({ ...s, you: 0 });
 const out = { base, origin: ORIGIN, at: new Date().toISOString(), checks: {}, problems: [] };
 const check = (name, ok, detail) => {
   out.checks[name] = detail === undefined ? ok : { ok, ...detail };
@@ -202,15 +231,19 @@ async function pairUp(size, set) {
   const A = player('A');
   const B = player('B', { viaProxy: true });
   const t0 = now();
-  A.c.create(size, set, false);
+  A.c.create(size, set, false, null);
   const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting');
   const code = w.state.code;
   const created = now() - t0;
   const t1 = now();
   B.c.join(code);
+  await B.waitFor((e) => isState(e) && e.state.phase === 'waiting');
+  await A.waitFor((e) => isState(e) && e.ev?.k === 'joined');
+  const joinMs = +(now() - t1).toFixed(1);
+  await A.act(() => A.c.start());
   await B.waitFor((e) => isState(e) && e.state.phase === 'playing');
   await A.waitFor((e) => isState(e) && e.state.phase === 'playing');
-  return { A, B, code, createMs: +created.toFixed(1), joinMs: +(now() - t1).toFixed(1) };
+  return { A, B, code, createMs: +created.toFixed(1), joinMs };
 }
 
 /** Expect no message to anybody for `ms` after an illegal tap. */
@@ -353,7 +386,7 @@ async function lobbyChecks() {
 
   // private: never listed
   const Pv = player('Pv');
-  Pv.c.create(6, 'classic', false);
+  Pv.c.create(6, 'classic', false, null);
   const pv = (await Pv.waitFor((e) => isState(e))).state.code;
   await sleep(2500);
   check('privateNeverListed', !H1.codes().includes(pv) && !H2.codes().includes(pv), { code: pv });
@@ -362,28 +395,36 @@ async function lobbyChecks() {
   // public: listed on another hub within 2 s, exact shape
   const P = player('P');
   const tP = now();
-  P.c.create(10, SECOND, true);
+  P.c.create(10, SECOND, true, null);
   const pc = (await P.waitFor((e) => isState(e))).state.code;
   const listedMs = await H2.until(has(pc), tP);
   await sleep(200);
-  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","size":10,"set":"${SECOND}"}]}`;
+  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","size":10,"set":"${SECOND}","players":1}]}`;
   const rawHit = raw.msgs.find((m) => m.includes(`"${pc}"`));
   check('publicListedWithin2s', listedMs !== null && listedMs <= 2000, { code: pc, ms: listedMs });
   check('lobbyMessageExactShape', rawHit === exact, { got: rawHit, want: exact });
 
-  // a listed join: both play, removed from the hubs within 2 s
+  // a listed join: in the waiting room, the row shows 2 players within 2 s; Start removes it
   const J = player('J');
   const tJ = now();
   J.c.join(pc, { listed: true });
+  await J.waitFor((e) => isState(e) && e.state.phase === 'waiting');
+  const twoMs = await H1.until(
+    (v) => v.status === 'open' && v.games.some((g) => g.code === pc && g.players === 2),
+    tJ,
+  );
+  check('listedJoinShowsTwoPlayers', twoMs !== null && twoMs <= 2000, { ms: twoMs });
+  const tS = now();
+  await P.act(() => P.c.start());
   await J.waitFor((e) => isState(e) && e.state.phase === 'playing');
-  const goneMs = await H1.until(hasNot(pc), tJ);
-  check('listedJoinPlaysAndRemoves', goneMs !== null && goneMs <= 2000, { ms: goneMs });
+  const goneMs = await H1.until(hasNot(pc), tS);
+  check('startRemovesFromList', goneMs !== null && goneMs <= 2000, { ms: goneMs });
   P.c.close();
   J.c.close();
 
   // creator disconnects -> unlisted; reconnects (same tab id) within the wait -> listed again
   const Q = player('Q');
-  Q.c.create(6, 'classic', true);
+  Q.c.create(6, 'classic', true, null);
   const qc = (await Q.waitFor((e) => isState(e))).state.code;
   await H1.until(has(qc), now());
   const tD = now();
@@ -408,12 +449,12 @@ async function lobbyChecks() {
   const Ps = [];
   for (let k = 0; k < PUBLIC_WAITING_PER_CLIENT; k++) {
     const p = player(`Pub${k}`);
-    p.c.create(6, 'classic', true);
+    p.c.create(6, 'classic', true, null);
     await p.waitFor((e) => isState(e) || e.type === 'ended');
     Ps.push(p);
   }
   const P4 = player('Pub4');
-  P4.c.create(6, 'classic', true);
+  P4.c.create(6, 'classic', true, null);
   const p4 = await P4.waitFor((e) => isState(e) || e.type === 'ended');
   const okFirst = Ps.every((p) => p.c.state?.phase === 'waiting');
   check('fourthPublicRefused', okFirst && p4.type === 'ended' && p4.reason === 'slow-down', {
@@ -426,14 +467,18 @@ async function lobbyChecks() {
   if (p4.type !== 'ended') P4.c.leave();
   await H1.until((v) => v.status === 'open' && v.games.length === 0, now());
 
-  // old app (protocol 3) on /lobby: version; bad origin: 403
-  const old = rawHub('v=3');
-  await sleep(1500);
-  check(
-    'lobbyV3GetsVersion',
-    old.msgs.length === 1 && JSON.parse(old.msgs[0]).t === 'version' && old.close === CLOSE.version,
-    { msgs: old.msgs, close: old.close },
-  );
+  // old apps (protocol 3 and 4) on /lobby: version; bad origin: 403
+  for (const ov of [3, 4]) {
+    const old = rawHub(`v=${ov}`);
+    await sleep(1500);
+    check(
+      `lobbyV${ov}GetsVersion`,
+      old.msgs.length === 1 &&
+        JSON.parse(old.msgs[0]).t === 'version' &&
+        old.close === CLOSE.version,
+      { msgs: old.msgs, close: old.close },
+    );
+  }
   const status = await upgradeStatus('/lobby?v=' + V, 'https://evil.example');
   check('lobbyBadOrigin403', status === 403, { status });
   L.hubViews = H1.log.length;
@@ -471,9 +516,291 @@ function upgradeStatus(path, origin) {
   });
 }
 
-if (process.env.PROBE_ONLY === 'lobby') {
+// ---- SCRUM-437: 4 players
+async function fourPlayers() {
+  const F = (out.four = {});
+  const t0traffic = snapTraffic();
+  const tStart = now();
+  const H = hubClient('H4');
+  await H.until((v) => v.status === 'open', now(), 8000);
+  const looks = [randomLook(), null, randomLook(), randomLook()];
+  const P = [player('F1'), player('F2'), player('F3'), player('F4')];
+  /** The players by seat (index 0 = seat 1); P[k] takes seat k + 1 by join order. */
+  const bySeat = (seat) => G.seats[seat - 1];
+  const G = { seats: [...P], known: new Map(), turns: [] };
+  P[0].c.create(6, 'classic', true, looks[0]);
+  const code = (await P[0].waitFor(isState)).state.code;
+  F.code = code;
+  const rowPlayers = () => H.c.view.games.find((g) => g.code === code)?.players ?? 0;
+  const counts = [];
+  counts.push((await H.until(has(code), now())) !== null ? rowPlayers() : 'missing');
+  for (let k = 1; k < 4; k++) {
+    P[k].c.join(code, { look: looks[k] });
+    const st = await P[k].waitFor(isState);
+    if (st.state.you !== k + 1) out.problems.push(`four: join ${k + 1} got seat ${st.state.you}`);
+    if (k < 3) {
+      await H.until(
+        (v) => v.status === 'open' && v.games.some((g) => g.code === code && g.players === k + 1),
+        now(),
+      );
+      counts.push(rowPlayers());
+    }
+  }
+  const goneAt4 = await H.until(hasNot(code), now());
+  check(
+    'fourLobbyPlayers123GoneAt4',
+    counts.join() === '1,2,3' && goneAt4 !== null && goneAt4 <= 2000,
+    {
+      counts,
+      goneAt4Ms: goneAt4,
+    },
+  );
+  await P[0].waitFor((e) => isState(e) && e.state.seats.length === 4);
+  const seats = P[0].c.state.seats;
+  check(
+    'fourJoinOrderAndLooks',
+    seats.map((x) => x.seat).join() === '1,2,3,4' &&
+      seats.every((x, k) => JSON.stringify(x.look) === JSON.stringify(looks[k])) &&
+      P.every((p, k) => p.c.state.you === k + 1),
+    { seats: seats.map((x) => ({ seat: x.seat, look: x.look, presence: x.presence })) },
+  );
+  // 5th = full
+  const P5 = player('F5');
+  P5.c.join(code);
+  const e5 = await P5.waitFor((e) => e.type === 'ended', 10000);
+  check('fifthDeviceFull', e5.reason === 'full', { reason: e5.reason });
+  // start by a non-creator: ignored (no message to anybody)
+  const ign = await ignored(P, () => P[1].act(() => P[1].c.start()), 700);
+  check('startByNonCreatorIgnored', ign && P[0].c.state.phase === 'waiting');
+  // start with 4
+  const n0 = P.map((p) => p.log.length);
+  await P[0].act(() => P[0].c.start());
+  await Promise.all(
+    P.map((p, k) => p.waitFor((e) => isState(e) && e.ev?.k === 'start', 5000, n0[k])),
+  );
+  check(
+    'startWithFour',
+    P.every((p) => p.c.state.phase === 'playing' && p.c.state.turn === 1),
+  );
+  // join after Start = full
+  const P6 = player('F6');
+  P6.c.join(code);
+  const e6 = await P6.waitFor((e) => e.type === 'ended', 10000);
+  check('fourJoinAfterStartFull', e6.reason === 'full', { reason: e6.reason });
+
+  const ref = P[0];
+  const remember = (s) => s.board.forEach((c, i) => c && !c.found && G.known.set(i, c.p));
+  /** One flip by `by`; waits for the echo on `by` and on the creator (ref). */
+  async function flipBy(by, i) {
+    const nb = by.log.length;
+    const nr = ref.log.length;
+    await by.act(() => by.c.flip(i));
+    const pred = (e) => isState(e) && e.ev && ['flip', 'pair', 'miss', 'end'].includes(e.ev.k);
+    const e = await by.waitFor(pred, 5000, nb);
+    if (by !== ref) await ref.waitFor(pred, 5000, nr);
+    remember(e.state);
+    return e;
+  }
+  /** One turn by the seat on turn. `want`: 'pair' plays from memory, 'miss' avoids a known pair. */
+  async function turn(want = 'pair') {
+    const st = ref.c.state;
+    const seat = st.turn;
+    G.turns.push(seat);
+    const by = bySeat(seat);
+    const down = st.board.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
+    let a;
+    let b;
+    if (want === 'pair') {
+      const byPic = new Map();
+      for (const [i, p] of G.known) {
+        if (st.board[i]?.found) continue;
+        if (byPic.has(p)) [a, b] = [byPic.get(p), i];
+        else byPic.set(p, i);
+      }
+    }
+    if (a === undefined) a = down.find((i) => !G.known.has(i)) ?? down[0];
+    const nr = ref.log.length;
+    let e = await flipBy(by, a);
+    const pic = e.state.board[a].p;
+    if (b === undefined) {
+      if (want === 'pair') b = [...G.known].find(([i, p]) => p === pic && i !== a)?.[0];
+      else b = [...G.known].find(([i, p]) => p !== pic && i !== a && !e.state.board[i])?.[0];
+      b ??= e.state.board
+        .map((c, i) => (c ? -1 : i))
+        .find((i) => i >= 0 && i !== a && !(want === 'miss' && G.known.get(i) === pic));
+    }
+    e = await flipBy(by, b);
+    if (e.ev.k === 'pair' || e.ev.k === 'end') {
+      G.known.delete(a);
+      G.known.delete(b);
+    }
+    if (e.ev.k === 'miss') await ref.waitFor((x) => isState(x) && x.ev?.k === 'turn', 5000, nr);
+    return e.ev.k;
+  }
+  /** Miss turns until the turn moved (a lucky pair keeps it). */
+  async function missTurn() {
+    for (let k = 0; k < 6; k++) if ((await turn('miss')) === 'miss') return;
+    throw new Error('four: no miss in 6 tries');
+  }
+  // rotation 1 -> 2 -> 3
+  await missTurn();
+  await missTurn();
+  const rot = [...G.turns];
+  check('fourTurnsInSeatOrder', ref.c.state.turn === 3 && rot.at(-1) === 2, { turns: rot });
+  // seat 3 is on turn and goes away (closes his app): the turn passes at once to 4
+  const nAway = ref.log.length;
+  const tAway = now();
+  P[2].c.close();
+  const away = await ref.waitFor(
+    (e) => isState(e) && e.ev?.k === 'away' && e.ev.seat === 3,
+    10000,
+    nAway,
+  );
+  check('onTurnAwayPassesTurn', away.state.turn === 4 && away.state.open.length === 0, {
+    turn: away.state.turn,
+    ms: +(away.at - tAway).toFixed(0),
+  });
+  const before = G.turns.length;
+  await missTurn(); // 4 -> 1
+  await missTurn(); // 1 -> 2
+  await missTurn(); // 2 -> 4 (3 skipped)
+  const skipped = G.turns.slice(before);
+  check('awaySeatSkipped', !skipped.includes(3) && ref.c.state.turn === 4, {
+    turns: skipped,
+    now: ref.c.state.turn,
+  });
+  // seat 3 comes back (same tab id): back, in the rotation again
+  const nBack = ref.log.length;
+  const P3b = player('F3b', { id: P[2].id });
+  P3b.c.join(code, { look: looks[2] });
+  await P3b.waitFor(isState);
+  await ref.waitFor((e) => isState(e) && e.ev?.k === 'back' && e.ev.seat === 3, 10000, nBack);
+  G.seats[2] = P3b;
+  check('backSameSeat', P3b.c.state.you === 3);
+  const b2 = G.turns.length;
+  for (let k = 0; k < 3 && ref.c.state.turn !== 3; k++) await missTurn();
+  check('backInRotation', ref.c.state.turn === 3, { turns: G.turns.slice(b2) });
+  // play from memory until a non-creator has a pair, then he leaves: keeps his marks
+  let leaver = null;
+  for (let k = 0; k < 60 && ref.c.state.phase === 'playing'; k++) {
+    const s = ref.c.state;
+    leaver = s.seats.find((x) => x.seat > 1 && x.pairs > 0 && x.presence === 'here')?.seat ?? null;
+    if (leaver) break;
+    await turn('pair');
+  }
+  if (leaver) {
+    const nL = ref.log.length;
+    const marks = ref.c.state.board
+      .map((c, i) => (c?.found && c.by === leaver ? i : -1))
+      .filter((i) => i >= 0);
+    bySeat(leaver).c.leave();
+    const left = await ref.waitFor(
+      (e) => isState(e) && e.ev?.k === 'left' && e.ev.seat === leaver,
+      10000,
+      nL,
+    );
+    const tAfter = G.turns.length;
+    while (ref.c.state.phase === 'playing' && G.turns.length < tAfter + 80) await turn('pair');
+    const end = ref.c.state;
+    check(
+      'leftKeepsMarksNoTurns',
+      left.state.seats.find((x) => x.seat === leaver)?.presence === 'left' &&
+        marks.length > 0 &&
+        marks.every((i) => end.board[i]?.found && end.board[i].by === leaver) &&
+        !G.turns.slice(tAfter).includes(leaver) &&
+        left.state.phase === 'playing',
+      { leaver, marks: marks.length, turnsAfter: G.turns.length - tAfter },
+    );
+  } else {
+    check('leftKeepsMarksNoTurns', false, { reason: 'no non-creator found a pair before the end' });
+  }
+  // the end: result pairs per seat that played to the end
+  if (ref.c.state.phase === 'playing') while (ref.c.state.phase === 'playing') await turn('pair');
+  const end = ref.c.state;
+  // the leaver's pairs stay on his seat (and his marks on the board), not in the result
+  const leftPairs = end.seats.find((x) => x.seat === leaver)?.pairs ?? 0;
+  const sum = (end.result?.pairs.reduce((n, p) => n + p.pairs, 0) ?? 0) + leftPairs;
+  check(
+    'fourGameEnds',
+    end.phase === 'ended' && sum === 6 && !end.result.pairs.some((p) => p.seat === leaver),
+    {
+      result: end.result,
+      leftPairs,
+    },
+  );
+  // Play again: the creator first -> waiting with the same seats (the leaver's seat freed)
+  const stay = [1, 2, 3, 4].filter((x) => x !== leaver);
+  const nA = ref.log.length;
+  await ref.act(() => ref.c.playAgain());
+  const w = await ref.waitFor((e) => isState(e) && e.state.phase === 'waiting', 5000, nA);
+  const relistMs = await H.until(
+    (v) => v.status === 'open' && v.games.some((g) => g.code === code && g.players === stay.length),
+    now(),
+  );
+  check(
+    'playAgainWaitingSameSeats',
+    w.state.seats.map((x) => x.seat).join() === stay.join() &&
+      w.state.seats.map((x) => x.ready).join() === stay.map((x) => x === 1).join() &&
+      w.state.result !== null,
+    { seats: w.state.seats.map((x) => [x.seat, x.ready]) },
+  );
+  check('playAgainRelisted', relistMs !== null && relistMs <= 2000, {
+    ms: relistMs,
+    players: rowPlayers(),
+  });
+  for (const seat of stay.slice(1)) {
+    const p = bySeat(seat);
+    await p.act(() => p.c.playAgain());
+  }
+  await ref.waitFor(
+    (e) => isState(e) && e.state.phase === 'waiting' && e.state.seats.every((x) => x.ready),
+    5000,
+    nA,
+  );
+  const nS = ref.log.length;
+  const tS = now();
+  await ref.act(() => ref.c.start());
+  const again = await ref.waitFor((e) => isState(e) && e.ev?.k === 'start', 5000, nS);
+  const gone = await H.until(hasNot(code), tS);
+  check(
+    'creatorStartsAgain',
+    again.state.phase === 'playing' &&
+      again.state.seats.length === stay.length &&
+      gone !== null &&
+      gone <= 2000,
+    { seats: again.state.seats.length, unlistedMs: gone },
+  );
+  F.turns = G.turns.length;
+  F.lifecycleMs = +(now() - tStart).toFixed(0);
+  F.traffic = diffTraffic(t0traffic, snapTraffic());
+  for (const p of G.seats) p.c.close();
+  P5.c.close();
+  P6.c.close();
+
+  // the creator's Back in a waiting room: cancelled for everyone
+  const C = [player('C1'), player('C2'), player('C3')];
+  C[0].c.create(6, 'classic', false, null);
+  const cc = (await C[0].waitFor(isState)).state.code;
+  for (const p of C.slice(1)) {
+    p.c.join(cc);
+    await p.waitFor(isState);
+  }
+  C[0].c.leave();
+  const ends = await Promise.all(C.slice(1).map((p) => p.waitFor((e) => e.type === 'ended', 5000)));
+  check(
+    'creatorBackCancelsForAll',
+    ends.every((e) => e.reason === 'cancelled'),
+    {
+      reasons: ends.map((e) => e.reason),
+    },
+  );
+  H.c.close();
+}
+
+if (process.env.PROBE_ONLY === 'lobby' || process.env.PROBE_ONLY === 'four') {
   try {
-    await lobbyChecks();
+    if (process.env.PROBE_ONLY === 'lobby') await lobbyChecks();
+    else await fourPlayers();
   } catch (e) {
     out.error = String(e?.stack ?? e);
     out.problems.push('error');
@@ -490,9 +817,9 @@ try {
   out.room1 = { code: R.code, set: SECOND, createMs: R.createMs, joinMs: R.joinMs };
   const illegal = {};
   const g = await playGame(R, illegal);
-  check('gameEnds', g.final.phase === 'ended' && g.final.scores[0] + g.final.scores[1] === 15, {
+  const pairsSum = g.final.result?.pairs.reduce((n, p) => n + p.pairs, 0);
+  check('gameEnds', g.final.phase === 'ended' && pairsSum === 15, {
     flips: g.flips,
-    scores: g.final.scores,
     result: g.final.result,
   });
   check(
@@ -526,11 +853,18 @@ try {
     { wanted: SECOND, ...seen1 },
   );
 
-  // 2. Play again: both press -> new board, the loser starts (after a draw seat 2).
-  const w = g.final.result.winner;
+  // 2. Play again: both press at once -> the waiting room (both ready) -> the creator starts a
+  // new board of the same set (seat 1 begins).
   const nA = R.A.log.length;
   await Promise.all([R.A.act(() => R.A.c.playAgain()), R.B.act(() => R.B.c.playAgain())]);
-  const ng = await R.A.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nA);
+  await R.A.waitFor(
+    (e) => isState(e) && e.state.phase === 'waiting' && e.state.seats.every((x) => x.ready),
+    5000,
+    nA,
+  );
+  const waitingAgain = R.A.c.state;
+  await R.A.act(() => R.A.c.start());
+  const ng = await R.A.waitFor((e) => isState(e) && e.ev?.k === 'start', 5000, nA);
   // SCRUM-391: the new board is the same set; play a few turns of it to see its pictures.
   const nB = R.B.log.length;
   for (let i = 0; i < 4; i++) {
@@ -557,14 +891,14 @@ try {
     { ...seenAgain },
   );
   check(
-    'playAgainLoserStarts',
-    ng.state.phase === 'playing' &&
-      ng.state.turn === (w === null ? 2 : w === 1 ? 2 : 1) &&
+    'playAgainWaitingThenStart',
+    waitingAgain.result?.pairs.length === 2 &&
+      ng.state.phase === 'playing' &&
+      ng.state.turn === 1 &&
+      ng.state.result === null &&
+      ng.state.seats.every((x) => x.pairs === 0) &&
       ng.state.board.every((c) => c === null),
-    {
-      winner: w,
-      nextTurn: ng.state.turn,
-    },
+    { waitingResult: waitingAgain.result, nextTurn: ng.state.turn },
   );
   // SCRUM-386 review: the set flips above usually leave a card open or a miss closing. Settle the
   // board for step 3 again (no card open, no miss closing, A's turn), so its "A flips while B is
@@ -613,8 +947,10 @@ try {
     const awayBack =
       kind === 'rst'
         ? {
-            friendAway: R.A.count((e) => e.type === 'friend' && e.status === 'away') > 0,
-            friendBack: R.A.log.slice(nA2).some((e) => e.type === 'friend' && e.status === 'back'),
+            friendAway: R.A.count((e) => isState(e) && e.ev?.k === 'away' && e.ev.seat === 2) > 0,
+            friendBack: R.A.log
+              .slice(nA2)
+              .some((e) => isState(e) && e.ev?.k === 'back' && e.ev.seat === 2),
           }
         : {};
     out.drops.push({
@@ -644,21 +980,21 @@ try {
   // 4. Reload of B (new client, same tab id): same seat and state; A sees away then back.
   const nA3 = R.A.log.length;
   R.B.c.close();
-  await R.A.waitFor((e) => e.type === 'friend' && e.status === 'away', 10000, nA3);
+  await R.A.waitFor((e) => isState(e) && e.ev?.k === 'away' && e.ev.seat === 2, 10000, nA3);
   const t0 = now();
   const B2 = player('B2', { id: R.B.id });
   B2.c.join(R.code);
   const r = await B2.waitFor(isState);
-  await R.A.waitFor((e) => e.type === 'friend' && e.status === 'back', 10000, nA3);
+  await R.A.waitFor((e) => isState(e) && e.ev?.k === 'back' && e.ev.seat === 2, 10000, nA3);
   check('reloadKeepsSeat', r.state.you === 2 && view(r.state) === view(R.A.c.state), {
     reloadToStateMs: +(r.at - t0).toFixed(0),
   });
 
-  // 5. A third device is refused (full).
+  // 5. A join after Start is refused (full).
   const C = player('C');
   C.c.join(R.code);
   const cEnd = await C.waitFor((e) => e.type === 'ended', 10000);
-  check('thirdDeviceFull', cEnd.reason === 'full', { reason: cEnd.reason });
+  check('joinAfterStartFull', cEnd.reason === 'full', { reason: cEnd.reason });
 
   // 6. Two rooms at the same time never mix (room 2: Classic).
   const R2 = await pairUp(6, 'classic');
@@ -693,12 +1029,15 @@ try {
     },
   );
 
-  // 7. Leave: the other gets friend-left, the game is closed.
+  // 7. Leave with 2 players: the game is closed ("Everyone else left"), seat 2 shows left.
   const nA4 = R2.A.log.length;
   R2.B.c.leave();
-  await R2.A.waitFor((e) => e.type === 'friend' && e.status === 'left', 10000, nA4);
   const closed = await R2.A.waitFor((e) => isState(e) && e.state.phase === 'closed', 10000, nA4);
-  check('leaveFriendLeft', closed.state.friend === 'left');
+  check(
+    'leaveClosesTwoPlayerGame',
+    closed.state.seats.find((x) => x.seat === 2)?.presence === 'left',
+    { seats: closed.state.seats.map((x) => x.presence) },
+  );
 
   // 8. Origin allowlist (403) and protocol version mismatch.
   const status = await new Promise((resolve) => {
@@ -752,9 +1091,24 @@ try {
   );
   const v2 = await firstAnswer(`v=2&op=create&size=6&tab=${tab()}`);
   check('protocol2CreateGetsVersion', v2?.msg === 'version' && v2?.close === CLOSE.version, v2);
+  // SCRUM-437: a v4 app on /ws (create, join) gets version
+  const v4c = await firstAnswer(`v=4&op=create&size=6&set=classic&public=0&tab=${tab()}`);
+  const v4j = await firstAnswer(`v=4&op=join&code=1234&tab=${tab()}`);
+  check(
+    'protocol4GetsVersion',
+    [v4c, v4j].every((a) => a?.msg === 'version' && a?.close === CLOSE.version),
+    { create: v4c, join: v4j },
+  );
+  // a look out of range is refused as bad
+  const badLook = await firstAnswer(
+    `v=${V}&op=create&size=6&set=classic&public=0&tab=${tab()}&look=8.0.0.0.0`,
+  );
+  check('badLookRefused', badLook?.msg === 'bad' && badLook?.close === CLOSE.bad, badLook);
 
   // 8b. SCRUM-429: public games list (before the wrong-code limit blocks this address).
   await lobbyChecks();
+  // 8c. SCRUM-437: 4 players.
+  await fourPlayers();
 
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);

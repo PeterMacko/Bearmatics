@@ -23,14 +23,14 @@ const cardTitles = () =>
 test('Home: Bear picks, Maths, Logic, Memory, English, Games for two and nothing else to start', () => {
   render(<App />);
   expect(heading()).toHaveTextContent('What shall we learn today?');
-  expect(cardTitles()).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games for two']);
+  expect(cardTitles()).toEqual(['Maths', 'Logic', 'Memory', 'English', 'Games with friends']);
   expect(button('Maths')).toHaveAccessibleDescription('Count, add, subtract, multiply and divide');
   expect(button('Logic')).toHaveAccessibleDescription(
     'Plan the way, find what comes next, find hidden words, draw a trail',
   );
   expect(button('Memory')).toHaveAccessibleDescription('Find the pairs, remember the names');
   expect(button('English')).toHaveAccessibleDescription('Listen to English words and learn them');
-  expect(screen.getAllByRole('listitem').at(-1)).toContainElement(button('Games for two'));
+  expect(screen.getAllByRole('listitem').at(-1)).toContainElement(button('Games with friends'));
   // Subject cards carry no ages.
   expect(document.querySelector('.course-options .course-tag')).toBeNull();
   // SCRUM-309: "Bear picks a game" above the cards (the only other start button).
@@ -63,7 +63,7 @@ test('Home: Bear picks, Maths, Logic, Memory, English, Games for two and nothing
 test('Home in Slovak: Matematika, Logika, Pamäť, Angličtina, Hry pre dvoch', () => {
   render(<App startRoute={{ language: 'sk', screen: { name: 'home' } }} />);
   expect(heading()).toHaveTextContent('Čo sa dnes naučíme?');
-  expect(cardTitles()).toEqual(['Matematika', 'Logika', 'Pamäť', 'Angličtina', 'Hry pre dvoch']);
+  expect(cardTitles()).toEqual(['Matematika', 'Logika', 'Pamäť', 'Angličtina', 'Hry s kamarátmi']);
   expect(button('Pamäť')).toHaveAccessibleDescription('Nájdi dvojice, zapamätaj si mená');
   expect(button('Medveď vyberie hru')).toHaveAccessibleDescription('Hry pre tvoj vek');
   expect(screen.getByRole('list', { name: 'Predmety' })).toBeInTheDocument();

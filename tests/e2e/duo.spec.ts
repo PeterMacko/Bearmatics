@@ -15,7 +15,9 @@ import {
   openHub,
   pairUp,
   playToEnd,
+  pressStart,
   startGame,
+  v5,
   states,
   tap,
 } from './support/duo';
@@ -54,7 +56,9 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
   const code = await startGame(a);
   expect(code).toMatch(/^\d{4}$/);
   await expect(a.locator('.duo-tile')).toHaveCount(4);
-  await expect(a.getByRole('status')).toHaveText('Waiting for your friend to join…');
+  // SCRUM-434: the waiting room: Start waits for a friend.
+  await expect(a.locator('.duo-room-start')).toHaveAttribute('aria-disabled', 'true');
+  await expect(a.locator('.duo-start-hint')).toHaveText('Wait for at least one friend');
   await openHub(b);
   await b.locator('.duo-join').click();
   await b.waitForTimeout(SETTLE_WAIT_MS);
@@ -67,10 +71,13 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
   );
   await b.keyboard.press(code[2]);
   await b.keyboard.press(code[3]);
+  // SCRUM-434: the joiner waits in the waiting room until the creator presses Start.
+  await expect(b.locator('.duo-wait-line')).toHaveText('Waiting for the creator to start…');
+  await pressStart(a, 2, [a, b]);
   await expect(a.locator('.pexeso-card')).toHaveCount(12);
   await expect(b.locator('.pexeso-card')).toHaveCount(12);
   await expect(a.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await tap(a, 0);
   await expect.poll(() => names(b).then((n) => n[0])).toBe((await names(a))[0]);
@@ -99,9 +106,9 @@ test('turn lock: taps on the other device change nothing; a miss passes the turn
     await a.waitForTimeout(200);
     if ((await states(a)).filter((s) => s === 'open').length === 2) break;
   }
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   await expect(b.locator('.duo-turn')).toHaveText('Your turn', { timeout: 2500 });
-  await expect(a.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(a.locator('.duo-turn')).toHaveText('Blue player is playing');
   expect((await states(b)).filter((s) => s === 'open')).toHaveLength(0);
 });
 
@@ -111,11 +118,17 @@ test('a reload keeps the seat and the state; a 3rd device gets "already full"', 
   const { a, b, code } = await pairUp(browser);
   await tap(a, 0);
   const before = await names(b);
+  expect(before[0]).not.toMatch(/face down/);
   await a.reload();
   await expect(a.locator('.pexeso-card')).toHaveCount(12);
-  await expect.poll(() => names(a)).toEqual(before);
-  await expect(a.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  // SCRUM-434 (rooms v5): the player on turn going away (here: the reload) passes the turn at
+  // once and his open card closes; back in his seat he sees the same board as the friend.
+  await expect(b.locator('.duo-turn')).toHaveText('Your turn');
+  await expect(a.locator('.duo-turn')).toHaveText('Blue player is playing');
+  await expect
+    .poll(async () => JSON.stringify(await names(a)))
+    .toBe(JSON.stringify(await names(b)));
+  expect((await names(a))[0]).toBe('Card 1, face down');
   const c = await duoPage(browser);
   await openHub(c);
   await joinGame(c, code);
@@ -143,7 +156,7 @@ test('cannot connect (rooms server down): the message, then Play alone starts a 
   await openHub(page, { rooms: DEAD_ROOMS, size: 15 });
   await page.locator('.duo-start').click();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(
-    'Playing with a friend doesn’t work right now',
+    'Playing with friends doesn’t work right now',
     { timeout: 15_000 },
   );
   await page.waitForTimeout(SETTLE_WAIT_MS);
@@ -152,68 +165,85 @@ test('cannot connect (rooms server down): the message, then Play alone starts a 
   await expect(page.locator('.duo-practice')).toHaveCount(0);
 });
 
-test('end: both counts; Play again needs both and gives a new board; leaving tells the friend', async ({
+test('end: both counts; Play again goes back to the waiting room, the creator starts a new board; leaving tells the friend', async ({
   browser,
 }) => {
   const { a, b } = await pairUp(browser);
   await playToEnd([a, b], { winner: a });
-  for (const p of [a, b]) {
-    await expect(p.locator('.summary')).toBeVisible();
-    await expect(p.locator('.duo-end-scores')).toHaveText(/^You found \d+, Friend found \d+$/);
-  }
-  const mine = (await a.locator('.duo-end-scores').textContent())!.match(/\d+/g)!.map(Number);
-  expect(mine[0] + mine[1]).toBe(6);
-  const theirs = (await b.locator('.duo-end-scores').textContent())!.match(/\d+/g)!.map(Number);
-  expect(theirs).toEqual([mine[1], mine[0]]);
-  await expect(a.locator('.duo-end-praise')).toHaveText(
-    mine[0] === mine[1] ? 'Same number, you both win!' : 'Well played, both of you!',
+  // SCRUM-439: the ranking (seat, shared place, pairs) instead of the counts line.
+  const rank = (p: Page) =>
+    p.locator('.duo-rank').evaluateAll((els) =>
+      els.map((e) => ({
+        seat: Number(e.getAttribute('data-seat')),
+        place: Number(e.getAttribute('data-place')),
+        pairs: Number(/(\d+) pairs?$/.exec(e.querySelector('.sr-only')?.textContent ?? '')?.[1]),
+      })),
+    );
+  for (const p of [a, b]) await expect(p.locator('.summary')).toBeVisible();
+  const ra = await rank(a);
+  expect(ra).toHaveLength(2);
+  expect(ra[0].pairs + ra[1].pairs).toBe(6);
+  expect(await rank(b)).toEqual(ra);
+  const tie = ra[0].pairs === ra[1].pairs;
+  const aTop = ra.find((r) => r.seat === 1)!.place === 1;
+  await expect(a.locator('.duo-end-head')).toHaveText(
+    tie
+      ? 'Same number at the top: you win together!'
+      : aTop
+        ? 'You found the most pairs!'
+        : 'Well played, everyone!',
   );
+  // SCRUM-434: the creator's Play again: his waiting room, the friend not back yet, Start waits.
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await a.getByRole('button', { name: 'Play again' }).click();
-  await expect(a.locator('.duo-again-wait')).toHaveText(
-    'Waiting for your friend to press Play again',
-  );
-  await expect(a.getByRole('button', { name: 'Play again' })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  await expect(a.locator('.duo-waiting')).toBeVisible();
+  await expect(a.getByRole('img', { name: 'Blue player, not back yet' })).toBeVisible();
+  await expect(a.locator('.duo-room-start')).toHaveAttribute('aria-disabled', 'true');
+  // The friend still sees the end screen until he presses.
+  await expect(b.locator('.summary')).toBeVisible();
   await b.getByRole('button', { name: 'Play again' }).click();
+  await expect(b.locator('.duo-wait-line')).toHaveText('Waiting for the creator to start…');
+  await pressStart(a, 2, [a, b]);
   for (const p of [a, b]) {
     await expect(p.locator('.pexeso-card')).toHaveCount(12);
     expect(await states(p)).toEqual(Array(12).fill('down'));
   }
-  // The loser starts (a draw: the joiner).
-  await expect(b.locator('.duo-turn')).toHaveText(
-    mine[0] >= mine[1] ? 'Your turn' : 'Friend’s turn',
-  );
+  // Seat 1 (the creator) starts every game.
+  await expect(a.locator('.duo-turn')).toHaveText('Your turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   // Leaving uses the leave question; the friend sees "Your friend left" with Play alone.
   await a.getByRole('navigation').getByRole('button', { name: 'Choose a game' }).click();
   await a.getByRole('dialog').getByRole('button', { name: 'Choose a new trail' }).click();
-  await expect(b.getByRole('heading', { level: 2 })).toHaveText('Your friend left');
+  await expect(b.getByRole('heading', { level: 2 })).toHaveText('Everyone else left');
   await expect(b.getByRole('button', { name: 'Play alone' })).toBeVisible();
 });
 
-test('code review: the friend leaving the END screen keeps this result; no level pill on the board', async ({
+test('code review: the creator leaving the END screen (cancelled) keeps the friend’s result; no level pill on the board', async ({
   browser,
 }) => {
   const { a, b } = await pairUp(browser);
   // A3: the 2-player board shows no "Level N" pill (it is not a Logic level).
   for (const p of [a, b]) await expect(p.locator('.level-pill')).toHaveCount(0);
   await playToEnd([a, b], { winner: a });
-  const scores = await b.locator('.duo-end-scores').textContent();
+  const scores = await b.locator('.duo-ranking').textContent();
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await a.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
   await expect(a.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
-  // A2: B keeps its counts and praise; a polite line says why Play again is unavailable.
-  await expect(b.locator('.duo-again-wait')).toHaveText('Your friend left');
-  await expect(b.locator('.duo-end-scores')).toHaveText(scores!);
-  const again = b.getByRole('button', { name: 'Play again' });
-  await expect(again).toHaveAttribute('aria-disabled', 'true');
-  await expect(again).toHaveAccessibleDescription('Your friend left');
+  // A2: B keeps its ranking; a polite line says why there is no Play again (SCRUM-434: the
+  // creator's leave cancels the room for everyone; SCRUM-439: the creator-left note, Play again
+  // hidden, Back to menu is the primary button).
+  await expect(b.locator('.duo-again-wait')).toHaveText(
+    'The creator left. A new game is not possible here.',
+  );
+  await expect(b.locator('.duo-ranking')).toHaveText(scores!);
+  await expect(b.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+  const menu = b.locator('.summary').getByRole('button', { name: 'Back to menu' });
+  await expect(menu).toHaveClass(/primary/);
+  await expect(menu).toHaveAccessibleDescription(
+    'The creator left. A new game is not possible here.',
+  );
   await b.waitForTimeout(SETTLE_WAIT_MS);
-  await again.click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
-  await expect(b.locator('.summary')).toBeVisible();
-  await b.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
+  await menu.click();
   await expect(b.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
 });
 
@@ -240,8 +270,8 @@ test('connecting again: a calm note over the inert board, the status keeps one r
   let down = false;
   let sockets = 0;
   let current: WebSocketRoute | null = null;
-  const send = (ws: WebSocketRoute, s: object) =>
-    ws.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'state', s, now: 0 }));
+  const send = (ws: WebSocketRoute, s: Record<string, unknown>) =>
+    ws.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'state', s: v5(s), now: 0 }));
   await page.routeWebSocket(/\/ws\?/, (ws) => {
     if (down) return void ws.close({ code: 1011, reason: 'down' });
     sockets++;
@@ -324,8 +354,7 @@ test('sounds follow Mute: the muted device schedules no sound in a whole game, t
   await b.getByRole('button', { name: 'Close settings' }).click();
   const code = await startGame(a);
   await joinGame(b, code);
-  await expect(a.locator('.duo-practice')).toBeVisible();
-  await expect(b.locator('.duo-practice')).toBeVisible();
+  await pressStart(a, 2, [a, b]);
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await playToEnd([a, b]);
   await expect(a.locator('.summary')).toBeVisible();
@@ -363,6 +392,7 @@ test('reduced motion: cards turn without animation on both screens (the check se
     const code = await startGame(a);
     await openHub(b);
     await joinGame(b, code);
+    await pressStart(a, 2, [a, b]);
     await expect(a.locator('.duo-practice[data-my-turn]')).toBeVisible();
     await a.waitForTimeout(SETTLE_WAIT_MS);
     // The turned card's face animation on the tapping and the other screen (computed style:
@@ -427,12 +457,16 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
   await expect(b.locator('.duo-keypad .duo-key:not(.duo-key-erase)')).toHaveCount(10);
   await b.waitForTimeout(SETTLE_WAIT_MS);
   for (const d of code) await b.keyboard.press(d);
+  // SCRUM-434: Start by keyboard (Tab to it, Enter) once the friend is in the waiting room.
+  await expect(a.locator('.seat-places .seat-place:not([data-empty])')).toHaveCount(2);
+  await expect(a.locator('.duo-room-start')).not.toHaveAttribute('aria-disabled', 'true');
+  await press(a, '.duo-room-start');
   await expect(a.locator('.duo-practice')).toBeVisible();
   await expect(b.locator('.duo-practice')).toBeVisible();
-  // Polite messages: whose turn after the friend joined.
+  // Polite messages: whose turn after the start.
   for (const [p, text] of [
-    [a, 'Your turn'],
-    [b, 'Friend’s turn'],
+    [a, 'The game starts. You begin.'],
+    [b, 'The game starts. Red player begins.'],
   ] as const) {
     const live = p.locator('.duo-practice [role="status"]');
     await expect(live).toHaveAttribute('aria-live', 'polite');
@@ -483,7 +517,7 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
     if (known.get(second) !== known.get(first)) {
       // A miss: the other player hears it is their turn now (polite, not an alert).
       await expect(other.locator('.duo-practice [role="status"]')).toHaveText(
-        /Not a pair\. Your turn next\.|Your turn/,
+        /did not find a pair\.|Your turn/,
         { timeout: 2500 },
       );
       sawMiss = true;
@@ -493,7 +527,11 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
   await expect(a.locator('.summary')).toBeVisible();
   await expect(b.locator('.summary')).toBeVisible();
   expect(sawMiss).toBe(true);
-  await expect(a.locator('.duo-end-scores')).toHaveText(/^You found \d+, Friend found \d+$/);
+  // SCRUM-439: the ranking, one readable sentence per player.
+  await expect(a.locator('.duo-rank')).toHaveCount(2);
+  await expect(a.locator('.duo-ranking')).toContainText(
+    /1st place: (you, red|blue) player, \d+ pairs?/,
+  );
 });
 
 // SCRUM-368 proof: fit fixes at the defined devices (failing before the duo.css fixes): the
@@ -551,7 +589,8 @@ for (const sk of [false, true])
       };
       rooms.state(mockSnap(6, ended), { k: 'end' });
       await expect(page.locator('.summary')).toBeVisible();
-      rooms.state(mockSnap(6, { ...ended, again: [true, false] }));
+      // SCRUM-434: the note line now says why Play again went away (the room was cancelled).
+      rooms.send({ t: 'cancelled' });
       await expect(page.locator('.duo-again-wait')).not.toBeEmpty();
       const end = await scroll(page);
       expect(end.x, `${where} end`).toBe(0);
@@ -590,7 +629,9 @@ for (const sk of [false, true])
           .map((e) => e.getBoundingClientRect())
           .filter((r) => r.width > 0 && r.height > 0);
         const texts = [
-          ...document.querySelectorAll('.duo-status .duo-score > span[aria-hidden], .duo-turn'),
+          ...document.querySelectorAll(
+            '.duo-status .seat-bear-you, .duo-status .duo-bear-pairs, .duo-turn',
+          ),
         ];
         const over = (r: DOMRect, b: DOMRect) =>
           r.left < b.right - 2 &&

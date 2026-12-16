@@ -55,6 +55,11 @@ class FakeSocket implements SocketLike {
   }
 }
 
+const LOOK = { fur: 7, background: 0, head: 5, neck: 1, eyes: 3 } as const;
+const TWO: RoomSnapshot['seats'] = [
+  { seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true },
+  { seat: 2, look: null, presence: 'here', pairs: 0, ready: true },
+];
 const snap = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   code: '0042',
   size: 6,
@@ -65,10 +70,8 @@ const snap = (over: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   open: [],
   closing: false,
   turn: 1,
-  scores: [0, 0],
-  again: [false, false],
+  seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true }],
   result: null,
-  friend: 'none',
   ...over,
 });
 
@@ -101,7 +104,7 @@ afterEach(() => vi.useRealTimers());
 describe('room client: create, join, messages', () => {
   it('creates a room, then reconnects with the code it got (same tab id)', () => {
     const { client, sockets, events, last } = setup();
-    client.create(10, 'classic', false);
+    client.create(10, 'classic', false, null);
     expect(last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=10&set=classic&public=0`,
     );
@@ -118,7 +121,7 @@ describe('room client: create, join, messages', () => {
   it('SCRUM-391: create sends the card set; a state without a known set is dropped', () => {
     for (const set of PEXESO_SETS) {
       const { client, last, events } = setup();
-      client.create(15, set, true);
+      client.create(15, set, true, null);
       expect(last().url).toBe(
         `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=15&set=${set}&public=1`,
       );
@@ -142,7 +145,7 @@ describe('room client: create, join, messages', () => {
     client.join('0042', { listed: true });
     expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042&from=list`);
     last().accept();
-    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2 }), now: 1 });
+    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2, seats: TWO }), now: 1 });
     last().drop();
     vi.advanceTimersByTime(250);
     expect(last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
@@ -174,24 +177,117 @@ describe('room client: create, join, messages', () => {
     expect(client.status).toBe('ended');
   });
 
-  it('passes events and friend messages on', () => {
+  it('passes state events on (seat events replace the old friend messages)', () => {
     const { client, last, events } = setup();
     client.join('1234');
     last().accept();
-    const s = snap({ phase: 'playing', you: 2, friend: 'here' });
-    last().receive({ v, t: 'state', s, ev: { k: 'flip', i: 2, seat: 1 }, now: 5 });
+    const s = snap({ phase: 'playing', you: 2, seats: TWO });
+    const evs = [
+      { k: 'flip', i: 2, seat: 1 },
+      { k: 'joined', seat: 3 },
+      { k: 'away', seat: 3 },
+      { k: 'back', seat: 3 },
+      { k: 'left', seat: 3 },
+      { k: 'start' },
+      { k: 'again', seat: 2 },
+    ] as const;
+    for (const ev of evs) last().receive({ v, t: 'state', s, ev, now: 5 });
+    // the v4 friend messages are no state: nothing is emitted for them
     last().receive({ v, t: 'friend-away' });
-    last().receive({ v, t: 'friend-back' });
     last().receive({ v, t: 'friend-left' });
-    expect(events.filter((e) => e.type !== 'status')).toEqual([
-      { type: 'state', state: s, ev: { k: 'flip', i: 2, seat: 1 } },
-      { type: 'friend', status: 'away' },
-      { type: 'friend', status: 'back' },
-      { type: 'friend', status: 'left' },
+    expect(events.filter((e) => e.type !== 'status')).toEqual(
+      evs.map((ev) => ({ type: 'state', state: s, ev })),
+    );
+  });
+
+  it('SCRUM-437: start() sends {t:"start"}; a start before open is dropped', () => {
+    const { client, last } = setup();
+    client.create(6, 'classic', true, null);
+    client.start();
+    last().accept();
+    client.start();
+    expect(last().sent.map((x) => JSON.parse(x))).toEqual([{ v, t: 'start' }]);
+  });
+
+  it('SCRUM-437: the bear look goes into the address as look=fur.background.head.neck.eyes', () => {
+    const t = setup();
+    t.client.create(6, 'classic', false, LOOK);
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&size=6&set=classic&public=0&look=7.0.5.1.3`,
+    );
+    // the reconnect after the first state keeps the look (the server keeps the first one)
+    t.last().accept();
+    t.last().receive({ v, t: 'state', s: snap(), now: 1 });
+    t.last().drop();
+    vi.advanceTimersByTime(250);
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042&look=7.0.5.1.3`,
+    );
+    t.client.close();
+    // join: listed + look; a guest sends no look
+    t.client.join('0042', { listed: true, look: LOOK });
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042&from=list&look=7.0.5.1.3`,
+    );
+    t.client.join('0042', { look: null });
+    expect(t.last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
+    t.client.join('0042');
+    expect(t.last().url).not.toContain('look');
+    // a look out of range is never sent (the server would refuse the whole address)
+    t.client.join('0042', { look: { ...LOOK, eyes: 4 } });
+    expect(t.last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
+    t.client.create(6, 'classic', false, { ...LOOK, fur: -1 });
+    expect(t.last().url).not.toContain('look');
+  });
+
+  it('SCRUM-437 review #1/#2: again-slow-down is NOT terminal: an event, the socket stays open, play again can be sent later', () => {
+    const { client, sockets, last, events } = setup();
+    client.create(6, 'classic', true, null);
+    last().accept();
+    last().receive({ v, t: 'state', s: snap({ phase: 'ended', seats: TWO }), now: 1 });
+    client.playAgain();
+    last().receive({ v, t: 'again-slow-down' });
+    expect(events.at(-1)).toEqual({ type: 'again-slow-down' });
+    expect(client.status).toBe('open');
+    expect(events.filter((e) => e.type === 'ended')).toEqual([]);
+    expect(client.state?.phase).toBe('ended'); // the end screen stays
+    expect(sockets).toHaveLength(1);
+    expect(last().closed).toBeFalsy();
+    client.playAgain();
+    expect(last().sent.map((x) => JSON.parse(x))).toEqual([
+      { v, t: 'again' },
+      { v, t: 'again' },
     ]);
   });
 
-  it.each(['full', 'no-game', 'expired', 'slow-down', 'bad'] as const)(
+  it('SCRUM-437: cancelled (message or close code 4008) ends without reconnecting', () => {
+    for (const how of ['message', 'close'] as const) {
+      const { client, sockets, last, events } = setup();
+      client.join('1234');
+      last().accept();
+      if (how === 'message') last().receive({ v, t: 'cancelled' });
+      last().drop(CLOSE.cancelled);
+      vi.advanceTimersByTime(10_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.status).toBe('ended');
+      expect(events.filter((e) => e.type === 'ended')).toEqual([
+        { type: 'ended', reason: 'cancelled' },
+      ]);
+    }
+  });
+
+  it('SCRUM-437: a v4-shaped snapshot (tuples, no seats) is dropped', () => {
+    const { client, last, events } = setup();
+    client.join('1234');
+    last().accept();
+    const { seats: _seats, ...rest } = snap();
+    const v4 = { ...rest, scores: [0, 0], again: [false, false], friend: 'none' };
+    last().receive({ v, t: 'state', s: v4, now: 1 });
+    expect(client.state).toBeNull();
+    expect(events.filter((e) => e.type === 'state')).toEqual([]);
+  });
+
+  it.each(['full', 'no-game', 'expired', 'slow-down', 'bad', 'cancelled'] as const)(
     '%s ends the connection without reconnecting',
     (t) => {
       const { client, sockets, last, events } = setup();
@@ -305,7 +401,7 @@ describe('room client: reconnect rules from the spike', () => {
   it('SCRUM-371: never sends create again when no state arrived (no orphan rooms)', () => {
     // (1) opened, then dropped before the first state
     let t = setup();
-    t.client.create(6, 'classic', false);
+    t.client.create(6, 'classic', false, null);
     t.last().accept();
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
@@ -314,20 +410,20 @@ describe('room client: reconnect rules from the spike', () => {
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (2) refused before it opened
     t = setup();
-    t.client.create(6, 'classic', false);
+    t.client.create(6, 'classic', false, null);
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (3) connect timeout
     t = setup();
-    t.client.create(6, 'classic', false);
+    t.client.create(6, 'classic', false, null);
     vi.advanceTimersByTime(CONNECT_TIMEOUT_MS + 30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (4) open but silent (heartbeat gives up): no second create either
     t = setup();
-    t.client.create(6, 'classic', false);
+    t.client.create(6, 'classic', false, null);
     t.last().accept();
     vi.advanceTimersByTime(SILENCE_MS + HEARTBEAT_MS * 2);
     expect(t.sockets).toHaveLength(1);
@@ -352,7 +448,7 @@ describe('room client: reconnect rules from the spike', () => {
     const { client, sockets, last } = setup();
     client.join('1234');
     last().accept();
-    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2 }), now: 1 });
+    last().receive({ v, t: 'state', s: snap({ phase: 'playing', you: 2, seats: TWO }), now: 1 });
     last().drop(1006);
     for (let k = 0; k < 200; k++) {
       last().drop(1006);

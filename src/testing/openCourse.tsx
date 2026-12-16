@@ -27,6 +27,6 @@ export function openGamesForTwo(lang: 'en' | 'sk' = 'en') {
     click('Settings');
     click('Slovenčina');
     click('Zavrieť nastavenia');
-    click('Hry pre dvoch');
-  } else click('Games for two');
+    click('Hry s kamarátmi');
+  } else click('Games with friends');
 }

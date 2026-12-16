@@ -22,6 +22,7 @@ export default function SummaryView({
   backIcon = 'list',
   lines,
   againPending,
+  againHidden,
   againNote,
 }: {
   t: Copy;
@@ -49,6 +50,8 @@ export default function SummaryView({
   lines?: ReactNode;
   /** SCRUM-373: Play again waits for the friend: aria-disabled (never `disabled`: focus stays). */
   againPending?: boolean;
+  /** SCRUM-439: no Play again (the creator left the game with friends); Back is primary. */
+  againHidden?: boolean;
   /** The id of the line saying why Play again is unavailable (SCRUM-368: the friend left). */
   againNote?: string;
 }) {
@@ -86,20 +89,23 @@ export default function SummaryView({
         </p>
       )}
       {points}
+      {!againHidden && (
+        <button
+          className="primary"
+          aria-disabled={againPending || undefined}
+          aria-describedby={againNote}
+          onClick={(event) => {
+            // Ignore the continuation click of the Finish gesture, not a deliberate replay.
+            if (!ignoreRepeatClick(event) && !againPending) onAgain();
+          }}
+        >
+          <Icon name={againLabel ? 'play' : 'replay'} />
+          {againLabel ?? t.again}
+        </button>
+      )}
       <button
-        className="primary"
-        aria-disabled={againPending || undefined}
-        aria-describedby={againNote}
-        onClick={(event) => {
-          // Ignore the continuation click of the Finish gesture, not a deliberate replay.
-          if (!ignoreRepeatClick(event) && !againPending) onAgain();
-        }}
-      >
-        <Icon name={againLabel ? 'play' : 'replay'} />
-        {againLabel ?? t.again}
-      </button>
-      <button
-        className="secondary"
+        className={againHidden ? 'primary' : 'secondary'}
+        aria-describedby={againHidden ? againNote : undefined}
         onClick={(event) => {
           // Same guard: the summary is shorter now, so a double tap on Finish can reach here.
           if (!ignoreRepeatClick(event)) onBack();

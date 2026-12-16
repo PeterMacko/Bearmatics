@@ -175,7 +175,7 @@ for (const lang of ['en', 'sk'] as const) {
       [
         `/${lang}/games-for-two/pexeso`,
         `/${lang}/games-for-two/pexeso`,
-        sk ? 'Hraj s kamarátom' : 'Play with a friend',
+        sk ? 'Hraj s kamarátmi' : 'Play with friends',
       ],
     ];
     for (const [address, canonical, title] of cases) {
@@ -371,7 +371,7 @@ test('Bear picks and Games for two: Back/Forward with focus; addresses hold noth
   await page.goBack();
   await expect.poll(() => path(page)).toBe('/en/');
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  await page.getByRole('button', { name: /^Games for two/ }).click();
+  await page.getByRole('button', { name: /^Games with friends/ }).click();
   await expect.poll(() => path(page)).toBe('/en/games-for-two');
   await record();
   await page.waitForTimeout(SETTLE_WAIT_MS);
