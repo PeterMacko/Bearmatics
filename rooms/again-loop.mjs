@@ -1,5 +1,8 @@
 // SCRUM-385: repeat "play to the end, both press Play again at once, first flip of the new
 // game" with the app's real client module, and log every message on failure.
+// Protocol 5 (SCRUM-437): the joiner lands in the waiting room and the creator presses Start;
+// Play again (both at once) goes back to the waiting room, and the creator starts again once
+// both seats are ready.
 // Usage: node rooms/again-loop.mjs <rooms base url> <games> [size] [paceMs] [out.json]
 //   paceMs: pause before each flip (0 = as fast as the echo allows, like probe.mjs)
 // Protocol 3 (SCRUM-391): every create sends a card set; the games take the sets in turn
@@ -80,8 +83,8 @@ function player(name) {
             ev: e.ev ?? null,
             phase: e.state.phase,
             turn: e.state.turn,
-            again: e.state.again,
-            scores: e.state.scores,
+            ready: e.state.seats.map((x) => x.ready),
+            pairs: e.state.seats.map((x) => x.pairs),
           }
         : { at: now(), ...e },
     ),
@@ -156,12 +159,16 @@ for (let g = 0; g < GAMES; g++) {
       throw new Error(`set ${when}: A ${seen[0]}, B ${seen[1]}, wanted ${r.set}`);
   };
   try {
-    A.c.create(SIZE, r.set, false);
+    A.c.create(SIZE, r.set, false, null);
     const w = await A.waitFor((e) => isState(e) && e.phase === 'waiting', 10000);
     void w;
     r.code = A.c.state.code;
     r.stage = 'join';
     B.c.join(r.code);
+    await B.waitFor((e) => isState(e) && e.phase === 'waiting', 10000);
+    await A.waitFor((e) => isState(e) && e.ev?.k === 'joined', 10000);
+    r.stage = 'start';
+    await A.act(() => A.c.start());
     await B.waitFor((e) => isState(e) && e.phase === 'playing', 10000);
     await A.waitFor((e) => isState(e) && e.phase === 'playing', 10000);
     r.stage = 'set';
@@ -171,15 +178,18 @@ for (let g = 0; g < GAMES; g++) {
     await flip(A, B, st0.turn === 1 ? A : B, 0);
     r.stage = 'play';
     const end = await playToEnd(A, B);
-    r.scores = end.scores;
+    r.pairs = end.seats.map((x) => x.pairs);
     r.stage = 'again';
     const nA = A.log.length;
     const nB = B.log.length;
     const tAgain = now();
     r.sentLastSecond = [sentInLastSecond(A, tAgain), sentInLastSecond(B, tAgain)];
     await Promise.all([A.act(() => A.c.playAgain()), B.act(() => B.c.playAgain())]);
-    await A.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nA);
-    await B.waitFor((e) => isState(e) && e.ev?.k === 'new-game', 5000, nB);
+    const ready = (e) => isState(e) && e.phase === 'waiting' && e.ready.every(Boolean);
+    await A.waitFor(ready, 5000, nA);
+    await A.act(() => A.c.start());
+    await A.waitFor((e) => isState(e) && e.ev?.k === 'start', 5000, nA);
+    await B.waitFor((e) => isState(e) && e.ev?.k === 'start', 5000, nB);
     r.stage = 'set-2';
     sameSet('after Play again');
     r.stage = 'first-flip-2';
