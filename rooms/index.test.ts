@@ -19,6 +19,7 @@ import {
   tab,
   tick,
   installFakeRuntime,
+  FakeCtx,
   type FakeResponse,
   type FakeWs,
 } from './testRuntime';
@@ -62,9 +63,9 @@ describe('S1: wrong-join limiter holds against parallel joins', () => {
     const created = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
     const code = (created.webSocket!.got[0] as unknown as { s: { code: string } }).s.code;
     for (let k = 0; k < 30; k++) {
-      // a full room (seat 2 taken after the first) is a real room, not a guess
+      // a full room (seats 2-4 taken by the first three) is a real room, not a guess
       const r = await w.call(`op=join&code=${code}&tab=${tab()}`);
-      expect(firstMsg(r)).toBe(k === 0 ? 'state' : 'full');
+      expect(firstMsg(r)).toBe(k < 3 ? 'state' : 'full');
     }
     const wrong = await w.call(`op=join&code=${code === '0001' ? '0002' : '0001'}&tab=${tab()}`);
     expect(firstMsg(wrong)).toBe('no-game');
@@ -134,7 +135,7 @@ describe('S3: room creation is limited', () => {
   });
 });
 
-/** A room with both seats connected; returns the server-side sockets. */
+/** A started room with 2 seats connected (seat 1 pressed Start); returns the server-side sockets. */
 async function startedRoom() {
   const w = await load();
   const a = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
@@ -143,6 +144,8 @@ async function startedRoom() {
   expect(firstMsg(b)).toBe('state');
   const { room, ctx } = w.rooms.get(code)!;
   const [s1, s2] = ctx.sockets;
+  await room.webSocketMessage(s1 as never, JSON.stringify({ v, t: 'start' }));
+  expect((room as unknown as { state: { phase: string } }).state.phase).toBe('playing');
   return { w, room, ctx, s1, s2, a, b };
 }
 
@@ -173,6 +176,7 @@ describe('S2: messages that change nothing write nothing; message flood is limit
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_800_000_000_000);
     const { room, s1 } = await startedRoom();
+    vi.setSystemTime(Date.now() + 1000); // a new second (Start was a message too)
     const before = s1.sent.length;
     for (let k = 0; k < 50; k++) {
       await room.webSocketMessage(s1 as never, JSON.stringify({ v, t: 'ping', c: k }));
@@ -228,12 +232,26 @@ describe("re-review #2: the creator's phone sleeps while the code is shown", () 
     await room.alarm(); // nothing is due yet
     const friend = await w.call(`op=join&code=${code}&tab=${tab()}`);
     expect(firstMsg(friend)).toBe('state');
-    expect(friend.webSocket!.got[0]).toMatchObject({ s: { phase: 'playing', you: 2 } });
+    expect(friend.webSocket!.got[0]).toMatchObject({ s: { phase: 'waiting', you: 2 } });
     vi.setSystemTime(Date.now() + 60_000);
     const back = await w.call(`op=join&code=${code}&tab=${creator}`);
     expect(back.webSocket!.got[0]).toMatchObject({
       t: 'state',
-      s: { phase: 'playing', you: 1, friend: 'here' },
+      s: {
+        phase: 'waiting',
+        you: 1,
+        seats: [
+          { seat: 1, presence: 'here' },
+          { seat: 2, presence: 'here' },
+        ],
+      },
+    });
+    // the creator starts: the game begins for both
+    const s1back = ctx.sockets.find((s) => s.tags.includes('s1') && s.readyState === 1)!;
+    await room.webSocketMessage(s1back as never, JSON.stringify({ v, t: 'start' }));
+    expect(friend.webSocket!.got.at(-1)).toMatchObject({
+      s: { phase: 'playing' },
+      ev: { k: 'start' },
     });
   });
 
@@ -269,9 +287,17 @@ describe('re-review #1: at most 10 waiting rooms per client at a time', () => {
     expect(
       firstMsg(await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`, '198.51.100.9')),
     ).toBe('state');
-    // a friend joins the first one: its place is free
+    // a friend joins the first one: still waiting (place held) until the creator starts
     expect(firstMsg(await w.call(`op=join&code=${codes[0]}&tab=${tab()}`, '192.0.2.5'))).toBe(
       'state',
+    );
+    expect(firstMsg(await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`))).toBe(
+      'slow-down',
+    );
+    const first = w.rooms.get(codes[0])!;
+    await first.room.webSocketMessage(
+      first.ctx.sockets[0] as never,
+      JSON.stringify({ v, t: 'start' }),
     );
     const fourth = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
     expect(firstMsg(fourth)).toBe('state');
@@ -359,9 +385,9 @@ describe('re-review #5: only real wrong codes count', () => {
   it('coming back to an own seat (known tab, live room) never counts', async () => {
     const { w, a } = await startedRoom();
     const code = codeOf(a);
-    const seat1 = w.rooms.get(code)!.room as unknown as { state: { tabs: string[] } };
+    const seat1 = w.rooms.get(code)!.room as unknown as { state: { seats: { tab: string }[] } };
     for (let k = 0; k < 30; k++) {
-      const r = await w.call(`op=join&code=${code}&tab=${seat1.state.tabs[0]}`);
+      const r = await w.call(`op=join&code=${code}&tab=${seat1.state.seats[0].tab}`);
       expect(r.webSocket!.got[0]).toMatchObject({ t: 'state', s: { you: 1 } });
     }
     for (let k = 0; k < 20; k++) {
@@ -461,6 +487,8 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
     const inner = room as unknown as Inner;
     const msg = (ws: FakeWs, m: object) =>
       room.webSocketMessage(ws as never, JSON.stringify({ v, ...m }));
+    await msg(s1, { t: 'start' });
+    vi.setSystemTime(Date.now() + 1000); // a new second for the message limit
     /** The player on turn finds every pair in a row, `gapMs` apart (no misses, no alarms). */
     const sweep = async (gapMs: number) => {
       const by = inner.state.turn === 1 ? s1 : s2;
@@ -490,13 +518,15 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
     vi.setSystemTime(1_800_000_000_000);
   });
 
-  it('both again messages handled at the same time: exactly one new game reaches both players', async () => {
+  it('both again messages handled at the same time: one waiting room with both ready; Start: exactly one new game reaches both', async () => {
     const r = await room(6);
     await r.sweep(300);
     expect(r.inner.state.phase).toBe('ended');
     await Promise.all([r.msg(r.s1, { t: 'again' }), r.msg(r.s2, { t: 'again' })]);
+    expect(r.inner.state.phase).toBe('waiting');
+    await Promise.all([r.msg(r.s1, { t: 'start' }), r.msg(r.s1, { t: 'start' })]);
     expect(r.inner.state.phase).toBe('playing');
-    for (const ws of [r.s1, r.s2]) expect(evs(ws).filter((k) => k === 'new-game')).toHaveLength(1);
+    for (const ws of [r.s1, r.s2]) expect(evs(ws).filter((k) => k === 'start')).toHaveLength(2);
   });
 
   it("the app's fastest taps (one card per TAP_GAP_MS.card) win a 15-picture game in one streak and Play again still works", async () => {
@@ -504,7 +534,8 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
     await r.sweep(TAP_GAP_MS.card);
     expect(r.inner.state.phase).toBe('ended');
     await Promise.all([r.msg(r.s1, { t: 'again' }), r.msg(r.s2, { t: 'again' })]);
-    for (const ws of [r.s1, r.s2]) expect(evs(ws)).toContain('new-game');
+    await r.msg(r.s1, { t: 'start' });
+    for (const ws of [r.s1, r.s2]) expect(evs(ws).filter((k) => k === 'start')).toHaveLength(2);
   });
 
   it('why the unpaced probe lost Play again: the 21st message of one socket within a second is ignored (anti-spam), Play again included', async () => {
@@ -546,6 +577,7 @@ describe('SCRUM-391: protocol 3, the card set in create and in every state messa
       const b = await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`);
       expect(firstMsg(b)).toBe('state');
       const { room, ctx } = w.rooms.get(codeOf(a))!;
+      await room.webSocketMessage(ctx.sockets[0] as never, JSON.stringify({ v, t: 'start' }));
       const inner = room as unknown as Inner;
       expect(inner.state.set).toBe(set);
       const cards = inner.state.game!.cards;
@@ -602,35 +634,178 @@ describe('SCRUM-391: protocol 3, the card set in create and in every state messa
     expect(w.roomCalls()).toBe(0);
   });
 
-  // SCRUM-386 review: checks what the title says (both seats); Play again of such a room is in
-  // room.test.ts (pure deal).
-  it('a room stored before the deploy (no set) is Classic for both seats when they come back', async () => {
+  it('SCRUM-437: a room stored by protocol 4 is deleted cleanly on wake: its sockets get version, the next join no-game', async () => {
     const w = await load();
-    const creator = tab();
-    const joiner = tab();
-    const a = await w.call(`op=create&public=0&size=6&set=${PEXESO_SETS[1]}&tab=${creator}`);
-    const code = codeOf(a);
-    const b = await w.call(`op=join&code=${code}&tab=${joiner}`);
-    expect(firstMsg(b)).toBe('state');
-    // The stored room as protocol 2 wrote it (no set), loaded by a fresh object after a deploy.
-    const stored = structuredClone(w.rooms.get(code)!.ctx.storage.data.get('s')) as Record<
-      string,
-      unknown
-    >;
-    delete stored.set;
-    stored.game = {
-      ...(stored.game as object),
-      cards: SET_PICTURES.classic.slice(0, 6).flatMap((p) => [p, p]),
-    };
-    const ctx = w.rooms.get(code)!.ctx;
-    ctx.storage.data.set('s', stored);
-    ctx.sockets.length = 0;
+    const code = '4321';
+    const t1 = tab();
+    const ctx = new FakeCtx();
+    // a v4 room (2-tuples) with an open (hibernated) v4 socket and a pending alarm
+    ctx.storage.data.set('s', {
+      code,
+      size: 6,
+      set: 'classic',
+      public: true,
+      created: Date.now(),
+      phase: 'playing',
+      tabs: [t1, tab()],
+      game: null,
+      turn: 1,
+      scores: [0, 0],
+      closeAt: null,
+      again: [false, false],
+      present: [true, true],
+      awaySince: [null, null],
+      left: [false, false],
+      emptySince: null,
+    });
+    ctx.storage.alarm = Date.now() + 1000;
+    const pair = new (
+      globalThis as unknown as { WebSocketPair: new () => FakeWs[] }
+    ).WebSocketPair();
+    ctx.acceptWebSocket(pair[1], ['s1']);
+    pair[1].serializeAttachment({ seat: 1 });
     const room = new w.mod.Room(ctx as never, w.env as never);
     w.rooms.set(code, { ctx, room });
     await ctx.ready;
-    const back = await w.call(`op=join&code=${code}&tab=${creator}`);
-    expect(stateOf(back).s).toMatchObject({ you: 1, set: 'classic' });
-    const backB = await w.call(`op=join&code=${code}&tab=${joiner}`);
-    expect(stateOf(backB).s).toMatchObject({ you: 2, set: 'classic' });
+    expect(pair[0].got).toEqual([{ v, t: 'version' }]);
+    expect(pair[1].closedWith).toBe(CLOSE.version);
+    expect(ctx.storage.data.size).toBe(0);
+    expect(ctx.storage.alarm).toBeNull();
+    expect(w.lobbyCalls).toContain('remove');
+    // a v5 join with the old creator's tab id: the room is gone
+    expect(firstMsg(await w.call(`op=join&code=${code}&tab=${t1}`))).toBe('no-game');
+    // its alarm (if Cloudflare still fires it) does nothing bad
+    await room.alarm();
+    expect(ctx.storage.data.size).toBe(0);
+  });
+});
+
+describe('SCRUM-437: 2-4 seats through the Worker (protocol 5)', () => {
+  const LOOK = 'look=7.0.5.1.3';
+  type Msg = { t: string; s?: Record<string, unknown>; ev?: unknown };
+  const states = (r: FakeResponse) => r.webSocket!.got as unknown as Msg[];
+  const last = (r: FakeResponse) => states(r).at(-1)!;
+
+  it('join order, looks, 5th = full, parallel joins take distinct seats; nothing but seats/looks/presence/pairs/ready', async () => {
+    const w = await load();
+    const creatorTab = tab();
+    const a = await w.call(`op=create&public=0&size=6&set=classic&tab=${creatorTab}&${LOOK}`);
+    const code = codeOf(a);
+    // 6 joins at once (stubs await a tick: they interleave): 3 seats left
+    const tabs = Array.from({ length: 6 }, tab);
+    const res = await Promise.all(
+      tabs.map((t, k) =>
+        w.call(`op=join&code=${code}&tab=${t}${k === 0 ? `&${LOOK}` : ''}`, `192.0.2.${k + 1}`),
+      ),
+    );
+    expect(res.map(firstMsg).filter((t) => t === 'state')).toHaveLength(3);
+    expect(res.map(firstMsg).filter((t) => t === 'full')).toHaveLength(3);
+    const yous = res
+      .filter((r) => firstMsg(r) === 'state')
+      .map((r) => (states(r)[0].s as { you: number }).you)
+      .sort();
+    expect(yous).toEqual([2, 3, 4]);
+    // exact message and snapshot keys (AC9); seat keys only seat/look/presence/pairs/ready
+    const m = last(a) as Record<string, unknown> & { s: Record<string, unknown> };
+    expect(Object.keys(m).sort()).toEqual(['ev', 'now', 's', 't', 'v']);
+    expect(Object.keys(m.s)).toEqual([
+      'code',
+      'size',
+      'set',
+      'phase',
+      'you',
+      'seats',
+      'board',
+      'open',
+      'closing',
+      'turn',
+      'result',
+    ]);
+    const seats = m.s.seats as Record<string, unknown>[];
+    expect(seats.map((x) => x.seat)).toEqual([1, 2, 3, 4]);
+    for (const x of seats)
+      expect(Object.keys(x)).toEqual(['seat', 'look', 'presence', 'pairs', 'ready']);
+    expect(seats[0].look).toEqual({ fur: 7, background: 0, head: 5, neck: 1, eyes: 3 });
+    expect(Object.keys(seats[0].look as object)).toEqual([
+      'fur',
+      'background',
+      'head',
+      'neck',
+      'eyes',
+    ]);
+    // no tab id, address or anything else ever reaches a client
+    const all = JSON.stringify([a, ...res].flatMap((r) => r.webSocket!.got));
+    for (const t of [creatorTab, ...tabs]) expect(all).not.toContain(t);
+    expect(all).not.toMatch(/192\.0\.2|203\.0|tab"|"ip|name/);
+  });
+
+  it('a look out of range (or repeated) is bad before any room is touched; it does not count', async () => {
+    const w = await load();
+    for (const bad of ['look=8.0.0.0.0', 'look=1.0.0.0', 'look=01.0.0.0.0', `${LOOK}&${LOOK}`]) {
+      const r = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}&${bad}`);
+      expect(firstMsg(r), bad).toBe('bad');
+      const j = await w.call(`op=join&code=1234&tab=${tab()}&${bad}`);
+      expect(firstMsg(j), bad).toBe('bad');
+    }
+    expect(w.roomCalls()).toBe(0);
+  });
+
+  it('start: from seat 2 ignored (no write); from seat 1 with 4: playing; then joins are full; a rejoin keeps its seat', async () => {
+    const w = await load();
+    const a = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
+    const code = codeOf(a);
+    const t2 = tab();
+    const joins = [await w.call(`op=join&code=${code}&tab=${t2}`)];
+    for (let k = 0; k < 2; k++) joins.push(await w.call(`op=join&code=${code}&tab=${tab()}`));
+    const { room, ctx } = w.rooms.get(code)!;
+    const ws = (seat: number) =>
+      ctx.sockets.find((s) => s.tags.includes(`s${seat}`) && s.readyState === 1)!;
+    const writes = ctx.storage.writes;
+    const sent = joins[0].webSocket!.got.length;
+    await room.webSocketMessage(ws(2) as never, JSON.stringify({ v, t: 'start' }));
+    expect(ctx.storage.writes).toBe(writes);
+    expect(joins[0].webSocket!.got.length).toBe(sent);
+    await room.webSocketMessage(ws(1) as never, JSON.stringify({ v, t: 'start' }));
+    for (const r of [a, ...joins])
+      expect(last(r)).toMatchObject({ s: { phase: 'playing', turn: 1 }, ev: { k: 'start' } });
+    expect(firstMsg(await w.call(`op=join&code=${code}&tab=${tab()}`))).toBe('full');
+    const back = await w.call(`op=join&code=${code}&tab=${t2}`);
+    expect(last(back)).toMatchObject({ s: { you: 2, phase: 'playing' } });
+  });
+
+  it('a seat not ready at Start (did not press Play again) gets full and its socket closes', async () => {
+    const w = await load();
+    const a = await w.call(`op=create&public=0&size=6&set=classic&tab=${tab()}`);
+    const code = codeOf(a);
+    const b = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    const c = await w.call(`op=join&code=${code}&tab=${tab()}`);
+    const { room, ctx } = w.rooms.get(code)!;
+    type Inner = {
+      state: { phase: string; turn: number; game: { cards: string[]; found: boolean[] } };
+    };
+    const inner = room as unknown as Inner;
+    const ws = (seat: number) =>
+      ctx.sockets.find((s) => s.tags.includes(`s${seat}`) && s.readyState === 1)!;
+    const msg = (seat: number, m: object) =>
+      room.webSocketMessage(ws(seat) as never, JSON.stringify({ v, ...m }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await msg(1, { t: 'start' });
+    while (inner.state.phase === 'playing') {
+      const g = inner.state.game;
+      const i = g.found.findIndex((f) => !f);
+      const j = g.cards.findIndex((p, k) => k !== i && p === g.cards[i]);
+      for (const k of [i, j]) {
+        await msg(inner.state.turn, { t: 'flip', i: k });
+        vi.setSystemTime(Date.now() + 100);
+      }
+    }
+    await msg(2, { t: 'again' });
+    await msg(1, { t: 'again' });
+    expect(last(c)).toMatchObject({ s: { phase: 'waiting' }, ev: { k: 'again', seat: 1 } });
+    await msg(1, { t: 'start' });
+    expect(last(b)).toMatchObject({ s: { phase: 'playing' } });
+    expect(c.webSocket!.got.at(-1)).toEqual({ v, t: 'full' });
+    expect(c.webSocket!.peer!.closedWith).toBe(CLOSE.full);
+    expect((last(b).s as { seats: { seat: number }[] }).seats.map((x) => x.seat)).toEqual([1, 2]);
   });
 });

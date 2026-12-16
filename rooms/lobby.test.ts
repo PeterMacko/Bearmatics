@@ -78,8 +78,16 @@ async function fireLobbyAlarm(w: W) {
   await w.lobby.obj.alarm();
 }
 const stored = (w: W) => (w.lobby.ctx.storage.data.get('g') ?? []) as LobbyEntry[];
+/** SCRUM-437: a player joins (seat 2) and the creator presses Start: the room stops waiting. */
+async function joinAndStart(w: W, code: string) {
+  const r = await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.5');
+  expect(firstMsg(r)).toBe('state');
+  const { room } = w.rooms.get(code)!;
+  await room.webSocketMessage(creatorWs(w, code) as never, JSON.stringify({ v, t: 'start' }));
+  expect((room as unknown as { state: { phase: string } }).state.phase).toBe('playing');
+}
 
-describe('AC8: the lobby message carries only code, size, set and order', () => {
+describe('AC8/AC9: the lobby message carries only code, size, set, players and order', () => {
   it('exact JSON on connect and on a change', async () => {
     const w = await load();
     const hub = await w.hub();
@@ -89,24 +97,25 @@ describe('AC8: the lobby message carries only code, size, set and order', () => 
     const code = codeOf(a);
     expect(raw(hub)).toEqual([
       `{"v":${v},"t":"lobby","games":[]}`,
-      `{"v":${v},"t":"lobby","games":[{"code":"${code}","size":10,"set":"pokemon"}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","size":10,"set":"pokemon","players":1}]}`,
     ]);
     // a hub that connects later gets the same list at once
     const late = await w.hub();
     expect(raw(late)).toEqual([raw(hub)[1]]);
   });
 
-  it('stores per public room only code, size, set, created time and listed; nothing about clients', async () => {
+  it('stores per public room only code, size, set, waiting since, players and listed; nothing about clients', async () => {
     const w = await load();
     const a = await create(w, true, '198.51.100.20');
     expect(Object.keys(stored(w)[0]).sort()).toEqual(
-      ['code', 'created', 'listed', 'set', 'size'].sort(),
+      ['code', 'since', 'listed', 'players', 'set', 'size'].sort(),
     );
     expect(stored(w)[0]).toEqual({
       code: codeOf(a),
       size: 6,
       set: 'classic',
-      created: T0,
+      since: T0,
+      players: 1,
       listed: true,
     });
     expect([...w.lobby.ctx.storage.data.keys()]).toEqual(['g']);
@@ -128,7 +137,7 @@ describe('AC2/AC4: listing rules', () => {
     expect(w.lobby.ctx.storage.writes).toBe(writes);
   });
 
-  it('listed while waiting + creator connected; unlisted on disconnect, relisted on reconnect, removed on join', async () => {
+  it('listed while waiting + creator connected; unlisted on disconnect, relisted on reconnect, removed on Start', async () => {
     const w = await load();
     const hub = await w.hub();
     const creator = tab();
@@ -141,11 +150,11 @@ describe('AC2/AC4: listing rules', () => {
     const back = await w.call(`op=join&code=${code}&tab=${creator}`);
     expect(back.webSocket!.got[0]).toMatchObject({ t: 'state', s: { you: 1, phase: 'waiting' } });
     expect(codes(hub)).toEqual([code]);
-    const friend = await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.5');
-    expect(firstMsg(friend)).toBe('state');
+    await joinAndStart(w, code);
     expect(codes(hub)).toEqual([]);
     expect(stored(w)).toEqual([]);
-    expect(raw(hub)).toHaveLength(5); // [] , [code], [], [code], []
+    // [] , [code], [], [code], [code 2 players], []
+    expect(raw(hub)).toHaveLength(6);
   });
 
   it('removed when the creator leaves (Back) and when the room expires after the wait', async () => {
@@ -177,7 +186,7 @@ describe('AC2/AC4: listing rules', () => {
     const w = await load();
     const hub = await w.hub();
     // the Room's remove never arrives: report a room directly
-    await w.lobby.obj.update('4321', 6, 'classic', T0, true);
+    await w.lobby.obj.update('4321', 6, 'classic', T0, true, 1);
     expect(codes(hub)).toEqual(['4321']);
     expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
     vi.setSystemTime(T0 + LOBBY_PURGE_MS - 1);
@@ -204,8 +213,8 @@ describe('AC2/AC4: listing rules', () => {
     const before = raw(hub).length;
     await disconnectCreator(w, made[13]);
     expect(raw(hub)).toHaveLength(before);
-    // the oldest is joined: the 13th moves in (the 14th is unlisted)
-    await w.call(`op=join&code=${made[0]}&tab=${tab()}`, '192.0.2.5');
+    // the oldest starts: the 13th moves in (the 14th is unlisted)
+    await joinAndStart(w, made[0]);
     expect(codes(hub)).toEqual(made.slice(1, 13));
     await disconnectCreator(w, made[1]);
     expect(codes(hub)).toEqual([...made.slice(2, 13), made[14]]);
@@ -214,18 +223,18 @@ describe('AC2/AC4: listing rules', () => {
   it('nothing changed = no storage write, no alarm reset, no send', async () => {
     const w = await load();
     const hub = await w.hub();
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true);
+    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
     const writes = w.lobby.ctx.storage.writes;
     const sent = raw(hub).length;
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true);
+    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
     await w.lobby.obj.remove('2222');
     await fireLobbyAlarm(w); // nothing due: same alarm, no write
     expect(w.lobby.ctx.storage.writes).toBe(writes + 1); // only the re-set alarm after it fired
-    await w.lobby.obj.update('1111', 6, 'classic', T0, true);
+    await w.lobby.obj.update('1111', 6, 'classic', T0, true, 1);
     expect(w.lobby.ctx.storage.writes).toBe(writes + 1);
     expect(raw(hub)).toHaveLength(sent);
     // a second game created later does not move the alarm
-    await w.lobby.obj.update('3333', 6, 'classic', T0 + 1000, true);
+    await w.lobby.obj.update('3333', 6, 'classic', T0 + 1000, true, 1);
     expect(w.lobby.ctx.storage.alarm).toBe(T0 + LOBBY_PURGE_MS);
   });
 
@@ -235,7 +244,7 @@ describe('AC2/AC4: listing rules', () => {
     const code = codeOf(await create(w, true));
     await w.restartLobby();
     const sent = raw(hub).length;
-    await w.lobby.obj.update(code, 6, 'classic', T0, true);
+    await w.lobby.obj.update(code, 6, 'classic', T0, true, 1);
     expect(raw(hub)).toHaveLength(sent);
     const late = await w.hub();
     expect(codes(late)).toEqual([code]);
@@ -265,8 +274,11 @@ describe('AC7: public limits (3 per client, 30 in total)', () => {
     expect(fourth.webSocket!.peer!.closedWith).toBe(CLOSE.slowDown);
     expect(firstMsg(await create(w, false))).toBe('state');
     expect(firstMsg(await create(w, true, '198.51.100.9'))).toBe('state');
-    // joined: its public place is free
+    // a join alone keeps it waiting (its place is held); Start frees it
     await w.call(`op=join&code=${made[0]}&tab=${tab()}`, '192.0.2.5');
+    expect(firstMsg(await create(w, true))).toBe('slow-down');
+    const { room: r0 } = w.rooms.get(made[0])!;
+    await r0.webSocketMessage(creatorWs(w, made[0]) as never, JSON.stringify({ v, t: 'start' }));
     expect(firstMsg(await create(w, true))).toBe('state');
     expect(firstMsg(await create(w, true))).toBe('slow-down');
     // left (Back): free
@@ -298,7 +310,7 @@ describe('AC7: public limits (3 per client, 30 in total)', () => {
     await disconnectCreator(w, made[0]);
     expect(firstMsg(await create(w, true, '192.0.2.77'))).toBe('slow-down');
     expect(firstMsg(await create(w, false, '192.0.2.77'))).toBe('state');
-    await w.call(`op=join&code=${made[5]}&tab=${tab()}`, '192.0.2.5');
+    await joinAndStart(w, made[5]);
     expect(firstMsg(await create(w, true, '192.0.2.77'))).toBe('state');
     expect(firstMsg(await create(w, true, '192.0.2.78'))).toBe('slow-down');
   });
@@ -384,7 +396,7 @@ describe('AC7: a listed code never counts as a wrong join', () => {
     // an old listing
     const w2 = await load();
     const code = codeOf(await create(w2, true, '198.51.100.1'));
-    await w2.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.5'); // joined: removed
+    await joinAndStart(w2, code); // started: removed
     vi.setSystemTime(T0 + LOBBY_SEEN_MS);
     // the game is still running, so build a fresh no-game code: delete the room
     w2.rooms.delete(code);
@@ -408,6 +420,11 @@ describe('AC7: a listed code never counts as a wrong join', () => {
   it('a listed join that finds the room full is refunded as before; one that wins gets the seat', async () => {
     const w = await load();
     const code = codeOf(await create(w, true, '198.51.100.1'));
+    // seats 2 and 3 taken: one seat is left for two parallel listed joins
+    for (const ip of ['192.0.2.3', '192.0.2.4'])
+      expect(firstMsg(await w.call(`op=join&code=${code}&tab=${tab()}&from=list`, ip))).toBe(
+        'state',
+      );
     const [a, b] = await Promise.all([
       w.call(`op=join&code=${code}&tab=${tab()}&from=list`, '192.0.2.5'),
       w.call(`op=join&code=${code}&tab=${tab()}&from=list`, '192.0.2.6'),
@@ -441,9 +458,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     ).toBe(101);
   });
 
-  it('a protocol 3 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
+  it('a protocol 3 or 4 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
     const w = await load();
-    for (const q of ['v=3', '', 'v=5']) {
+    for (const q of ['v=3', 'v=4', '', 'v=6']) {
       const r = await w.hub(q);
       expect(r.webSocket!.got).toEqual([{ v, t: 'version' }]);
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.version);
@@ -454,11 +471,13 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.bad);
     }
     for (const query of [
-      `op=create&size=6&set=classic&tab=${tab()}`,
-      `op=join&code=1234&tab=${tab()}`,
+      `v=3&op=create&size=6&set=classic&tab=${tab()}`,
+      `v=3&op=join&code=1234&tab=${tab()}`,
+      `v=4&op=create&size=6&set=classic&public=1&tab=${tab()}`,
+      `v=4&op=join&code=1234&tab=${tab()}&from=list`,
     ]) {
       const r = (await w.mod.default.fetch(
-        new Request(`https://rooms.test/ws?v=3&${query}`, {
+        new Request(`https://rooms.test/ws?${query}`, {
           headers: { Upgrade: 'websocket', Origin: 'http://localhost:5173' },
         }),
         w.env as never,
@@ -679,7 +698,7 @@ describe('review #3/#4/#9: Room -> Lobby failures, replaced sockets, restarts', 
     // the kept place frees itself after LOBBY_RESERVE_MS; the 30 rows still fill the total
     vi.setSystemTime(T0 + LOBBY_RESERVE_MS);
     expect(firstMsg(await create(w, true, '192.0.2.53'))).toBe('slow-down');
-    await w.call(`op=join&code=${codeOf(ghost)}&tab=${tab()}`, '192.0.2.5');
+    await joinAndStart(w, codeOf(ghost));
     expect(firstMsg(await create(w, true, '192.0.2.54'))).toBe('state');
   });
 
@@ -887,7 +906,7 @@ describe('QA L3: a restart whose creator never comes back (the Room is never wok
   it(`at most ${LOBBY_CHECK_MAX} rooms are checked per Lobby start; a Lobby with no listed row sets no alarm`, async () => {
     const w = await load();
     for (let i = 0; i < LOBBY_CHECK_MAX + 5; i++)
-      await w.lobby.obj.update(String(1000 + i), 6, 'classic', T0, true);
+      await w.lobby.obj.update(String(1000 + i), 6, 'classic', T0, true, 1);
     await w.restartLobby();
     vi.setSystemTime(T0 + LOBBY_RESTART_CHECK_MS);
     await fireLobbyAlarm(w);
@@ -898,5 +917,153 @@ describe('QA L3: a restart whose creator never comes back (the Room is never wok
     await empty.restartLobby();
     expect(empty.lobby.ctx.storage.alarm).toBeNull();
     expect(empty.lobby.ctx.storage.writes).toBe(writes);
+  });
+});
+
+describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', () => {
+  type Inner = {
+    state: {
+      phase: string;
+      turn: number;
+      game: { cards: readonly string[]; found: readonly boolean[] } | null;
+    } | null;
+  };
+  const rowsOf = (hub: FakeResponse) =>
+    (JSON.parse(raw(hub).at(-1)!) as { games: { code: string; players: number }[] }).games;
+  const inner = (w: W, code: string) => w.rooms.get(code)!.room as unknown as Inner;
+  /** The server end of the socket of `seat` in room `code`. */
+  const seatWs = (w: W, code: string, seat: number) =>
+    w.rooms
+      .get(code)!
+      .ctx.sockets.filter((s) => s.tags.includes(`s${seat}`) && s.readyState === 1)[0];
+  const send = (w: W, code: string, seat: number, m: object) =>
+    w.rooms
+      .get(code)!
+      .room.webSocketMessage(seatWs(w, code, seat) as never, JSON.stringify({ v, ...m }));
+  /** The player on turn finds every pair (paced under the message limit). */
+  async function playToEnd(w: W, code: string) {
+    for (let guard = 0; inner(w, code).state!.phase === 'playing' && guard < 100; guard++) {
+      const g = inner(w, code).state!.game!;
+      const i = g.found.findIndex((f) => !f);
+      const j = g.cards.findIndex((p, k) => k !== i && p === g.cards[i]);
+      for (const k of [i, j]) {
+        await send(w, code, inner(w, code).state!.turn, { t: 'flip', i: k });
+        vi.setSystemTime(Date.now() + 100);
+      }
+    }
+    expect(inner(w, code).state!.phase).toBe('ended');
+  }
+
+  it('players 1 -> 2 -> 3 are pushed at once; at 4 the row is unlisted; a freed seat relists it; Start removes it', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const code = codeOf(await create(w, true));
+    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 1 }]);
+    const tabs = [tab(), tab(), tab()];
+    await w.call(`op=join&code=${code}&tab=${tabs[0]}`, '192.0.2.5');
+    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 2 }]);
+    expect(raw(hub).at(-1)).toBe(
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","size":6,"set":"classic","players":2}]}`,
+    );
+    await w.call(`op=join&code=${code}&tab=${tabs[1]}`, '192.0.2.6');
+    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    await w.call(`op=join&code=${code}&tab=${tabs[2]}`, '192.0.2.7');
+    expect(rowsOf(hub)).toEqual([]);
+    expect(row(w, code)).toMatchObject({ listed: false, players: 4 }); // still counts in the 30
+    // seat 3 leaves the waiting room: a seat is free, listed again with 3
+    await send(w, code, 3, { t: 'leave' });
+    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    // Start: gone from the list and from the total
+    await send(w, code, 1, { t: 'start' });
+    expect(rowsOf(hub)).toEqual([]);
+    expect(row(w, code)).toBeUndefined();
+  });
+
+  it('nothing visible changed = no Lobby call: a seat that comes back, a start from seat 2', async () => {
+    const w = await load();
+    const code = codeOf(await create(w, true));
+    const t2 = tab();
+    await w.call(`op=join&code=${code}&tab=${t2}`, '192.0.2.5');
+    const calls = w.lobbyCalls.length;
+    const writes = w.lobby.ctx.storage.writes;
+    await send(w, code, 2, { t: 'start' }); // ignored
+    await w.call(`op=join&code=${code}&tab=${t2}`, '192.0.2.5'); // own seat back (replaced)
+    expect(w.lobbyCalls.length).toBe(calls);
+    expect(w.lobby.ctx.storage.writes).toBe(writes);
+  });
+
+  it('the creator away unlists it; back relists it; the creator Back cancels it for everyone and removes it', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const creator = tab();
+    const code = codeOf(await create(w, true, undefined, creator));
+    const p2 = await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.5');
+    const p3 = await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.6');
+    await disconnectCreator(w, code);
+    expect(rowsOf(hub)).toEqual([]);
+    expect(row(w, code)).toMatchObject({ listed: false, players: 3 });
+    await w.call(`op=join&code=${code}&tab=${creator}`);
+    expect(rowsOf(hub)).toEqual([{ code, size: 6, set: 'classic', players: 3 }]);
+    await send(w, code, 1, { t: 'leave' });
+    for (const p of [p2, p3]) {
+      expect(p.webSocket!.got.at(-1)).toEqual({ v, t: 'cancelled' });
+      expect(p.webSocket!.peer!.closedWith).toBe(CLOSE.cancelled);
+    }
+    expect(rowsOf(hub)).toEqual([]);
+    expect(row(w, code)).toBeUndefined();
+    expect(w.rooms.get(code)!.ctx.storage.data.size).toBe(0);
+  });
+
+  it('Play again relists a public room (same seats, a new wait); it takes no per-client public place again', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const ip = '198.51.100.60';
+    const code = codeOf(await create(w, true, ip));
+    await joinAndStart(w, code);
+    expect(rowsOf(hub)).toEqual([]);
+    // the client makes 2 more public games (its first place was freed at Start)
+    for (let k = 0; k < PUBLIC_WAITING_PER_CLIENT - 1; k++)
+      expect(firstMsg(await create(w, true, ip))).toBe('state');
+    vi.setSystemTime(T0 + 60_000);
+    await playToEnd(w, code);
+    expect(rowsOf(hub).map((g) => g.code)).not.toContain(code);
+    await send(w, code, 2, { t: 'again' }); // non-creator first: still ended, not listed
+    expect(rowsOf(hub).map((g) => g.code)).not.toContain(code);
+    const since = Date.now();
+    await send(w, code, 1, { t: 'again' });
+    expect(inner(w, code).state!.phase).toBe('waiting');
+    expect(rowsOf(hub).find((g) => g.code === code)).toEqual({
+      code,
+      size: 6,
+      set: 'classic',
+      players: 2,
+    });
+    expect(row(w, code)).toMatchObject({ since, listed: true, players: 2 });
+    // its own client: 2 public waiting by create + this one = 3 rows, but only 2 places held
+    expect(firstMsg(await create(w, true, ip))).toBe('state');
+    expect(firstMsg(await create(w, true, ip))).toBe('slow-down');
+  });
+
+  it('a private room stays unlisted after Play again', async () => {
+    const w = await load();
+    const code = codeOf(await create(w, false));
+    await joinAndStart(w, code);
+    await playToEnd(w, code);
+    await send(w, code, 1, { t: 'again' });
+    expect(inner(w, code).state!.phase).toBe('waiting');
+    expect(stored(w)).toEqual([]);
+    expect(w.lobbyCalls.filter((c) => c !== 'fetch')).toEqual([]);
+  });
+
+  it('rows stored by protocol 4 (no players) are dropped when the Lobby starts (no crash, not shown)', async () => {
+    const w = await load();
+    w.lobby.ctx.storage.data.set('g', [
+      { code: '4444', size: 6, set: 'classic', created: T0, listed: true },
+      { code: '5555', size: 6, set: 'classic', since: T0, players: 2, listed: true },
+      null,
+    ]);
+    await w.restartLobby(true);
+    const hub = await w.hub();
+    expect(rowsOf(hub)).toEqual([{ code: '5555', size: 6, set: 'classic', players: 2 }]);
   });
 });

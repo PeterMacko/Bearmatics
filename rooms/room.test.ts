@@ -1,4 +1,4 @@
-// SCRUM-368: the 2-player room rules (pure), with fake time and a seeded board.
+// SCRUM-368 / SCRUM-437: the room rules for 2-4 players (pure), with fake time and a seeded board.
 import { describe, expect, it } from 'vitest';
 import {
   newGame,
@@ -24,21 +24,26 @@ import {
   disconnect,
   flip,
   isExpired,
+  isRoomState,
   leave,
   nextDeadline,
+  nextTurn,
   playAgain,
   reconcile,
+  seatOf,
+  seatsTaken,
   snapshot,
+  start,
   tick,
-  winner,
   type RoomState,
   type Step,
 } from './room';
 
 const T0 = 1_800_000_000_000;
-const A = 'tabaaaaaaaaaaaa1';
-const B = 'tabbbbbbbbbbbbb2';
-const C = 'tabccccccccccccc3';
+const TABS = ['tabaaaaaaaaaaaa1', 'tabbbbbbbbbbbbb2', 'tabccccccccccccc3', 'tabdddddddddddd4'];
+const [A, B, C, D] = TABS;
+const E = 'tabeeeeeeeeeeee5';
+const LOOK = { fur: 7, background: 0, head: 5, neck: 1, eyes: 3 };
 
 /** Deterministic rng (a different board per seed). */
 function seeded(seed = 1): () => number {
@@ -54,12 +59,17 @@ const must = (s: Step): RoomState => {
   return s.state;
 };
 
-/** A started game: seat 1 created (size, card set), seat 2 joined; both connected. */
-function started(size: 6 | 10 | 15 = 6, seed = 1, set: PexesoSet = 'classic'): RoomState {
-  let s = createRoom('1234', size, set, A, T0);
-  s = must(connect(s, 1, A, T0, seeded(seed)));
-  s = must(connect(s, 2, B, T0 + 1000, seeded(seed)));
+/** A waiting room with `n` seats connected (seat 1 created with LOOK, the rest guests). */
+function waitingWith(n: number, size: 6 | 10 | 15 = 6, set: PexesoSet = 'classic'): RoomState {
+  let s = createRoom('1234', size, set, A, T0, false, LOOK);
+  s = must(connect(s, 1, A));
+  for (let k = 1; k < n; k++) s = must(connect(s, (k + 1) as Seat, TABS[k]));
   return s;
+}
+
+/** A started game with `n` players (all here). */
+function started(n = 2, size: 6 | 10 | 15 = 6, seed = 1, set: PexesoSet = 'classic'): RoomState {
+  return must(start(waitingWith(n, size, set), 1, seeded(seed)));
 }
 
 /** Index pairs of the board: [[a, b], ...] for every picture. */
@@ -89,453 +99,540 @@ function miss(s: RoomState, seat: Seat, now: number): RoomState {
   return must(tick(s, now + ROOM_CLOSE_MS));
 }
 
-/** A finished 6-picture game: seat 1 takes `seat1Pairs` pairs, misses, seat 2 takes the rest. */
-function finish(seed: number, seat1Pairs: number, set: PexesoSet = 'classic'): RoomState {
-  let s = started(6, seed, set);
-  const pairs = pairsOf(s);
-  for (const [a, b] of pairs.slice(0, seat1Pairs))
-    s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
-  s = miss(s, 1, T0);
-  for (const [a, b] of pairs.slice(seat1Pairs)) s = must(flip(must(flip(s, 2, a, T0)), 2, b, T0));
+const pair = (s: RoomState, seat: Seat, [a, b]: [number, number]) =>
+  must(flip(must(flip(s, seat, a, T0)), seat, b, T0));
+
+/** Finish a game: the seat on turn takes all remaining pairs. */
+function finishAll(s: RoomState): RoomState {
+  for (const p of pairsOf(s)) if (!s.game!.found[p[0]]) s = pair(s, s.turn, p);
   return s;
 }
 
-describe('room: create and join', () => {
-  it('starts waiting with seat 1 only; no board until seat 2 joins', () => {
-    const s = must(connect(createRoom('0042', 10, 'classic', A, T0), 1, A, T0, seeded()));
+const seatsOf = (s: RoomState) => snapshot(s, 1).seats;
+
+describe('room: waiting room, seats by join order (AC1, AC6)', () => {
+  it('create: seat 1 with its look, waiting, no board, ready', () => {
+    const s = waitingWith(1, 10);
     expect(s.phase).toBe('waiting');
     expect(s.game).toBeNull();
-    const view = snapshot(s, 1);
-    expect(view).toMatchObject({
-      code: '0042',
+    expect(snapshot(s, 1)).toEqual({
+      code: '1234',
       size: 10,
+      set: 'classic',
       phase: 'waiting',
       you: 1,
-      friend: 'none',
+      seats: [{ seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true }],
+      board: [],
+      open: [],
+      closing: false,
+      turn: 1,
+      result: null,
     });
-    expect(view.board).toEqual([]);
   });
 
-  it('shuffles the board when seat 2 joins; seat 1 goes first', () => {
-    for (const size of [6, 10, 15] as const) {
-      const s = started(size);
-      expect(s.phase).toBe('playing');
-      expect(s.game!.cards).toHaveLength(size * 2);
-      expect(s.turn).toBe(1);
-      expect(s.tabs).toEqual([A, B]);
-      expect(snapshot(s, 2)).toMatchObject({ you: 2, friend: 'here', turn: 1, scores: [0, 0] });
+  it('joins take the lowest free seat in join order; each is announced with its seat', () => {
+    let s = waitingWith(1);
+    for (const [k, tab] of [B, C, D].entries()) {
+      expect(admit(s, tab, T0)).toEqual({ kind: 'seat', seat: k + 2 });
+      const r = connect(s, (k + 2) as Seat, tab, k === 1 ? LOOK : null);
+      expect(r.ev).toEqual({ k: 'joined', seat: k + 2 });
+      s = must(r);
     }
+    expect(seatsOf(s).map((x) => [x.seat, x.look])).toEqual([
+      [1, LOOK],
+      [2, null],
+      [3, LOOK],
+      [4, null],
+    ]);
+    // 5th = full
+    expect(admit(s, E, T0)).toEqual({ kind: 'full' });
+    // seat 2 leaves: its seat is free and the next joiner takes it (lowest free seat)
+    const l = leave(s, 2, T0 + 1);
+    expect(l.ev).toEqual({ k: 'left', seat: 2 });
+    s = must(l);
+    expect(seatsOf(s).map((x) => x.seat)).toEqual([1, 3, 4]);
+    expect(admit(s, E, T0)).toEqual({ kind: 'seat', seat: 2 });
+    s = must(connect(s, 2, E));
+    expect(seatsOf(s).map((x) => x.seat)).toEqual([1, 2, 3, 4]);
+    expect(seatsOf(s)[1].look).toBeNull();
+    expect(seatsTaken(s)).toBe(4);
   });
 
-  it('admits: own seat back (reload), seat 2 while waiting, otherwise full / no-game', () => {
-    const waiting = createRoom('1234', 6, 'classic', A, T0);
-    expect(admit(null, A, T0)).toEqual({ kind: 'no-game' });
-    expect(admit(waiting, A, T0)).toEqual({ kind: 'seat', seat: 1 });
-    expect(admit(waiting, B, T0)).toEqual({ kind: 'seat', seat: 2 });
-    const s = started();
-    expect(admit(s, A, T0)).toEqual({ kind: 'seat', seat: 1 });
+  it('a rejoin with the same tab id gets its own seat back in every phase; keeps the first look', () => {
+    let s = waitingWith(3);
+    expect(admit(s, C, T0)).toEqual({ kind: 'seat', seat: 3 });
+    s = must(disconnect(s, 3, T0 + 1));
+    const back = connect(s, 3, C, LOOK);
+    expect(back.ev).toEqual({ k: 'back', seat: 3 });
+    expect(seatOf(must(back), 3)!.look).toBeNull(); // first look (guest) kept
+    s = must(start(must(back), 1, seeded()));
+    for (const [k, tab] of TABS.slice(0, 3).entries())
+      expect(admit(s, tab, T0)).toEqual({ kind: 'seat', seat: k + 1 });
+    expect(seatOf(must(connect(s, 1, A, null)), 1)!.look).toEqual(LOOK);
+    s = finishAll(s);
+    expect(s.phase).toBe('ended');
     expect(admit(s, B, T0)).toEqual({ kind: 'seat', seat: 2 });
-    expect(admit(s, C, T0)).toEqual({ kind: 'full' });
+    s = must(leave(s, 2, T0));
+    // left seats come back too (to watch; presence stays left)
+    expect(admit(s, B, T0)).toEqual({ kind: 'seat', seat: 2 });
+    expect(seatOf(must(connect(s, 2, B)), 2)).toMatchObject({ left: true, present: true });
   });
 
-  it('a code is joinable for 10 minutes only (creator connected)', () => {
-    const waiting = must(connect(createRoom('1234', 6, 'classic', A, T0), 1, A, T0, seeded()));
-    expect(admit(waiting, B, T0 + ROOM_WAIT_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
-    expect(admit(waiting, B, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
-    expect(nextDeadline(waiting)).toBe(T0 + ROOM_WAIT_MS);
-    expect(tick(waiting, T0 + ROOM_WAIT_MS).state).toBeNull();
+  it('any join after Start is full (playing, ended, closed)', () => {
+    let s = started(2);
+    expect(admit(s, E, T0)).toEqual({ kind: 'full' });
+    s = finishAll(s);
+    expect(admit(s, E, T0)).toEqual({ kind: 'full' });
+    expect(admit(must(leave(started(2), 2, T0)), E, T0)).toEqual({ kind: 'full' });
+  });
+
+  it('nobody can flip in the waiting room', () => {
+    const s = waitingWith(4);
+    for (const seat of [1, 2, 3, 4] as const) expect(flip(s, seat, 0, T0).changed).toBe(false);
+  });
+
+  it('the creator leaving the waiting room cancels it; the creator only disconnecting = away', () => {
+    const s = waitingWith(3);
+    expect(leave(s, 1, T0)).toEqual({ state: null, changed: true, gone: 'cancelled' });
+    const away = disconnect(s, 1, T0 + 5);
+    expect(away.ev).toEqual({ k: 'away', seat: 1 });
+    expect(seatsOf(must(away))[0].presence).toBe('away');
+    expect(isExpired(must(away), T0 + ROOM_WAIT_MS - 1)).toBe(false);
+  });
+
+  it('a non-creator away 10 min in the waiting room loses the seat (left, freed)', () => {
+    let s = must(disconnect(waitingWith(3), 2, T0 + 1000));
+    expect(nextDeadline(s)).toBe(T0 + ROOM_WAIT_MS); // the wait ends first here
+    // after Play again the wait is new: the away timer fires first
+    s = { ...s, waitSince: T0 + 5000 };
+    expect(nextDeadline(s)).toBe(T0 + 1000 + ROOM_AWAY_MS);
+    const r = tick(s, T0 + 1000 + ROOM_AWAY_MS);
+    expect(r.ev).toEqual({ k: 'left', seat: 2 });
+    expect(seatsOf(must(r)).map((x) => x.seat)).toEqual([1, 3]);
+  });
+
+  it('the waiting room expires after 10 min without Start (creator connected or not)', () => {
+    const s = waitingWith(3);
+    expect(nextDeadline(s)).toBe(T0 + ROOM_WAIT_MS);
+    expect(admit(s, E, T0 + ROOM_WAIT_MS - 1)).toEqual({ kind: 'seat', seat: 4 });
+    expect(admit(s, E, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
+    expect(tick(s, T0 + ROOM_WAIT_MS)).toEqual({ state: null, changed: true, gone: 'expired' });
+    const asleep = must(disconnect(s, 1, T0 + 30_000));
+    expect(nextDeadline(asleep)).toBe(T0 + ROOM_WAIT_MS);
+    expect(tick(asleep, T0 + 5 * 60_000).state).toBe(asleep);
   });
 
   it('SCRUM-371: a creator who never connected loses the code after 60 s', () => {
     expect(ROOM_ABANDONED_MS).toBe(60_000);
-    // never connected (the create socket was never opened)
     const never = createRoom('1234', 6, 'classic', A, T0);
     expect(nextDeadline(never)).toBe(T0 + ROOM_ABANDONED_MS);
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS)).toEqual({ kind: 'expired' });
-    // a started game is not affected (the friend's 10 min away rule applies)
-    const playing = must(disconnect(must(disconnect(started(), 1, T0 + 5000)), 2, T0 + 6000));
-    expect(isExpired(playing, T0 + 6000 + ROOM_ABANDONED_MS)).toBe(false);
-  });
-
-  it("SCRUM-371 re-review #2: the creator's phone sleeps: the code stays the full 10 min", () => {
-    const waiting = must(connect(createRoom('1234', 6, 'classic', A, T0), 1, A, T0, seeded()));
-    // the phone locks 30 s after the code was shown: its socket closes
-    const asleep = must(disconnect(waiting, 1, T0 + 30_000));
-    expect(nextDeadline(asleep)).toBe(T0 + ROOM_WAIT_MS);
-    expect(isExpired(asleep, T0 + 5 * 60_000)).toBe(false);
-    expect(tick(asleep, T0 + 5 * 60_000).state).toBe(asleep);
-    // the friend joins after 5 min: the game starts
-    expect(admit(asleep, B, T0 + 5 * 60_000)).toEqual({ kind: 'seat', seat: 2 });
-    const joined = must(connect(asleep, 2, B, T0 + 5 * 60_000, seeded()));
-    expect(joined.phase).toBe('playing');
-    // the creator wakes up: same seat
-    expect(admit(joined, A, T0 + 6 * 60_000)).toEqual({ kind: 'seat', seat: 1 });
-    const back = must(connect(joined, 1, A, T0 + 6 * 60_000, seeded()));
-    expect(snapshot(back, 1)).toMatchObject({ you: 1, phase: 'playing', friend: 'here' });
-    // nobody joined: the code is gone at 10 min (as before)
-    expect(admit(asleep, B, T0 + ROOM_WAIT_MS)).toEqual({ kind: 'expired' });
-    expect(tick(asleep, T0 + ROOM_WAIT_MS).state).toBeNull();
   });
 });
 
-describe('room: turns (AC3)', () => {
+describe('room: start (AC2, AC9)', () => {
+  it('only seat 1, only in the waiting room, only with >= 2 seats ready and here; else ignored', () => {
+    const one = waitingWith(1);
+    expect(start(one, 1, seeded())).toEqual({ state: one, changed: false });
+    const two = waitingWith(2);
+    expect(start(two, 2, seeded())).toEqual({ state: two, changed: false });
+    // seat 2 away: only 1 ready + here
+    const away = must(disconnect(two, 2, T0));
+    expect(start(away, 1, seeded()).changed).toBe(false);
+    for (const n of [2, 3, 4]) {
+      const r = start(waitingWith(n), 1, seeded());
+      expect(r.ev).toEqual({ k: 'start' });
+      const s = must(r);
+      expect(s.phase).toBe('playing');
+      expect(s.turn).toBe(1);
+      expect(s.game!.cards).toHaveLength(12);
+      expect(seatsOf(s)).toHaveLength(n);
+      expect(start(s, 1, seeded()).changed).toBe(false); // not again while playing
+    }
+  });
+
+  it('a seat that is ready but away stays in the game (skipped while away)', () => {
+    let s = must(disconnect(waitingWith(3), 3, T0));
+    s = must(start(s, 1, seeded()));
+    expect(seatsOf(s).map((x) => [x.seat, x.presence])).toEqual([
+      [1, 'here'],
+      [2, 'here'],
+      [3, 'away'],
+    ]);
+  });
+
+  it('a fresh board of the size and set; Classic deals as newGame', () => {
+    for (const size of [6, 10, 15] as const)
+      expect(started(2, size, 5).game!.cards).toEqual(newGame(size, seeded(5)).cards);
+  });
+});
+
+describe('room: turns in seat order (AC5)', () => {
   it('uses the same close delay as single-player Pexeso (1.5 s)', () => {
     expect(ROOM_CLOSE_MS).toBe(PEXESO_CLOSE_MS);
-    expect(ROOM_CLOSE_MS).toBe(1500);
   });
 
-  it('a pair: the player keeps it and plays again', () => {
-    let s = started();
-    const [a, b] = pairsOf(s)[0];
-    const first = flip(s, 1, a, T0 + 2000);
-    expect(first.ev).toEqual({ k: 'flip', i: a, seat: 1 });
-    s = must(first);
-    expect(snapshot(s, 2).board[a]).toEqual({ p: s.game!.cards[a], found: false });
-    const second = flip(s, 1, b, T0 + 2100);
-    expect(second.ev).toEqual({ k: 'pair', seat: 1 });
-    s = must(second);
-    expect(s.scores).toEqual([1, 0]);
-    expect(s.turn).toBe(1);
-    expect(snapshot(s, 2).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 1 });
-    expect(snapshot(s, 1).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 1 });
-  });
-
-  it('SCRUM-373: found pairs carry the seat that found them (marks on both screens)', () => {
-    let s = miss(started(), 1, T0 + 2000);
-    expect(s.turn).toBe(2);
-    const [a, b] = pairsOf(s)[0];
-    s = must(flip(s, 2, a, T0 + 5000));
-    s = must(flip(s, 2, b, T0 + 5100));
-    for (const you of [1, 2] as const) {
-      expect(snapshot(s, you).board[a]).toEqual({ p: s.game!.cards[a], found: true, by: 2 });
-      expect(snapshot(s, you).board[b]).toEqual({ p: s.game!.cards[b], found: true, by: 2 });
+  it('a miss passes 1 -> 2 -> 3 -> 4 -> 1; a pair keeps the turn and counts for that seat', () => {
+    let s = started(4);
+    const order: Seat[] = [];
+    for (let k = 0; k < 5; k++) {
+      order.push(s.turn);
+      s = miss(s, s.turn, T0 + k * 2000);
     }
-    // protocol 2 added `by`; protocol 3 (SCRUM-391) the card set; 4 (SCRUM-429) public games
-    expect(ROOMS_PROTOCOL_VERSION).toBe(4);
+    expect(order).toEqual([1, 2, 3, 4, 1]);
+    expect(s.turn).toBe(2);
+    const p = pairsOf(s)[0];
+    const first = flip(s, 2, p[0], T0);
+    expect(first.ev).toEqual({ k: 'flip', i: p[0], seat: 2 });
+    const second = flip(must(first), 2, p[1], T0);
+    expect(second.ev).toEqual({ k: 'pair', seat: 2 });
+    s = must(second);
+    expect(s.turn).toBe(2);
+    expect(seatsOf(s).map((x) => x.pairs)).toEqual([0, 1, 0, 0]);
+    for (const you of [1, 2, 3, 4] as const)
+      expect(snapshot(s, you).board[p[0]]).toMatchObject({ found: true, by: 2 });
   });
 
-  it('a miss: both cards stay open 1.5 s, then close and the turn passes', () => {
-    let s = started();
+  it('a miss: both cards stay open 1.5 s, then close and the turn passes (event turn)', () => {
+    let s = started(3);
     const [a, b] = missOf(s);
     s = must(flip(s, 1, a, T0 + 2000));
     const m = flip(s, 1, b, T0 + 2100);
     expect(m.ev).toEqual({ k: 'miss', seat: 1 });
     s = must(m);
-    expect(s.closeAt).toBe(T0 + 2100 + 1500);
-    expect(snapshot(s, 1)).toMatchObject({ open: [a, b], closing: true, turn: 1 });
+    expect(snapshot(s, 3)).toMatchObject({ open: [a, b], closing: true, turn: 1 });
     expect(nextDeadline(s)).toBe(T0 + 3600);
     expect(tick(s, T0 + 3599).changed).toBe(false);
     const closed = tick(s, T0 + 3600);
     expect(closed.ev).toEqual({ k: 'turn', seat: 2 });
-    s = must(closed);
-    expect(snapshot(s, 2)).toMatchObject({ open: [], closing: false, turn: 2 });
+    expect(snapshot(must(closed), 2)).toMatchObject({ open: [], closing: false, turn: 2 });
+  });
+
+  it('taps from seats not on turn, during the close delay, on open/found cards are ignored', () => {
+    let s = started(4);
+    for (const seat of [2, 3, 4] as const)
+      expect(flip(s, seat, 0, T0)).toEqual({ state: s, changed: false });
+    const [a, b] = pairsOf(s)[0];
+    s = must(flip(s, 1, a, T0));
+    expect(flip(s, 1, a, T0).changed).toBe(false);
+    s = must(flip(s, 1, b, T0));
+    expect(flip(s, 1, b, T0).changed).toBe(false);
+    for (const i of [-1, 12, 1.5, Number.NaN]) expect(flip(s, 1, i, T0).changed).toBe(false);
+    const [c, d] = missOf(s);
+    s = must(flip(must(flip(s, 1, c, T0)), 1, d, T0));
+    const other = s.game!.cards.findIndex((_, i) => !s.game!.found[i] && i !== c && i !== d);
+    expect(flip(s, 1, other, T0).changed).toBe(false);
+    expect(flip(s, 2, other, T0).changed).toBe(false);
+  });
+
+  it('skips away and left seats', () => {
+    let s = started(4);
+    s = must(disconnect(s, 2, T0));
+    s = must(leave(s, 3, T0));
+    expect(nextTurn(s, 1)).toBe(4);
+    s = miss(s, 1, T0);
+    expect(s.turn).toBe(4);
+    s = miss(s, 4, T0);
+    expect(s.turn).toBe(1);
+    // back: seat 2 is in the rotation again
+    const back = connect(s, 2, B);
+    expect(back.ev).toEqual({ k: 'back', seat: 2 });
+    s = miss(must(back), 1, T0);
+    expect(s.turn).toBe(2);
+  });
+
+  it('the player on turn goes away with 1 open card: it closes and the turn passes at once', () => {
+    let s = started(3);
+    const [a] = missOf(s);
+    s = must(flip(s, 1, a, T0));
+    const r = disconnect(s, 1, T0 + 10);
+    expect(r.ev).toEqual({ k: 'away', seat: 1 });
+    s = must(r);
+    expect(snapshot(s, 2)).toMatchObject({ turn: 2, open: [], closing: false });
     expect(snapshot(s, 2).board.every((c) => c === null)).toBe(true);
   });
 
-  it('the server ignores taps from the player not on turn', () => {
-    const s = started();
-    const r = flip(s, 2, 0, T0 + 2000);
-    expect(r.changed).toBe(false);
-    expect(r.state).toBe(s);
-  });
-
-  it('ignores taps during the close delay (even by the player on turn)', () => {
-    let s = started();
+  it('the player on turn goes away during a shown miss: the miss closes first, then the turn passes', () => {
+    let s = started(3);
     const [a, b] = missOf(s);
     s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
-    const other = s.game!.cards.findIndex((_, i) => i !== a && i !== b);
-    expect(flip(s, 1, other, T0 + 100).changed).toBe(false);
-    expect(flip(s, 2, other, T0 + 100).changed).toBe(false);
+    s = must(disconnect(s, 1, T0 + 100));
+    expect(snapshot(s, 2)).toMatchObject({ turn: 1, open: [a, b], closing: true });
+    const r = tick(s, T0 + ROOM_CLOSE_MS);
+    expect(r.ev).toEqual({ k: 'turn', seat: 2 });
+    expect(snapshot(must(r), 2)).toMatchObject({ turn: 2, open: [], closing: false });
   });
 
-  it('ignores taps on open or found cards and bad indices', () => {
-    let s = started();
-    const [a, b] = pairsOf(s)[0];
-    s = must(flip(s, 1, a, T0));
-    expect(flip(s, 1, a, T0).changed).toBe(false); // open
-    s = must(flip(s, 1, b, T0));
-    expect(flip(s, 1, a, T0).changed).toBe(false); // found
-    expect(flip(s, 1, b, T0).changed).toBe(false);
-    for (const i of [-1, 12, 1.5, Number.NaN]) expect(flip(s, 1, i, T0).changed).toBe(false);
-  });
-
-  it('ignores taps before the game starts and after it ends', () => {
-    const waiting = createRoom('1234', 6, 'classic', A, T0);
-    expect(flip(waiting, 1, 0, T0).changed).toBe(false);
-    let s = started();
-    for (const [a, b] of pairsOf(s)) s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
-    expect(s.phase).toBe('ended');
-    expect(flip(s, 1, 0, T0).changed).toBe(false);
-  });
-
-  it('never sends hidden card faces to clients', () => {
-    let s = started(15);
-    const [a, b] = missOf(s);
-    s = must(flip(s, 1, a, T0));
-    const view = snapshot(s, 2);
-    const shown = view.board.filter((c) => c !== null);
-    expect(shown).toEqual([{ p: s.game!.cards[a], found: false }]);
-    const text = JSON.stringify(view);
-    for (const p of new Set(s.game!.cards)) {
-      if (p !== s.game!.cards[a]) expect(text).not.toContain(`"${p}"`);
-    }
-    expect(b).not.toBe(a);
-  });
-});
-
-describe('room: scores, end, draw, play again', () => {
-  it('counts pairs per seat and ends with the winner', () => {
-    let s = started();
-    const pairs = pairsOf(s);
-    // seat 1 takes 4 pairs, misses, seat 2 takes the last 2.
-    for (const [a, b] of pairs.slice(0, 4)) s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
+  it('everyone else away: the turn stays with the player; the first one back gets a lost turn', () => {
+    let s = started(3);
+    s = must(disconnect(s, 2, T0));
+    s = must(disconnect(s, 3, T0));
     s = miss(s, 1, T0);
-    expect(s.turn).toBe(2);
-    for (const [a, b] of pairs.slice(4)) s = must(flip(must(flip(s, 2, a, T0)), 2, b, T0));
-    expect(s.phase).toBe('ended');
-    expect(s.scores).toEqual([4, 2]);
-    expect(snapshot(s, 2).result).toEqual({ winner: 1 });
-  });
-
-  it('a draw is possible (6 and 10 pictures)', () => {
-    for (const size of [6, 10] as const) {
-      let s = started(size);
-      const pairs = pairsOf(s);
-      const half = size / 2;
-      for (const [a, b] of pairs.slice(0, half)) s = must(flip(must(flip(s, 1, a, T0)), 1, b, T0));
-      s = miss(s, 1, T0);
-      for (const [a, b] of pairs.slice(half)) s = must(flip(must(flip(s, 2, a, T0)), 2, b, T0));
-      expect(s.scores).toEqual([half, half]);
-      expect(snapshot(s, 1).result).toEqual({ winner: null });
-    }
-    expect(winner([7, 8])).toBe(2);
-  });
-
-  it('play again needs both; new shuffled board of the same size, scores reset', () => {
-    let s = finish(3, 4);
-    const oldCards = s.game!.cards;
-    const one = playAgain(s, 1, seeded(99));
-    expect(one.ev).toEqual({ k: 'again', seat: 1 });
-    s = must(one);
-    expect(s.phase).toBe('ended');
-    expect(snapshot(s, 2).again).toEqual([true, false]);
-    expect(playAgain(s, 1, seeded(99)).changed).toBe(false); // pressing twice changes nothing
-    const both = playAgain(s, 2, seeded(99));
-    expect(both.ev).toEqual({ k: 'new-game' });
-    s = must(both);
-    expect(s.phase).toBe('playing');
-    expect(s.game!.cards).toHaveLength(12);
-    expect(s.game!.cards).not.toEqual(oldCards);
-    expect(s.scores).toEqual([0, 0]);
-    expect(s.again).toEqual([false, false]);
-  });
-
-  it('the loser starts the next game', () => {
-    let s = finish(3, 4); // seat 1 won 4:2
-    s = must(playAgain(must(playAgain(s, 1, seeded(5))), 2, seeded(5)));
-    expect(s.turn).toBe(2);
-    s = finish(4, 1); // seat 2 won 5:1
-    s = must(playAgain(must(playAgain(s, 2, seeded(5))), 1, seeded(5)));
+    expect(s.turn).toBe(1); // nobody to pass to
+    // now seat 1 goes away too: nobody plays, the turn stays on seat 1
+    s = must(disconnect(s, 1, T0 + 10));
     expect(s.turn).toBe(1);
+    s = must(connect(s, 3, C));
+    expect(s.turn).toBe(3);
   });
 
-  it('after a draw seat 2 (the joiner) starts', () => {
-    let s = finish(6, 3);
-    expect(winner(s.scores)).toBeNull();
-    s = must(playAgain(must(playAgain(s, 1, seeded(5))), 2, seeded(5)));
+  it('left: keeps the found marks, never gets turns; < 2 not left = closed', () => {
+    let s = started(3);
+    const p = pairsOf(s)[0];
+    s = pair(s, 1, p);
+    s = miss(s, 1, T0);
+    const r = leave(s, 1, T0 + 5);
+    expect(r.ev).toEqual({ k: 'left', seat: 1 });
+    s = must(r);
+    expect(s.phase).toBe('playing');
+    expect(snapshot(s, 2).board[p[0]]).toMatchObject({ found: true, by: 1 });
+    expect(seatsOf(s)[0]).toMatchObject({ seat: 1, presence: 'left', pairs: 1 });
+    s = miss(s, 2, T0);
+    expect(s.turn).toBe(3);
+    s = miss(s, 3, T0);
     expect(s.turn).toBe(2);
-  });
-
-  it('play again only after the end', () => {
-    expect(playAgain(started(), 1, seeded()).changed).toBe(false);
-  });
-});
-
-describe('SCRUM-391: the card set of the room (protocol 3)', () => {
-  /** Each picture of the deal twice, `size` different ones, all from `set`. */
-  function expectDealOf(s: RoomState, set: PexesoSet, size: number) {
-    const cards = s.game!.cards;
-    expect(cards).toHaveLength(size * 2);
-    const kinds = new Set(cards);
-    expect(kinds.size).toBe(size);
-    for (const p of kinds) {
-      expect(SET_PICTURES[set]).toContain(p);
-      expect(cards.filter((c) => c === p)).toHaveLength(2);
-    }
-  }
-
-  it('the creator chooses the set; the server deals only its pictures (6, 10, 15), both seats are told the set', () => {
-    for (const set of PEXESO_SETS)
-      for (const size of [6, 10, 15] as const)
-        for (const seed of [1, 7, 42]) {
-          const waiting = createRoom('1234', size, set, A, T0);
-          expect(waiting.set).toBe(set);
-          expect(snapshot(waiting, 1).set).toBe(set);
-          const s = started(size, seed, set);
-          expect(s.set).toBe(set);
-          expectDealOf(s, set, size);
-          expect(snapshot(s, 1).set).toBe(set);
-          expect(snapshot(s, 2).set).toBe(set);
-        }
-  });
-
-  it('the two sets share no picture (a deal of one never shows the other)', () => {
-    const [one, two] = PEXESO_SETS.map((set) => SET_PICTURES[set]);
-    expect(one.filter((p) => two.includes(p))).toEqual([]);
-  });
-
-  it('a Classic room deals as before (the same cards as newGame without a set)', () => {
-    for (const size of [6, 10, 15] as const)
-      expect(started(size, 5).game!.cards).toEqual(newGame(size, seeded(5)).cards);
-  });
-
-  it('Play again keeps the set: a new board of the same set and size', () => {
-    for (const set of PEXESO_SETS) {
-      let s = finish(3, 4, set);
-      s = must(playAgain(must(playAgain(s, 1, seeded(11))), 2, seeded(11)));
-      expect(s.phase).toBe('playing');
-      expect(s.set).toBe(set);
-      expectDealOf(s, set, 6);
-      expect(snapshot(s, 2).set).toBe(set);
-    }
-  });
-
-  it('the set survives storage (JSON) and every later step (flip, away, back, tick)', () => {
-    const set = PEXESO_SETS[1];
-    let s = structuredClone(started(6, 2, set)) as RoomState;
-    s = miss(s, 1, T0 + 2000);
-    s = must(disconnect(s, 2, T0 + 3000));
-    s = must(connect(s, 2, B, T0 + 4000, seeded()));
-    expect(s.set).toBe(set);
-    expect(snapshot(s, 1).set).toBe(set);
-  });
-
-  it('a room stored before protocol 3 (no set) is Classic: snapshots say classic, Play again deals Classic', () => {
-    const { set: _omit, ...stored } = finish(3, 4);
-    const old = stored as RoomState;
-    expect('set' in old).toBe(false);
-    expect(snapshot(old, 1).set).toBe('classic');
-    expect(snapshot(old, 2).set).toBe('classic');
-    const s = must(playAgain(must(playAgain(old, 1, seeded(9))), 2, seeded(9)));
-    expectDealOf(s, 'classic', 6);
-    expect(snapshot(s, 1).set).toBe('classic');
-    // an old waiting room joined after the deploy: a Classic board
-    const { set: _w, ...waiting } = createRoom('1234', 10, 'classic', A, T0);
-    const joined = must(connect(waiting as RoomState, 2, B, T0 + 1000, seeded(4)));
-    expectDealOf(joined, 'classic', 10);
-    // a damaged value reads as Classic too
-    const damaged = { ...finish(3, 4), set: 'Pokemon' } as unknown as RoomState;
-    expect(snapshot(damaged, 1).set).toBe('classic');
-  });
-});
-
-describe('room: leave, away, back (fake time)', () => {
-  it('leave: the other gets friend-left and the game is closed', () => {
-    const r = leave(started(), 2, T0 + 5000);
-    expect(r.notes).toEqual([{ to: 1, t: 'friend-left' }]);
-    const s = must(r);
+    const last = leave(s, 3, T0 + 9);
+    expect(last.ev).toEqual({ k: 'left', seat: 3 });
+    s = must(last);
     expect(s.phase).toBe('closed');
-    expect(snapshot(s, 1).friend).toBe('left');
-    expect(flip(s, 1, 0, T0).changed).toBe(false);
+    expect(flip(s, 2, 0, T0).changed).toBe(false);
   });
 
-  it('seat 1 leaving a waiting room deletes it', () => {
-    expect(leave(createRoom('1234', 6, 'classic', A, T0), 1, T0).state).toBeNull();
-  });
-
-  it('disconnect without leave: friend-away, then friend-back on reconnect with the same seat', () => {
-    let s = started();
-    const away = disconnect(s, 2, T0 + 5000);
-    expect(away.notes).toEqual([{ to: 1, t: 'friend-away' }]);
-    s = must(away);
-    expect(snapshot(s, 1).friend).toBe('away');
-    expect(admit(s, B, T0 + 13_000)).toEqual({ kind: 'seat', seat: 2 });
-    const back = connect(s, 2, B, T0 + 13_000, seeded());
-    expect(back.notes).toEqual([{ to: 1, t: 'friend-back' }]);
-    s = must(back);
-    expect(snapshot(s, 1).friend).toBe('here');
-    expect(s.game!.cards).toEqual(started().game!.cards); // board kept, not re-dealt
-  });
-
-  it('away for 10 min counts as leaving', () => {
-    let s = must(disconnect(started(), 2, T0 + 5000));
+  it('away for 10 min during a game counts as leaving', () => {
+    let s = must(disconnect(started(2), 2, T0 + 5000));
     expect(nextDeadline(s)).toBe(T0 + 5000 + ROOM_AWAY_MS);
     expect(tick(s, T0 + 5000 + ROOM_AWAY_MS - 1).changed).toBe(false);
     const r = tick(s, T0 + 5000 + ROOM_AWAY_MS);
-    expect(r.notes).toEqual([{ to: 1, t: 'friend-left' }]);
+    expect(r.ev).toEqual({ k: 'left', seat: 2 });
     s = must(r);
     expect(s.phase).toBe('closed');
-    expect(snapshot(s, 1).friend).toBe('left');
+    expect(seatsOf(s)[1].presence).toBe('left');
   });
 
-  it('a disconnect while the other is already away sends nothing; a reconnect of the replaced socket is not away', () => {
-    let s = must(disconnect(started(), 2, T0));
-    const r = disconnect(s, 1, T0 + 1);
-    expect(r.notes).toEqual([]);
-    s = must(r);
-    expect(s.emptySince).toBe(T0 + 1);
-    expect(disconnect(s, 1, T0 + 2).changed).toBe(false);
-  });
-
-  it('reconcile marks seats without a socket as away (after a restart)', () => {
-    const s = reconcile(started(), new Set<Seat>([1]), T0 + 10);
-    expect(s.present).toEqual([true, false]);
-    expect(s.awaySince).toEqual([null, T0 + 10]);
+  it('never sends hidden card faces or tab ids to clients', () => {
+    let s = started(4, 15);
+    const [a] = missOf(s);
+    s = must(flip(s, 1, a, T0));
+    const view = snapshot(s, 2);
+    expect(view.board.filter((c) => c !== null)).toEqual([{ p: s.game!.cards[a], found: false }]);
+    const text = JSON.stringify([1, 2, 3, 4].map((y) => snapshot(s, y as Seat)));
+    for (const p of new Set(s.game!.cards))
+      if (p !== s.game!.cards[a]) expect(text).not.toContain(`"${p}"`);
+    for (const t of TABS) expect(text).not.toContain(t);
   });
 });
 
-describe('room: expiry and privacy (AC8)', () => {
-  it('is deleted 10 min after both players left or disconnected', () => {
-    let s = must(disconnect(must(disconnect(started(), 1, T0 + 5000)), 2, T0 + 6000));
-    expect(isExpired(s, T0 + 6000 + ROOM_EMPTY_MS - 1)).toBe(false);
-    expect(nextDeadline(s)).toBeLessThanOrEqual(T0 + 6000 + ROOM_EMPTY_MS);
-    // the away timers fire first (friend-left), the deletion follows
-    s = must(tick(s, T0 + 5000 + ROOM_AWAY_MS));
+describe('room: end and Play again (AC7)', () => {
+  it('end: result = pairs per seat that played to the end; everyone not ready yet', () => {
+    let s = started(3);
+    const ps = pairsOf(s);
+    s = pair(s, 1, ps[0]);
+    s = miss(s, 1, T0);
+    s = pair(s, 2, ps[1]);
+    s = pair(s, 2, ps[2]);
+    s = miss(s, 2, T0);
+    s = must(leave(s, 3, T0)); // seat 3 left: not in the result
+    expect(s.turn).toBe(1);
+    for (const p of ps.slice(3)) s = pair(s, 1, p);
+    expect(s.phase).toBe('ended');
+    expect(snapshot(s, 2).result).toEqual({
+      pairs: [
+        { seat: 1, pairs: 4 },
+        { seat: 2, pairs: 2 },
+      ],
+    });
+    expect(seatsOf(s).map((x) => x.ready)).toEqual([false, false, false]);
+  });
+
+  it('creator first: back to waiting with the same seats; the others join with Play again; Start again', () => {
+    let s = finishAll(started(4));
+    const result = s.result;
+    const r = playAgain(s, 1, T0 + 60_000);
+    expect(r.ev).toEqual({ k: 'again', seat: 1 });
+    s = must(r);
+    expect(s.phase).toBe('waiting');
+    expect(snapshot(s, 2).result).toEqual(result); // kept until Start
+    expect(snapshot(s, 2).board).toEqual([]);
+    expect(seatsOf(s).map((x) => [x.seat, x.ready, x.pairs])).toEqual([
+      [1, true, 0],
+      [2, false, 0],
+      [3, false, 0],
+      [4, false, 0],
+    ]);
+    expect(playAgain(s, 1, T0).changed).toBe(false); // twice = nothing
+    s = must(playAgain(s, 3, T0 + 61_000));
+    expect(seatsOf(s)[2].ready).toBe(true);
+    // a full room after Play again: a new joiner is full
+    expect(admit(s, E, T0 + 62_000)).toEqual({ kind: 'full' });
+    // Start: seats 2 and 4 did not press: freed
+    const st = start(s, 1, seeded(9));
+    expect(st.ev).toEqual({ k: 'start' });
+    s = must(st);
+    expect(seatsOf(s).map((x) => x.seat)).toEqual([1, 3]);
+    expect(s).toMatchObject({ phase: 'playing', turn: 1, result: null, played: 2 });
+  });
+
+  it('non-creator first: stays ended with his ready true; the creator then opens the waiting room', () => {
+    let s = finishAll(started(3));
+    s = must(playAgain(s, 2, T0));
+    expect(s.phase).toBe('ended');
+    expect(seatsOf(s).map((x) => x.ready)).toEqual([false, true, false]);
+    s = must(playAgain(s, 1, T0 + 1000));
+    expect(s.phase).toBe('waiting');
+    expect(seatsOf(s).map((x) => x.ready)).toEqual([true, true, false]);
+    expect(must(start(s, 1, seeded())).phase).toBe('playing');
+  });
+
+  it('after Play again free seats can be joined again (fresh joiner = ready); left seats are freed', () => {
+    let s = started(4);
+    s = must(leave(s, 2, T0));
+    s = finishAll(s);
+    s = must(playAgain(s, 1, T0 + 1000));
+    expect(seatsOf(s).map((x) => x.seat)).toEqual([1, 3, 4]);
+    expect(admit(s, E, T0 + 1000)).toEqual({ kind: 'seat', seat: 2 });
+    s = must(connect(s, 2, E));
+    expect(seatsOf(s)[1]).toMatchObject({ seat: 2, ready: true, presence: 'here' });
+  });
+
+  it('creator never presses: the room ends by the empty/2 h timers; the creator leaving the end = cancelled', () => {
+    const s = finishAll(started(3));
+    expect(playAgain(s, 2, T0).state?.phase).toBe('ended');
+    expect(leave(s, 1, T0)).toEqual({ state: null, changed: true, gone: 'cancelled' });
+    // creator away 10 min on the end screen: cancelled too
+    const away = must(disconnect(s, 1, T0 + 100));
+    expect(tick(away, T0 + 100 + ROOM_AWAY_MS)).toEqual({
+      state: null,
+      changed: true,
+      gone: 'cancelled',
+    });
+    // a non-creator leaving the end screen: stays, marked left, the result stays
+    const l = must(leave(s, 2, T0));
+    expect(l.phase).toBe('ended');
+    expect(seatsOf(l)[1].presence).toBe('left');
+    expect(l.result).toEqual(s.result);
+  });
+
+  it('the creator leaving the waiting room after a game cancels it; the wait there is 10 min again', () => {
+    let s = must(playAgain(finishAll(started(2)), 1, T0 + 30 * 60_000));
+    expect(leave(s, 1, T0 + 30 * 60_000)).toMatchObject({ state: null, gone: 'cancelled' });
+    expect(nextDeadline(s)).toBe(T0 + 30 * 60_000 + ROOM_WAIT_MS);
+    expect(isExpired(s, T0 + 30 * 60_000 + ROOM_WAIT_MS - 1)).toBe(false);
+    expect(tick(s, T0 + 30 * 60_000 + ROOM_WAIT_MS)).toMatchObject({
+      state: null,
+      gone: 'expired',
+    });
+    // a non-creator leaving that waiting room frees the seat and drops him from the result
+    s = must(playAgain(finishAll(started(3)), 1, T0));
+    s = must(leave(s, 3, T0));
+    expect(seatsOf(s).map((x) => x.seat)).toEqual([1, 2]);
+    expect(s.result!.pairs.map((p) => p.seat)).not.toContain(3);
+  });
+
+  it('play again only after the end (or in the waiting room for a seat not ready)', () => {
+    expect(playAgain(started(2), 1, T0).changed).toBe(false);
+    expect(playAgain(waitingWith(2), 2, T0).changed).toBe(false); // already ready
+  });
+});
+
+describe('SCRUM-391: the card set of the room', () => {
+  it('the server deals only the set pictures (6, 10, 15); every seat is told the set', () => {
+    for (const set of PEXESO_SETS)
+      for (const size of [6, 10, 15] as const) {
+        const s = started(3, size, 7, set);
+        const kinds = new Set(s.game!.cards);
+        expect(kinds.size).toBe(size);
+        for (const p of kinds) expect(SET_PICTURES[set]).toContain(p);
+        for (const you of [1, 2, 3] as const) expect(snapshot(s, you).set).toBe(set);
+        // Play again + Start keeps the set
+        const again = must(start(must(playAgain(finishAll(s), 1, T0)), 1, seeded(3)));
+        // (only seat 1 is ready after the creator's Play again: start needs 2)
+        expect(again.phase).toBe('waiting');
+        const two = must(playAgain(must(playAgain(finishAll(s), 1, T0)), 2, T0));
+        const next = must(start(two, 1, seeded(3)));
+        for (const p of next.game!.cards) expect(SET_PICTURES[set]).toContain(p);
+      }
+  });
+});
+
+describe('room: presence, expiry, storage', () => {
+  it('reconcile marks seats without a socket as away (after a restart)', () => {
+    const s = reconcile(started(3), new Set<Seat>([1, 3]), T0 + 10);
+    expect(seatsOf(s).map((x) => x.presence)).toEqual(['here', 'away', 'here']);
+    expect(seatOf(s, 2)!.awaySince).toBe(T0 + 10);
+  });
+
+  it('a disconnect of an already away seat changes nothing', () => {
+    const s = must(disconnect(started(2), 2, T0));
+    expect(disconnect(s, 2, T0 + 1).changed).toBe(false);
+  });
+
+  it('is deleted 10 min after everybody disconnected, and at most 2 h after creation', () => {
+    let s = started(2);
+    s = must(disconnect(must(disconnect(s, 1, T0 + 5000)), 2, T0 + 6000));
+    expect(s.emptySince).toBe(T0 + 6000);
     expect(tick(s, T0 + 6000 + ROOM_EMPTY_MS).state).toBeNull();
-    let l = must(leave(started(), 1, T0 + 100));
-    l = must(disconnect(l, 2, T0 + 200));
-    expect(tick(l, T0 + 200 + ROOM_EMPTY_MS).state).toBeNull();
+    expect(nextDeadline(started(2))).toBe(T0 + ROOM_MAX_AGE_MS);
+    expect(tick(started(2), T0 + ROOM_MAX_AGE_MS).state).toBeNull();
+    expect(admit(started(2), A, T0 + ROOM_MAX_AGE_MS)).toEqual({ kind: 'expired' });
   });
 
-  it('is deleted at most 2 h after it was created, even while playing', () => {
-    const s = started();
-    expect(nextDeadline(s)).toBe(T0 + ROOM_MAX_AGE_MS);
-    expect(isExpired(s, T0 + ROOM_MAX_AGE_MS)).toBe(true);
-    expect(tick(s, T0 + ROOM_MAX_AGE_MS).state).toBeNull();
-    expect(admit(s, A, T0 + ROOM_MAX_AGE_MS)).toEqual({ kind: 'expired' });
-  });
-
-  it('stores only board, card set, public flag, turn, scores, phase, times and the two tab ids', () => {
-    const s = started();
+  it('stores only room data and per seat tab id, look, presence, pairs, ready (no names/addresses)', () => {
+    const s = started(2);
     expect(Object.keys(s).sort()).toEqual(
       [
-        'again',
-        'awaySince',
         'closeAt',
         'code',
         'created',
         'emptySince',
         'foundBy',
         'game',
-        'left',
         'phase',
-        'present',
+        'played',
         'public',
-        'scores',
+        'result',
+        'seats',
         'set',
         'size',
-        'tabs',
         'turn',
+        'v',
+        'waitSince',
       ].sort(),
     );
-    const text = JSON.stringify(s);
-    expect(text).not.toMatch(/name|nick|account|ip|addr/i);
+    expect(Object.keys(seatOf(s, 1)!).sort()).toEqual(
+      ['awaySince', 'left', 'look', 'pairs', 'present', 'ready', 'tab'].sort(),
+    );
+    expect(JSON.stringify(s)).not.toMatch(/name|nick|account|ip"|addr/i);
+    expect(isRoomState(structuredClone(s))).toBe(true);
   });
 
-  it('never puts the tab ids into snapshots', () => {
-    const text = JSON.stringify([snapshot(started(), 1), snapshot(started(), 2)]);
-    expect(text).not.toContain(A);
-    expect(text).not.toContain(B);
+  it('a protocol 4 room (2-tuples, no v) is not a v5 room', () => {
+    const v4 = {
+      code: '1234',
+      size: 6,
+      set: 'classic',
+      public: false,
+      created: T0,
+      phase: 'playing',
+      tabs: [A, B],
+      game: null,
+      turn: 1,
+      scores: [0, 0],
+      closeAt: null,
+      again: [false, false],
+      present: [true, true],
+      awaySince: [null, null],
+      left: [false, false],
+      emptySince: null,
+    };
+    expect(isRoomState(v4)).toBe(false);
+    expect(isRoomState(null)).toBe(false);
+    expect(isRoomState({ ...started(2), seats: [null, null] })).toBe(false);
+    expect(ROOMS_PROTOCOL_VERSION).toBe(5);
+  });
+
+  it('a look that is out of range is never stored (guest)', () => {
+    const s = createRoom('1234', 6, 'classic', A, T0, false, { ...LOOK, fur: 99 });
+    expect(seatOf(s, 1)!.look).toBeNull();
   });
 });
