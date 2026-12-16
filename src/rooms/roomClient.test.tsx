@@ -240,6 +240,26 @@ describe('room client: create, join, messages', () => {
     expect(t.last().url).not.toContain('look');
   });
 
+  it('SCRUM-437 review #1/#2: again-slow-down is NOT terminal: an event, the socket stays open, play again can be sent later', () => {
+    const { client, sockets, last, events } = setup();
+    client.create(6, 'classic', true, null);
+    last().accept();
+    last().receive({ v, t: 'state', s: snap({ phase: 'ended', seats: TWO }), now: 1 });
+    client.playAgain();
+    last().receive({ v, t: 'again-slow-down' });
+    expect(events.at(-1)).toEqual({ type: 'again-slow-down' });
+    expect(client.status).toBe('open');
+    expect(events.filter((e) => e.type === 'ended')).toEqual([]);
+    expect(client.state?.phase).toBe('ended'); // the end screen stays
+    expect(sockets).toHaveLength(1);
+    expect(last().closed).toBeFalsy();
+    client.playAgain();
+    expect(last().sent.map((x) => JSON.parse(x))).toEqual([
+      { v, t: 'again' },
+      { v, t: 'again' },
+    ]);
+  });
+
   it('SCRUM-437: cancelled (message or close code 4008) ends without reconnecting', () => {
     for (const how of ['message', 'close'] as const) {
       const { client, sockets, last, events } = setup();

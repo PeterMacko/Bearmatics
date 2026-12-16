@@ -186,10 +186,15 @@ export async function load() {
     GUARD: undefined as unknown,
     LOBBY: undefined as unknown,
   };
-  const guard = new mod.Guard({} as never, env as never);
+  const guardCtx = new FakeCtx();
+  const guard = { obj: new mod.Guard(guardCtx as never, env as never) };
   env.GUARD = {
     idFromName: (n: string) => n,
-    get: () => rpc(async () => guard),
+    get: () => rpc(async () => guard.obj),
+  };
+  /** Restart the Guard (deploy/eviction): its memory (counters, places) is gone, the salt stays. */
+  const restartGuard = () => {
+    guard.obj = new mod.Guard(guardCtx as never, env as never);
   };
   const lobbyCtx = new FakeCtx();
   const lobby = { ctx: lobbyCtx, obj: new mod.Lobby(lobbyCtx as never, env as never) };
@@ -292,6 +297,9 @@ export async function load() {
     lobbyCalls,
     lobbyFault,
     restartLobby,
+    restartGuard,
+    guard,
+    guardCtx,
     restartRoom,
     evictRoom,
     roomChecks,

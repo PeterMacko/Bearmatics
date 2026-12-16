@@ -106,6 +106,11 @@ export type RoomState = Readonly<{
    * (ROOM_CREATOR_GONE_MS after the end). Absent = no such deadline.
    */
   endBy?: number;
+  /**
+   * SCRUM-437 review #1: this waiting room (reopened by the creator's Play again) is not in the
+   * public list because the 30 public games were full; it waits like a private one.
+   */
+  offList?: boolean;
 }>;
 
 /** null state = delete the room (storage.deleteAll) and close its sockets with `gone`. */

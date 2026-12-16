@@ -58,7 +58,12 @@ export type RoomClientEvent =
   /** Terminal: `version` = this app is older/newer than the rooms server ("can't connect"). */
   | Readonly<{ type: 'ended'; reason: EndReason }>
   /** Answer to `ping()`: round trip in ms and the server clock. */
-  | Readonly<{ type: 'pong'; rttMs: number; serverNow: number }>;
+  | Readonly<{ type: 'pong'; rttMs: number; serverNow: number }>
+  /**
+   * SCRUM-437 (not terminal): this creator's Play again was refused (too many games waiting);
+   * the room stays ended, the connection stays open. Show the slow-down text on the end screen.
+   */
+  | Readonly<{ type: 'again-slow-down' }>;
 
 /** The parts of the browser WebSocket the client uses (a fake in tests, Node's in the probe). */
 export type SocketLike = {
@@ -274,6 +279,9 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
         if (sent !== undefined) emit({ type: 'pong', rttMs: now() - sent, serverNow: m.now });
         return;
       }
+      case 'again-slow-down':
+        emit({ type: 'again-slow-down' });
+        return;
     }
   }
 

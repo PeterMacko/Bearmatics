@@ -478,6 +478,59 @@ describe('SCRUM-371 re-review #1: waiting rooms per client', () => {
     for (let k = 0; k < 300; k++) w.reserve(`k${k}`, k);
     expect(w.size).toBeLessThanOrEqual(100);
   });
+
+  it("SCRUM-437 review #1/#2: Start pauses a place (counts nothing, remembers the client); the creator's Play again re-takes it with the limit checked", () => {
+    const w = new WaitingRooms(3);
+    w.reserve('a', 0);
+    w.bind('a', '0001', 0);
+    w.pause('0001', 100); // Start
+    for (const code of ['0002', '0003']) {
+      expect(w.reserve('a', 100)).toBe(true);
+      w.bind('a', code, 100);
+    }
+    expect(w.reserve('a', 100)).toBe(true); // paused does not count: a 3rd place is free
+    w.cancel('a');
+    // the Play again takes the paused place back (for client a, whatever key is passed)
+    expect(w.rewait('0001', 'other', 200)).toBe(true);
+    expect(w.reserve('a', 200)).toBe(false);
+    expect(w.reserve('other', 200)).toBe(true);
+    // repeated: already waiting, nothing more taken
+    expect(w.rewait('0001', 'a', 200)).toBe(true);
+    // over the limit: refused, nothing taken, still paused (a later Play again may work)
+    w.pause('0001', 300);
+    expect(w.reserve('a', 300)).toBe(true);
+    w.bind('a', '0004', 300);
+    expect(w.rewait('0001', 'a', 300)).toBe(false);
+    w.release('0004');
+    expect(w.rewait('0001', 'a', 300)).toBe(true);
+    // a fresh 10 min from the Play again: the older places are gone by then, this one counts
+    for (let k = 0; k < 2; k++) expect(w.reserve('a', 300 + ROOM_WAIT_MS - 1)).toBe(true);
+    expect(w.reserve('a', 300 + ROOM_WAIT_MS - 1)).toBe(false);
+  });
+
+  it("SCRUM-437 review #1/#2: a room the Guard does not know (restarted, or the paused place expired) counts for the creator's key; no key = nothing to count", () => {
+    const w = new WaitingRooms(2);
+    for (const code of ['0001', '0002']) {
+      w.reserve('a', 0);
+      w.bind('a', code, 0);
+    }
+    expect(w.rewait('0009', 'a', 1)).toBe(false); // unknown room, client a is full
+    expect(w.rewait('0009', 'b', 1)).toBe(true); // client b has room
+    expect(w.reserve('b', 1)).toBe(true);
+    expect(w.reserve('b', 1)).toBe(false);
+    expect(w.rewait('0010', null, 1)).toBe(true); // local no-limits server
+    // a paused place older than 10 min is forgotten: the key passed counts instead
+    w.pause('0001', 5);
+    expect(w.rewait('0001', 'c', 5 + ROOM_WAIT_MS)).toBe(true);
+    expect(w.reserve('c', 5 + ROOM_WAIT_MS)).toBe(true);
+    expect(w.reserve('c', 5 + ROOM_WAIT_MS)).toBe(false);
+    // release forgets a paused place too (room deleted): the code belongs to nobody then
+    w.pause('0009', 10);
+    w.release('0009');
+    expect(w.rewait('0009', 'd', 10)).toBe(true);
+    expect(w.reserve('d', 10)).toBe(true);
+    expect(w.reserve('d', 10)).toBe(false);
+  });
 });
 
 describe('SCRUM-368 crfix3: local no-limits switch (Playwright rooms server only)', () => {

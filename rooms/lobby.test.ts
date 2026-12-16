@@ -1014,7 +1014,7 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(w.rooms.get(code)!.ctx.storage.data.size).toBe(0);
   });
 
-  it('Play again relists a public room (same seats, a new wait); it takes no per-client public place again', async () => {
+  it("Play again relists a public room (same seats, a new wait); review #1: it takes the creator client's public place again", async () => {
     const w = await load();
     const hub = await w.hub();
     const ip = '198.51.100.60';
@@ -1039,8 +1039,7 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
       players: 2,
     });
     expect(row(w, code)).toMatchObject({ since, listed: true, players: 2 });
-    // its own client: 2 public waiting by create + this one = 3 rows, but only 2 places held
-    expect(firstMsg(await create(w, true, ip))).toBe('state');
+    // its own client: 2 public waiting by create + this one = 3 places held: a 4th is refused
     expect(firstMsg(await create(w, true, ip))).toBe('slow-down');
   });
 
