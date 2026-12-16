@@ -77,7 +77,7 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
   await expect(a.locator('.pexeso-card')).toHaveCount(12);
   await expect(b.locator('.pexeso-card')).toHaveCount(12);
   await expect(a.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await tap(a, 0);
   await expect.poll(() => names(b).then((n) => n[0])).toBe((await names(a))[0]);
@@ -106,9 +106,9 @@ test('turn lock: taps on the other device change nothing; a miss passes the turn
     await a.waitForTimeout(200);
     if ((await states(a)).filter((s) => s === 'open').length === 2) break;
   }
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   await expect(b.locator('.duo-turn')).toHaveText('Your turn', { timeout: 2500 });
-  await expect(a.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(a.locator('.duo-turn')).toHaveText('Blue player is playing');
   expect((await states(b)).filter((s) => s === 'open')).toHaveLength(0);
 });
 
@@ -124,7 +124,7 @@ test('a reload keeps the seat and the state; a 3rd device gets "already full"', 
   // SCRUM-434 (rooms v5): the player on turn going away (here: the reload) passes the turn at
   // once and his open card closes; back in his seat he sees the same board as the friend.
   await expect(b.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(a.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(a.locator('.duo-turn')).toHaveText('Blue player is playing');
   await expect
     .poll(async () => JSON.stringify(await names(a)))
     .toBe(JSON.stringify(await names(b)));
@@ -170,17 +170,28 @@ test('end: both counts; Play again goes back to the waiting room, the creator st
 }) => {
   const { a, b } = await pairUp(browser);
   await playToEnd([a, b], { winner: a });
-  const END = /^You: (\d+) pairs?, (Red|Blue) player: (\d+) pairs?$/;
-  for (const p of [a, b]) {
-    await expect(p.locator('.summary')).toBeVisible();
-    await expect(p.locator('.duo-end-scores')).toHaveText(END);
-  }
-  const mine = END.exec((await a.locator('.duo-end-scores').textContent())!)!;
-  expect(Number(mine[1]) + Number(mine[3])).toBe(6);
-  const theirs = END.exec((await b.locator('.duo-end-scores').textContent())!)!;
-  expect([theirs[1], theirs[3]]).toEqual([mine[3], mine[1]]);
-  await expect(a.locator('.duo-end-praise')).toHaveText(
-    mine[1] === mine[3] ? 'Same number at the top: you win together!' : 'Well played, everyone!',
+  // SCRUM-439: the ranking (seat, shared place, pairs) instead of the counts line.
+  const rank = (p: Page) =>
+    p.locator('.duo-rank').evaluateAll((els) =>
+      els.map((e) => ({
+        seat: Number(e.getAttribute('data-seat')),
+        place: Number(e.getAttribute('data-place')),
+        pairs: Number(/(\d+) pairs?$/.exec(e.querySelector('.sr-only')?.textContent ?? '')?.[1]),
+      })),
+    );
+  for (const p of [a, b]) await expect(p.locator('.summary')).toBeVisible();
+  const ra = await rank(a);
+  expect(ra).toHaveLength(2);
+  expect(ra[0].pairs + ra[1].pairs).toBe(6);
+  expect(await rank(b)).toEqual(ra);
+  const tie = ra[0].pairs === ra[1].pairs;
+  const aTop = ra.find((r) => r.seat === 1)!.place === 1;
+  await expect(a.locator('.duo-end-head')).toHaveText(
+    tie
+      ? 'Same number at the top: you win together!'
+      : aTop
+        ? 'You found the most pairs!'
+        : 'Well played, everyone!',
   );
   // SCRUM-434: the creator's Play again: his waiting room, the friend not back yet, Start waits.
   await a.waitForTimeout(SETTLE_WAIT_MS);
@@ -199,7 +210,7 @@ test('end: both counts; Play again goes back to the waiting room, the creator st
   }
   // Seat 1 (the creator) starts every game.
   await expect(a.locator('.duo-turn')).toHaveText('Your turn');
-  await expect(b.locator('.duo-turn')).toHaveText('Friend’s turn');
+  await expect(b.locator('.duo-turn')).toHaveText('Red player is playing');
   // Leaving uses the leave question; the friend sees "Your friend left" with Play alone.
   await a.getByRole('navigation').getByRole('button', { name: 'Choose a game' }).click();
   await a.getByRole('dialog').getByRole('button', { name: 'Choose a new trail' }).click();
@@ -214,21 +225,25 @@ test('code review: the creator leaving the END screen (cancelled) keeps the frie
   // A3: the 2-player board shows no "Level N" pill (it is not a Logic level).
   for (const p of [a, b]) await expect(p.locator('.level-pill')).toHaveCount(0);
   await playToEnd([a, b], { winner: a });
-  const scores = await b.locator('.duo-end-scores').textContent();
+  const scores = await b.locator('.duo-ranking').textContent();
   await a.waitForTimeout(SETTLE_WAIT_MS);
   await a.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
   await expect(a.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
-  // A2: B keeps its counts and praise; a polite line says why Play again is unavailable
-  // (SCRUM-434: the creator's leave cancels the room for everyone).
-  await expect(b.locator('.duo-again-wait')).toHaveText('The game was cancelled');
-  await expect(b.locator('.duo-end-scores')).toHaveText(scores!);
-  const again = b.getByRole('button', { name: 'Play again' });
-  await expect(again).toHaveAttribute('aria-disabled', 'true');
-  await expect(again).toHaveAccessibleDescription('The game was cancelled');
+  // A2: B keeps its ranking; a polite line says why there is no Play again (SCRUM-434: the
+  // creator's leave cancels the room for everyone; SCRUM-439: the creator-left note, Play again
+  // hidden, Back to menu is the primary button).
+  await expect(b.locator('.duo-again-wait')).toHaveText(
+    'The creator left. A new game is not possible here.',
+  );
+  await expect(b.locator('.duo-ranking')).toHaveText(scores!);
+  await expect(b.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+  const menu = b.locator('.summary').getByRole('button', { name: 'Back to menu' });
+  await expect(menu).toHaveClass(/primary/);
+  await expect(menu).toHaveAccessibleDescription(
+    'The creator left. A new game is not possible here.',
+  );
   await b.waitForTimeout(SETTLE_WAIT_MS);
-  await again.click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
-  await expect(b.locator('.summary')).toBeVisible();
-  await b.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
+  await menu.click();
   await expect(b.getByRole('heading', { level: 2 })).toHaveText('Choose a game');
 });
 
@@ -450,8 +465,8 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
   await expect(b.locator('.duo-practice')).toBeVisible();
   // Polite messages: whose turn after the start.
   for (const [p, text] of [
-    [a, 'Your turn'],
-    [b, 'Friend’s turn'],
+    [a, 'The game starts. You begin.'],
+    [b, 'The game starts. Red player begins.'],
   ] as const) {
     const live = p.locator('.duo-practice [role="status"]');
     await expect(live).toHaveAttribute('aria-live', 'polite');
@@ -502,7 +517,7 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
     if (known.get(second) !== known.get(first)) {
       // A miss: the other player hears it is their turn now (polite, not an alert).
       await expect(other.locator('.duo-practice [role="status"]')).toHaveText(
-        /Not a pair\. Your turn next\.|Your turn/,
+        /did not find a pair\.|Your turn/,
         { timeout: 2500 },
       );
       sawMiss = true;
@@ -512,8 +527,10 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
   await expect(a.locator('.summary')).toBeVisible();
   await expect(b.locator('.summary')).toBeVisible();
   expect(sawMiss).toBe(true);
-  await expect(a.locator('.duo-end-scores')).toHaveText(
-    /^You: \d+ pairs?, Blue player: \d+ pairs?$/,
+  // SCRUM-439: the ranking, one readable sentence per player.
+  await expect(a.locator('.duo-rank')).toHaveCount(2);
+  await expect(a.locator('.duo-ranking')).toContainText(
+    /1st place: (you, red|blue) player, \d+ pairs?/,
   );
 });
 
@@ -612,7 +629,9 @@ for (const sk of [false, true])
           .map((e) => e.getBoundingClientRect())
           .filter((r) => r.width > 0 && r.height > 0);
         const texts = [
-          ...document.querySelectorAll('.duo-status .duo-score > span[aria-hidden], .duo-turn'),
+          ...document.querySelectorAll(
+            '.duo-status .seat-bear-you, .duo-status .duo-bear-pairs, .duo-turn',
+          ),
         ];
         const over = (r: DOMRect, b: DOMRect) =>
           r.left < b.right - 2 &&

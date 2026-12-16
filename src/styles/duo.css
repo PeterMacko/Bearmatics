@@ -194,6 +194,21 @@
   width: var(--duo-bear) !important;
   height: var(--duo-bear) !important;
 }
+/* "left" sits on the bottom of the faded frame (the row keeps its height). */
+.duo-bear .seat-bear-note {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: auto;
+  min-width: 0;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
 .duo-bear-pairs {
   display: inline-flex;
   align-items: center;
@@ -215,9 +230,11 @@
 .duo-turn {
   font-weight: 800;
   color: var(--blue-ink);
-  white-space: nowrap;
+  /* SCRUM-439: "Yellow player is playing" wraps at 200% text on a 320 px phone. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-/* Friend away / connecting again: a calm note over the board (the board is inert meanwhile). */
+/* Connecting again: a calm note over the board (the board is inert meanwhile). */
 .duo-practice .pexeso-stage {
   position: relative;
 }
@@ -410,6 +427,21 @@
        its letters stay clear of the chip in Firefox), so 15 pictures fit without page scroll. */
     .compact-practice .duo-practice .duo-status {
       row-gap: 2px;
+    }
+    /* SCRUM-439: the pairs and the turn words a little smaller and closer (two frames, their
+       pairs and two lines of "Blue player is playing" above 15 pictures). */
+    .compact-practice .duo-practice .duo-bears {
+      padding-top: 8px;
+    }
+    .compact-practice .duo-practice .duo-bear-pairs {
+      font-size: 0.8rem;
+      line-height: 1.05;
+    }
+    .compact-practice .duo-practice .duo-turn {
+      font-size: 0.85em;
+      line-height: 1.1;
+      /* Under the corner bear the whole width is free: the words use it (one line less). */
+      margin-left: calc(-1 * (var(--practice-bear-size) + 6px));
     }
     .compact-practice .duo-practice .duo-turn {
       margin-top: 2px;
@@ -1082,21 +1114,20 @@
 }
 
 /* SCRUM-439: short landscape windows (568x320, 844x390, 733x500): the bear row is the status
-   column right of the board, one bear per row with its pairs beside it (a column of bears with
-   the pairs under them is taller than 320 px). */
+   column right of the board (main's width), one bear per row with its pairs beside it (a column
+   of bears with the pairs under them is taller than 320 px). The shape badge sticks out into
+   the gap above the pairs, so the column needs no room on its right. */
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
-  .compact-practice .duo-practice {
-    --status-width: max(132px, 8.25em);
-  }
   .compact-practice .duo-practice .duo-bears {
     flex-direction: column;
     align-items: start;
     row-gap: 8px;
+    padding-right: 0;
   }
   .compact-practice .duo-practice .duo-bear {
     grid-template-columns: auto auto;
     align-items: center;
-    column-gap: 4px;
+    column-gap: 6px;
   }
 }
 /* The narrowest phones (320 px): the 4 columns closer, so they keep one row. */
@@ -1135,9 +1166,15 @@
     font-size: 1.15rem;
   }
 }
-/* Short windows: with 3-4 players the decorative check mark gives its room to the ranking. */
+/* Short windows: the decorative check mark gives its room to the ranking; on short phones the
+   headline is a little smaller. */
 @media (max-height: 700px) {
-  .summary:has(.duo-rank:nth-child(3)) .completion-mark {
+  .summary:has(.duo-ranking) .completion-mark {
     display: none;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .summary .duo-end-head {
+    font-size: 1.15rem;
   }
 }

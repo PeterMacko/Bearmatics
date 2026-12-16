@@ -102,12 +102,12 @@ test('AC 1, 3: seats in join order with colour, shape and look on every device (
   await joinGame(e, code);
   await expect(e.getByRole('heading', { level: 2 })).toHaveText('This game is already full');
   await expect(e.getByText('All places are taken or the game has started.')).toBeVisible();
-  // AC 3: the same colour + shape per seat in the game's score row on every device.
+  // AC 3: the same colour + shape per seat in the game's bear row on every device (SCRUM-439).
   await pressStart(a, 4, [a, b, c, d]);
   for (const p of [a, b, c, d])
     expect(
       await p
-        .locator('.duo-score')
+        .locator('.duo-bears .seat-place')
         .evaluateAll((els) =>
           els.map(
             (x) =>

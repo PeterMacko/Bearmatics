@@ -68,8 +68,9 @@ export function useDuoLesson(
           // SCRUM-439: the headline, the ranking with the bears and the line under it.
           summaryLines: <DuoEndLines t={t} room={room} gone={gone} noteId={AGAIN_NOTE} />,
           timeCopy: { ...t.lessonTime, line: t.pexeso.timeLine, spoken: t.pexeso.timeSpoken },
-          // Everyone else left: Play again is unavailable (the note says why).
-          againPending: gone === 'left',
+          // The room went away (everyone else left; or cancelled under the creator himself, which
+          // the server never does): Play again is unavailable (the note says why).
+          againPending: !!gone && !noAgain,
           againHidden: noAgain,
           againNote: note ? AGAIN_NOTE : undefined,
           onAgain: state.playAgain,

@@ -53,6 +53,7 @@ export function creatorGone(room: RoomSnapshot, gone: null | 'left' | 'cancelled
 export function endNote(t: Copy, room: RoomSnapshot, gone: null | 'left' | 'cancelled'): string {
   const d = t.duo;
   if (creatorGone(room, gone)) return d.creatorLeft;
+  if (gone === 'cancelled') return d.cancelledTitle;
   if (gone === 'left') return d.leftTitle;
   if (room.phase === 'waiting' && mySeat(room)?.ready === false) return d.othersWaiting;
   return '';
