@@ -36,6 +36,7 @@ import { useTrailState } from './logic/useTrailLesson';
 import { levelOfSize, useDuoState } from './duo/useDuoState';
 import { useDuoLesson } from './duo/useDuoLesson';
 import DuoScreens from './duo/DuoScreens';
+import DuoCancelDialog from './duo/DuoCancelDialog';
 import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
@@ -736,6 +737,9 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
       {maths.hint}
       {pexeso.help}
       {leave.dialog}
+      {duoState.cancelAsk && (
+        <DuoCancelDialog t={t} onStay={duoState.stayInRoom} onCancel={duoState.cancelGame} />
+      )}
     </div>
   );
 }

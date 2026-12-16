@@ -15,6 +15,11 @@
   --seat-3-own: #946c00;
   --seat-4-own: #2a7d3c;
 }
+/* Peter (rv-app 2): the creator's "Cancel the game for everyone?" (the leave question's look; no
+   text under the heading). */
+.duo-cancel-dialog h2 {
+  margin-bottom: 12px;
+}
 /* A seat's colour as `--seat` on whatever carries `data-by` (found cards). */
 .pexeso-card[data-by='1'] {
   --seat: var(--seat-1);

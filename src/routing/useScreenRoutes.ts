@@ -179,8 +179,9 @@ export function useScreenRoutes({
     route: ready ? route : null,
     title: title(route, t),
     onPop: (target) => show(target, replaceNext),
-    // A lesson asks or leaves (open windows are closed by the history hook first).
-    beforePop: () => (lesson.on ? leaveLesson() : 'show'),
+    // A lesson asks or leaves (open windows are closed by the history hook first); the creator's
+    // waiting room with friends asks too (Peter, rv-app 2: leaving cancels it for everyone).
+    beforePop: () => (lesson.on ? leaveLesson() : duo.popBack()),
   });
 
   // Signed in, signed out or deleted (SCRUM-381): the next screen steps over the old forms and

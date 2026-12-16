@@ -231,11 +231,17 @@ export function useDuoState() {
   const seq = useRef(0);
   /** Changes every time the screen changes (the screens' focus and tap guards key on it). */
   const [shownAt, setShownAt] = useState(0);
+  /**
+   * Peter (rv-app 2): the creator's "Cancel the game for everyone?" is up (Back in the waiting
+   * room with at least one friend seated).
+   */
+  const [cancelAsk, setCancelAsk] = useState(false);
 
   const setScreen = useCallback((next: DuoScreen | null) => {
     screenRef.current = next;
     setScreenState(next);
     setShownAt((n) => n + 1);
+    setCancelAsk(false); // a question about the old screen goes with it
   }, []);
 
   /** Stops listening to the room connection and closes it; the shown room stays. */
@@ -503,10 +509,37 @@ export function useDuoState() {
     storeCode(null);
     setScreen({ kind: 'games' });
   };
+  /**
+   * Peter (rv-app 2): leaving the waiting room as its creator cancels the game for everyone, so
+   * with at least one friend seated Back asks first. Opens the question and says so (true); the
+   * creator alone, a joiner (it only frees its seat) and every other screen: false.
+   */
+  const askCancel = () => {
+    const room = last.current;
+    if (screenRef.current?.kind !== 'code' || !room || room.you !== 1) return false;
+    if (room.phase !== 'waiting') return false;
+    if (room.seats.filter((v) => v.presence !== 'left').length < 2) return false;
+    setCancelAsk(true);
+    return true;
+  };
+  /** Browser/Android Back (useScreenRoutes): 'stay' while the creator's question is asked. */
+  const popBack = (): 'stay' | 'show' => (cancelAsk || askCancel() ? 'stay' : 'show');
+  /** The question's Stay (and Escape): everything stays as it was. */
+  const stayInRoom = () => setCancelAsk(false);
+  /** The question's "Cancel the game": the creator leaves (the server cancels it), the hub. */
+  const cancelGame = () => {
+    setCancelAsk(false);
+    if (screenRef.current?.kind !== 'code') return;
+    drop('leave');
+    storeCode(null);
+    setScreen({ kind: 'hub' });
+  };
   /** App bar Back on the duo screens (not the game: that asks first, like every lesson). */
   const back = () => {
     const s = screenRef.current;
     if (!s) return;
+    // Peter (rv-app 2): the creator with friends in the waiting room is asked first.
+    if (s.kind === 'code' && askCancel()) return;
     if (s.kind === 'code' || s.kind === 'join' || s.kind === 'rejoin') {
       drop('leave');
       storeCode(null);
@@ -566,6 +599,10 @@ export function useDuoState() {
     start,
     end,
     back,
+    cancelAsk,
+    popBack,
+    stayInRoom,
+    cancelGame,
     setLook,
     /** The room went away while this end screen showed: Play again is unavailable (and why). */
     gone,

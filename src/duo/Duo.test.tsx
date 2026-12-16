@@ -1508,14 +1508,14 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
     toHub(10);
     click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
-    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    send(snap({ phase: 'waiting', size: 10, board: [], friend: 'none' }));
     expect(document.querySelector('.duo-code')).not.toHaveTextContent('list of public games');
     click(screen.getByRole('button', { name: 'Back' }));
     expect(client().calls).toContain('leave');
     wait(700);
     click(button('Public'));
     expect(client().calls).toEqual(['create 6 classic public'.replace('6', '10')]);
-    send(snap({ phase: 'waiting', size: 10, board: [] }));
+    send(snap({ phase: 'waiting', size: 10, board: [], friend: 'none' }));
     expect(document.querySelector('.duo-code')).toHaveTextContent(
       'Your game is in the list of public games.',
     );
@@ -1753,14 +1753,73 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
       ),
     ).toEqual(['0.0.0.0.0', '5.1.3.0.2']);
   });
-  test('Back in the waiting room leaves it (the creator’s leave cancels it on the server)', () => {
+  test('Back in the waiting room leaves it at once for the creator alone (the server cancels it) and for a joiner (frees his seat): no question', () => {
     toHub();
     click(button('Private'));
-    send(waiting(3));
+    send(waiting(1));
     click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(client().calls).toEqual(['create 6 classic', 'leave']);
     expect(heading()).toHaveTextContent('Play with friends');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+    wait(700);
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(waiting(3, { you: 2 }));
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(client().calls).toEqual(['join 3061', 'leave']);
+  });
+  test.each([
+    ['en', 'Cancel the game for everyone?', 'Stay', 'Cancel the game', 'Play with friends'],
+    ['sk', 'Zrušiť hru pre všetkých?', 'Zostať', 'Zrušiť hru', 'Hraj s kamarátmi'],
+  ] as const)(
+    'Peter, rv-app 2 (%s): the creator’s Back with a friend seated asks first: Stay (and Escape) keeps the room, the confirm leaves (the server cancels it)',
+    (lang, ask, stay, confirm, hub) => {
+      toHub(6, lang);
+      click(button(lang === 'sk' ? 'Súkromná' : 'Private'));
+      send(waiting(2));
+      const back = screen.getByRole('button', { name: lang === 'sk' ? 'Späť' : 'Back' });
+      back.focus();
+      click(back);
+      const dialog = screen.getByRole('dialog', { name: ask });
+      expect(within(dialog).getByRole('button', { name: stay })).toHaveFocus();
+      expect(client().calls).toEqual(['create 6 classic']);
+      // The rest of a double tap presses nothing in the question.
+      fireEvent.click(within(dialog).getByRole('button', { name: confirm }), { detail: 2 });
+      click(within(dialog).getByRole('button', { name: confirm }));
+      expect(client().calls).toEqual(['create 6 classic']);
+      wait(700);
+      click(within(dialog).getByRole('button', { name: stay }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(back).toHaveFocus();
+      expect(client().calls).toEqual(['create 6 classic']);
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
+      // Escape is Stay.
+      click(back);
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(client().calls).toEqual(['create 6 classic']);
+      // The confirm: leave, the hub.
+      click(back);
+      wait(700);
+      click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(client().calls).toEqual(['create 6 classic', 'leave']);
+      expect(heading()).toHaveTextContent(hub);
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+    },
+  );
+  test('Peter, rv-app 2: the question closes when the room ends under it (the waiting room ran out)', () => {
+    toHub();
+    click(button('Private'));
+    send(waiting(2));
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => client().emit({ type: 'ended', reason: 'expired' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(heading()).toHaveTextContent('That took too long');
   });
   test.each([
     ['en', 'The game was cancelled', 'Back to menu', 'Play with friends'],

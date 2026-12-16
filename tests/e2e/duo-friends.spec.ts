@@ -146,13 +146,33 @@ test('AC 2: Start with 3 players, then a join gets "already full"', async ({ bro
   await expect(late.getByRole('heading', { level: 2 })).toHaveText('This game is already full');
 });
 
-test('AC 6: the creator’s Back cancels the waiting room for everyone ("The game was cancelled", Back to menu → hub)', async ({
+test('AC 6 (Peter, rv-app 2): the creator’s Back with friends seated asks first: Stay keeps everyone; "Cancel the game" cancels the waiting room for everyone ("The game was cancelled", Back to menu → hub)', async ({
   browser,
 }) => {
   const { pages } = await groupUp(browser, 3);
   const [a, b, c] = pages;
   await a.waitForTimeout(SETTLE_WAIT_MS);
-  await a.getByRole('navigation').getByRole('button', { name: 'Back' }).click();
+  const back = a.getByRole('navigation').getByRole('button', { name: 'Back' });
+  await back.click();
+  const dialog = a.getByRole('dialog', { name: 'Cancel the game for everyone?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Stay' })).toBeFocused();
+  // Stay: nothing changes for anyone; focus goes back to Back.
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(back).toBeFocused();
+  for (const p of pages) await expect(takenPlaces(p)).toHaveCount(3);
+  await expect(b.locator('.seat-places')).toBeVisible();
+  // Escape is Stay too.
+  await back.click();
+  await expect(dialog).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // Cancel the game: the hub for the creator, "cancelled" for the others.
+  await back.click();
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await dialog.getByRole('button', { name: 'Cancel the game' }).click();
   await expect(a.locator('.duo-hub')).toBeVisible();
   for (const p of [b, c]) {
     await expect(p.getByRole('heading', { level: 2 })).toHaveText('The game was cancelled');
@@ -160,6 +180,31 @@ test('AC 6: the creator’s Back cancels the waiting room for everyone ("The gam
     await p.getByRole('button', { name: 'Back to menu' }).click();
     await expect(p.locator('.duo-hub h2')).toHaveText('Play with friends');
   }
+});
+
+test('AC 6 (Peter, rv-app 2): browser Back in the creator’s waiting room with a friend asks the same question: Stay keeps the room (and its address); confirm cancels it for the friend', async ({
+  browser,
+}) => {
+  const { pages } = await groupUp(browser, 2);
+  const [a, b] = pages;
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  const url = a.url();
+  await a.goBack();
+  const dialog = a.getByRole('dialog', { name: 'Cancel the game for everyone?' });
+  await expect(dialog).toBeVisible();
+  await expect(a).toHaveURL(url);
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(a.locator('.seat-places')).toBeVisible();
+  await expect(takenPlaces(b)).toHaveCount(2);
+  // Back again, then confirm: the creator's hub, the friend's "cancelled".
+  await a.goBack();
+  await expect(dialog).toBeVisible();
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await dialog.getByRole('button', { name: 'Cancel the game' }).click();
+  await expect(a.locator('.duo-hub')).toBeVisible();
+  await expect(b.getByRole('heading', { level: 2 })).toHaveText('The game was cancelled');
 });
 
 test('AC 6: a non-creator’s Back frees his seat ("Blue player left"); the next joiner gets that seat and colour', async ({
