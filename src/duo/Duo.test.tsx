@@ -1826,6 +1826,98 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     expect(heading()).toHaveTextContent('This game is already full');
     expect(screen.getByText('All places are taken or the game has started.')).toBeInTheDocument();
   });
+  test.each(['en', 'sk'] as const)(
+    'rv-app 1 (%s): my seat freed at the creator’s Start while my end screen shows: the ranking stays, no Play again, "The others started a new game.", Back to menu',
+    (lang) => {
+      const sk = lang === 'sk';
+      toHub(6, lang);
+      click(button(sk ? 'Pripojiť sa k súkromnej hre' : 'Join private game'));
+      wait(700);
+      for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+      send(snap({ you: 3, seats: seats(3) }), { k: 'start' });
+      wait(700);
+      const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+      send(
+        snap({
+          you: 3,
+          phase: 'ended',
+          board: found,
+          seats: seats(3, { ready: false }),
+          result: {
+            pairs: [
+              { seat: 1, pairs: 3 },
+              { seat: 2, pairs: 2 },
+              { seat: 3, pairs: 1 },
+            ],
+          },
+        }),
+        { k: 'end' },
+      );
+      // The creator and Blue pressed Play again: the waiting room for them; my end screen stays.
+      send(
+        snap({
+          you: 3,
+          phase: 'waiting',
+          board: [],
+          seats: seats(3).map((v) => ({ ...v, ready: v.seat !== 3 })),
+          result: {
+            pairs: [
+              { seat: 1, pairs: 3 },
+              { seat: 2, pairs: 2 },
+              { seat: 3, pairs: 1 },
+            ],
+          },
+        }),
+      );
+      // The creator's Start frees my seat: the server says `full` to my socket.
+      act(() => client().emit({ type: 'ended', reason: 'full' }));
+      const summary = document.querySelector<HTMLElement>('.summary')!;
+      expect(summary).toHaveTextContent(
+        sk ? '3. miesto: ty, žltý hráč, 1 dvojica' : '3rd place: you, yellow player, 1 pair',
+      );
+      const note = sk ? 'Ostatní začali novú hru.' : 'The others started a new game.';
+      expect(summary.querySelector('.duo-again-wait')).toHaveTextContent(note);
+      expect(screen.queryByRole('button', { name: sk ? 'Hrať znova' : 'Play again' })).toBeNull();
+      expect(
+        screen.queryByText(sk ? 'Táto hra je už plná' : 'This game is already full'),
+      ).toBeNull();
+      const menu = within(summary).getByRole('button', {
+        name: sk ? 'Späť do menu' : 'Back to menu',
+      });
+      expect(menu).toHaveClass('primary');
+      expect(menu).toHaveAccessibleDescription(note);
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      wait(700);
+      click(menu);
+      expect(heading()).toHaveTextContent(sk ? 'Vyber si hru' : 'Choose a game');
+    },
+  );
+  test('rv-app 1: a reload whose seat was freed meanwhile (rejoin answered `full`): "The others started a new game." + Back to menu (the hub), not "doesn’t work right now"', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '0042');
+    render(<App />);
+    act(() => client().emit({ type: 'ended', reason: 'full' }));
+    expect(heading()).toHaveTextContent('The others started a new game.');
+    expect(screen.getByText('Start a new game or join another one.')).toBeInTheDocument();
+    expect(screen.queryByText('Playing with friends doesn’t work right now')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Type the code again' })).toBeNull();
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+    wait(700);
+    click(button('Back to menu'));
+    expect(heading()).toHaveTextContent('Play with friends');
+  });
+  test('rv-app 1: seated in the waiting room and freed (away too long, the connection comes back to `full`): the same message; Slovak', () => {
+    toHub(6, 'sk');
+    click(button('Pripojiť sa k súkromnej hre'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(waiting(2, { you: 2 }));
+    act(() => client().emit({ type: 'ended', reason: 'full' }));
+    expect(heading()).toHaveTextContent('Ostatní začali novú hru.');
+    expect(screen.getByText('Začni novú hru alebo sa pripoj k inej.')).toBeInTheDocument();
+    wait(700);
+    click(button('Späť do menu'));
+    expect(heading()).toHaveTextContent('Hraj s kamarátmi');
+  });
   test.each([
     ['waiting', { phase: 'waiting', board: [] }, 'room'],
     ['playing', {}, 'board'],

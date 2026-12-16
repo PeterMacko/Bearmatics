@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Copy } from '../i18n';
 import type { LessonKind } from '../lesson/types';
 import type { LessonRun } from '../lesson/useLessonRun';
-import DuoEndLines, { creatorGone, endNote } from './DuoEnd';
+import DuoEndLines, { againGone, endNote } from './DuoEnd';
 import DuoGameView from './DuoGameView';
 import type { DuoState } from './useDuoState';
 
@@ -55,7 +55,8 @@ export function useDuoLesson(
   const d = t.duo;
   const ended = !!room && room.phase !== 'playing';
   // SCRUM-439: the creator left (or cancelled the room): no new game here, Back to menu instead.
-  const noAgain = ended && creatorGone(room, gone);
+  // rv-app 1: the same when this seat was freed and the others started a new game.
+  const noAgain = ended && againGone(room, gone);
   const note = ended && endNote(t, room, gone) !== '';
   const kind: LessonKind | null =
     room && running

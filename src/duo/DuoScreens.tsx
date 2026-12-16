@@ -427,7 +427,8 @@ const MESSAGES: Record<
       | 'leftTitle'
       | 'offlineTitle'
       | 'expiredTitle'
-      | 'cancelledTitle';
+      | 'cancelledTitle'
+      | 'othersStarted';
     text:
       | 'noGameText'
       | 'fullText'
@@ -447,6 +448,8 @@ const MESSAGES: Record<
   offline: { title: 'offlineTitle', text: 'offlineText' },
   expired: { title: 'expiredTitle', text: 'expiredText' },
   cancelled: { title: 'cancelledTitle', text: 'cancelledText' },
+  // rv-app 1: my seat was freed and the others started a new game (start or join another).
+  restarted: { title: 'othersStarted', text: 'cancelledText' },
 };
 
 /**
@@ -503,8 +506,9 @@ function MessageScreen({
                 {d.backToMenu}
               </button>
             </>
-          ) : message === 'cancelled' ? (
-            // SCRUM-434: the creator left the waiting room: back to the hub (start or join another).
+          ) : message === 'cancelled' || message === 'restarted' ? (
+            // SCRUM-434: the creator left the waiting room (rv-app 1: or the others started a new
+            // game without me): back to the hub (start or join another).
             <button
               type="button"
               className="primary duo-menu"

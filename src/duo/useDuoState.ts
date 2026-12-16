@@ -40,10 +40,23 @@ export const DUO_LEAVE_WAIT_MS = 3000;
  * The child-friendly message screens. `expired`: the waiting room ran out (no Start in 10 min).
  * `busy`: Start was refused (too many games starting on this connection, e.g. a whole class);
  * `slow-down` is the wrong-codes one for Join. `left`: everyone else left the game.
- * `cancelled` (SCRUM-434): the creator left the waiting room.
+ * `cancelled` (SCRUM-434): the creator left the waiting room. `restarted` (rv-app 1): this tab
+ * was seated in the room, and its seat was freed (not back at the creator's Start, or away too
+ * long): the others started a new game without it.
  */
 export type DuoMessage =
-  'no-game' | 'full' | 'slow-down' | 'busy' | 'left' | 'offline' | 'expired' | 'cancelled';
+  | 'no-game'
+  | 'full'
+  | 'slow-down'
+  | 'busy'
+  | 'left'
+  | 'offline'
+  | 'expired'
+  | 'cancelled'
+  | 'restarted';
+
+/** Why Play again went away under an end screen (rv-app 1: `restarted`, see DuoMessage). */
+export type DuoGone = null | 'left' | 'cancelled' | 'restarted';
 
 export type DuoScreen =
   /** "Games with friends" from the home screen: the list of games (today Pexeso). */
@@ -198,7 +211,7 @@ export function useDuoState() {
    * After the game ended the room went away (everyone else left, or the creator cancelled it):
    * the end screen stays (this child's result), Play again is unavailable; the reason is shown.
    */
-  const [gone, setGone] = useState<null | 'left' | 'cancelled'>(null);
+  const [gone, setGone] = useState<DuoGone>(null);
   /**
    * rv-app 3: the end screen's ranking is frozen per finished game: the first snapshot with a
    * result seen since the last board (its result and the seats' looks/pairs draw the ranking),
@@ -282,7 +295,7 @@ export function useDuoState() {
    * stays and only Play again goes away (SCRUM-368 review).
    */
   const roomGone = useCallback(
-    (why: 'left' | 'cancelled') => {
+    (why: 'left' | 'cancelled' | 'restarted') => {
       const room = last.current;
       const onEnd = screenRef.current?.kind === 'game' && !!room && room.phase !== 'playing';
       if (!onEnd) return finish(why);
@@ -317,7 +330,13 @@ export function useDuoState() {
                     : 'no-game',
             );
           case 'full':
-            return finish(kind === 'rejoin' ? 'offline' : 'full');
+            // rv-app 1: this tab was seated in this room (a reload or reconnect of its stored
+            // code, or a snapshot of it came): its seat was freed and the others started a new
+            // game. The end screen keeps its ranking; elsewhere a message. A fresh join (keypad
+            // or list: never seated in this code) is full as before.
+            if (kind === 'rejoin' || (!!last.current && (kind === 'game' || kind === 'code')))
+              return roomGone('restarted');
+            return finish('full');
           case 'slow-down':
             // A refused Start (no code yet) is not about codes the child typed.
             return finish(kind === 'code' && !last.current ? 'busy' : 'slow-down');
@@ -496,7 +515,8 @@ export function useDuoState() {
       s.kind === 'message' &&
       s.message !== 'left' &&
       s.message !== 'offline' &&
-      s.message !== 'cancelled'
+      s.message !== 'cancelled' &&
+      s.message !== 'restarted'
     )
       setScreen({ kind: 'hub' });
     else if (s.kind === 'games') setScreen(null);

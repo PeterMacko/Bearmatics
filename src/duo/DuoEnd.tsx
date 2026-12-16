@@ -6,7 +6,7 @@ import { fill, pointsText, type Copy } from '../i18n';
 import SeatBear from './SeatBear';
 import { PairGlyph } from './DuoGameView';
 import { seatName } from './seats';
-import { mySeat } from './useDuoState';
+import { mySeat, type DuoGone } from './useDuoState';
 
 export type RankRow = Readonly<{ seat: Seat; pairs: number; place: number }>;
 
@@ -43,15 +43,24 @@ export function endHeadline(t: Copy, room: RoomSnapshot): string {
  * Play again cannot start anything any more: the creator left (seat 1 gone, during the game or
  * from the end screen) or cancelled the room. Not for the creator himself.
  */
-export function creatorGone(room: RoomSnapshot, gone: null | 'left' | 'cancelled'): boolean {
+export function creatorGone(room: RoomSnapshot, gone: DuoGone): boolean {
   if (room.you === 1) return false;
   if (gone === 'cancelled') return true;
   return room.seats.find((v) => v.seat === 1)?.presence === 'left';
 }
 
+/**
+ * No Play again on this end screen: the creator is gone, or (rv-app 1) this seat was freed and
+ * the others started a new game.
+ */
+export function againGone(room: RoomSnapshot, gone: DuoGone): boolean {
+  return gone === 'restarted' || creatorGone(room, gone);
+}
+
 /** The line under the ranking (the id is Play again's description). */
-export function endNote(t: Copy, room: RoomSnapshot, gone: null | 'left' | 'cancelled'): string {
+export function endNote(t: Copy, room: RoomSnapshot, gone: DuoGone): string {
   const d = t.duo;
+  if (gone === 'restarted') return d.othersStarted;
   if (creatorGone(room, gone)) return d.creatorLeft;
   if (gone === 'cancelled') return d.cancelledTitle;
   if (gone === 'left') return d.leftTitle;
@@ -74,7 +83,7 @@ export default function DuoEndLines({
    * later Play again of the creator does not rewrite it. Default: `room`.
    */
   shown?: RoomSnapshot;
-  gone: null | 'left' | 'cancelled';
+  gone: DuoGone;
   noteId: string;
 }) {
   const d = t.duo;

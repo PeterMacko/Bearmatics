@@ -106,6 +106,8 @@ export const duoCopy = {
       endDraw: 'Same number at the top: you win together!',
       othersWaiting: 'The others are in the waiting room.',
       creatorLeft: 'The creator left. A new game is not possible here.',
+      /** rv-app 1: my seat was freed (not back at the Start, or away): the end note and title. */
+      othersStarted: 'The others started a new game.',
       noGameTitle: 'No game with this code',
       noGameText: 'Check the code and try again.',
       typeAgain: 'Type the code again',
@@ -238,6 +240,7 @@ export const duoCopy = {
       endDraw: 'Rovnako veľa na prvom mieste: vyhrali ste spolu!',
       othersWaiting: 'Ostatní sú v čakárni.',
       creatorLeft: 'Zakladateľ odišiel. Novú hru tu nezačneme.',
+      othersStarted: 'Ostatní začali novú hru.',
       noGameTitle: 'Hra s týmto kódom neexistuje',
       noGameText: 'Skontroluj kód a skús to znova.',
       typeAgain: 'Napísať kód znova',
