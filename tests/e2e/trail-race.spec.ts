@@ -104,6 +104,9 @@ test('AC2-AC5: 3 players: countdown within 1 s, the same puzzle, no help, Start 
   const seen = await Promise.all(all.map(goSeen));
   expect(seen.every((t) => t !== null)).toBe(true);
   const times = seen as number[];
+  console.log(
+    `SYNC ${test.info().project.name} go spread ${Math.max(...times) - Math.min(...times)} ms`,
+  );
   expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(1000);
   // The identical puzzle everywhere.
   const puzzles = await Promise.all(all.map(racePuzzleData));
