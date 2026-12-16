@@ -78,6 +78,12 @@ export function useDuoLesson(
   );
   if (room?.game === 'trail') {
     const race = room;
+    const shownRace = endRoom?.game === 'trail' ? endRoom : null;
+    const raceEnded = race.phase !== 'playing' && race.phase !== 'countdown';
+    // SCRUM-449 (as Pexeso, SCRUM-439): the creator left (or cancelled), or my seat was freed:
+    // no Next game here, Back to menu instead (the note says why).
+    const raceNoAgain = raceEnded && againGone(race, gone);
+    const raceNote = raceEnded && endNote(t, race, gone, againBusy) !== '';
     const kind: LessonKind | null = running
       ? {
           ...running,
@@ -85,12 +91,21 @@ export function useDuoLesson(
           hasWork: race.phase === 'playing' || race.phase === 'countdown',
           trail: d.race.eyebrow,
           summaryLines: (
-            <RaceEndLines t={t} room={(endRoom?.game === 'trail' ? endRoom : null) ?? race} />
+            <RaceEndLines
+              t={t}
+              room={race}
+              shown={shownRace ?? race}
+              gone={gone}
+              busy={againBusy}
+              noteId={AGAIN_NOTE}
+            />
           ),
-          againPending: !!gone,
+          againPending: !!gone && !raceNoAgain,
+          againHidden: raceNoAgain,
+          againNote: raceNote ? AGAIN_NOTE : undefined,
           againLabel: d.race.nextGame,
           onAgain: state.playAgain,
-          backLabel: d.gamesChoose,
+          backLabel: raceNoAgain ? d.backToMenu : d.gamesChoose,
           practice: () => (
             <RaceScreen
               state={state}

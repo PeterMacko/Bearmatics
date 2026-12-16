@@ -144,6 +144,14 @@ export default function RaceView(props: RaceViewProps) {
       ?.querySelector<HTMLElement>(`[data-square="${end}"]`)
       ?.focus({ preventScroll: true });
   }, [end]);
+  // SCRUM-449 (Dev's review 5a): the frozen board shows my whole trail: a square that kept the
+  // keys' focus would be raised over the line with its focus ring and break it. Finished: the
+  // focus goes to the heading (as the board's own Tab stop is no use any more).
+  useEffect(() => {
+    if (!finished) return;
+    if (boardRef.current?.contains(document.activeElement))
+      headingRef.current?.focus({ preventScroll: true });
+  }, [finished, headingRef]);
   const keyChange = (next: Line) => {
     if (next === latestLine()) return;
     const active = document.activeElement;

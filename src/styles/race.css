@@ -386,3 +386,40 @@
     white-space: nowrap;
   }
 }
+
+/* SCRUM-449 (Dev's review 5a): the frozen board's solved trail stays one unbroken line: a
+   keyboard-focused square is not raised over the line (its focus ring stays around it). */
+.race-practice[data-finished] .trail-square:focus-visible {
+  z-index: auto;
+}
+
+/* SCRUM-449: the race recap. The ranking is Pexeso's end ranking (one column per player: the
+   place on the frame, the bear, the time under it); the fastest time has a small cup. Rows
+   without a place (didn't finish, left) say so in small words that may break into two lines,
+   so four players keep one row on the narrowest phones. */
+.race-end {
+  display: contents;
+}
+.race-ranking .race-end-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.race-ranking .race-end-row:not([data-place]) .race-end-time {
+  max-width: 5.2em;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--muted);
+}
+.race-ranking .race-end-row[data-state='left'] .race-end-time {
+  font-style: italic;
+}
+.race-cup {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}

@@ -376,7 +376,12 @@ export function useDuoState() {
   const roomGone = useCallback(
     (why: 'left' | 'cancelled' | 'restarted') => {
       const room = last.current;
-      const onEnd = screenRef.current?.kind === 'game' && !!room && room.phase !== 'playing';
+      // SCRUM-449: a race's countdown is part of the round (not its end): over, as mid-game.
+      const onEnd =
+        screenRef.current?.kind === 'game' &&
+        !!room &&
+        room.phase !== 'playing' &&
+        room.phase !== 'countdown';
       if (!onEnd) return finish(why);
       release('close');
       storeCode(null);

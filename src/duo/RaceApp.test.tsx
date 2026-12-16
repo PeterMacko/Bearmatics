@@ -261,7 +261,7 @@ describe('the race', () => {
     expect(client().calls).toContain('leave');
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
   });
-  test('the short end screen: times in seat order, Next game = again', () => {
+  test('the recap: ranked rows, Next game = again (SCRUM-449)', () => {
     startRace();
     send(playing(), { k: 'go' });
     send(
@@ -278,12 +278,98 @@ describe('the race', () => {
       }),
       { k: 'timeup' },
     );
-    const rows = [...document.querySelectorAll('.race-end-row')].map((r) => r.textContent);
-    expect(rows[0]).toContain('You: didn’t finish');
-    expect(rows[1]).toContain('Blue player: 1:23');
+    const rows = [...document.querySelectorAll('.race-end-row .sr-only')].map((r) => r.textContent);
+    expect(rows).toEqual(['1st place, blue player, 1:23', 'You, red player, didn’t finish']);
+    expect(heading()).toHaveFocus();
     wait(700);
+    expect(document.querySelector('.race-place-said')).toHaveTextContent(
+      'You didn’t finish this time',
+    );
     click(button('Next game'));
     expect(client().calls).toContain('again');
+  });
+  test('SCRUM-449 (5a): finishing by keys moves focus off the board to the heading', () => {
+    startRace();
+    send(playing({ goAt: GO + 9_000 }), { k: 'go' });
+    drawByKeys(SNAKE);
+    expect(document.activeElement).toHaveClass('trail-square');
+    send(
+      playing({
+        goAt: GO + 9_000,
+        mine: SNAKE,
+        seats: [seat(1, { race: { state: 'finished', ms: 61_000 } }), seat(2, solving())],
+      }),
+      { k: 'finished', seat: 1, ms: 61_000 },
+    );
+    expect(document.querySelector('.race-practice')).toHaveAttribute('data-finished');
+    expect(document.activeElement).toHaveClass('trail-title');
+  });
+  test('SCRUM-449: the creator left mid-race: the recap says so, no Next game, Back to menu', () => {
+    toRaceHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of '4711') fireEvent.click(button(new RegExp(`^${d},`)), { detail: 0 });
+    send(race({ you: 2 }));
+    send(race({ you: 2, phase: 'countdown', goAt: GO + 3_000 }), { k: 'countdown' });
+    send(playing({ you: 2 }), { k: 'go' });
+    const gone = seat(1, { presence: 'left', ready: false });
+    send(playing({ you: 2, seats: [gone, seat(2, solving()), seat(3, solving())] }), {
+      k: 'left',
+      seat: 1,
+    });
+    send(
+      race({
+        you: 2,
+        phase: 'ended',
+        goAt: GO,
+        seats: [gone, seat(2, { ready: false }), seat(3, { ready: false })],
+        result: {
+          times: [
+            { seat: 1, state: 'left', ms: null },
+            { seat: 2, state: 'finished', ms: 40_000 },
+            { seat: 3, state: 'finished', ms: 52_000 },
+          ],
+        },
+      }),
+      { k: 'end' },
+    );
+    expect(document.querySelector('.duo-again-wait')).toHaveTextContent(
+      'The creator left. A new game is not possible here.',
+    );
+    expect(screen.queryByRole('button', { name: 'Next game' })).toBeNull();
+    const back = within(document.querySelector('.summary')!).getByRole('button', {
+      name: 'Back to menu',
+    });
+    expect(back).toHaveClass('primary');
+    // The server cancels the room 2 min later: the recap stays.
+    act(() => client().emit({ type: 'ended', reason: 'cancelled' }));
+    expect(document.querySelectorAll('.race-end-row')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Next game' })).toBeNull();
+  });
+  test('SCRUM-449: only 1 player left in the countdown or mid-race: “Everyone else left”', () => {
+    for (const phase of ['countdown', 'playing'] as const) {
+      startRace();
+      if (phase === 'playing') send(playing(), { k: 'go' });
+      send(race({ phase: 'closed', goAt: GO }), { k: 'left', seat: 2 });
+      expect(heading()).toHaveTextContent('Everyone else left');
+      expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
+      cleanup();
+      h.clients.length = 0;
+    }
+  });
+  test('SCRUM-449: everyone else left after the round: the recap stays, Next game unavailable', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    const times = [
+      { seat: 1, state: 'finished', ms: 20_000 },
+      { seat: 2, state: 'finished', ms: 30_000 },
+    ] as const;
+    const seats = [seat(1, { ready: false }), seat(2, { ready: false })];
+    send(race({ phase: 'ended', goAt: GO, seats, result: { times } }), { k: 'end' });
+    send(race({ phase: 'closed', goAt: GO, seats, result: { times } }), { k: 'left', seat: 2 });
+    expect(document.querySelectorAll('.race-end-row')).toHaveLength(2);
+    expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Everyone else left');
+    expect(button('Next game')).toHaveAttribute('aria-disabled', 'true');
   });
 });
 

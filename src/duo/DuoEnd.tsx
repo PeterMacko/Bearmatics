@@ -1,7 +1,7 @@
 // SCRUM-439: the end screen of Pexeso with friends: the headline, the ranking of the bears that
 // played to the end (shared places for ties), the players who left during the game, and the
 // line under them (why Play again is gone, or that the others already wait in the waiting room).
-import type { PexesoSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+import type { PexesoSnapshot, RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, pointsText, type Copy } from '../i18n';
 import SeatBear from './SeatBear';
 import { PairGlyph } from './DuoGameView';
@@ -41,9 +41,10 @@ export function endHeadline(t: Copy, room: PexesoSnapshot): string {
 
 /**
  * Play again cannot start anything any more: the creator left (seat 1 gone, during the game or
- * from the end screen) or cancelled the room. Not for the creator himself.
+ * from the end screen) or cancelled the room. Not for the creator himself. SCRUM-449: both
+ * games (the race recap uses the same rules and lines).
  */
-export function creatorGone(room: PexesoSnapshot, gone: DuoGone): boolean {
+export function creatorGone(room: RoomSnapshot, gone: DuoGone): boolean {
   if (room.you === 1) return false;
   if (gone === 'cancelled') return true;
   return room.seats.find((v) => v.seat === 1)?.presence === 'left';
@@ -53,7 +54,7 @@ export function creatorGone(room: PexesoSnapshot, gone: DuoGone): boolean {
  * No Play again on this end screen: the creator is gone, or (rv-app 1) this seat was freed and
  * the others started a new game.
  */
-export function againGone(room: PexesoSnapshot, gone: DuoGone): boolean {
+export function againGone(room: RoomSnapshot, gone: DuoGone): boolean {
   return gone === 'restarted' || creatorGone(room, gone);
 }
 
@@ -61,7 +62,7 @@ export function againGone(room: PexesoSnapshot, gone: DuoGone): boolean {
  * The line under the ranking (the id is Play again's description). `busy` (f1): the creator's
  * Play again was refused for now: "Lots of games are starting right now…".
  */
-export function endNote(t: Copy, room: PexesoSnapshot, gone: DuoGone, busy = false): string {
+export function endNote(t: Copy, room: RoomSnapshot, gone: DuoGone, busy = false): string {
   const d = t.duo;
   if (gone === 'restarted') return d.othersStarted;
   if (creatorGone(room, gone)) return d.creatorLeft;

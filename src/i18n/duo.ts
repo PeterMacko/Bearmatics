@@ -176,10 +176,16 @@ export const duoCopy = {
         checking: 'Checking…',
         waitingOthers: 'Waiting for the others…',
         yourTime: 'Your time',
-        /** The short end screen (helper 3 replaces it with the recap). */
+        /** SCRUM-449: the recap's heading. */
         endTitle: 'The race is over',
-        times: 'Times',
-        timeLine: '{who}: {time}',
+        /** SCRUM-449: the recap's row as read out ("1st place, Blue player, 1:23"). */
+        rankRow: '{place}, {who}, {time}',
+        /** A recap row without a place (didn't finish / left). */
+        rowNoPlace: '{who}, {state}',
+        /** The recap's polite line about my result (places as `placeShort`). */
+        youPlace: 'You are {place}: {time}',
+        placeShort: ['1st', '2nd', '3rd', '4th'],
+        youDnf: 'You didn’t finish this time',
         nextGame: 'Next game',
         /** A public list row of a race (spoken). */
         publicRow: 'Join game {code}. Trail race, level {n}',
@@ -338,8 +344,11 @@ export const duoCopy = {
         waitingOthers: 'Čakáme na ostatných…',
         yourTime: 'Tvoj čas',
         endTitle: 'Preteky skončili',
-        times: 'Časy',
-        timeLine: '{who}: {time}',
+        rankRow: '{place}, {who}, {time}',
+        rowNoPlace: '{who}, {state}',
+        youPlace: 'Tvoje miesto: {place} ({time})',
+        placeShort: ['1.', '2.', '3.', '4.'],
+        youDnf: 'Tentoraz nestihnuté',
         nextGame: 'Ďalšia hra',
         publicRow: 'Pripojiť sa k hre {code}. Preteky na cestičke, úroveň {n}',
         publicLevel: 'L{n}',
