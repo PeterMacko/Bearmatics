@@ -45,6 +45,11 @@ export type LessonKind = RunningLesson & {
   onAgain: () => void;
   /** SCRUM-373: Play again was pressed and waits for the friend (the button is aria-disabled). */
   againPending?: boolean;
+  /**
+   * SCRUM-439: no Play again at all (the creator of a game with friends left): Back is the
+   * primary button.
+   */
+  againHidden?: boolean;
   /** The id of a line saying why Play again is unavailable (its accessible description). */
   againNote?: string;
   /**

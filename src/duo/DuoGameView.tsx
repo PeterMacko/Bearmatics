@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type MouseEvent, type RefObject } from 'react';
-import type { RoomSnapshot, Seat } from '../../shared/roomsProtocol';
+import type { RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, pointsText, type Copy } from '../i18n';
 import PracticeHeader from '../lesson/PracticeHeader';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
@@ -7,17 +7,37 @@ import type { PexesoPicture } from '../logic/pexeso';
 import usePexesoFit from '../logic/usePexesoFit';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
-import { SeatShapeIcon } from './SeatBear';
-import { seatName } from './seats';
+import SeatBear, { SeatShapeIcon } from './SeatBear';
+import { seatName, SEATS_TABLE } from './seats';
 import type { DuoNews } from './useDuoState';
 
 /**
  * A player's mark: the seat's colour AND shape (SCRUM-434: the same on every device; red ●,
- * blue ▲, yellow ■, green ★), on the scores and on the found pairs.
+ * blue ▲, yellow ■, green ★), on the found pairs.
  */
 export function DuoMark({ seat }: { seat: Seat }) {
   return <SeatShapeIcon seat={seat} className="duo-mark" />;
 }
+
+/** Two cards, one behind the other: the small "pairs" sign beside a bear's count. */
+export function PairGlyph() {
+  return (
+    <svg className="duo-pair-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <rect x="2" y="5" width="10" height="13" rx="2" />
+      <rect x="8" y="2" width="10" height="13" rx="2" />
+    </svg>
+  );
+}
+
+/** A seat's name for the messages: `Who` at the start of a sentence, `who` inside one. */
+export const seatWho = (t: Copy, seat: Seat) => ({
+  who: seatName(t.duo.seatNames, seat),
+  Who: seatName(t.duo.seatNames, seat, true),
+});
+
+/** The spoken pairs (and "on turn") after a bear's name: "3 pairs, on turn". */
+export const bearExtra = (t: Copy, pairs: number, onTurn = false) =>
+  [pointsText(t.duo.pairUnits, pairs), ...(onTurn ? [t.duo.onTurn] : [])].join(', ');
 
 const pictureName = (t: Copy, p: string) => t.pexeso.names[p as PexesoPicture] ?? p;
 
@@ -27,29 +47,89 @@ function cardName(t: Copy, room: RoomSnapshot, index: number): string {
   if (!card) return fill(t.pexeso.cardDown, { n: index + 1 });
   const name = pictureName(t, card.p);
   if (!card.found) return fill(t.pexeso.cardUp, { n: index + 1, name });
-  return fill(card.by === room.you ? t.duo.cardYours : t.duo.cardFriends, { name });
+  if (card.by === null) return fill(t.pexeso.cardFound, { name });
+  if (card.by === room.you) return fill(t.duo.cardYours, { name });
+  return fill(t.duo.cardOther, { name, of: t.duo.seatOf[SEATS_TABLE[card.by].colour] });
 }
 
-/** The polite message after a move (pairs, misses, whose turn). */
+/** The line under the bear row: "Your turn" or "Blue player is playing" (SCRUM-439). */
+export function turnText(t: Copy, room: RoomSnapshot): string {
+  return room.turn === room.you ? t.duo.yourTurn : fill(t.duo.otherTurn, seatWho(t, room.turn));
+}
+
+/**
+ * The polite message after a move or a seat change (SCRUM-439): this device's own moves say
+ * "You…", everyone else's use the seat's colour name ("Blue player found a pair: apple.").
+ */
 export function newsText(t: Copy, room: RoomSnapshot, news: DuoNews | null): string {
   const d = t.duo;
   if (!news) return '';
   const ev = news.ev;
-  const mine = (seat: Seat) => seat === room.you;
-  if (ev.k === 'pair' && news.picture)
-    return fill(mine(ev.seat) ? d.pairYou : d.pairFriend, { name: pictureName(t, news.picture) });
-  if (ev.k === 'miss') return mine(ev.seat) ? d.missYou : d.missFriend;
-  if (ev.k === 'turn') return mine(ev.seat) ? d.yourTurn : d.friendTurn;
-  if (ev.k === 'start') return room.turn === room.you ? d.yourTurn : d.friendTurn;
+  if (ev.k === 'start')
+    return room.turn === room.you ? d.startYou : fill(d.startOther, seatWho(t, room.turn));
+  if (ev.k === 'turn') return turnText(t, room);
+  if (!('seat' in ev)) return '';
+  const mine = ev.seat === room.you;
+  const who = seatWho(t, ev.seat);
+  if (ev.k === 'pair') {
+    if (!news.picture) return '';
+    const name = pictureName(t, news.picture);
+    return mine ? fill(d.pairYou, { name }) : fill(d.pairOther, { ...who, name });
+  }
+  if (ev.k === 'miss') return mine ? d.missYou : fill(d.missOther, who);
+  if (mine) return '';
+  // Away or left can pass the turn in the same message (no own turn event): say so when it is
+  // this device's turn now.
+  const mineNow = room.phase === 'playing' && room.turn === room.you ? ` ${d.yourTurn}.` : '';
+  if (ev.k === 'away') return fill(d.awayNews, who) + mineNow;
+  if (ev.k === 'left') return `${fill(d.leftNews, { who: who.Who })}.${mineNow}`;
+  if (ev.k === 'back') return fill(d.backNews, who);
   return '';
 }
 
 /**
- * SCRUM-373: the 2-player Pexeso board. The rooms server owns the game; this view draws its
- * snapshot with the single-player board, cards and fit hook, the two scores with their marks
- * and whose turn it is. Cards take taps only on this player's turn (aria-disabled otherwise,
- * never `disabled`: focus must not drop); the server ignores any other tap anyway. Card taps
- * have the single-player guards (double tap, 300 ms between taps, 600 ms after the board shows).
+ * SCRUM-439: the bear row above the board, in seat order (taken seats only): each player's bear
+ * in its seat frame (mine with the word "You"), the pairs found under it. The player on turn
+ * glows (thicker frame; animated only without reduced motion), on every device. Away: greyed
+ * with ⏳; left: faded with "left". Every frame says it all in one spoken name.
+ */
+export function DuoBearRow({ t, room }: { t: Copy; room: RoomSnapshot }) {
+  const playing = room.phase === 'playing';
+  return (
+    <ul className="duo-bears" aria-label={t.duo.places}>
+      {room.seats.map((v: SeatView) => {
+        const onTurn = playing && room.turn === v.seat;
+        return (
+          <li key={v.seat} className="duo-bear" data-seat={v.seat}>
+            <SeatBear
+              t={t}
+              seat={v.seat}
+              look={v.look}
+              mine={v.seat === room.you}
+              size={40}
+              presence={v.presence}
+              onTurn={onTurn}
+              extra={bearExtra(t, v.pairs, onTurn)}
+            />
+            <span className="duo-bear-pairs" aria-hidden="true">
+              {v.pairs}
+              <PairGlyph />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * SCRUM-373: the Pexeso board with friends (SCRUM-439: 2-4 players). The rooms server owns the
+ * game; this view draws its snapshot with the single-player board, cards and fit hook, the bear
+ * row and whose turn it is. Cards take taps only on this player's turn (aria-disabled
+ * otherwise, never `disabled`: focus must not drop); the server ignores any other tap anyway.
+ * Card taps have the single-player guards (double tap, 300 ms between taps, 600 ms after the
+ * board shows). Away players are skipped by the server, so only this device's own connection
+ * holds the board ("Connecting again…").
  */
 export default function DuoGameView({
   t,
@@ -69,11 +149,9 @@ export default function DuoGameView({
   const d = t.duo;
   const shownAt = useAppearedAt({ layout: true });
   const lastTap = useRef(-Infinity);
-  // SCRUM-434 (minimal; SCRUM-439 redoes the game screen): away players are skipped by the
-  // server, so only this device's own connection holds the board.
   const waiting = conn !== 'open' ? d.reconnecting : null;
   const myTurn = room.phase === 'playing' && room.turn === room.you && !room.closing && !waiting;
-  const sectionRef = usePexesoFit(room.size, t, myTurn, !!waiting);
+  const sectionRef = usePexesoFit(room.size, t, myTurn, !!waiting, room.seats.length);
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {
     const now = performance.now();
     const tooSoon =
@@ -83,38 +161,21 @@ export default function DuoGameView({
     lastTap.current = now;
     onFlip(index);
   };
-  const score = (seat: Seat, n: number) => {
-    const mine = seat === room.you;
-    const who = mine ? d.you : seatName(d.seatNames, seat, true);
-    return (
-      <span
-        key={seat}
-        className={`duo-score ${mine ? 'duo-score-you' : 'duo-score-friend'}`}
-        data-seat={seat}
-        data-turn={(room.phase === 'playing' && room.turn === seat) || undefined}
-      >
-        <DuoMark seat={seat} />
-        <span aria-hidden="true">{mine ? `${who} ${n}` : n}</span>
-        <span className="sr-only">
-          {fill(d.scoreLabel, { who, pairs: pointsText(d.pairUnits, n) })}
-        </span>
-      </span>
-    );
-  };
   return (
     <section
       ref={sectionRef}
       className="practice pexeso-practice duo-practice"
       data-pairs={room.size}
+      data-players={room.seats.length}
       data-my-turn={myTurn || undefined}
       style={{ '--cols': 3, '--rows': 4 } as CSSProperties}
     >
-      {/* No level pill: the 2-player game is not a Logic level (SCRUM-368 review). */}
+      {/* No level pill: the game with friends is not a Logic level (SCRUM-368 review). */}
       <PracticeHeader t={t}>
         <div className="exercise-position pexeso-status duo-status">
-          {room.seats.map((v) => score(v.seat, v.pairs))}
+          <DuoBearRow t={t} room={room} />
           <span className="duo-turn" data-mine={room.turn === room.you || undefined}>
-            {room.turn === room.you ? d.yourTurn : d.friendTurn}
+            {turnText(t, room)}
           </span>
         </div>
       </PracticeHeader>

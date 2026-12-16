@@ -37,8 +37,8 @@ export function SeatShapeIcon({ seat, className }: { seat: SeatNumber; className
 }
 
 /**
- * A frame's spoken name: "You, red player" / "Blue player" + ", away" / ", left" / ", not back
- * yet", then `extra` (SCRUM-439: pairs, on turn) after a comma.
+ * A frame's spoken name: "You, red player" / "Blue player", then `extra` (SCRUM-439: pairs, on
+ * turn) and ", away" / ", left" / ", not back yet" after commas.
  */
 export function seatBearName(
   t: Copy,
@@ -60,10 +60,11 @@ export function seatBearName(
   const parts = [
     mine ? `${d.you}, ${seatName(d.seatNames, seat)}` : seatName(d.seatNames, seat, true),
   ];
+  // SCRUM-439: the pairs before the presence ("Blue player, 1 pair, away").
+  if (extra) parts.push(extra);
   if (presence === 'away') parts.push(d.seatAway);
   else if (presence === 'left') parts.push(d.seatLeft);
   else if (notBack) parts.push(d.notBack);
-  if (extra) parts.push(extra);
   return parts.join(', ');
 }
 

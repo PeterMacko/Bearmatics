@@ -572,6 +572,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               backLabel={picks.game ? t.bearPicks.stop : lessonKind.backLabel}
               backIcon={picks.game ? 'door' : 'list'}
               againPending={lessonKind.againPending}
+              againHidden={lessonKind.againHidden}
               againNote={lessonKind.againNote}
             />
           ) : (

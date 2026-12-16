@@ -329,7 +329,7 @@ describe('Join keypad (AC 2, 11)', () => {
   test('every key has number + picture names; typing by number, picture and hardware keys', () => {
     toHub(6, 'sk');
     click(button('Pripojiť sa k súkromnej hre'));
-    expect(heading()).toHaveTextContent('Napíš kód od kamaráta');
+    expect(heading()).toHaveTextContent('Napíš kód hry');
     wait(700); // the keypad ignores taps in its first 600 ms (the rest of the Join tap)
     const keypad = screen.getByRole('group', { name: 'Klávesy kódu' });
     expect(
@@ -388,7 +388,7 @@ describe('messages (AC 6, 9)', () => {
     expect(heading()).toHaveFocus();
     wait(700);
     click(button(action));
-    expect(heading()).toHaveTextContent('Type your friend’s code');
+    expect(heading()).toHaveTextContent('Type the game code');
   });
   test('cannot connect (no answer in 8 s or a version mismatch): Play alone / Back to menu', () => {
     toHub(10);
@@ -481,9 +481,10 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     send(snap({ board, scores: [0, 1], turn: 2 }), { k: 'pair', seat: 2 });
     expect(sound).not.toHaveBeenCalled();
   });
-  test("friend's turn: cards are inert (aria-disabled), taps send nothing; own turn sends", () => {
+  test("someone else's turn: cards are inert (aria-disabled), taps send nothing; own turn sends", () => {
     play({ turn: 2 });
-    expect(document.querySelector('.duo-turn')).toHaveTextContent('Friend’s turn');
+    // SCRUM-439: the colour name instead of "Friend's turn".
+    expect(document.querySelector('.duo-turn')).toHaveTextContent('Blue player is playing');
     expect(cards()[0]).toHaveAttribute('aria-disabled', 'true');
     click(cards()[0]);
     expect(client().calls).toEqual(['create 6 classic']);
@@ -493,21 +494,22 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     click(cards()[4]);
     expect(client().calls).toEqual(['create 6 classic', 'flip 4']);
   });
-  test('found pairs carry the finder’s mark and name; scores say whose they are', () => {
+  test('found pairs carry the finder’s mark and name; the bears say whose they are', () => {
     play();
     const board = snap().board.slice();
     board[0] = { p: 'apple', found: true, by: 2 };
     board[5] = { p: 'apple', found: true, by: 2 };
     send(snap({ board, scores: [0, 1], turn: 2 }), { k: 'pair', seat: 2 });
-    expect(cards()[0]).toHaveAccessibleName('apple, found by your friend');
+    // SCRUM-439: the finder's colour name instead of "your friend".
+    expect(cards()[0]).toHaveAccessibleName('apple, found by Blue player');
     // SCRUM-434: the finder's seat (blue ▲ for seat 2), the same on every device.
     expect(cards()[0]).toHaveAttribute('data-by', '2');
     expect(cards()[0].querySelector('.duo-mark[data-shape="triangle"]')).not.toBeNull();
     expect(document.querySelector('.pexeso-message')).toHaveTextContent(
-      'Your friend found a pair: apple.',
+      'Blue player found a pair: apple.',
     );
-    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Blue player: 1 pair');
-    expect(document.querySelector('.duo-score-you')).toHaveTextContent('You: 0 pairs');
+    expect(screen.getByRole('img', { name: 'Blue player, 1 pair, on turn' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'You, red player, 0 pairs' })).toBeInTheDocument();
   });
   test('SCRUM-434: an away player does not hold the board (the server skips his turns)', () => {
     play();
@@ -528,7 +530,9 @@ describe('the game (AC 3, 4, 7, 11)', () => {
       k: 'end',
     });
     const summary = document.querySelector('.summary')!;
-    expect(summary).toHaveTextContent('You: 3 pairs, Blue player: 3 pairs');
+    // SCRUM-439: the ranking (shared first place) instead of the counts line.
+    expect(summary).toHaveTextContent('1st place: you, red player, 3 pairs');
+    expect(summary).toHaveTextContent('1st place: blue player, 3 pairs');
     expect(summary).toHaveTextContent('Same number at the top: you win together!');
     wait(700);
     click(button('Play again'));
@@ -583,9 +587,11 @@ describe('the game (AC 3, 4, 7, 11)', () => {
     play({ you: 2 });
     send(snap({ you: 2, phase: 'ended', scores: [2, 4], result: { winner: 2 } }), { k: 'end' });
     expect(document.querySelector('.summary')).toHaveTextContent(
-      'You: 4 pairs, Red player: 2 pairs',
+      '1st place: you, blue player, 4 pairs',
     );
-    expect(document.querySelector('.summary')).toHaveTextContent('Well played, everyone!');
+    expect(document.querySelector('.summary')).toHaveTextContent('2nd place: red player, 2 pairs');
+    // SCRUM-439: alone on top: "You found the most pairs!".
+    expect(document.querySelector('.summary')).toHaveTextContent('You found the most pairs!');
     wait(700);
     // SCRUM-368 review: Back goes to the game list, so it says "Choose a game" (app bar too).
     expect(
@@ -855,7 +861,7 @@ describe('reload (AC 5)', () => {
     expect(client().calls).toEqual(['join 0042']);
     send(snap({ code: '0042', you: 2, turn: 2, scores: [1, 0] }));
     expect(cards()).toHaveLength(12);
-    expect(document.querySelector('.duo-score-friend')).toHaveTextContent('Red player: 1 pair');
+    expect(screen.getByRole('img', { name: 'Red player, 1 pair' })).toBeInTheDocument();
     // The room is deleted meanwhile (both away 10 min): the game is over.
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBeNull();
@@ -1125,7 +1131,8 @@ describe('code review fixes (SCRUM-373)', () => {
     ended({ turn: 2, scores: [2, 4], result: { winner: 2 } });
     expect(screen.queryByRole('dialog')).toBeNull();
     const summary = document.querySelector<HTMLElement>('.summary')!;
-    expect(summary).toHaveTextContent('You: 2 pairs, Blue player: 4 pairs');
+    expect(summary).toHaveTextContent('1st place: blue player, 4 pairs');
+    expect(summary).toHaveTextContent('2nd place: you, red player, 2 pairs');
     expect(heading()).toHaveTextContent('Look how far you’ve come!');
     expect(heading()).toHaveFocus();
     // A later Back is a plain Back again (no follow-up left over from the closed question).
@@ -1144,8 +1151,8 @@ describe('code review fixes (SCRUM-373)', () => {
       if (how === 'friend-left') othersLeft();
       else send(snap({ phase: 'closed', scores: [4, 2], result: { winner: 1 } }));
       expect(document.querySelector('.summary')).toBe(summary);
-      expect(summary).toHaveTextContent('You: 4 pairs, Blue player: 2 pairs');
-      expect(summary).toHaveTextContent('Well played, everyone!');
+      expect(summary).toHaveTextContent('1st place: you, red player, 4 pairs');
+      expect(summary).toHaveTextContent('You found the most pairs!');
       const note = summary.querySelector('.duo-again-wait')!;
       expect(note).toHaveTextContent('Everyone else left');
       const again = button('Play again');
@@ -1499,7 +1506,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
       expect(screen.queryByRole('button', { name: 'Choose another game' })).toBeNull();
       wait(700);
       click(button('Type the code again'));
-      expect(heading()).toHaveTextContent('Type your friend’s code');
+      expect(heading()).toHaveTextContent('Type the game code');
     },
   );
   test('Slovak: Súkromná / Verejná, Pripojiť sa k súkromnej hre, Vyber si inú hru', () => {
@@ -1607,9 +1614,9 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     expect(client().calls).toEqual(['create 6 classic', 'start']);
     send(snap({ seats: seats(4) }), { k: 'start' });
     expect(cards()).toHaveLength(12);
-    // Scores of all 4 seats in seat order, each with its shape.
+    // SCRUM-439: the bear row: all 4 seats in seat order, each with its shape.
     expect(
-      [...document.querySelectorAll('.duo-score .duo-mark')].map((m) =>
+      [...document.querySelectorAll('.duo-bears .seat-place')].map((m) =>
         m.getAttribute('data-shape'),
       ),
     ).toEqual(['circle', 'triangle', 'square', 'star']);
@@ -1708,7 +1715,7 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
       expect(heading()).toHaveTextContent(hub);
     },
   );
-  test('cancelled while this end screen shows: the result stays, Play again unavailable', () => {
+  test('cancelled while this end screen shows: the result stays, no Play again: the creator left, Back to menu', () => {
     toHub();
     click(button('Join private game'));
     wait(700);
@@ -1733,8 +1740,16 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     );
     act(() => client().emit({ type: 'ended', reason: 'cancelled' }));
     const summary = document.querySelector<HTMLElement>('.summary')!;
-    expect(summary).toHaveTextContent('The game was cancelled');
-    expect(button('Play again')).toHaveAttribute('aria-disabled', 'true');
+    // SCRUM-439: the ranking stays; the creator's leave says so and hides Play again.
+    expect(summary).toHaveTextContent('1st place: red player, 4 pairs');
+    expect(summary).toHaveTextContent('The creator left. A new game is not possible here.');
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
+    const menu = within(summary).getByRole('button', { name: 'Back to menu' });
+    expect(menu).toHaveClass('primary');
+    expect(menu).toHaveAccessibleDescription('The creator left. A new game is not possible here.');
+    wait(700);
+    click(menu);
+    expect(heading()).toHaveTextContent('Choose a game');
   });
   test('full (5th device or after Start): the size-neutral text', () => {
     toHub();

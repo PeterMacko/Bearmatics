@@ -10,21 +10,16 @@
   --seat-3: #a77a00;
   --seat-4: #2a7d3c;
 }
-/* A seat's colour as `--seat` on whatever carries `data-seat` / `data-by` (frames, scores,
-   found cards). */
-.duo-score[data-seat='1'],
+/* A seat's colour as `--seat` on whatever carries `data-by` (found cards). */
 .pexeso-card[data-by='1'] {
   --seat: var(--seat-1);
 }
-.duo-score[data-seat='2'],
 .pexeso-card[data-by='2'] {
   --seat: var(--seat-2);
 }
-.duo-score[data-seat='3'],
 .pexeso-card[data-by='3'] {
   --seat: var(--seat-3);
 }
-.duo-score[data-seat='4'],
 .pexeso-card[data-by='4'] {
   --seat: var(--seat-4);
 }
@@ -169,7 +164,7 @@
   }
 }
 
-/* The game: the two scores with their marks, whose turn, and the marks on found pairs. */
+/* The game: the bear row (SCRUM-439), whose turn, and the marks on found pairs. */
 .duo-mark {
   width: 1.1em;
   height: 1.1em;
@@ -178,26 +173,44 @@
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
-.duo-score {
+/* SCRUM-439: one bear per taken seat in seat order, the pairs under each (the frame's badge
+   sticks out 10 px up and right: the row keeps that room). */
+.duo-bears {
+  --duo-bear: 40px;
+  list-style: none;
+  margin: 0;
+  padding: 10px 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 2px 12px;
+}
+.duo-bear {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+.duo-bear .seat-bear-pic .bear-icon {
+  width: var(--duo-bear) !important;
+  height: var(--duo-bear) !important;
+}
+.duo-bear-pairs {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 2px 10px 2px 6px;
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background: var(--paper);
+  gap: 2px;
   font-weight: 800;
-  white-space: nowrap;
+  line-height: 1.15;
+  color: var(--blue-ink);
 }
-.duo-score-you {
-  color: #8f2f12;
+.duo-pair-glyph {
+  width: 0.95em;
+  height: 0.95em;
+  fill: var(--paper);
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
-.duo-score-friend {
-  color: #1d5a94;
-}
-.duo-score[data-turn] {
-  border-color: var(--seat);
+.duo-status {
+  row-gap: 2px;
 }
 .duo-turn {
   font-weight: 800;
@@ -397,9 +410,6 @@
        its letters stay clear of the chip in Firefox), so 15 pictures fit without page scroll. */
     .compact-practice .duo-practice .duo-status {
       row-gap: 2px;
-    }
-    .compact-practice .duo-practice .duo-score {
-      line-height: 1.05;
     }
     .compact-practice .duo-practice .duo-turn {
       margin-top: 2px;
@@ -836,6 +846,7 @@
   padding-inline-end: 3px;
   font-weight: 900;
   line-height: 1;
+  white-space: nowrap;
   color: var(--ink, #34334f);
 }
 /* The seat's shape on the frame's corner: a paper disc with an ink edge, so the shape shows on
@@ -1014,5 +1025,119 @@
   }
   .menu-shell .duo-waiting .seat-places {
     justify-content: start;
+  }
+}
+
+/* SCRUM-439: the end screen's ranking, one column per player in rank order (like the game's
+   bear row): the place over the bear in its frame, the pairs under it. Players who left during
+   the game follow in a second row, faded with "left", without a place. In columns (not a row per
+   player) so 4 players fit where the 2-player end screen fitted. */
+.duo-ranking {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 4px 12px;
+}
+.duo-rank-row {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding-top: 10px;
+}
+/* The place: a round badge on the middle of the frame's top edge (the shape badge sits on the
+   top right corner). */
+.duo-rank-place {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 3px;
+  box-sizing: border-box;
+  border: 1.5px solid #34334f;
+  border-radius: 11px;
+  background: var(--paper);
+  font-weight: 900;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.duo-rank[data-place='1'] .duo-rank-place {
+  background: #ffe38a;
+}
+.duo-ranking .seat-bear-pic .bear-icon {
+  width: 40px !important;
+  height: 40px !important;
+}
+.duo-leavers {
+  margin-top: 2px;
+  padding-top: 10px;
+}
+
+/* SCRUM-439: short landscape windows (568x320, 844x390, 733x500): the bear row is the status
+   column right of the board, one bear per row with its pairs beside it (a column of bears with
+   the pairs under them is taller than 320 px). */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .duo-practice {
+    --status-width: max(132px, 8.25em);
+  }
+  .compact-practice .duo-practice .duo-bears {
+    flex-direction: column;
+    align-items: start;
+    row-gap: 8px;
+  }
+  .compact-practice .duo-practice .duo-bear {
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 4px;
+  }
+}
+/* The narrowest phones (320 px): the 4 columns closer, so they keep one row. */
+@media (max-width: 340px) {
+  .duo-ranking {
+    column-gap: 6px;
+  }
+}
+/* Short landscape windows with room for it (568x320, 844x390; not the narrow summary beside the
+   bear at 733x500): each player's place, bear and pairs side by side (saves the place and pairs
+   lines; all 4 in one row). */
+.duo-ranking-box {
+  container: duo-ranking / inline-size;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  @container duo-ranking (min-width: 460px) {
+    .duo-rank-row {
+      grid-auto-flow: column;
+      align-items: center;
+      column-gap: 4px;
+    }
+    .duo-rank-place {
+      position: static;
+      transform: none;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      font-size: 1.1rem;
+    }
+    .duo-rank[data-place='1'] .duo-rank-place {
+      background: none;
+    }
+  }
+  .summary .duo-end-head {
+    font-size: 1.15rem;
+  }
+}
+/* Short windows: with 3-4 players the decorative check mark gives its room to the ranking. */
+@media (max-height: 700px) {
+  .summary:has(.duo-rank:nth-child(3)) .completion-mark {
+    display: none;
   }
 }
