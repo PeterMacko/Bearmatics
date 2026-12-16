@@ -572,6 +572,12 @@ describe('the game (AC 3, 4, 7, 11)', () => {
       seat: 1,
     });
     expect(document.querySelector('.summary')).toBeInTheDocument();
+    // SCRUM-439: it says the others wait already; Play again stays available.
+    expect(document.querySelector('.duo-again-wait')).toHaveTextContent(
+      'The others are in the waiting room.',
+    );
+    expect(button('Play again')).not.toHaveAttribute('aria-disabled');
+    expect(button('Play again')).toHaveAccessibleDescription('The others are in the waiting room.');
     wait(700);
     click(button('Play again'));
     expect(client().calls.at(-1)).toBe('again');
@@ -1042,6 +1048,66 @@ describe('points (AC 13)', () => {
       );
     },
   );
+  test('SCRUM-439: saved once per game: a second game after Play again saves again; a reload of the end screen saves nothing', async () => {
+    vi.useRealTimers();
+    const calls = signedIn();
+    const lessons = () => calls.filter((c) => c.path === '/api/progress/lessons').length;
+    const finishes = () => calls.filter((c) => c.path === '/api/progress/lessons/finish');
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
+    fireEvent.click(button('Games with friends'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
+    fireEvent.click(button('Private'), { detail: 0 });
+    const three = [1, 2, 3].map(
+      (seat) => ({ seat, look: null, presence: 'here', pairs: 0, ready: true }) as SeatView,
+    );
+    const empty = Array.from({ length: 20 }, () => null);
+    const ended = (pairs: number[]) =>
+      snap({
+        size: 10,
+        phase: 'ended',
+        seats: three.map((v, i) => ({ ...v, pairs: pairs[i], ready: false })),
+        result: { pairs: pairs.map((p, i) => ({ seat: (i + 1) as Seat, pairs: p })) },
+        board,
+      });
+    // Game 1: I am on top alone (2 points).
+    send(snap({ size: 10, seats: three, board: empty }), { k: 'start' });
+    await waitFor(() => expect(lessons()).toBe(1));
+    send(ended([5, 3, 2]), { k: 'end' });
+    await waitFor(() => expect(finishes()).toHaveLength(1));
+    expect(finishes()[0].body).toMatchObject({ points: 2 });
+    // Play again → the waiting room → Start → game 2: not on top (1 point), saved again.
+    fireEvent.click(button('Play again'), { detail: 0 });
+    expect(client().calls.at(-1)).toBe('again');
+    send(
+      snap({
+        size: 10,
+        phase: 'waiting',
+        board: [],
+        seats: three.map((v) => ({ ...v, ready: true })),
+        result: ended([5, 3, 2]).result,
+      }),
+      { k: 'again', seat: 1 },
+    );
+    expect(heading()).toHaveTextContent('Your game code');
+    send(snap({ size: 10, seats: three, board: empty }), { k: 'start' });
+    await waitFor(() => expect(lessons()).toBe(2));
+    send(ended([2, 6, 2]), { k: 'end' });
+    await waitFor(() => expect(finishes()).toHaveLength(2));
+    expect(finishes()[1].body).toMatchObject({ points: 1 });
+    // A reload of the end screen (same tab, the room answers with the ended game): no new save.
+    expect(sessionStorage.getItem(DUO_ROOM_KEY)).toBe('3061');
+    cleanup();
+    render(<App />);
+    await waitFor(() => expect(client().calls).toEqual(['join 3061']));
+    send(ended([2, 6, 2]));
+    await waitFor(() => expect(document.querySelector('.summary')).not.toBeNull());
+    expect(document.querySelector('.summary')).toHaveTextContent('1st place: blue player, 6 pairs');
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(lessons()).toBe(2);
+    expect(finishes()).toHaveLength(2);
+  });
   async function started() {
     vi.useRealTimers();
     const calls = signedIn();
@@ -1794,6 +1860,45 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     send(snap({ seats: seats(3) }), { k: 'start' });
     send(snap({ phase: 'closed', seats: seats(3, { presence: 'left' }) }));
     expect(heading()).toHaveTextContent('Everyone else left');
+  });
+  test('SCRUM-439: the creator left during a 3-player game: it goes on; the end keeps the ranking, no Play again', () => {
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
+    send(snap({ you: 2, seats: seats(3) }), { k: 'start' });
+    wait(700);
+    const gone = seats(3).map((v) => (v.seat === 1 ? { ...v, presence: 'left', pairs: 1 } : v));
+    send(snap({ you: 2, turn: 2, seats: gone }), { k: 'left', seat: 1 });
+    // The game goes on: the red bear faded with "left", my turn now.
+    expect(screen.getByRole('img', { name: 'Red player, 1 pair, left' })).toBeInTheDocument();
+    expect(document.querySelector('.pexeso-message')).toHaveTextContent(
+      'Red player left. Your turn.',
+    );
+    expect(cards()[0]).not.toHaveAttribute('aria-disabled');
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 2 }) as const);
+    send(
+      snap({
+        you: 2,
+        phase: 'ended',
+        board: found,
+        seats: gone.map((v) => ({ ...v, ready: false })),
+        result: {
+          pairs: [
+            { seat: 2, pairs: 3 },
+            { seat: 3, pairs: 2 },
+          ],
+        },
+      }),
+      { k: 'end' },
+    );
+    const summary = document.querySelector<HTMLElement>('.summary')!;
+    expect(summary).toHaveTextContent('1st place: you, blue player, 3 pairs');
+    expect(summary).toHaveTextContent('2nd place: yellow player, 2 pairs');
+    expect(summary.querySelector('.duo-leavers')).toHaveTextContent('Red player, left, 1 pair');
+    expect(summary).toHaveTextContent('The creator left. A new game is not possible here.');
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
+    expect(within(summary).getByRole('button', { name: 'Back to menu' })).toHaveClass('primary');
   });
   test('StrictMode: one room connection per create; none left after Back', () => {
     render(
