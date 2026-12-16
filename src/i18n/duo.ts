@@ -77,8 +77,6 @@ export const duoCopy = {
         ladybird: 'ladybird',
       },
       you: 'You',
-      /** Not shown in the game any more (SCRUM-439); the About page test still reads it. */
-      friend: 'Friend',
       yourTurn: 'Your turn',
       /** SCRUM-439: someone else's turn (`Who` = "Blue player", `who` = "blue player"). */
       otherTurn: '{Who} is playing',
@@ -216,7 +214,6 @@ export const duoCopy = {
         ladybird: 'lienka',
       },
       you: 'Ty',
-      friend: 'Kamarát',
       yourTurn: 'Hráš ty',
       otherTurn: 'Hrá {who}',
       onTurn: 'na ťahu',
