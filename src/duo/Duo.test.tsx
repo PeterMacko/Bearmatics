@@ -1868,7 +1868,9 @@ describe('SCRUM-434: 2-4 players on protocol v5', () => {
     for (const d of ['3', '0', '6', '1']) fireEvent.keyDown(window, { key: d });
     send(snap({ you: 2, seats: seats(3) }), { k: 'start' });
     wait(700);
-    const gone = seats(3).map((v) => (v.seat === 1 ? { ...v, presence: 'left', pairs: 1 } : v));
+    const gone = seats(3).map((v): SeatView =>
+      v.seat === 1 ? { ...v, presence: 'left', pairs: 1 } : v,
+    );
     send(snap({ you: 2, turn: 2, seats: gone }), { k: 'left', seat: 1 });
     // The game goes on: the red bear faded with "left", my turn now.
     expect(screen.getByRole('img', { name: 'Red player, 1 pair, left' })).toBeInTheDocument();
