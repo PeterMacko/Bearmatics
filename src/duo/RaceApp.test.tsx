@@ -165,13 +165,16 @@ describe('create and the waiting room', () => {
     send(race({ seats: [seat(1)] }));
     expect(heading()).toHaveTextContent('Your game code');
     expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
+    // SCRUM-449 (rv-app #3): a deliberate tap after the waiting room settled.
+    wait(700);
     click(screen.getByRole('radio', { name: 'Level 3 · 6×6' }));
     expect(client().calls).toEqual(['createTrail 9', 'level 11']);
     // SCRUM-449: the radios show the server's level only (it may ignore a change).
     expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
     send(race({ level: 11 }), { k: 'level', level: 11 });
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
-    // A change the server ignores (too soon after the last one): no snapshot, the radio stays.
+    // A change the server ignores: no snapshot, the radio stays (rv-app #7: 500 ms later).
+    wait(600);
     click(screen.getByRole('radio', { name: 'Level 4 · 6×6 with walls' }));
     expect(client().calls.at(-1)).toBe('level 12');
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
@@ -248,7 +251,7 @@ describe('the race', () => {
     expect(document.querySelector('.race-said')).toHaveTextContent('Blue player finished: 1:23');
     expect(document.querySelector('[data-seat="2"] .race-bear-state')).toHaveTextContent('✓ 1:23');
   });
-  test('a solved line the server ignores: editable again after 3 s, not sent twice', () => {
+  test('a solved line the server ignores: editable again after 3 s; the same line may go again (SCRUM-449)', () => {
     startRace();
     send(playing(), { k: 'go' });
     drawByKeys(SNAKE);
@@ -258,7 +261,74 @@ describe('the race', () => {
     expect(document.querySelector('.trail-square')).not.toHaveAttribute('aria-disabled');
     act(() => void fireEvent.keyDown(document, { key: 'Backspace' }));
     act(() => void fireEvent.keyDown(document, { key: 'ArrowLeft' }));
-    expect(client().calls.filter((c) => c.startsWith('line'))).toHaveLength(1);
+    // rv-app #1: the first send may have been lost: the redrawn line goes again.
+    expect(client().calls.filter((c) => c.startsWith('line'))).toHaveLength(2);
+    expect(screen.getByText('Checking…')).toBeInTheDocument();
+  });
+  describe('SCRUM-449 (rv-app #1): a solved line lost in a drop', () => {
+    const lines = () => client().calls.filter((c) => c.startsWith('line'));
+    const status = (s: 'open' | 'reconnecting') =>
+      act(() => client().emit({ type: 'status', status: s }));
+    test('lost send → sent again after the reconnect snapshot, once per connection', () => {
+      startRace();
+      send(playing(), { k: 'go' });
+      drawByKeys(SNAKE);
+      // Send #1 never reached the server (a half-open socket); the check time runs out.
+      expect(lines()).toHaveLength(1);
+      wait(RACE_CHECK_MS);
+      expect(screen.queryByText('Checking…')).toBeNull();
+      status('reconnecting');
+      status('open');
+      // The first state on the new socket: still solving → sent again, Checking.
+      send(playing());
+      expect(lines()).toEqual([`line ${SNAKE.join(',')}`, `line ${SNAKE.join(',')}`]);
+      expect(screen.getByText('Checking…')).toBeInTheDocument();
+      // Repeated identical snapshots (and after the check time) do not send it again.
+      send(playing());
+      wait(RACE_CHECK_MS);
+      send(playing());
+      send(playing());
+      expect(lines()).toHaveLength(2);
+      // Another reconnect: one more.
+      status('reconnecting');
+      status('open');
+      send(playing());
+      send(playing());
+      expect(lines()).toHaveLength(3);
+      // The server's `finished` ends it.
+      send(playing({ mine: SNAKE, seats: [seat(1, { race: { state: 'finished', ms: 9_000 } })] }), {
+        k: 'finished',
+        seat: 1,
+        ms: 9_000,
+      });
+      expect(screen.getByText('Waiting for the others…')).toBeInTheDocument();
+      expect(lines()).toHaveLength(3);
+    });
+    test('a solving snapshot while my send is checking does not send it twice', () => {
+      startRace();
+      send(playing(), { k: 'go' });
+      drawByKeys(SNAKE);
+      send(playing(), { k: 'finished', seat: 2, ms: 3_000 });
+      send(playing());
+      expect(lines()).toHaveLength(1);
+    });
+    test('no drawing and no send while the connection is not open; the solved line goes once it is', () => {
+      startRace();
+      send(playing(), { k: 'go' });
+      drawByKeys(SNAKE.slice(0, -1));
+      status('reconnecting');
+      // The board is locked: the last step does nothing, nothing is sent.
+      act(() => void fireEvent.keyDown(document, { key: 'ArrowLeft' }));
+      expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(15);
+      expect(document.querySelector('.trail-square')).toHaveAttribute('aria-disabled', 'true');
+      expect(lines()).toHaveLength(0);
+      status('open');
+      send(playing());
+      // Not solved: nothing to send; the board is open again.
+      expect(lines()).toHaveLength(0);
+      act(() => void fireEvent.keyDown(document, { key: 'ArrowLeft' }));
+      expect(lines()).toEqual([`line ${SNAKE.join(',')}`]);
+    });
   });
   test('Back mid-race asks first, then leaves (the hub list)', () => {
     startRace();
@@ -406,6 +476,18 @@ describe('reload restore (sessionStorage per tab, room code + go)', () => {
       expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(1);
       cleanup();
     }
+  });
+  test('SCRUM-449 (rv-app #1): a restored solved line (reload before the server got it) is sent once, with Checking', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '4711');
+    sessionStorage.setItem(RACE_LINE_KEY, JSON.stringify({ key: `4711:${GO}`, line: SNAKE }));
+    render(<App />);
+    send(playing());
+    expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(16);
+    expect(client().calls.filter((c) => c.startsWith('line'))).toEqual([`line ${SNAKE.join(',')}`]);
+    expect(screen.getByText('Checking…')).toBeInTheDocument();
+    send(playing());
+    send(playing());
+    expect(client().calls.filter((c) => c.startsWith('line'))).toHaveLength(1);
   });
   test('finished before the reload: the same frozen view from `mine`', () => {
     sessionStorage.setItem(DUO_ROOM_KEY, '4711');

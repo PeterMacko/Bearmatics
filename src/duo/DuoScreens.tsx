@@ -330,6 +330,7 @@ export default function DuoScreens(props: Props) {
               level={props.level}
               creator={props.you === 1}
               onLevel={props.onLevel}
+              shownAt={key}
             />
           ) : undefined
         }

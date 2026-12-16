@@ -104,14 +104,19 @@ function useRaceSaid(t: Copy, p: RaceViewProps, running: boolean) {
   const say = (text: string) =>
     setOwn((o) => ({ seq: o.seq + 1, text, after: latestNews.current }));
   // “1 minute left” once, when the last minute starts (a reload later in it says nothing).
+  // SCRUM-449 (rv-app #6): once per round (its go): a new clock sample or a language change in
+  // the last minute must not say it again.
   const { goAt, limitMs, offset } = p;
+  const warnedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!running) return;
+    if (!running || warnedFor.current === goAt) return;
     const left = goAt + limitMs - serverNow(offset);
     if (left <= RACE_WARN_LEFT_MS - 5000) return;
     const timer = window.setTimeout(
-      () =>
-        setOwn((o) => ({ seq: o.seq + 1, text: t.duo.race.oneMinute, after: latestNews.current })),
+      () => {
+        warnedFor.current = goAt;
+        setOwn((o) => ({ seq: o.seq + 1, text: t.duo.race.oneMinute, after: latestNews.current }));
+      },
       Math.max(0, left - RACE_WARN_LEFT_MS),
     );
     return () => window.clearTimeout(timer);
@@ -128,7 +133,9 @@ export default function RaceView(props: RaceViewProps) {
   const { latestLine, onLine, headingRef } = props;
   const r = t.duo.race;
   const finished = myMs !== null;
-  const locked = !puzzle || finished || checking || timeUp;
+  // SCRUM-449 (rv-app #1): no drawing while the connection is down (a solved line could not
+  // reach the server); "Connecting again…" shows over the board meanwhile.
+  const locked = !puzzle || finished || checking || timeUp || props.conn !== 'open';
   const running = !!puzzle && !finished && !timeUp;
   const { said, say } = useRaceSaid(t, props, running);
   const boardRef = useRef<HTMLDivElement>(null);

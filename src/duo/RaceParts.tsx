@@ -24,8 +24,9 @@ export const countdownText = (t: Copy, value: ReturnType<typeof countdownAt>) =>
 
 /**
  * The 3-2-1 countdown, driven by the server's `goAt` (every device switches at the same server
- * moment, within the clock offset's error). Covers the board area; said politely (3, 2, 1, Go).
- * Reduced motion: no scale animation. Renders nothing once "Go!" has been shown.
+ * moment, within the clock offset's error). Covers the board area; said politely (3, 2, 1; the
+ * race screen says the go). Reduced motion: no scale animation. Renders nothing once "Go!" has
+ * been shown.
  */
 export function RaceCountdown({
   t,
@@ -52,8 +53,10 @@ export function RaceCountdown({
       <span key={text} className="race-countdown-value" aria-hidden="true">
         {text}
       </span>
+      {/* SCRUM-449 (rv-app #4): says 3, 2, 1 only; "Go! Draw the trail." comes once from the
+          race screen's polite line (the visible "Go!" stays). */}
       <p className="sr-only race-countdown-said" role="status" aria-live="polite">
-        <span key={text}>{text}</span>
+        <span key={text}>{value === 'go' ? '' : text}</span>
       </p>
     </div>
   );

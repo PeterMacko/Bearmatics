@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { ROOMS_PROTOCOL_VERSION } from '../../shared/roomsProtocol';
 import { duoPage, joinGame, openHub, readCode, takenPlaces } from './support/duo';
 import { lineSquares } from './support/numberTrail';
@@ -92,10 +92,29 @@ test('AC2-AC5: 3 players: countdown within 1 s, the same puzzle, no help, Start 
 }) => {
   const pages = [await duoPage(browser), await duoPage(browser), await duoPage(browser)];
   for (const p of pages) await recordGo(p);
-  // B's socket goes through the test (to send a wrong full line as a broken app would).
+  // B's socket goes through the test (to send a wrong full line as a broken app would; the
+  // server's replies are passed on to the page and the test's own pongs are noted).
   let bServer: { send: (m: string) => void } | null = null;
+  const bPongs: { c: number; seat2: string }[] = [];
+  /** Seat 2's race state in the last snapshot the server sent B (before each pong). */
+  let bSeat2 = '';
   await pages[1].routeWebSocket(/\/ws\?/, (ws) => {
-    bServer = ws.connectToServer();
+    const server = ws.connectToServer();
+    bServer = server;
+    server.onMessage((m) => {
+      ws.send(m);
+      try {
+        const o = JSON.parse(String(m)) as {
+          t?: string;
+          c?: number;
+          s?: { seats?: { seat: number; race?: { state?: string } | null }[] };
+        };
+        if (o.t === 'state') bSeat2 = o.s?.seats?.find((v) => v.seat === 2)?.race?.state ?? bSeat2;
+        if (o.t === 'pong' && typeof o.c === 'number') bPongs.push({ c: o.c, seat2: bSeat2 });
+      } catch {
+        // 'hb-ok' and the like
+      }
+    });
   });
   const { pages: all } = await raceGroup(browser, 3, { pages });
   const [a, b, c] = all;
@@ -127,7 +146,12 @@ test('AC2-AC5: 3 players: countdown within 1 s, the same puzzle, no help, Start 
   const n = Number(puzzles[0].size);
   const wrong = Array.from({ length: n * n }, (_, i) => i);
   bServer!.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'line', line: wrong }));
-  await a.waitForTimeout(1500);
+  // SCRUM-449 (rv-app #5): a positive round trip on the same socket after it (the server
+  // handles a socket's messages in order): its pong proves the line was handled, and the last
+  // snapshot B got before that pong still says B is solving.
+  bServer!.send(JSON.stringify({ v: ROOMS_PROTOCOL_VERSION, t: 'ping', c: 4449 }));
+  await expect.poll(() => bPongs.find((p) => p.c === 4449), { timeout: 5000 }).toBeTruthy();
+  expect(bPongs.find((p) => p.c === 4449)?.seat2).toBe('solving');
   expect((await raceRow(a)).find(([seat]) => seat === '2')?.[1]).toBe('solving');
   // A solves: frozen with the time and the wait line; B and C see ✓ + time within 2 s.
   await solveRace(a);
@@ -177,6 +201,49 @@ test('AC7: Back mid-race shows "left" on the others; a reload comes back with th
   await drawByKeys(b, line.slice(4));
   await expect(a.locator('.race-end')).toBeVisible({ timeout: 10_000 });
   await expect(b.locator('.race-end')).toBeVisible();
+});
+
+test('SCRUM-449 (rv-app #1): the solved line lost in a drop is sent again after the reconnect: the child still finishes with a time', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  // A's socket goes through the test: the socket `dead` passes nothing either way (half-open:
+  // the page still thinks it is connected) until the test closes it (the heartbeat's job).
+  let dead: WebSocketRoute | null = null;
+  const sockets: WebSocketRoute[] = [];
+  const toServer: string[] = [];
+  await a.routeWebSocket(/\/ws\?/, (ws) => {
+    const server = ws.connectToServer();
+    sockets.push(ws);
+    ws.onMessage((m) => {
+      if (dead === ws) return;
+      toServer.push(String(m));
+      server.send(m);
+    });
+    server.onMessage((m) => {
+      if (dead !== ws) ws.send(m);
+    });
+  });
+  const b = await duoPage(browser);
+  const { pages } = await raceGroup(browser, 2, { pages: [a, b] });
+  await startRace(a, pages);
+  const line = await raceSolution(a);
+  await drawByKeys(a, line.slice(0, -1));
+  await expect.poll(() => lineSquares(a)).toHaveLength(line.length - 1);
+  // The last step while the socket is silently dead: the line is sent into nothing.
+  dead = sockets.at(-1)!;
+  await drawByKeys(a, line.slice(-2));
+  await expect.poll(() => lineSquares(a)).toHaveLength(line.length);
+  expect(toServer.filter((m) => m.includes('"t":"line"'))).toHaveLength(0);
+  // The dead socket is closed; the page connects again.
+  await dead.close({ code: 3000, reason: 'test drop' });
+  // The first snapshot on the new socket says A is still solving: the line goes again.
+  await expect(a.locator('.race-practice[data-finished]')).toBeVisible({ timeout: 15_000 });
+  expect(sockets.length).toBeGreaterThanOrEqual(2);
+  expect(toServer.filter((m) => m.includes('"t":"line"'))).toHaveLength(1);
+  await expect(a.locator('.race-my-time-value')).toHaveText(/^\d+:\d\d$/);
+  await expect(b.locator('.race-bear[data-seat="1"]')).toHaveAttribute('data-race', 'finished');
+  await expect(b.locator('.race-bear[data-seat="1"] .race-bear-state')).toHaveText(/^✓ \d+:\d\d$/);
 });
 
 test('AC6: the time limit ends the round; who still solves did not finish', async ({ browser }) => {

@@ -258,10 +258,25 @@ export function useDuoState() {
   /** SCRUM-448: my solved line went to the server; waiting for its `finished` (or 3 s). */
   const [checking, setChecking] = useState(false);
   const checkTimer = useRef(0);
-  /** The solved line sent this round (`key|line`): the same line is never sent twice. */
+  /**
+   * The solved line sent (`key|line`): not sent again while its check runs. SCRUM-449 (rv-app
+   * #1): cleared when the check time runs out or the connection opens again (a send can be
+   * lost in a drop; the server ignores a second accepted line, so sending again is safe).
+   */
   const sentLine = useRef<string | null>(null);
+  /**
+   * SCRUM-449 (rv-app #1): a snapshot already sent my solved line again on this connection
+   * (snapshots resend it at most once per open; a new open or round allows one more).
+   */
+  const resentOnOpen = useRef(false);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
-  const [conn, setConn] = useState<ConnectionStatus>('connecting');
+  const [conn, setConnState] = useState<ConnectionStatus>('connecting');
+  /** The connection as last heard (no line is sent while it is not open). */
+  const connRef = useRef<ConnectionStatus>('connecting');
+  const setConn = useCallback((next: ConnectionStatus) => {
+    connRef.current = next;
+    setConnState(next);
+  }, []);
   const [news, setNews] = useState<DuoNews | null>(null);
   /** Counts boards that started on this device (each one is a points run). */
   const [boardRun, setBoardRun] = useState(0);
@@ -354,6 +369,7 @@ export function useDuoState() {
       setRaceLineState([]);
       setChecking(false);
       sentLine.current = null;
+      resentOnOpen.current = false;
       // Leaving forgets this tab's line; a close (reconnect, unmount, reload) keeps it.
       if (how === 'leave') clearRaceLine();
     },
@@ -399,6 +415,22 @@ export function useDuoState() {
   }, []);
 
   /**
+   * SCRUM-448: sends my solved line (the server measures the time) and shows "Checking…" until
+   * its `finished` for me or RACE_CHECK_MS. SCRUM-449 (rv-app #1): when the time runs out the
+   * same line may go again (it may have been lost on the way).
+   */
+  const sendSolved = useCallback((key: string, line: Line) => {
+    sentLine.current = `${key}|${line.join(',')}`;
+    client.current?.sendLine(line);
+    setChecking(true);
+    window.clearTimeout(checkTimer.current);
+    checkTimer.current = window.setTimeout(() => {
+      sentLine.current = null;
+      setChecking(false);
+    }, RACE_CHECK_MS);
+  }, []);
+
+  /**
    * SCRUM-448: a race snapshot: the round's puzzle (once per round: restore this tab's stored
    * line, or my accepted line after a reload), my finish (stop checking, the frozen line) and the
    * end of a round (the stored line goes).
@@ -430,6 +462,7 @@ export function useDuoState() {
         raceRef.current = { key, puzzle };
         setRace(raceRef.current);
         sentLine.current = null;
+        resentOnOpen.current = false;
         window.clearTimeout(checkTimer.current);
         setChecking(false);
         const accepted = s.mine && isSolved(puzzle, s.mine) ? s.mine : null;
@@ -440,9 +473,20 @@ export function useDuoState() {
         setChecking(false);
         if (s.mine) setRaceLine(s.mine);
         clearRaceLine();
+        return;
       }
+      // SCRUM-449 (rv-app #1): the server still says I am solving, but my line is solved (its
+      // send was lost in a drop, or a reload restored it): send it again, once per connection.
+      const line = raceLineRef.current;
+      const r = raceRef.current;
+      if (s.phase !== 'playing' || mine?.state !== 'solving' || !r || !isSolved(r.puzzle, line))
+        return;
+      if (connRef.current !== 'open' || resentOnOpen.current) return;
+      if (sentLine.current === `${r.key}|${line.join(',')}`) return;
+      resentOnOpen.current = true;
+      sendSolved(r.key, line);
     },
-    [setRaceLine],
+    [setRaceLine, sendSolved],
   );
 
   const onEvent = useCallback(
@@ -450,7 +494,15 @@ export function useDuoState() {
       // SCRUM-448: every server message may bring a better clock sample (the client keeps it).
       const sample = client.current?.serverOffset;
       if (typeof sample === 'number') setOffset(sample);
-      if (e.type === 'status') return setConn(e.status);
+      if (e.type === 'status') {
+        // SCRUM-449 (rv-app #1): a new socket: a line sent on the old one may be lost; the next
+        // snapshot sends it again if the server still says I am solving.
+        if (e.status === 'open') {
+          sentLine.current = null;
+          resentOnOpen.current = false;
+        }
+        return setConn(e.status);
+      }
       if (e.type === 'pong') return;
       // f1: not an end: the creator's Play again must wait a little (the end screen stays).
       if (e.type === 'again-slow-down') return setAgainBusy(true);
@@ -538,7 +590,7 @@ export function useDuoState() {
       const kind = viewOf(s) === 'room' ? 'code' : 'game';
       if (screenRef.current?.kind !== kind) setScreen({ kind });
     },
-    [finish, roomGone, setScreen, raceSnapshot],
+    [finish, roomGone, setScreen, raceSnapshot, setConn],
   );
 
   const connect = useCallback(
@@ -557,7 +609,7 @@ export function useDuoState() {
       }, DUO_GIVE_UP_MS);
       start(c);
     },
-    [drop, finish, onEvent],
+    [drop, finish, onEvent, setConn],
   );
 
   // A reload during a game comes back to it (same tab id = same seat). Unmounting closes the
@@ -601,8 +653,10 @@ export function useDuoState() {
   };
   /**
    * SCRUM-448: my line changed on the race board: kept for a reload; a solved line goes to the
-   * server once (it measures the time). "Checking…" until its `finished` for me; if it does
-   * not come within RACE_CHECK_MS (the server did not accept it), the line is editable again.
+   * server (it measures the time). "Checking…" until its `finished` for me; if it does not
+   * come within RACE_CHECK_MS (the server did not accept it, or the send was lost), the line is
+   * editable again and may be sent again. SCRUM-449 (rv-app #1): never sent while the
+   * connection is not open (the board is locked then; the next snapshot sends a solved line).
    */
   const drawLine = (line: Line) => {
     const room = last.current;
@@ -612,14 +666,9 @@ export function useDuoState() {
     if (me?.race?.state !== 'solving' || checking) return;
     setRaceLine(line);
     storeRaceLine(r.key, line);
-    if (!isSolved(r.puzzle, line)) return;
-    const sent = `${r.key}|${line.join(',')}`;
-    if (sentLine.current === sent) return;
-    sentLine.current = sent;
-    client.current?.sendLine(line);
-    setChecking(true);
-    window.clearTimeout(checkTimer.current);
-    checkTimer.current = window.setTimeout(() => setChecking(false), RACE_CHECK_MS);
+    if (!isSolved(r.puzzle, line) || connRef.current !== 'open') return;
+    if (sentLine.current === `${r.key}|${line.join(',')}`) return;
+    sendSolved(r.key, line);
   };
   const latestRaceLine = useCallback(() => raceLineRef.current, []);
   /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
