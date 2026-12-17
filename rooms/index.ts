@@ -505,7 +505,8 @@ export class Room extends DurableObject<Env> {
   private readonly rates = new WeakMap<WebSocket, MessageRate>();
   /**
    * SCRUM-429: what the Lobby was last told about this room (memory; from storage on start):
-   * `lobbyKey` (listing + taken seats), or `unknown` after a failed call.
+   * `lobbyKey` (listing + taken seats), or `unknown` after a failed call and after a restart
+   * of a room that has a row (rv-server #1).
    */
   private listing: Told = 'none';
   private listedCode: string | null = null;
@@ -533,7 +534,10 @@ export class Room extends DurableObject<Env> {
         return;
       }
       this.state = stored ?? null;
-      this.listing = lobbyKey(this.state);
+      // rv-server #1: storage says what the room IS, not what the Lobby was told (a held-back
+      // settings sync lived only in memory). A room with a row starts `unknown`, so its first
+      // alarm/event sends one `update`; the Lobby skips it (no write, no push) if unchanged.
+      this.listing = lobbyKey(this.state) === 'none' ? 'none' : 'unknown';
       this.listedCode = this.state?.code ?? null;
       // Review #4: restarted (deploy, eviction) while listed, but the creator's socket is gone:
       // give the creator a short grace to reconnect, then the alarm's reconcile unlists it.

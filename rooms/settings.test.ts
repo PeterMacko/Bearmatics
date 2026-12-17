@@ -385,6 +385,43 @@ describe.each(TABLE)('the settings rule ($game)', (row) => {
     expect(stored[0].kind).toEqual({ game: row.game, settings: row.change2 });
   });
 
+  it('rv-server #1: a held-back row update survives a Room restart (sockets kept) before the 1 s alarm', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const { code, all } = await room(w, row, 2, true);
+    const rows = () => (JSON.parse(raw(hub).at(-1)!) as { games: Record<string, unknown>[] }).games;
+    const t1 = Date.now() + 60;
+    await send(w, code, 1, { t: 'settings', settings: row.change });
+    expect(rows()[0].settings).toEqual(row.change);
+    await runUntil(w, code, t1 + 600 - 60);
+    await send(w, code, 1, { t: 'settings', settings: row.change2 });
+    expect(rows()[0].settings).toEqual(row.change); // held back
+    // eviction / runtime restart: memory gone, storage and sockets kept
+    await w.restartRoom(code, true);
+    await runUntil(w, code, Date.now() + 60_000);
+    expect(rows()[0].settings).toEqual(row.change2);
+    for (const r of all) expect(lastState(r).s!.settings).toEqual(row.change2);
+  });
+
+  it('rv-server #1: after a restart with nothing pending, the one re-sent row update costs the Lobby no write and no push', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const { code } = await room(w, row, 2, true);
+    await w.restartRoom(code, true);
+    const pushes = raw(hub).length;
+    const calls = w.lobbyCalls.length;
+    const lobbyWrites = w.lobby.ctx.storage.writes;
+    // the first event after the restart (here: the Room's own sync) tells the Lobby once
+    const r = inner(w, code) as unknown as { syncLobby(): Promise<void> };
+    await r.syncLobby();
+    expect(w.lobbyCalls.slice(calls)).toEqual(['update']);
+    expect(w.lobby.ctx.storage.writes).toBe(lobbyWrites);
+    expect(raw(hub).length).toBe(pushes);
+    // then nothing more (the Room knows what the Lobby has again)
+    await r.syncLobby();
+    expect(w.lobbyCalls.length).toBe(calls + 1);
+  });
+
   it('a listed join tapped on a just-changed row lands in the room with its current settings', async () => {
     const w = await load();
     const hub = await w.hub();
