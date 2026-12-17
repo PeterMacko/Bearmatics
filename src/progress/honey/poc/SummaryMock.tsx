@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pointsFrames } from '../../animation';
-import { FANFARE_MS, OFFER_PAUSE_MS, SUMMARY_FILL_DELAY_MS } from '../../timing';
+import { FANFARE_MS, SUMMARY_FILL_DELAY_MS } from '../../timing';
+
+/** The old unlock offer's pause after the fill (removed from timing.ts by SCRUM-467). */
+const OFFER_PAUSE_MS = 900;
 import HoneyDrops from '../HoneyDrops';
 import HoneyIcon from '../HoneyIcon';
 import HoneyPour from '../HoneyPour';
