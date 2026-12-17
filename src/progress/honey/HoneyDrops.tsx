@@ -64,7 +64,7 @@ export default function HoneyDrops({
               look="normal"
               className="front"
               honeyClass={still ? undefined : 'drops-bump'}
-              honeyStyle={time(360, dropDelay(2) + DROP_FALL_MS - 60)}
+              honeyStyle={time(220, dropDelay(2) + DROP_FALL_MS - 60)}
               lidClass={still ? undefined : 'drops-lid'}
               lidStyle={time(DROPS_MS)}
             />
