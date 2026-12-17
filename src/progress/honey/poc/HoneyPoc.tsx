@@ -1,5 +1,6 @@
 import './poc.css';
 import StillsSection from './StillsSection';
+import WindowSection from './WindowSection';
 
 /**
  * SCRUM-464 POC page `/poc/honey` (preview and localhost only, see pocGate.ts): every honey
@@ -13,6 +14,7 @@ export default function HoneyPoc() {
         SCRUM-464. Preview only; thrown away before merge. EN copy unless noted.
       </p>
       <StillsSection />
+      <WindowSection />
     </main>
   );
 }

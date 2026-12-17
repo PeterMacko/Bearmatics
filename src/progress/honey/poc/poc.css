@@ -99,3 +99,84 @@
 .poc-lb-points {
   font-variant-numeric: tabular-nums;
 }
+.poc-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.poc-picker-label {
+  min-width: 5.5em;
+  font-weight: 700;
+}
+.poc-pick,
+.poc-button {
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid #c9bdb2;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.poc-pick[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 700;
+}
+.poc-button {
+  border-color: var(--blue);
+  color: var(--blue-ink);
+  font-weight: 700;
+}
+.poc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.poc-window-texts p {
+  margin: 4px 0;
+}
+.poc-window-body {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.poc-window-body p {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.poc-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.poc-scene-card {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 0.85rem;
+}
+.poc-drops-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.poc-drops-big {
+  display: grid;
+  justify-items: center;
+}

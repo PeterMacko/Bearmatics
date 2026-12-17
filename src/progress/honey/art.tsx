@@ -288,14 +288,25 @@ export function SlotJar({
   slot,
   className,
   style,
+  innerClassName,
+  innerStyle,
   ...jar
-}: Parameters<typeof Jar>[0] & { slot: Slot; className?: string; style?: CSSProperties }) {
+}: Parameters<typeof Jar>[0] & {
+  slot: Slot;
+  className?: string;
+  style?: CSSProperties;
+  /** An inner group for movements that must not replace the slot's own transform. */
+  innerClassName?: string;
+  innerStyle?: CSSProperties;
+}) {
   return (
     <g
       className={`honey-slot ${slot}${className ? ` ${className}` : ''}`}
       style={{ transform: slotTransform(slot), ...style }}
     >
-      <Jar {...jar} />
+      <g className={innerClassName} style={innerStyle}>
+        <Jar {...jar} />
+      </g>
     </g>
   );
 }
@@ -397,10 +408,10 @@ export function Hive({ look, className }: { look: HoneyLook; className?: string 
   );
 }
 
-/** A little bee (about 5 x 4 units) centred on 0,0, facing right. */
+/** A little bee (about 6.5 x 5 units) centred on 0,0, facing right. */
 export function Bee({ className }: { className?: string }) {
   return (
-    <g className={className}>
+    <g className={className} transform="scale(1.35)">
       <g className="honey-bee-wings">
         <ellipse
           cx="-0.6"
