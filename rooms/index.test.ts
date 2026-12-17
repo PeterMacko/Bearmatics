@@ -574,22 +574,26 @@ describe('SCRUM-385: Play again pressed by both players at once', () => {
 });
 
 describe('SCRUM-391: protocol 3, the card set in create and in every state message', () => {
-  type Inner = { state: { set?: string; game: { cards: readonly string[] } | null } };
+  type Inner = {
+    state: { settings: { set?: string }; game: { cards: readonly string[] } | null };
+  };
   const stateOf = (r: FakeResponse) =>
-    r.webSocket!.got.find((m) => m.t === 'state') as unknown as { s: { set: string } };
+    r.webSocket!.got.find((m) => m.t === 'state') as unknown as {
+      s: { settings: { set: string } };
+    };
 
   it('the creator picks the set: both seats get it in every state; the board is only its pictures', async () => {
     for (const set of PEXESO_SETS) {
       const w = await load();
       const a = await w.call(`op=create&game=pexeso&public=0&size=10&set=${set}&tab=${tab()}`);
       expect(firstMsg(a)).toBe('state');
-      expect(stateOf(a).s.set).toBe(set);
+      expect(stateOf(a).s.settings.set).toBe(set);
       const b = await w.call(`op=join&code=${codeOf(a)}&tab=${tab()}`);
       expect(firstMsg(b)).toBe('state');
       const { room, ctx } = w.rooms.get(codeOf(a))!;
       await room.webSocketMessage(ctx.sockets[0] as never, JSON.stringify({ v, t: 'start' }));
       const inner = room as unknown as Inner;
-      expect(inner.state.set).toBe(set);
+      expect(inner.state.settings.set).toBe(set);
       const cards = inner.state.game!.cards;
       expect(cards).toHaveLength(20);
       for (const p of cards) expect(SET_PICTURES[set]).toContain(p);
@@ -597,10 +601,13 @@ describe('SCRUM-391: protocol 3, the card set in create and in every state messa
       for (const ws of ctx.sockets) {
         const states = ws.sent.map((m) => JSON.parse(m)).filter((m) => m.t === 'state');
         expect(states.length).toBeGreaterThan(0);
-        for (const m of states) expect(m.s.set).toBe(set);
+        for (const m of states) expect(m.s.settings).toEqual({ size: 10, set });
       }
       // stored with the room
-      expect((ctx.storage.data.get('s') as { set: string }).set).toBe(set);
+      expect((ctx.storage.data.get('s') as { settings: unknown }).settings).toEqual({
+        size: 10,
+        set,
+      });
     }
   });
 
@@ -726,8 +733,7 @@ describe('SCRUM-437: 2-4 seats through the Worker (protocol 5)', () => {
       'you',
       'seats',
       'game',
-      'size',
-      'set',
+      'settings',
       'board',
       'open',
       'closing',

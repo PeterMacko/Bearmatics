@@ -40,6 +40,7 @@ import {
   type Step,
 } from './room';
 
+const PX6 = { game: 'pexeso', settings: { size: 6, set: 'classic' } } as const;
 const T0 = 1_800_000_000_000;
 const TABS = ['tabaaaaaaaaaaaa1', 'tabbbbbbbbbbbbb2', 'tabccccccccccccc3', 'tabdddddddddddd4'];
 const [A, B, C, D] = TABS;
@@ -62,7 +63,7 @@ const must = (s: Step): RoomState => {
 
 /** A waiting room with `n` seats connected (seat 1 created with LOOK, the rest guests). */
 function waitingWith(n: number, size: 6 | 10 | 15 = 6, set: PexesoSet = 'classic'): RoomState {
-  let s = createRoom('1234', size, set, A, T0, false, LOOK);
+  let s = createRoom('1234', { game: 'pexeso', settings: { size, set } }, A, T0, false, LOOK);
   s = must(connect(s, 1, A));
   for (let k = 1; k < n; k++) s = must(connect(s, (k + 1) as Seat, TABS[k]));
   return s;
@@ -119,8 +120,7 @@ describe('room: waiting room, seats by join order (AC1, AC6)', () => {
     expect(snapshot(s, 1)).toEqual({
       code: '1234',
       game: 'pexeso',
-      size: 10,
-      set: 'classic',
+      settings: { size: 10, set: 'classic' },
       phase: 'waiting',
       you: 1,
       seats: [{ seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true, race: null }],
@@ -226,7 +226,7 @@ describe('room: waiting room, seats by join order (AC1, AC6)', () => {
 
   it('SCRUM-371: a creator who never connected loses the code after 60 s', () => {
     expect(ROOM_ABANDONED_MS).toBe(60_000);
-    const never = createRoom('1234', 6, 'classic', A, T0);
+    const never = createRoom('1234', PX6, A, T0);
     expect(nextDeadline(never)).toBe(T0 + ROOM_ABANDONED_MS);
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS - 1)).toEqual({ kind: 'seat', seat: 2 });
     expect(admit(never, B, T0 + ROOM_ABANDONED_MS)).toEqual({ kind: 'expired' });
@@ -595,7 +595,8 @@ describe('SCRUM-391: the card set of the room', () => {
         const kinds = new Set(s.game!.cards);
         expect(kinds.size).toBe(size);
         for (const p of kinds) expect(SET_PICTURES[set]).toContain(p);
-        for (const you of [1, 2, 3] as const) expect(snapshot(s, you).set).toBe(set);
+        for (const you of [1, 2, 3] as const)
+          expect(snapshot(s, you).settings).toEqual({ size, set });
         // Play again + Start keeps the set
         const again = must(start(must(playAgain(finishAll(s), 1, T0)), 1, seeded(3)));
         // (only seat 1 is ready after the creator's Play again: start needs 2)
@@ -645,8 +646,7 @@ describe('room: presence, expiry, storage', () => {
         'public',
         'result',
         'seats',
-        'set',
-        'size',
+        'settings',
         'trail',
         'turn',
         'v',
@@ -660,7 +660,7 @@ describe('room: presence, expiry, storage', () => {
     expect(isRoomState(structuredClone(s))).toBe(true);
   });
 
-  it('a protocol 4 room (2-tuples, no v) or a protocol 5 room is not a v6 room', () => {
+  it('a protocol 4 room (2-tuples, no v), a protocol 5 or a protocol 6 room is not a v7 room', () => {
     const v4 = {
       code: '1234',
       size: 6,
@@ -687,11 +687,22 @@ describe('room: presence, expiry, storage', () => {
     expect(isRoomState(v5)).toBe(false);
     expect(isRoomState({ ...started(2), v: 5 })).toBe(false);
     expect(isRoomState({ ...started(2), kind: 'trail' })).toBe(false); // no trail data
-    expect(ROOMS_PROTOCOL_VERSION).toBe(6);
+    // protocol 6 (SCRUM-456): v 6, Pexeso size/set at the top, Trail level in `trail`
+    const { settings: _s, ...rest } = started(2);
+    const v6 = { ...rest, v: 6, size: 6, set: 'classic' };
+    expect(isRoomState(v6)).toBe(false);
+    expect(isRoomState({ ...v6, v: 7 })).toBe(false); // no settings
+    expect(isRoomState({ ...started(2), v: 6 })).toBe(false);
+    // settings that do not fit the room's game, or junk settings
+    expect(isRoomState({ ...started(2), settings: { level: 9 } })).toBe(false);
+    expect(isRoomState({ ...started(2), settings: { size: 7, set: 'classic' } })).toBe(false);
+    expect(isRoomState({ ...started(2), settings: { size: 6, set: 'classic', x: 1 } })).toBe(false);
+    expect(isRoomState(structuredClone(started(2)))).toBe(true);
+    expect(ROOMS_PROTOCOL_VERSION).toBe(7);
   });
 
   it('a look that is out of range is never stored (guest)', () => {
-    const s = createRoom('1234', 6, 'classic', A, T0, false, { ...LOOK, fur: 99 });
+    const s = createRoom('1234', PX6, A, T0, false, { ...LOOK, fur: 99 });
     expect(seatOf(s, 1)!.look).toBeNull();
   });
 });

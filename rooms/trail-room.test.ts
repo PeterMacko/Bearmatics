@@ -1,7 +1,7 @@
 // SCRUM-447: Trail race rooms through the Worker and the Room/Lobby Durable Objects (fake
 // Cloudflare parts, stubs await a tick): create strictness, the countdown -> go alarm, the raw
 // messages (no puzzle before go, never a solution, never another seat's line), lines, server
-// timing, round end, leave, reload, lobby rows with the game and level, a stored v5 room on wake,
+// timing, round end, leave, reload, lobby rows with the game and level, a stored v5/v6 room on wake,
 // the local e2e time limit, and the exact JSON keys of both games (AC11).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -109,7 +109,12 @@ describe('trail create through the Worker', () => {
     for (const level of [9, 10, 11, 12]) {
       const r = await createTrail(w, level);
       expect(firstMsg(r)).toBe('state');
-      expect(lastState(r).s).toMatchObject({ game: 'trail', level, phase: 'waiting', goAt: null });
+      expect(lastState(r).s).toMatchObject({
+        game: 'trail',
+        settings: { level },
+        phase: 'waiting',
+        goAt: null,
+      });
     }
     const calls = w.roomCalls();
     for (const bad of [
@@ -160,13 +165,14 @@ describe('trail race: 3 players through the Room', () => {
     // level: non-creator ignored (no write, no send)
     let writes = st.writes;
     let sent = raw(b).length;
-    await send(w, code, 2, { t: 'level', level: 12 });
-    await send(w, code, 1, { t: 'level', level: 9 }); // same level
-    await send(w, code, 1, { t: 'level', level: 13 }); // junk
+    await send(w, code, 2, { t: 'settings', settings: { level: 12 } });
+    await send(w, code, 1, { t: 'settings', settings: { level: 9 } }); // same level
+    await send(w, code, 1, { t: 'settings', settings: { level: 13 } }); // junk
     expect(st.writes).toBe(writes);
     expect(raw(b).length).toBe(sent);
-    await send(w, code, 1, { t: 'level', level: 10 });
-    for (const r of all) expect(lastState(r)).toMatchObject({ ev: { k: 'level', level: 10 } });
+    await send(w, code, 1, { t: 'settings', settings: { level: 10 } });
+    for (const r of all)
+      expect(lastState(r)).toMatchObject({ ev: { k: 'settings', settings: { level: 10 } } });
     // start from seat 2: ignored
     writes = st.writes;
     sent = raw(c).length;
@@ -310,7 +316,7 @@ describe('trail race: the full round through the Worker (reload, end, again)', (
     await send(w, code, 1, { t: 'again' });
     expect(lastState(a).s).toMatchObject({
       phase: 'waiting',
-      level: 9,
+      settings: { level: 9 },
       goAt: null,
       puzzle: null,
       mine: null,
@@ -393,7 +399,7 @@ describe('AC11: exact JSON keys, nothing private on the wire', () => {
       'you',
       'seats',
       'game',
-      'level',
+      'settings',
       'goAt',
       'limitMs',
       'puzzle',
@@ -425,8 +431,7 @@ describe('AC11: exact JSON keys, nothing private on the wire', () => {
       'you',
       'seats',
       'game',
-      'size',
-      'set',
+      'settings',
       'board',
       'open',
       'closing',
@@ -449,32 +454,32 @@ describe('lobby rows for both games', () => {
     const t = await createTrail(w, 11, true, '198.51.100.4');
     const code = codeOf(t);
     expect(rows(hub)).toEqual([
-      { code: codeOf(p), game: 'pexeso', size: 10, set: 'pokemon', players: 1 },
-      { code, game: 'trail', level: 11, players: 1 },
+      { code: codeOf(p), game: 'pexeso', settings: { size: 10, set: 'pokemon' }, players: 1 },
+      { code, game: 'trail', settings: { level: 11 }, players: 1 },
     ]);
     expect(hub.webSocket!.peer!.sent.at(-1)).toContain(
-      `{"code":"${code}","game":"trail","level":11,"players":1}`,
+      `{"code":"${code}","game":"trail","settings":{"level":11},"players":1}`,
     );
-    await send(w, code, 1, { t: 'level', level: 12 });
-    expect(rows(hub)[1]).toEqual({ code, game: 'trail', level: 12, players: 1 });
+    await send(w, code, 1, { t: 'settings', settings: { level: 12 } });
+    expect(rows(hub)[1]).toEqual({ code, game: 'trail', settings: { level: 12 }, players: 1 });
     const stored = (w.lobby.ctx.storage.data.get('g') as LobbyEntry[]).find(
       (e) => e.code === code,
     )!;
     expect(stored).toEqual({
       code,
-      kind: { game: 'trail', level: 12 },
+      kind: { game: 'trail', settings: { level: 12 } },
       since: T0 + 1000,
       players: 1,
       listed: true,
     });
     const calls = w.lobbyCalls.length;
     const pushes = hub.webSocket!.peer!.sent.length;
-    await send(w, code, 1, { t: 'level', level: 12 });
+    await send(w, code, 1, { t: 'settings', settings: { level: 12 } });
     expect(w.lobbyCalls.length).toBe(calls);
     expect(hub.webSocket!.peer!.sent.length).toBe(pushes);
     // a join pushes players; Start removes the row
     await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.9');
-    expect(rows(hub)[1]).toEqual({ code, game: 'trail', level: 12, players: 2 });
+    expect(rows(hub)[1]).toEqual({ code, game: 'trail', settings: { level: 12 }, players: 2 });
     await send(w, code, 1, { t: 'start' });
     expect(rows(hub).map((g) => g.code)).toEqual([codeOf(p)]);
   });
@@ -490,7 +495,7 @@ describe('lobby rows for both games', () => {
       await send(w, code, seat, { t: 'line', line: [...trail.puzzle!.solution] });
     expect(rows(hub)).toEqual([]);
     await send(w, code, 1, { t: 'again' });
-    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 10, players: 2 }]);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', settings: { level: 10 }, players: 2 }]);
   });
 });
 
@@ -512,6 +517,51 @@ describe('stored v5 room after the deploy', () => {
     expect(ctx.storage.alarm).toBeNull();
     // a later join finds no game
     expect(firstMsg(await w.call(`op=join&code=${code}&tab=${tab()}`))).toBe('no-game');
+  });
+});
+
+describe('SCRUM-456: stored v6 rooms after the protocol 7 deploy', () => {
+  const rows = (hub: FakeResponse) =>
+    (JSON.parse(hub.webSocket!.peer!.sent.at(-1)!) as { games: Record<string, unknown>[] }).games;
+
+  it('a v6 trail room (level in trail, no settings) is deleted cleanly on wake: version + 4003, storage and alarm wiped', async () => {
+    const w = await load();
+    const { a, b, c, code } = await three(w, 11);
+    const ctx = ctxOf(w, code);
+    const s = ctx.storage.data.get('s') as Record<string, unknown>;
+    const { settings: _s, ...rest } = s;
+    const trail = { ...(s.trail as Record<string, unknown>), level: 11 };
+    ctx.storage.data.set('s', { ...rest, v: 6, size: 6, set: 'classic', trail }); // v6 shape
+    ctx.storage.alarm = T0 + 60_000;
+    await w.restartRoom(code, true);
+    for (const r of [a, b, c]) {
+      expect(msgs(r).at(-1)).toEqual({ v, t: 'version' });
+      expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.version);
+    }
+    expect(ctx.storage.data.size).toBe(0);
+    expect(ctx.storage.alarm).toBeNull();
+    expect(firstMsg(await w.call(`op=join&code=${code}&tab=${tab()}`))).toBe('no-game');
+  });
+
+  it('a listed v6 pexeso room: deleted on wake, its lobby row is removed, its Guard place freed', async () => {
+    const w = await load();
+    const hub = await w.hub();
+    const ip = '198.51.100.66';
+    const p = await w.call(`op=create&game=pexeso&size=10&set=pokemon&public=1&tab=${tab()}`, ip);
+    const code = codeOf(p);
+    expect(rows(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 10, set: 'pokemon' }, players: 1 },
+    ]);
+    const ctx = ctxOf(w, code);
+    const s = ctx.storage.data.get('s') as Record<string, unknown>;
+    const { settings: _s, ...rest } = s;
+    ctx.storage.data.set('s', { ...rest, v: 6, size: 10, set: 'pokemon' });
+    await w.restartRoom(code, true);
+    expect(msgs(p).at(-1)).toEqual({ v, t: 'version' });
+    expect(p.webSocket!.peer!.closedWith).toBe(CLOSE.version);
+    expect(ctx.storage.data.size).toBe(0);
+    expect(rows(hub)).toEqual([]);
+    expect(w.lobbyCalls).toContain('remove');
   });
 });
 
@@ -588,7 +638,7 @@ describe('SCRUM-444 server review fixes', () => {
     const hub = await w.hub();
     const t = await createTrail(w, 9, true, '198.51.100.4');
     const code = codeOf(t);
-    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 9, players: 1 }]);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', settings: { level: 9 }, players: 1 }]);
     const st = ctxOf(w, code).storage;
     const lobbySt = w.lobby.ctx.storage;
     const base = {
@@ -601,9 +651,9 @@ describe('SCRUM-444 server review fixes', () => {
     // 20 messages within 1 s (50 ms apart), alternating 10 / 11
     for (let k = 0; k < 20; k++) {
       await runUntil(w, code, T1 + k * 50);
-      await send(w, code, 1, { t: 'level', level: k % 2 ? 11 : 10 });
+      await send(w, code, 1, { t: 'settings', settings: { level: k % 2 ? 11 : 10 } });
     }
-    const final = (inner(w, code).state!.trail as unknown as { level: number }).level;
+    const final = (inner(w, code).state!.settings as { level: number }).level;
     expect(final).toBe(11); // accepted: 10 at +0 ms, 11 at +550 ms (the rest < 500 ms after)
     expect(st.writes - base.room).toBeLessThanOrEqual(3); // 2 state puts + 1 held-back alarm
     expect(w.lobbyCalls.length - base.calls).toBe(1); // the first change goes at once
@@ -613,14 +663,14 @@ describe('SCRUM-444 server review fixes', () => {
     expect(calls).toEqual(['update', 'update']);
     expect(lobbySt.writes - base.lobby).toBeLessThanOrEqual(2);
     expect(hub.webSocket!.peer!.sent.length - base.pushes).toBeLessThanOrEqual(2);
-    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 11, players: 1 }]);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', settings: { level: 11 }, players: 1 }]);
     // the room's own expiry alarm is back (one write when the held-back sync ran)
     expect(st.alarm).toBe(T0 + ROOM_WAIT_MS);
     expect(st.writes - base.room).toBeLessThanOrEqual(4);
     // every player saw every accepted change at once
     const levels = msgs(t)
-      .filter((m) => (m.ev as { k?: string } | undefined)?.k === 'level')
-      .map((m) => (m.ev as { level: number }).level);
+      .filter((m) => (m.ev as { k?: string } | undefined)?.k === 'settings')
+      .map((m) => (m.ev as { settings: { level: number } }).settings.level);
     expect(levels).toEqual([10, 11]);
   });
 
@@ -633,19 +683,20 @@ describe('SCRUM-444 server review fixes', () => {
     const seenAt: Record<number, number> = {};
     for (const [k, level] of [10, 11, 12].entries()) {
       await runUntil(w, code, T1 + k * 600);
-      await send(w, code, 1, { t: 'level', level });
-      expect(lastState(t).ev).toEqual({ k: 'level', level });
+      await send(w, code, 1, { t: 'settings', settings: { level } });
+      expect(lastState(t).ev).toEqual({ k: 'settings', settings: { level } });
       for (let ms = 0; ms <= 2000 && seenAt[level] === undefined; ms += 50) {
         await runUntil(w, code, T1 + k * 600 + ms);
-        if (rows(hub)[0]?.level === level) seenAt[level] = ms;
+        if ((rows(hub)[0]?.settings as { level?: number } | undefined)?.level === level)
+          seenAt[level] = ms;
       }
     }
     expect(Object.keys(seenAt).map(Number)).toEqual([10, 11, 12]);
     for (const ms of Object.values(seenAt)) expect(ms).toBeLessThanOrEqual(2000);
-    expect(rows(hub)).toEqual([{ code, game: 'trail', level: 12, players: 1 }]);
+    expect(rows(hub)).toEqual([{ code, game: 'trail', settings: { level: 12 }, players: 1 }]);
     // a join still goes to the Lobby at once
     await w.call(`op=join&code=${code}&tab=${tab()}`, '192.0.2.9');
-    expect(rows(hub)[0]).toMatchObject({ level: 12, players: 2 });
+    expect(rows(hub)[0]).toMatchObject({ settings: { level: 12 }, players: 2 });
   });
 
   it('#2 a go alarm that never ran: a later ping runs the go once (goAt = real go time), the late alarm adds nothing', async () => {

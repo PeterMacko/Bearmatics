@@ -19,7 +19,6 @@ import {
 import {
   connect,
   createRoom,
-  createTrailRoom,
   disconnect,
   flip,
   isRoomState,
@@ -27,16 +26,17 @@ import {
   nextDeadline,
   playAgain,
   sendLine,
-  setLevel,
+  setSettings,
   snapshot,
   start,
   tick,
-  TRAIL_LEVEL_GAP_MS,
+  ROOM_SETTINGS_GAP_MS,
   type RoomState,
   type Step,
 } from './room';
 
 const T0 = 1_800_000_000_000;
+const PX6 = { game: 'pexeso', settings: { size: 6, set: 'classic' } } as const;
 const TABS = ['tabaaaaaaaaaaaa1', 'tabbbbbbbbbbbbb2', 'tabccccccccccccc3', 'tabdddddddddddd4'];
 const LOOK = { fur: 7, background: 0, head: 5, neck: 1, eyes: 3 };
 
@@ -57,7 +57,7 @@ const snap = (s: RoomState, you: Seat) => snapshot(s, you) as TrailSnapshot;
 const wire = (s: RoomState, you: Seat) => encode({ t: 'state', s: snapshot(s, you), now: T0 });
 
 function waiting(n: number, level: TrailLevel = 9): RoomState {
-  let s = createTrailRoom('1234', level, TABS[0], T0, false, LOOK);
+  let s = createRoom('1234', { game: 'trail', settings: { level } }, TABS[0], T0, false, LOOK);
   s = must(connect(s, 1, TABS[0]));
   for (let k = 1; k < n; k++) s = must(connect(s, (k + 1) as Seat, TABS[k]));
   return s;
@@ -82,7 +82,7 @@ describe('trail room: create and the waiting room', () => {
       you: 1,
       seats: [{ seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true, race: null }],
       game: 'trail',
-      level: 11,
+      settings: { level: 11 },
       goAt: null,
       limitMs: TRAIL_LIMIT_MS[11],
       puzzle: null,
@@ -96,46 +96,56 @@ describe('trail room: create and the waiting room', () => {
 
   it('level: seat 1, waiting, a valid other level -> changed + event; else ignored', () => {
     const s = waiting(2);
-    const step = setLevel(s, 1, 12, T0);
+    const step = setSettings(s, 1, { level: 12 }, T0);
     expect(step.changed).toBe(true);
-    expect(step.ev).toEqual({ k: 'level', level: 12 });
-    expect(snap(must(step), 2)).toMatchObject({ level: 12, limitMs: TRAIL_LIMIT_MS[12] });
+    expect(step.ev).toEqual({ k: 'settings', settings: { level: 12 } });
+    expect(snap(must(step), 2)).toMatchObject({
+      settings: { level: 12 },
+      limitMs: TRAIL_LIMIT_MS[12],
+    });
     for (const ignored of [
-      setLevel(s, 1, 9, T0), // same level
-      setLevel(s, 2, 12, T0), // not the creator
-      setLevel(s, 1, 13, T0),
-      setLevel(s, 1, 8, T0),
-      setLevel(s, 1, 9.5, T0),
-      setLevel(counting(), 1, 12, T0), // after Start
-      setLevel(playing(), 1, 12, T0),
-      setLevel(must(connect(createRoom('1234', 6, 'classic', TABS[0], T0), 1, TABS[0])), 1, 12, T0),
+      setSettings(s, 1, { level: 9 }, T0), // same level
+      setSettings(s, 2, { level: 12 }, T0), // not the creator
+      setSettings(s, 1, { level: 13 }, T0),
+      setSettings(s, 1, { level: 8 }, T0),
+      setSettings(s, 1, { level: 9.5 }, T0),
+      setSettings(counting(), 1, { level: 12 }, T0), // after Start
+      setSettings(playing(), 1, { level: 12 }, T0),
+      setSettings(
+        must(connect(createRoom('1234', PX6, TABS[0], T0), 1, TABS[0])),
+        1,
+        { level: 12 },
+        T0,
+      ),
     ]) {
       expect(ignored.changed).toBe(false);
       expect(ignored.ev).toBeUndefined();
     }
-    expect(setLevel(s, 1, 9, T0).state).toBe(s); // no new object = no write
+    expect(setSettings(s, 1, { level: 9 }, T0).state).toBe(s); // no new object = no write
   });
 
   it('review #1: a change < 500 ms after the last accepted one is ignored (no write); 600 ms apart all count', () => {
     let s = waiting(2);
-    s = must(setLevel(s, 1, 10, T0));
-    expect(s.trail!.levelAt).toBe(T0);
-    const fast = setLevel(s, 1, 11, T0 + TRAIL_LEVEL_GAP_MS - 1);
+    s = must(setSettings(s, 1, { level: 10 }, T0));
+    expect(s.settingsAt).toBe(T0);
+    const fast = setSettings(s, 1, { level: 11 }, T0 + ROOM_SETTINGS_GAP_MS - 1);
     expect(fast.state).toBe(s);
     expect(fast.changed).toBe(false);
-    expect(must(setLevel(s, 1, 11, T0 + TRAIL_LEVEL_GAP_MS)).trail!.level).toBe(11);
+    expect(must(setSettings(s, 1, { level: 11 }, T0 + ROOM_SETTINGS_GAP_MS)).settings).toEqual({
+      level: 11,
+    });
     // a child tapping L9 -> L12 at a normal speed: every tap counts
     let t = waiting(2);
     const seen: number[] = [];
     for (const [k, level] of [10, 11, 12].entries()) {
-      const step = setLevel(t, 1, level, T0 + k * 600);
-      expect(step.ev).toEqual({ k: 'level', level });
+      const step = setSettings(t, 1, { level: level }, T0 + k * 600);
+      expect(step.ev).toEqual({ k: 'settings', settings: { level } });
       t = must(step);
-      seen.push(snap(t, 2).level);
+      seen.push(snap(t, 2).settings.level);
     }
     expect(seen).toEqual([10, 11, 12]);
     // never on the wire
-    expect(wire(t, 1)).not.toContain('levelAt');
+    expect(wire(t, 1)).not.toContain('settingsAt');
     expect(Object.keys(snap(t, 1))).toEqual(SNAPSHOT_KEYS.trail);
     expect(isRoomState(structuredClone(t))).toBe(true);
   });
@@ -143,7 +153,7 @@ describe('trail room: create and the waiting room', () => {
   it('a trail room ignores flips; a pexeso room ignores lines', () => {
     const p = playing();
     expect(flip(p, 1, 0, GO + 10).state).toBe(p);
-    let px = createRoom('1234', 6, 'classic', TABS[0], T0);
+    let px = createRoom('1234', PX6, TABS[0], T0);
     px = must(connect(must(connect(px, 1, TABS[0])), 2, TABS[1]));
     px = must(start(px, 1, seeded(1)));
     expect(sendLine(px, 1, [0, 1, 2], T0).state).toBe(px);
@@ -449,7 +459,13 @@ describe('trail room: creator leaving, Next game', () => {
     s = must(playAgain(s, 1, GO + 6000));
     expect(s.phase).toBe('waiting');
     const v = snap(s, 1);
-    expect(v).toMatchObject({ level: 10, goAt: null, puzzle: null, mine: null, result });
+    expect(v).toMatchObject({
+      settings: { level: 10 },
+      goAt: null,
+      puzzle: null,
+      mine: null,
+      result,
+    });
     expect(v.seats.map((x) => [x.seat, x.ready, x.race])).toEqual([
       [1, true, null],
       [2, true, null],
@@ -458,7 +474,7 @@ describe('trail room: creator leaving, Next game', () => {
     expect(s.trail!.puzzle).toBeNull();
     expect(s.trail!.races).toEqual([null, null, null, null]);
     // the creator may change the level now
-    s = must(setLevel(s, 1, 11, T0));
+    s = must(setSettings(s, 1, { level: 11 }, T0));
     // Start: a new puzzle at the next go; the old result is gone
     const c = must(start(s, 1, seeded(1), GO + 9000));
     expect(snap(c, 1).result).toBeNull();
@@ -529,13 +545,14 @@ describe('trail room: one alarm for every deadline', () => {
 });
 
 describe('trail room: stored data', () => {
-  it('stores only room data, level, goAt, limit, puzzle, per seat race state/ms/line', () => {
+  it('stores only room data, goAt, limit, puzzle, per seat race state/ms/line (level: in settings)', () => {
     let s = playing(2);
     s = must(sendLine(s, 1, solution(s), GO + 1));
     expect(Object.keys(s.trail!).sort()).toEqual(
-      ['goAt', 'level', 'limitMs', 'puzzle', 'races', 'times'].sort(),
+      ['goAt', 'limitMs', 'puzzle', 'races', 'times'].sort(),
     );
     expect(Object.keys(s.trail!.races[0]!).sort()).toEqual(['line', 'ms', 'state']);
+    expect(s.settings).toEqual({ level: 9 });
     expect(JSON.stringify(s)).not.toMatch(/name|nick|account|ip"|addr/i);
     expect(isRoomState(structuredClone(s))).toBe(true);
   });
@@ -543,7 +560,15 @@ describe('trail room: stored data', () => {
 
 /** A waiting trail room with a local e2e time limit. */
 function waitingLimit(n: number, limitMs: number): RoomState {
-  let s = createTrailRoom('1234', 9, TABS[0], T0, false, null, limitMs);
+  let s = createRoom(
+    '1234',
+    { game: 'trail', settings: { level: 9 } },
+    TABS[0],
+    T0,
+    false,
+    null,
+    limitMs,
+  );
   s = must(connect(s, 1, TABS[0]));
   for (let k = 1; k < n; k++) s = must(connect(s, (k + 1) as Seat, TABS[k]));
   return s;
@@ -553,7 +578,7 @@ describe('trail room: local e2e time limit', () => {
   it('a limit override is kept through level changes and rounds', () => {
     let s = waitingLimit(2, 5000);
     expect(snap(s, 1).limitMs).toBe(5000);
-    s = must(setLevel(s, 1, 12, T0));
+    s = must(setSettings(s, 1, { level: 12 }, T0));
     expect(snap(s, 1).limitMs).toBe(5000);
     s = must(start(s, 1, seeded(1), START));
     s = must(tick(s, GO, seeded(1)));

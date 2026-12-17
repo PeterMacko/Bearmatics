@@ -16,14 +16,15 @@ import {
   PUBLIC_WAITING_TOTAL,
   ROOM_SEATS,
   ROOM_WAIT_MS,
+  copyKind,
   isLobbyPlayers,
-  isRoomSize,
+  isRoomGame,
   lobbyRow,
+  sameKind,
+  settingsValid,
   type LobbyGame,
   type RoomKind,
 } from '../shared/roomsProtocol';
-import { isPexesoSet } from '../src/logic/pexeso';
-import { isTrailLevel } from '../src/logic/numberTrail';
 import type { Env } from './index';
 
 /** One stored public room (protocol 6 shape; older rows are dropped on load). */
@@ -39,14 +40,12 @@ export type LobbyEntry = Readonly<{
   listed: boolean;
 }>;
 
+/** A stored kind of protocol 7: a game and its valid settings (a v6 row has none: dropped). */
 const isKind = (x: unknown): x is RoomKind => {
   if (typeof x !== 'object' || x === null) return false;
   const k = x as Record<string, unknown>;
-  if (k.game === 'pexeso') return isRoomSize(k.size) && isPexesoSet(k.set);
-  return k.game === 'trail' && typeof k.level === 'number' && isTrailLevel(k.level);
+  return isRoomGame(k.game) && settingsValid(k.game, k.settings);
 };
-/** Same row content (no write/push when a Room reports what the Lobby already has). */
-const kindKey = (k: RoomKind) => (k.game === 'pexeso' ? `p:${k.size}:${k.set}` : `t:${k.level}`);
 
 const isEntry = (x: unknown): x is LobbyEntry => {
   if (typeof x !== 'object' || x === null) return false;
@@ -90,11 +89,12 @@ export const ROOM_LOBBY_RETRY_MS = 5000;
  */
 export const ROOM_RESTART_GRACE_MS = 30_000;
 /**
- * SCRUM-444 review #1: a public trail room's level-only change reaches the Lobby no sooner than
- * this after the last such call (Room alarm; several changes meanwhile = one call with the
- * latest level). Every other change (players, listed/unlisted, Start, Play again) goes at once.
+ * SCRUM-444 review #1 / SCRUM-456: a public room's settings-only change reaches the Lobby no
+ * sooner than this after the last such call (Room alarm; several changes meanwhile = one call
+ * with the latest settings). Every other change (players, listed/unlisted, Start, Play again)
+ * goes at once.
  */
-export const ROOM_LEVEL_SYNC_MS = 1000;
+export const ROOM_SETTINGS_SYNC_MS = 1000;
 
 /**
  * A restarted (deployed, evicted) Room is only constructed again when something wakes it, so its
@@ -110,12 +110,6 @@ export const LOBBY_CHECK_MAX = PUBLIC_WAITING_TOTAL;
 const OPEN = 1;
 const KEY = 'g';
 const SEEN_MAX = 2000;
-
-/** Only the kind's own keys are kept (an RPC argument could carry more). */
-const copyKind = (k: RoomKind): RoomKind =>
-  k.game === 'pexeso'
-    ? { game: 'pexeso', size: k.size, set: k.set }
-    : { game: 'trail', level: k.level };
 
 const byAge = (a: LobbyEntry, b: LobbyEntry) =>
   a.since - b.since || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
@@ -310,7 +304,7 @@ export class Lobby extends DurableObject<Env> {
     const old = this.games.find((e) => e.code === code);
     if (
       old &&
-      kindKey(old.kind) === kindKey(kind) &&
+      sameKind(old.kind, kind) &&
       old.since === since &&
       old.listed === listed &&
       old.players === players

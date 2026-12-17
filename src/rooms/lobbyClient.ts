@@ -84,11 +84,8 @@ export const browserLobbyPage: LobbyPageHooks | null =
 const OPEN = 1;
 const EMPTY: readonly LobbyGame[] = [];
 
-/** Same rows (protocol 6: a row is pexeso or trail; compare its exact encoded keys). */
-const rowKey = (g: LobbyGame) =>
-  g.game === 'pexeso'
-    ? `${g.code}:p:${g.size}:${g.set}:${g.players}`
-    : `${g.code}:t:${g.level}:${g.players}`;
+/** Same rows (protocol 7: code, game, settings, players; rows come from the strict parser). */
+const rowKey = (g: LobbyGame) => JSON.stringify(g);
 const sameGames = (a: readonly LobbyGame[], b: readonly LobbyGame[]) =>
   a.length === b.length && a.every((g, i) => rowKey(g) === rowKey(b[i]));
 

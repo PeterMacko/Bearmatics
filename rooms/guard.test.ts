@@ -194,8 +194,7 @@ describe('connect query (checked before any room is touched)', () => {
         const query = connectQuery({
           op: 'create',
           game: 'pexeso',
-          size: 10,
-          set,
+          settings: { size: 10, set },
           public: pub,
           tab: TAB,
           look: null,
@@ -205,8 +204,7 @@ describe('connect query (checked before any room is touched)', () => {
         expect(parseConnectQuery(q(query))).toEqual({
           op: 'create',
           game: 'pexeso',
-          size: 10,
-          set,
+          settings: { size: 10, set },
           public: pub,
           tab: TAB,
           look: null,
@@ -247,8 +245,7 @@ describe('connect query (checked before any room is touched)', () => {
       expect(parseConnectQuery(create(`&set=${set}`))).toEqual({
         op: 'create',
         game: 'pexeso',
-        size: 6,
-        set,
+        settings: { size: 6, set },
         public: false,
         tab: TAB,
         look: null,
@@ -291,8 +288,7 @@ describe('connect query (checked before any room is touched)', () => {
     expect(parseConnectQuery(create('&public=1'))).toEqual({
       op: 'create',
       game: 'pexeso',
-      size: 6,
-      set: 'classic',
+      settings: { size: 6, set: 'classic' },
       public: true,
       tab: TAB,
       look: null,
@@ -397,7 +393,6 @@ describe('messages carry the protocol version', () => {
     const snap = {
       code: '1234',
       game: 'pexeso',
-      size: 6,
       phase: 'waiting',
       you: 1,
       seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
@@ -408,15 +403,17 @@ describe('messages carry the protocol version', () => {
       result: null,
     };
     for (const set of PEXESO_SETS) {
-      const m = parseServerMessage(state({ ...snap, set }));
-      expect(m).toMatchObject({ t: 'state', s: { set } });
+      const m = parseServerMessage(state({ ...snap, settings: { size: 6, set } }));
+      expect(m).toMatchObject({ t: 'state', s: { settings: { size: 6, set } } });
     }
     for (const s of [
       snap,
-      { ...snap, set: null },
-      { ...snap, set: 'Classic' },
-      { ...snap, set: 'animals' },
-      { ...snap, set: 1 },
+      { ...snap, settings: { size: 6, set: null } },
+      { ...snap, settings: { size: 6, set: 'Classic' } },
+      { ...snap, settings: { size: 6, set: 'animals' } },
+      { ...snap, settings: { size: 6, set: 1 } },
+      { ...snap, settings: { size: 6 } },
+      { ...snap, size: 6, set: 'classic' }, // protocol 6 shape
       null,
       'classic',
     ])
