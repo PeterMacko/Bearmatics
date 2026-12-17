@@ -1,3 +1,4 @@
+import type { WarmUp } from '../../shared/api-types';
 import { fill, pointsText, type Copy } from '../i18n';
 import Icon from '../Icon';
 import type { PointsFrame } from './animation';
@@ -18,6 +19,13 @@ export type LessonSave =
       multiplier: Multiplier;
       /** SCRUM-309: a "Bear picks a game" lesson (x1.5 on top of the multiplier). */
       bearPicks?: boolean;
+      /**
+       * SCRUM-467: the lesson warmed up a frozen streak and paid `warmUp.cost` points. `after` is
+       * the total before that payment (before + added); the final total is after - cost.
+       */
+      warmUp?: WarmUp;
+      /** SCRUM-467: the streak number before this lesson (from the server's answer). */
+      streakBefore?: number;
     };
 
 /**

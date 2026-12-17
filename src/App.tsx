@@ -41,7 +41,6 @@ import { PickAgeScreen, PickNextScreen } from './bearPicks/BearPicksScreens';
 import { useBearPicks } from './bearPicks/useBearPicks';
 import { AccountButton } from './AccountButton';
 import LeaderboardDialog from './progress/LeaderboardDialog';
-import StreakOffer from './progress/StreakOffer';
 import SettingsDialog from './SettingsDialog';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
@@ -208,8 +207,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Which window may open over which, in one place: settings or the leave question block the
   // games' own windows (maths hint, Pexeso help); all four block the leave question; settings
-  // opens unless the hint or the leave question is up. Every window, also the leaderboard and
-  // the streak offer, makes the screen under it inert (modalOpen, after the points hook).
+  // opens unless the hint or the leave question is up. Every window, also the leaderboard,
+  // makes the screen under it inert (modalOpen, after the points hook).
   const blocking = settingsOpen || leaveOpen;
   const leaveBlocked = blocking || hintOpen || pexesoState.helpOpen;
   const settingsBlocked = hintOpen || leaveOpen;
@@ -237,13 +236,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const {
     points,
     streak,
-    showProgress,
     streakAtStart,
-    offer,
-    offerOpen,
-    closeOffer,
-    warming,
-    setWarming,
     lessonSave,
     beginLesson,
     saveLesson,
@@ -258,7 +251,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     summaryShown: !!active?.done,
     playBadge: () => play('badge'),
   });
-  const modalOpen = leaveBlocked || offerOpen || boardOpen;
+  const modalOpen = leaveBlocked || boardOpen;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
   const { hideDemo } = lessonRun;
@@ -502,7 +495,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             }}
           />
         )}
-        {account && streak && <StreakChip t={t.points} streak={streak} warming={warming} />}
+        {account && streak && <StreakChip t={t.points} streak={streak} />}
         {/* The same bar on every screen: in a lesson the profile asks first, like Back. */}
         <AccountButton
           t={t.account}
@@ -716,19 +709,6 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
           hidden={!account.leaderboard}
           triggerRef={boardTrigger}
           onClose={() => setBoardOpen(false)}
-        />
-      )}
-      {offerOpen && offer && (
-        <StreakOffer
-          t={t.points}
-          offer={offer.offer}
-          points={offer.points}
-          onAnswered={showProgress}
-          onWarm={() => {
-            setWarming(true);
-            play('badge');
-          }}
-          onClose={closeOffer}
         />
       )}
       {settingsOpen && (

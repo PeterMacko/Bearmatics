@@ -91,13 +91,18 @@ export function fixMultiplier(
  */
 export function savedView(result: FinishReply, lesson: Lesson): LessonSave {
   const added = result.added === 0 && lesson.retried ? lesson.earned : result.added;
+  // SCRUM-467: a warm-up paid its cost after the lesson's points were added: the bar fills from
+  // the total before the lesson by `added`, then drops by the cost to the final total.
+  const paid = result.warmUp?.cost ?? 0;
   return {
     state: 'saved',
     added,
-    before: result.points - added,
-    after: result.points,
+    before: result.points + paid - added,
+    after: result.points + paid,
     firstTry: lesson.firstTry,
     multiplier: lesson.multiplier ?? 1,
     ...(lesson.place?.bearPicks && { bearPicks: true }),
+    ...(result.warmUp && { warmUp: result.warmUp }),
+    ...(typeof result.streakBefore === 'number' && { streakBefore: result.streakBefore }),
   };
 }

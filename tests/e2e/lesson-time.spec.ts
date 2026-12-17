@@ -18,7 +18,15 @@ async function signedIn(page: Page) {
     account: mockAccount('Kid'),
     progress: { points: 123, streak: 4, frozen: false, today: false },
     lessonId: 'a'.repeat(32),
-    finish: { points: 131, streak: 5, frozen: false, today: true, added: 8, offer: null },
+    finish: {
+      points: 131,
+      streak: 5,
+      frozen: false,
+      today: true,
+      added: 8,
+      warmUp: null,
+      streakBefore: 4,
+    },
   });
 }
 

@@ -8,11 +8,10 @@ import { copy } from './i18n';
 import PexesoView from './logic/PexesoView';
 import { newGame } from './logic/pexeso';
 import { seeded } from './testing/seeded';
-import StreakOffer from './progress/StreakOffer';
 
 // SCRUM-335 (owner review of W2a): each tap guard keeps its own keyboard rule. A keyboard click
 // (detail 0) right after the screen or step appears either waits like a pointer tap ('wait':
-// Streak offer, profile Sign out / Delete) or always goes through ('pass': Bear picks, course
+// profile Sign out / Delete) or always goes through ('pass': Bear picks, course
 // choice, Pexeso cards). One test per screen pins its rule; flipping a rule fails its test.
 
 const t = copy.en;
@@ -29,26 +28,6 @@ const settle = () => {
 };
 
 describe("'wait': the keyboard waits for the settle time too", () => {
-  test('Streak offer: Enter on Unlock right after the offer appears does nothing', () => {
-    render(
-      <StreakOffer
-        t={t.points}
-        offer={{ streak: 3, missed: 1, cost: 10 }}
-        points={100}
-        onAnswered={vi.fn()}
-        onClose={vi.fn()}
-        onWarm={vi.fn()}
-      />,
-    );
-    const offer = () => document.querySelector('.streak-offer')!;
-    const unlock = () => offer().querySelector<HTMLElement>('.streak-offer-actions .primary')!;
-    keyboard(unlock());
-    expect(offer()).toHaveClass('step-offer');
-    settle();
-    keyboard(unlock());
-    expect(offer()).toHaveClass('step-confirm');
-  });
-
   test('profile Sign out window: Enter on Sign out right after opening does nothing', () => {
     render(
       <GrownUpWindow

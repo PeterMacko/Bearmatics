@@ -65,53 +65,8 @@
     font-size: 0.85rem;
   }
 }
-.streak-offer {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-}
-.streak-offer p {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-}
-.streak-offer-art {
-  display: grid;
-  place-items: center;
-  width: 104px;
-  height: 104px;
-  border-radius: 50%;
-  background: #e8f5fd;
-}
-.streak-offer-art.warm {
-  background: #fff1dc;
-}
-.streak-offer-art.warm .streak-icon {
-  animation: streak-warm 1.2s ease-out;
-}
-.streak-offer-actions {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-}
-.streak-offer-actions button.primary {
-  width: 100%;
-  border: 0;
-  background: var(--blue-offer);
-  color: var(--paper);
-  font-weight: 800;
-  box-shadow: 0 3px 0 var(--blue-offer-shadow);
-}
-.streak-offer-actions button.secondary {
-  width: 100%;
-}
-.streak-offer-error {
-  color: #a12d2d;
-}
 @media (prefers-reduced-motion: reduce) {
-  .streak-chip.warming .streak-icon,
-  .streak-offer-art.warm .streak-icon {
+  .streak-chip.warming .streak-icon {
     animation: none;
   }
 }
@@ -263,12 +218,6 @@
    the streak under the exercise header; it is back on the summary and the menus. */
 @media (max-height: 420px) and (orientation: landscape) {
   .compact-practice .app-bar .streak-chip {
-    display: none;
-  }
-}
-/* QA131-03: short landscape phones keep all dialog buttons in view (no art). */
-@media (max-height: 420px) {
-  .streak-offer-art {
     display: none;
   }
 }

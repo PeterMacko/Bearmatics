@@ -63,7 +63,7 @@ test('an unknown start counts as too soon for a pointer tap; keyboard passes or 
 // `detail` 0 (keyboard), 1 (a tap) and 2 (the repeat click of a double tap), before and after
 // SCREEN_SETTLE_MS since the screen appeared, under both keyboard rules found in the app:
 // 'pass' (keyboard activation is never too soon: Bear picks, course choice, Pexeso, hint) and
-// 'guard' (the keyboard waits too: streak offer, profile grown-up window). A later shared
+// 'guard' (the keyboard waits too: profile grown-up window). A later shared
 // tap-guard helper must keep every row.
 
 type KeyboardRule = 'pass' | 'guard';
