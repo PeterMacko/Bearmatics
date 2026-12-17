@@ -256,6 +256,7 @@ export default function RaceView(props: RaceViewProps) {
               boardRef={boardRef}
               latestLine={latestLine}
               onLine={onLine}
+              settleGuard={false}
             />
           ) : (
             <div className="race-board-placeholder" data-size={4} />

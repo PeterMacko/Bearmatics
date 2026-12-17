@@ -47,6 +47,7 @@ export default function NumberTrailBoard({
   boardRef,
   latestLine,
   onLine,
+  settleGuard = true,
 }: {
   t: Copy;
   puzzle: TrailPuzzle;
@@ -61,6 +62,12 @@ export default function NumberTrailBoard({
   /** The line as last set (pointer moves between renders see each other's steps). */
   latestLine: () => Line;
   onLine: (line: Line) => void;
+  /**
+   * Ignore presses in the board's first 600 ms (one player: the rest of the Start tap). SCRUM-449
+   * QA F3: the race passes false: its board appears at go, after the countdown, not under a
+   * finger, and the race clock already runs.
+   */
+  settleGuard?: boolean;
 }) {
   const n = puzzle.size;
   const unit = 1 + TRAIL_GAP;
@@ -100,7 +107,7 @@ export default function NumberTrailBoard({
     // No scrolling, text selection or emulated mouse events while drawing.
     event.preventDefault();
     pressedAt.current = performance.now();
-    if (tooSoonAfter(appeared.current)) return;
+    if (settleGuard && tooSoonAfter(appeared.current)) return;
     const point = pointAt(event.clientX, event.clientY);
     if (point === null) return;
     const square = squareOf(point);
@@ -160,9 +167,10 @@ export default function NumberTrailBoard({
             tabIndex={square === end ? 0 : -1}
             onClick={(event) => {
               // A pointer press already acted (its click follows); keys and screen readers tap.
-              // A tap within 600 ms of the board appearing is the rest of the Start tap.
+              // One player: a tap within 600 ms of the board appearing is the rest of the Start tap.
               if (locked || performance.now() - pressedAt.current < CLICK_AFTER_PRESS_MS) return;
-              if (event.detail > 1 || (event.detail > 0 && tooSoonAfter(appeared.current))) return;
+              if (event.detail > 1) return;
+              if (settleGuard && event.detail > 0 && tooSoonAfter(appeared.current)) return;
               change(press(puzzle, latestLine(), square).line);
             }}
           >

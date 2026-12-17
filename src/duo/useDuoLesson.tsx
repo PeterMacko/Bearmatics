@@ -79,10 +79,14 @@ export function useDuoLesson(
     const race = room;
     const shownRace = endRoom?.game === 'trail' ? endRoom : null;
     const raceEnded = race.phase !== 'playing' && race.phase !== 'countdown';
+    // SCRUM-449 QA F2: on the recap every other seat left (the server keeps the room `ended`):
+    // as when the room closed, "Everyone else left" and Next game unavailable. A friend who is
+    // only away keeps Next game. Pexeso's end screen keeps its old behaviour.
+    const raceGone = gone ?? (raceAlone(race) ? 'left' : null);
     // SCRUM-449 (as Pexeso, SCRUM-439): the creator left (or cancelled), or my seat was freed:
     // no Next game here, Back to menu instead (the note says why).
-    const raceNoAgain = raceEnded && againGone(race, gone);
-    const raceNote = raceEnded && endNote(t, race, gone, againBusy) !== '';
+    const raceNoAgain = raceEnded && againGone(race, raceGone);
+    const raceNote = raceEnded && endNote(t, race, raceGone, againBusy) !== '';
     const kind: LessonKind | null = running
       ? {
           ...running,
@@ -94,12 +98,12 @@ export function useDuoLesson(
               t={t}
               room={race}
               shown={shownRace ?? race}
-              gone={gone}
+              gone={raceGone}
               busy={againBusy}
               noteId={AGAIN_NOTE}
             />
           ),
-          againPending: !!gone && !raceNoAgain,
+          againPending: !!raceGone && !raceNoAgain,
           againHidden: raceNoAgain,
           againNote: raceNote ? AGAIN_NOTE : undefined,
           againLabel: d.race.nextGame,
@@ -168,6 +172,17 @@ export function useDuoLesson(
         }
       : null;
   return { kind };
+}
+
+/**
+ * SCRUM-449 QA F2: the race recap (phase `ended`) where every other seat has left (none here or
+ * away): nobody is left to play a next game with.
+ */
+export function raceAlone(room: TrailSnapshot): boolean {
+  return (
+    room.phase === 'ended' &&
+    room.seats.filter((v) => v.seat !== room.you).every((v) => v.presence === 'left')
+  );
 }
 
 /** SCRUM-448: what the race screen says for a room event: go, a finish, time up. */

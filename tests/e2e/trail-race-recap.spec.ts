@@ -169,6 +169,33 @@ test('AC9: leaving down to 1 player mid-race: the last one sees "Everyone else l
   await expect(a.getByRole('heading', { level: 2 })).toHaveText('Everyone else left');
 });
 
+test('SCRUM-449 QA F2: both finish, the friend leaves the recap: the creator sees "Everyone else left" and Next game unavailable', async ({
+  browser,
+}) => {
+  const { pages } = await raceGroup(browser, 2);
+  const [a, b] = pages;
+  await startRace(a, pages);
+  await solveRace(a);
+  await solveLast(b);
+  await expect(a.locator('.race-end')).toBeVisible({ timeout: 10_000 });
+  const next = a.locator('.summary').getByRole('button', { name: 'Next game' });
+  await expect(next).not.toHaveAttribute('aria-disabled', 'true');
+  // The friend goes Back from the recap (no question: the round is over).
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  await b.locator('.summary').getByRole('button', { name: 'Choose a game' }).click();
+  await expect(b.locator('.race-end')).toHaveCount(0);
+  await expect(a.locator('.duo-again-wait')).toHaveText('Everyone else left');
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await expect(next).toHaveAccessibleDescription('Everyone else left');
+  // A tap does nothing (forced: Playwright waits for aria-disabled buttons): the recap stays.
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await next.click({ force: true });
+  await a.waitForTimeout(1_000);
+  await expect(a.locator('.race-end')).toBeVisible();
+  await expect(a.locator('.duo-waiting')).toHaveCount(0);
+  await expect(a.locator('.summary').getByRole('button', { name: 'Choose a game' })).toBeVisible();
+});
+
 test('AC6/AC8: time limit: finished, then didn’t finish, then left (no place, no time)', async ({
   browser,
 }) => {

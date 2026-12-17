@@ -450,6 +450,61 @@ describe('the race', () => {
     expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Everyone else left');
     expect(button('Next game')).toHaveAttribute('aria-disabled', 'true');
   });
+  describe('SCRUM-449 QA F2: on the recap the others leave (the server keeps the room ended)', () => {
+    const times = [
+      { seat: 1, state: 'finished', ms: 20_000 },
+      { seat: 2, state: 'finished', ms: 30_000 },
+      { seat: 3, state: 'finished', ms: 40_000 },
+    ] as const;
+    const recap = (seats: SeatView[]) => {
+      startRace();
+      send(playing({ seats: [seat(1, solving()), seat(2, solving()), seat(3, solving())] }), {
+        k: 'go',
+      });
+      const all = [1, 2, 3].map((n) => seat(n as Seat, { ready: false }));
+      send(race({ phase: 'ended', goAt: GO, seats: all, result: { times } }), { k: 'end' });
+      expect(button('Next game')).not.toHaveAttribute('aria-disabled');
+      send(race({ phase: 'ended', goAt: GO, seats, result: { times } }), { k: 'left', seat: 3 });
+    };
+    test('every other seat left: “Everyone else left”, Next game unavailable (a tap does nothing), Back stays', () => {
+      recap([
+        seat(1, { ready: false }),
+        seat(2, { ready: false, presence: 'left' }),
+        seat(3, { ready: false, presence: 'left' }),
+      ]);
+      expect(document.querySelectorAll('.race-end-row')).toHaveLength(3);
+      expect(document.querySelector('.duo-again-wait')).toHaveTextContent('Everyone else left');
+      const next = button('Next game');
+      expect(next).toHaveAttribute('aria-disabled', 'true');
+      expect(next).toHaveAccessibleDescription('Everyone else left');
+      wait(700);
+      click(next);
+      expect(client().calls).not.toContain('again');
+      expect(
+        within(document.querySelector('.summary')!).getByRole('button', { name: 'Choose a game' }),
+      ).toBeInTheDocument();
+    });
+    test('one friend only away (the other left): Next game stays, no line', () => {
+      recap([
+        seat(1, { ready: false }),
+        seat(2, { ready: false, presence: 'away' }),
+        seat(3, { ready: false, presence: 'left' }),
+      ]);
+      expect(document.querySelector('.duo-again-wait')).toBeEmptyDOMElement();
+      const next = button('Next game');
+      expect(next).not.toHaveAttribute('aria-disabled');
+      wait(700);
+      click(next);
+      expect(client().calls).toContain('again');
+    });
+  });
+  test('SCRUM-449 QA F3: the board draws a tap 50 ms after it appears at go (no settle guard)', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    wait(50);
+    click(squares()[1]);
+    expect(squares().filter((s) => s.hasAttribute('data-on'))).toHaveLength(2);
+  });
 });
 
 describe('reload restore (sessionStorage per tab, room code + go)', () => {
