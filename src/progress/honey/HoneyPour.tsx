@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Hive, JAR_BOTTOM, SlotJar, TierArt, levelTop, type Slot, SLOTS } from './art';
+import { Hive, JAR_BOTTOM, SlotJar, TierArt, type Slot, SLOTS } from './art';
 import type { Fill } from './tier';
 import { honeyTier } from './tier';
 import HoneyFullScreen, { anim } from './HoneyFullScreen';
@@ -155,14 +155,16 @@ function Pipe({ pour }: { pour: NonNullable<Plan['pour']> }) {
 }
 
 /**
- * The honey stream from the nozzle down to the pouring jar's final honey top, in that jar's own
+ * The honey stream from the nozzle down to the pouring jar's bottom (the rising, opaque honey hides
+ * the part below its surface, so the stream always touches the honey), in that jar's own
  * units (it pours while the jar stands in the front slot). It is drawn inside the jar (Jar
  * `inside`): over the back jars, into the open neck, under the jar's honey and glass front.
  */
-function Stream({ pour, fill }: { pour: NonNullable<Plan['pour']>; fill: Fill }) {
+function Stream({ pour }: { pour: NonNullable<Plan['pour']> }) {
   const [, frontY] = SLOTS.front;
   const top = NOZZLE_Y - ART.y - frontY;
-  const bottom = (levelTop(fill) ?? JAR_BOTTOM) + 1;
+  // Peter 23:06: it ended at the FINAL honey top, above the still-rising honey.
+  const bottom = JAR_BOTTOM - 0.5;
   return (
     <rect
       className="honey-stream"
@@ -196,7 +198,7 @@ function PlannedJar({ jar, pour }: { jar: JarPlan; pour: Plan['pour'] }) {
           : undefined
       }
       open={Boolean(jar.lid)}
-      inside={jar.rise && pour ? <Stream pour={pour} fill={jar.fill} /> : undefined}
+      inside={jar.rise && pour ? <Stream pour={pour} /> : undefined}
       lidClass={jar.lid ? 'honey-lid-off' : undefined}
       lidStyle={jar.lid ? anim('honey-lid-off', jar.lid.delay, jar.lid.duration) : undefined}
     />
