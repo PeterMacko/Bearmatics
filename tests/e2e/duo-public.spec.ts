@@ -700,7 +700,7 @@ test.describe('review fixes (rv-app)', () => {
       await unchanged(page);
     });
 
-  test('#2: list rows look the same inline (390x844) and in the window (320x568): light blue, not the native button', async ({
+  test('#2: list rows look the same inline (390x844) and in the window (568x320): light blue, not the native button', async ({
     browser,
   }) => {
     const LOOK = [
@@ -735,6 +735,8 @@ test.describe('review fixes (rv-app)', () => {
     const a = await look(inline.page, '.duo-public-inline .duo-public-row');
     const compact = await fakeHub(browser, { width: 568, height: 320 });
     await compact.page.locator('.duo-public-open').click();
+    // (at 568x320 the window's first row opens under the pointer: move it off, no hover look)
+    await compact.page.mouse.move(1, 1);
     const b = await look(compact.page, '.hint-dialog .duo-public-row');
     expect(a).toEqual(b);
     expect(a).toMatchObject({
