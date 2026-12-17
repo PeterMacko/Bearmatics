@@ -399,6 +399,33 @@ describe('the race', () => {
     expect(document.querySelector('.race-practice')).toHaveAttribute('data-finished');
     expect(document.activeElement).toHaveClass('trail-title');
   });
+  // SCRUM-457 rv-app #1: Next game on `ended`, then a blip; the creator changed the level and
+  // started: the next countdown (another level) is shown, not dropped.
+  test('a ready device that missed the waiting room follows the countdown with another level', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    const ended = race({
+      phase: 'ended',
+      goAt: GO,
+      seats: [seat(1, { ready: false }), seat(2, { ready: false })],
+      result: {
+        times: [
+          { seat: 1, state: 'dnf', ms: null },
+          { seat: 2, state: 'finished', ms: 83_000 },
+        ],
+      },
+    });
+    send(ended, { k: 'timeup' });
+    wait(700);
+    click(button('Next game'));
+    send({ ...ended, seats: [seat(1, { ready: true }), seat(2, { ready: false })] });
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    send(race({ phase: 'countdown', goAt: GO + 9_000, settings: { level: 12 } }), {
+      k: 'countdown',
+    });
+    expect(document.querySelector('.race-practice')).toHaveAttribute('data-phase', 'countdown');
+    expect(document.querySelector('.race-end-row')).toBeNull();
+  });
   test('SCRUM-449: the creator left mid-race: the recap says so, no Next game, Back to menu', () => {
     toRaceHub();
     click(button('Join private game'));

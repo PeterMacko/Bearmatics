@@ -964,6 +964,33 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
     expect(client().calls.filter((c) => c.startsWith('settings'))).toEqual([]);
   });
 
+  // SCRUM-457 rv-app #1: a ready device (Play again on `ended`) that misses the waiting room (a
+  // short blip) must follow the next game with the creator's new settings: only snapshots of one
+  // running round (both `playing`) with other settings are a server fault.
+  test('a ready joiner that missed the waiting room follows the next game with new settings', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ you: 2 }), { k: 'joined' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    const end = {
+      you: 2,
+      phase: 'ended',
+      board: found,
+      scores: [4, 2],
+      result: { winner: 1 },
+    } as const;
+    send(snap(end), { k: 'end' });
+    wait(700);
+    click(button('Play again'));
+    // Ready while the room is still `ended`; the link drops; meanwhile the creator opened the
+    // waiting room, chose 10 pictures and started.
+    send(snap({ ...end, again: [false, true] }), { k: 'again', seat: 2 });
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    send(snap({ you: 2, size: 10, board: Array.from({ length: 20 }, () => null) }));
+    expect(cards()).toHaveLength(20);
+  });
+
   test('StrictMode: one client, one settings message per change, nothing left after leaving', () => {
     render(
       <StrictMode>

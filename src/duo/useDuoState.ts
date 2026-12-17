@@ -552,13 +552,15 @@ export function useDuoState() {
       const before = last.current;
       // A room keeps its game: a snapshot of the open room (same code) with another game can only
       // be a server fault: drop it. SCRUM-386 review + SCRUM-456: its settings change only in the
-      // waiting room (the creator); other settings between two snapshots of a round in progress
-      // can only be a server fault too: dropped.
+      // waiting room (the creator); other settings between two snapshots of ONE running round
+      // (both `playing`) can only be a server fault too: dropped. SCRUM-457 rv-app #1: anywhere
+      // else the server is the truth (a device that missed the waiting room after Play again /
+      // Next game goes from `ended` straight to the next game with the creator's new settings).
       if (before && before.code === s.code && before.game !== s.game) return;
       if (
         before?.code === s.code &&
-        before.phase !== 'waiting' &&
-        s.phase !== 'waiting' &&
+        before.phase === 'playing' &&
+        s.phase === 'playing' &&
         !sameRoomSettings(before, s)
       )
         return;
