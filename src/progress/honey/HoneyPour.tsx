@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Hive, SlotJar, TierArt, levelTop, type Slot, SLOTS } from './art';
+import { Hive, JAR_BOTTOM, SlotJar, TierArt, levelTop, type Slot, SLOTS } from './art';
 import type { Fill } from './tier';
 import { honeyTier } from './tier';
 import HoneyFullScreen, { anim } from './HoneyFullScreen';
@@ -8,9 +8,9 @@ import { POP_MS, POUR_MS } from './times';
 
 /** The art box (30 x 32) stands here in the full-screen picture, under the pipe. */
 const ART = { x: 15, y: 30 } as const;
-/** The pipe's mouth (bottom of the nozzle) and the jar mouth's centre, picture units. */
+/** The pipe's mouth (bottom of the nozzle, picture units) and the jar mouth's centre (jar units). */
 const NOZZLE_Y = 18;
-const MOUTH_X = ART.x + SLOTS.front[0] + 9;
+const JAR_MOUTH_X = 9;
 
 type JarPlan = {
   key: string;
@@ -154,25 +154,30 @@ function Pipe({ pour }: { pour: NonNullable<Plan['pour']> }) {
   );
 }
 
-/** The honey stream from the nozzle down to the front jar's final honey top. */
+/**
+ * The honey stream from the nozzle down to the pouring jar's final honey top, in that jar's own
+ * units (it pours while the jar stands in the front slot). It is drawn inside the jar (Jar
+ * `inside`): over the back jars, into the open neck, under the jar's honey and glass front.
+ */
 function Stream({ pour, fill }: { pour: NonNullable<Plan['pour']>; fill: Fill }) {
-  const top = levelTop(fill) ?? 24.8;
-  const bottom = ART.y + SLOTS.front[1] + top + 1;
+  const [, frontY] = SLOTS.front;
+  const top = NOZZLE_Y - ART.y - frontY;
+  const bottom = (levelTop(fill) ?? JAR_BOTTOM) + 1;
   return (
     <rect
       className="honey-stream"
-      x={MOUTH_X - 0.9}
-      y={NOZZLE_Y}
+      x={JAR_MOUTH_X - 0.9}
+      y={top}
       width="1.8"
       rx="0.9"
-      height={bottom - NOZZLE_Y}
+      height={bottom - top}
       fill="#f7a928"
       style={anim('honey-stream', pour.delay, pour.duration, { animationTimingFunction: 'linear' })}
     />
   );
 }
 
-function PlannedJar({ jar }: { jar: JarPlan }) {
+function PlannedJar({ jar, pour }: { jar: JarPlan; pour: Plan['pour'] }) {
   const style: CSSProperties | undefined = jar.move
     ? anim(jar.move.name, jar.move.delay, jar.move.duration)
     : undefined;
@@ -190,6 +195,8 @@ function PlannedJar({ jar }: { jar: JarPlan }) {
             })
           : undefined
       }
+      open={Boolean(jar.lid)}
+      inside={jar.rise && pour ? <Stream pour={pour} fill={jar.fill} /> : undefined}
       lidClass={jar.lid ? 'honey-lid-off' : undefined}
       lidStyle={jar.lid ? anim('honey-lid-off', jar.lid.delay, jar.lid.duration) : undefined}
     />
@@ -246,7 +253,6 @@ export default function HoneyPour({
 }) {
   const still = useReducedMotion(reduced);
   const plan = pourPlan(to);
-  const front = plan.jars.find((jar) => jar.rise);
   return (
     <HoneyFullScreen kind="pour" line={line} total={POUR_MS} still={still} onDone={onDone}>
       <ellipse cx="30" cy={ART.y + 32.4} rx="17" ry="2.2" fill="#7a4a1a" opacity="0.12" />
@@ -256,12 +262,11 @@ export default function HoneyPour({
         </g>
       ) : (
         <>
-          {plan.pour && front && <Stream pour={plan.pour} fill={front.fill} />}
           <g transform={`translate(${ART.x} ${ART.y})`} data-from={from}>
             {plan.hive ? (
               <HivePop />
             ) : (
-              plan.jars.map((jar) => <PlannedJar key={jar.key} jar={jar} />)
+              plan.jars.map((jar) => <PlannedJar key={jar.key} jar={jar} pour={plan.pour} />)
             )}
           </g>
           {plan.pour && <Pipe pour={plan.pour} />}

@@ -202,6 +202,41 @@ export function Lid({
   );
 }
 
+/**
+ * The glass neck of a jar whose lid comes off (rim with the opening, thread ring). It lies
+ * completely under the closed lid (lid: x 1.6..16.4, y 0.9..5.9; neck: x 3.4..14.6, y 1.5..6.5),
+ * so a closed jar looks the same with or without it. `back` = the neck glass and the opening
+ * (drawn before the honey and the pour stream), otherwise the front edges (drawn over them).
+ */
+function Neck({ frozen, back }: { frozen: boolean; back?: boolean }) {
+  const stroke = frozen ? COLORS.frostStroke : COLORS.glassStroke;
+  if (back)
+    return (
+      <g className="honey-neck">
+        <path d="M3.4 2.6V6.6H14.6V2.6Z" fill={frozen ? COLORS.frostGlass : COLORS.glass} />
+        {/* The opening: the inside of the jar seen from above. */}
+        <ellipse
+          cx="9"
+          cy="2.6"
+          rx="5.6"
+          ry="1.1"
+          fill="#c7dff0"
+          stroke={stroke}
+          strokeWidth="1.1"
+        />
+      </g>
+    );
+  return (
+    <g className="honey-neck-front" fill="none" stroke={stroke} strokeLinecap="round">
+      <path d="M3.4 2.6V6.2M14.6 2.6V6.2" strokeWidth="1.2" />
+      {/* Front lip of the rim and the thread ring under it. */}
+      <path d="M3.4 2.6A5.6 1.1 0 0 0 14.6 2.6" strokeWidth="1.1" />
+      <path d="M3.5 4.7Q9 5.9 14.5 4.7" strokeWidth="0.8" />
+      <path d="M5 3.3V5.4" stroke="#ffffff" strokeWidth="0.9" opacity="0.85" />
+    </g>
+  );
+}
+
 /** One glass jar of honey, 18 x 26 user units from its top-left corner. */
 export function Jar({
   fill,
@@ -210,6 +245,8 @@ export function Jar({
   honeyStyle,
   lidClass,
   lidStyle,
+  open,
+  inside,
   children,
   after,
 }: {
@@ -219,6 +256,11 @@ export function Jar({
   honeyStyle?: CSSProperties;
   lidClass?: string;
   lidStyle?: CSSProperties;
+  /** The lid comes off or lifts: draw the glass neck under it (hidden while the lid is on). */
+  open?: boolean;
+  /** Parts that go into the open jar, drawn after the back jars' paint but under this jar's
+   * honey and glass front (the pour stream: it enters the opening and lands on the honey). */
+  inside?: ReactNode;
   /** Extra parts drawn over the honey, under the glass shine (e.g. a warm honey layer). */
   children?: ReactNode;
   /** Extra parts drawn over everything, the lid too (e.g. a new lid fading in). */
@@ -242,6 +284,8 @@ export function Jar({
   return (
     <g className="honey-jar">
       <path d={BODY} fill={frozen ? COLORS.frostGlass : COLORS.glass} />
+      {open && <Neck frozen={frozen} back />}
+      {inside}
       <Honey fill={fill} frozen={frozen} className={honeyClass} style={honeyStyle} />
       {children}
       {/* Glass shine. */}
@@ -269,6 +313,7 @@ export function Jar({
           strokeLinecap="round"
         />
       )}
+      {open && <Neck frozen={frozen} />}
       <Lid look={look} className={lidClass} style={lidStyle} />
       {after}
     </g>

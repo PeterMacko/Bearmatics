@@ -67,6 +67,8 @@ function WarmingJar({ slot, fill }: { slot: Slot; fill: Fill }) {
       slot={slot}
       fill={fill}
       look="frozen"
+      // The frosty lid fades out while the warm one fades in: the neck under them shows faintly.
+      open
       lidClass="honey-frost-off"
       lidStyle={anim('honey-frost-off', T.frostOff, T.frostFor)}
       after={
