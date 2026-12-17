@@ -309,6 +309,359 @@
   }
 }
 
+/* ---------- Full screens (milestone pour, warm-up); times inline from times.ts ---------- */
+.honey-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  /* One full-size cell, so the card's height can be a share of the window. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  padding: 12px;
+  background: rgb(52 51 79 / 55%);
+  outline: none;
+}
+.honey-full-card {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 0.3em;
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  height: min(100%, 34rem);
+  padding: 0.8em 1em 1em;
+  border: 4px solid #ffd86b;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 42%, #fffbea 0, #fff0c4 55%, #ffe1a0 100%);
+  box-shadow: 0 10px 30px rgb(52 51 79 / 35%);
+}
+.honey-full-card.pop {
+  animation-name: honey-pop;
+  animation-timing-function: cubic-bezier(0.3, 1.5, 0.6, 1);
+  animation-fill-mode: both;
+}
+@keyframes honey-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.honey-full-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.honey-full-line {
+  margin: 0;
+  color: #8a4b0f;
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@keyframes honey-line-in {
+  from {
+    transform: translateY(0.4em) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes honey-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes honey-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.honey-anim .honey-shake,
+.honey-anim .honey-wake,
+.honey-anim .honey-hive-pop,
+.honey-anim .honey-jars-away,
+.honey-anim .honey-burst,
+.honey-anim .honey-rising,
+.honey-anim .honey-melt,
+.honey-anim .honey-lid-off,
+.honey-anim .honey-valve,
+.honey-anim .honey-stream,
+.honey-anim .honey-flames-on,
+.honey-anim .honey-flicker {
+  transform-box: fill-box;
+}
+/* The pipe slides down from the top, later back up. */
+@keyframes honey-pipe-in {
+  from {
+    transform: translateY(-26px);
+  }
+}
+@keyframes honey-pipe-out {
+  to {
+    transform: translateY(-30px);
+  }
+}
+.honey-anim .honey-valve {
+  transform-origin: 50% 50%;
+}
+@keyframes honey-valve {
+  to {
+    transform: rotate(270deg);
+  }
+}
+.honey-stream {
+  opacity: 0;
+  transform-origin: 50% 0;
+}
+@keyframes honey-stream {
+  0% {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  15%,
+  88% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(4px) scaleY(0.2);
+    opacity: 0;
+  }
+}
+/* The honey level rises to its final height (from nothing or from about half of it). */
+.honey-anim .honey-rising,
+.honey-anim .honey-melt {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-rise-0 {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes honey-rise-55 {
+  from {
+    transform: scaleY(0.55);
+  }
+}
+.honey-anim .honey-lid-off {
+  transform-origin: 0 100%;
+}
+@keyframes honey-lid-off {
+  0%,
+  100% {
+    transform: none;
+  }
+  18%,
+  85% {
+    transform: translate(-8px, -7px) rotate(-30deg);
+  }
+}
+/* Jars moving between the slots (the slot transform is where they end). */
+@keyframes honey-mv-front-to-backleft {
+  from {
+    transform: translate(6px, 5px) scale(1);
+  }
+}
+@keyframes honey-mv-front-to-backright {
+  from {
+    transform: translate(6px, 5px) scale(1);
+  }
+}
+@keyframes honey-mv-in-backright {
+  from {
+    transform: translate(44px, 2px) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes honey-mv-out-right {
+  to {
+    transform: translate(44px, 2px) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes honey-mv-pop-front {
+  from {
+    transform: translate(15px, 31px) scale(0);
+  }
+  70% {
+    transform: translate(5.1px, 2.4px) scale(1.1);
+  }
+}
+.honey-anim .honey-shake {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-shake {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  15%,
+  55% {
+    transform: rotate(-4deg);
+  }
+  35%,
+  75% {
+    transform: rotate(4deg);
+  }
+}
+.honey-anim .honey-jars-away {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-jars-away {
+  to {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+.honey-anim .honey-hive-pop {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-hive-pop {
+  0% {
+    transform: scale(0);
+  }
+  65% {
+    transform: scale(1.15);
+  }
+}
+.honey-anim .honey-burst {
+  opacity: 0;
+  transform-origin: 50% 50%;
+}
+@keyframes honey-burst {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+/* Warm-up: flames light, flicker, go out; frost and icicles melt away. */
+.honey-anim .honey-flames-on {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-flames-on {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes honey-flames-off {
+  to {
+    opacity: 0;
+  }
+}
+.honey-anim .honey-flicker {
+  transform-origin: 50% 100%;
+  animation: honey-flicker 0.22s ease-in-out infinite alternate;
+}
+@keyframes honey-flicker {
+  to {
+    transform: scale(0.85, 1.15);
+  }
+}
+@keyframes honey-frost-off {
+  to {
+    transform: translateY(1.5px);
+    opacity: 0;
+  }
+}
+/* = T.frostOff / T.frostFor in HoneyWarmUp.tsx (the glass frost goes with the lid's). */
+.honey-warming .honey-jar > .honey-frost {
+  animation: honey-fade-out 700ms ease-in-out 1500ms both;
+}
+.honey-anim .honey-wake {
+  transform-origin: 50% 100%;
+}
+@keyframes honey-wake {
+  0% {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08) translateY(-1px);
+    opacity: 1;
+  }
+}
+/* Bees fly in from the edges and poke the sleeping hive (scene units), then circle it. */
+@keyframes honey-poke-1 {
+  0% {
+    transform: translate(-10px, 6px) scale(1, 1);
+  }
+  35% {
+    transform: translate(11px, 20px) scale(1, 1);
+  }
+  45%,
+  63% {
+    transform: translate(15.5px, 22px) scale(1, 1);
+  }
+  54%,
+  72% {
+    transform: translate(11px, 21px) scale(1, 1);
+  }
+  100% {
+    transform: translate(8px, 26px) scale(1, 1);
+  }
+}
+@keyframes honey-poke-2 {
+  0% {
+    transform: translate(70px, 4px) scale(-1, 1);
+  }
+  35% {
+    transform: translate(48px, 14px) scale(-1, 1);
+  }
+  45%,
+  63% {
+    transform: translate(43.5px, 17px) scale(-1, 1);
+  }
+  54%,
+  72% {
+    transform: translate(48px, 15px) scale(-1, 1);
+  }
+  100% {
+    transform: translate(53px, 30px) scale(-1, 1);
+  }
+}
+@keyframes honey-poke-3 {
+  0% {
+    transform: translate(30px, -12px) scale(1, 1);
+  }
+  35% {
+    transform: translate(35px, 3px) scale(1, 1);
+  }
+  48%,
+  66% {
+    transform: translate(31px, 9px) scale(1, 1);
+  }
+  57%,
+  75% {
+    transform: translate(36px, 4px) scale(1, 1);
+  }
+  100% {
+    transform: translate(50px, 16px) scale(-1, 1);
+  }
+}
+.honey-anim .honey-z {
+  animation: honey-z 2.7s ease-out infinite;
+}
+.honey-anim .honey-z.z2 {
+  animation-delay: 0.9s;
+}
+.honey-anim .honey-z.z3 {
+  animation-delay: 1.8s;
+}
+/* 200% text: a smaller line keeps the picture large enough. */
+@media (max-height: 500px), (max-width: 360px) {
+  .honey-full-line {
+    font-size: 1.3rem;
+  }
+}
+
 /* Safety net: reduced motion stops every honey movement (the components also draw it still). */
 @media (prefers-reduced-motion: reduce) {
   .honey-scene *,

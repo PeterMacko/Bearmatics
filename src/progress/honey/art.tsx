@@ -211,6 +211,7 @@ export function Jar({
   lidClass,
   lidStyle,
   children,
+  after,
 }: {
   fill: Fill;
   look: HoneyLook;
@@ -218,8 +219,10 @@ export function Jar({
   honeyStyle?: CSSProperties;
   lidClass?: string;
   lidStyle?: CSSProperties;
-  /** Extra parts drawn over the glass (e.g. a warm honey layer). */
+  /** Extra parts drawn over the honey, under the glass shine (e.g. a warm honey layer). */
   children?: ReactNode;
+  /** Extra parts drawn over everything, the lid too (e.g. a new lid fading in). */
+  after?: ReactNode;
 }) {
   if (fill === 'dotted')
     return (
@@ -267,6 +270,7 @@ export function Jar({
         />
       )}
       <Lid look={look} className={lidClass} style={lidStyle} />
+      {after}
     </g>
   );
 }

@@ -1,5 +1,6 @@
 import './poc.css';
 import StillsSection from './StillsSection';
+import ReplaySection from './ReplaySection';
 import WindowSection from './WindowSection';
 
 /**
@@ -15,6 +16,7 @@ export default function HoneyPoc() {
       </p>
       <StillsSection />
       <WindowSection />
+      <ReplaySection />
     </main>
   );
 }
