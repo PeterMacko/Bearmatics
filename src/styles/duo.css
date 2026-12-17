@@ -1212,3 +1212,47 @@
     font-size: 1.15rem;
   }
 }
+
+/* SCRUM-456/457: the waiting room's settings block (RoomSettingsBlock), every room game. The
+   creator's groups (Pexeso: Pictures, then Cards beside it when the panel is wide enough) and
+   the others' read-only line (Pexeso: the small card back before it). The race's own look is in
+   race.css (.race-level). */
+.room-settings-edit {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.room-settings-edit > fieldset {
+  margin: 0;
+  min-width: 0;
+}
+@container (min-width: 30em) {
+  .pexeso-settings.room-settings-edit {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 12px;
+  }
+}
+.room-settings-read {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.room-settings-back {
+  --card: 32px;
+  flex: none;
+}
+.room-settings-back .pexeso-face {
+  animation: none;
+}
+.pexeso-settings-line {
+  margin: 0;
+  padding: 6px 14px;
+  border: 2px solid var(--blue-soft);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 800;
+  color: var(--blue-ink);
+  text-align: center;
+}

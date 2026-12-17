@@ -81,8 +81,8 @@ export type WaitingRoomProps = {
   onStart: () => void;
   /** SCRUM-448: the eyebrow (default: Pexeso with friends). */
   eyebrow?: string;
-  /** SCRUM-448: the race's level block (under the places). */
-  levelBlock?: ReactNode;
+  /** SCRUM-456: the room's settings block (under the places; RoomSettingsBlock). */
+  settingsBlock?: ReactNode;
 };
 
 /** The waiting room. Back (app bar) leaves it: the creator's Back cancels it for everyone. */
@@ -97,7 +97,7 @@ export default function WaitingRoom({
   headingRef,
   onStart,
   eyebrow,
-  levelBlock,
+  settingsBlock,
 }: WaitingRoomProps) {
   const d = t.duo;
   const shownAt = useAppearedAt({ resetKey: key });
@@ -152,7 +152,7 @@ export default function WaitingRoom({
             </ul>
           </div>
         )}
-        {seats && levelBlock}
+        {seats && settingsBlock}
         {creator && seats ? (
           <div className="duo-start-area">
             <button

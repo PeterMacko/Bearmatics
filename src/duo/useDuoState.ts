@@ -17,6 +17,8 @@ import type {
 import { isSeat, ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
 import { readCardSet, writeCardSet } from '../logic/cardSet';
+import { readRemembered } from './settings/rememberedSettings';
+import type { RoomSettings } from './settings/types';
 import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
 import { isSolved, isTrailLevel, type TrailLevel, type TrailPuzzle } from '../logic/numberTrail';
 import type { Line } from '../logic/trailBoard';
@@ -688,11 +690,17 @@ export function useDuoState() {
     setPublicGame(isPublic);
     setListedJoin(false);
     setScreen({ kind: 'code' });
-    // SCRUM-448: a race starts at L1 (the creator chooses in the waiting room; nothing kept).
+    // SCRUM-456 (Q2/Q6): a new room starts with this device's remembered settings.
     if (game === 'trail') {
-      setLevel(9);
-      connect((c) => c.createTrail(9, isPublic, look.current));
-    } else connect((c) => c.create(size, cardSet, isPublic, look.current));
+      const { level: first } = readRemembered('trail');
+      setLevel(first);
+      connect((c) => c.createTrail(first, isPublic, look.current));
+    } else {
+      const first = readRemembered('pexeso');
+      setSize(first.size);
+      setCardSet(first.set);
+      connect((c) => c.create(first.size, first.set, isPublic, look.current));
+    }
     // After connect (it drops the old room): this tab's new room is Public or Private.
     storePublic(isPublic);
   };
@@ -852,6 +860,15 @@ export function useDuoState() {
      */
     level: room?.game === 'trail' ? room.level : level,
     chooseLevel,
+    /** SCRUM-456 (interim until protocol 7): the room's settings for the waiting room's block. */
+    settings: (room?.game === 'trail'
+      ? { level: room.level }
+      : game === 'trail'
+        ? { level }
+        : { size: room?.game === 'pexeso' ? room.size : size, set: cardSet }) as RoomSettings,
+    chooseSettings: (next: RoomSettings) => {
+      if ('level' in next) chooseLevel(next.level);
+    },
     /** SCRUM-448: the race (server clock offset, puzzle, my line, checking). */
     offset,
     racePuzzle,

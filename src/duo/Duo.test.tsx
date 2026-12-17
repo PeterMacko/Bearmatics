@@ -9,6 +9,7 @@ import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
 import { CARD_SET_KEY } from '../logic/cardSet';
+import { PEXESO_SIZE_KEY, RACE_LEVEL_KEY } from './settings/rememberedSettings';
 import { PexesoBack } from '../logic/PexesoArt';
 import * as art from '../logic/PokemonArt';
 import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from '../logic/pexeso';
@@ -190,6 +191,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   localStorage.setItem('bearmatics-logic-demo-seen', '1');
+  localStorage.removeItem(PEXESO_SIZE_KEY);
+  localStorage.removeItem(RACE_LEVEL_KEY);
   fakeServer(() => reply({ error: 'not_signed_in' }, 401));
 });
 afterEach(() => {
@@ -202,11 +205,11 @@ afterEach(() => {
 const click = (el: Element) => fireEvent.click(el, { detail: 1 });
 /** Home → Games for two → Pexeso: the hub (with this picture count chosen). */
 function toHub(size: 6 | 10 | 15 = 6, lang: 'en' | 'sk' = 'en') {
+  if (size !== 6) localStorage.setItem(PEXESO_SIZE_KEY, String(size));
   openGamesForTwo(lang);
   wait(700);
   click(button(lang === 'sk' ? 'Pexeso' : 'Matching pairs'));
   wait(700);
-  if (size !== 6) click(screen.getByRole('radio', { name: new RegExp(`^${size} `) }));
 }
 const heading = () => screen.getByRole('heading', { level: 2 });
 const cards = () =>
@@ -268,7 +271,8 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     click(button('Matching pairs'));
     expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
+    // SCRUM-457 (Q1): no Pictures or Cards on the hub.
+    expect(screen.queryAllByRole('radio')).toEqual([]);
     click(screen.getByRole('button', { name: 'Back' }));
     expect(heading()).toHaveTextContent('Choose a game');
     expect(heading()).toHaveFocus();
@@ -295,12 +299,10 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
 });
 
 describe('menu and Start (AC 1, 2)', () => {
-  test('Pexeso: the hub, its heading focused, 6 pictures chosen; Start with another count', () => {
-    toHub();
+  test('Pexeso: the hub, its heading focused; Start with the remembered count (SCRUM-457)', () => {
+    toHub(10);
     expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
-    click(screen.getByRole('radio', { name: /^10 pictures/ }));
     click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
@@ -662,61 +664,29 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     window.history.replaceState(null, '', '/');
   };
   const SECOND = PEXESO_SETS[1];
-  const setName = (lang: 'en' | 'sk', set: (typeof PEXESO_SETS)[number]) =>
-    copy[lang].pexeso.setNames[set];
   const stored = () => localStorage.getItem(CARD_SET_KEY);
   /** The face/back wrappers of the board's cards. */
   const faces = () => [...document.querySelectorAll<HTMLElement>('.pexeso-card .pexeso-face')];
 
   test.each(['en', 'sk'] as const)(
-    '%s: the Cards choice beside the picture count, both sets named, Classic chosen on a fresh device',
+    '%s: SCRUM-457 (Q1): the hub has no Pictures or Cards; opening it writes nothing',
     (lang) => {
       toHub(6, lang);
-      const group = screen.getByRole('group', { name: lang === 'sk' ? 'Karty' : 'Cards' });
-      const radios = within(group).getAllByRole('radio');
-      expect(radios.map((r) => r.getAttribute('value'))).toEqual([...PEXESO_SETS]);
-      for (const set of PEXESO_SETS)
-        expect(within(group).getByRole('radio', { name: setName(lang, set) })).toHaveAttribute(
-          'name',
-          'duo-cards',
-        );
-      expect(within(group).getByRole('radio', { name: setName(lang, 'classic') })).toBeChecked();
-      // after the picture count, before Start / Join (DOM = visual = keyboard order)
-      const sizes = screen.getByRole('group', { name: copy[lang].duo.pictures });
-      const start = button(copy[lang].duo.startPrivate);
-      expect(sizes.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(group.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(stored()).toBeNull(); // opening the hub writes nothing
+      expect(screen.queryByRole('group', { name: lang === 'sk' ? 'Karty' : 'Cards' })).toBeNull();
+      expect(screen.queryByRole('group', { name: copy[lang].duo.pictures })).toBeNull();
+      expect(screen.queryAllByRole('radio')).toEqual([]);
+      expect(stored()).toBeNull();
     },
   );
 
-  test('the hub opens with the set this device remembered; Start sends it', () => {
+  test('a new room starts with the set this device remembered (SCRUM-457: Q2)', () => {
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(SECOND));
     toHub(10);
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     click(button('Private'));
     expect(client().calls).toEqual([`create 10 ${SECOND}`]);
   });
 
-  test('changing the choice remembers it on this device and Start sends the new one', () => {
-    toHub();
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    expect(stored()).toBe(JSON.stringify(SECOND));
-    click(screen.getByRole('radio', { name: setName('en', 'classic') }));
-    expect(stored()).toBe(JSON.stringify('classic'));
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
-    // Back from the code to the hub keeps the choice; a later Start sends it again
-    click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    wait(700);
-    click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
-  });
-
-  test('blocked storage: the hub still works (Classic), choosing and Start too', () => {
+  test('blocked storage: the hub still works, Start creates 6 pictures, Classic', () => {
     // localStorage only (the room code and tab id live in sessionStorage)
     const blocked = () => {
       throw new Error('blocked');
@@ -730,11 +700,8 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       length: 0,
     });
     toHub();
-    expect(screen.getByRole('radio', { name: setName('en', 'classic') })).toBeChecked();
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
+    expect(client().calls).toEqual(['create 6 classic']);
   });
 
   test("the joiner's board shows the room's set; the joiner's own remembered set never changes", () => {
@@ -744,7 +711,6 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     ] as const) {
       localStorage.setItem(CARD_SET_KEY, JSON.stringify(mine));
       toHub();
-      expect(screen.getByRole('radio', { name: setName('en', mine) })).toBeChecked();
       click(button('Join private game'));
       wait(700);
       for (const d of '3061') fireEvent.keyDown(window, { key: d });
@@ -929,9 +895,9 @@ describe('points (AC 13)', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
     // Keyboard activation (detail 0): the screens' settle guards do not apply.
+    localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
     fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
     send(snap({ you, size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'joined' });
     await waitFor(() =>
@@ -986,9 +952,9 @@ describe('points (AC 13)', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible(),
       );
+      localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
       fireEvent.click(button('Games with friends'), { detail: 0 });
       fireEvent.click(button('Matching pairs'), { detail: 0 });
-      fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
       fireEvent.click(button('Private'), { detail: 0 });
       const seats = pairs.map(
         (p) =>
@@ -1076,9 +1042,9 @@ describe('points (AC 13)', () => {
     const finishes = () => calls.filter((c) => c.path === '/api/progress/lessons/finish');
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
+    localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
     fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
     const three = [1, 2, 3].map(
       (seat) =>

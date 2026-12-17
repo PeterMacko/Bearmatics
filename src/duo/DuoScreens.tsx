@@ -1,20 +1,18 @@
 import { useEffect, useRef, type MouseEvent, type RefObject } from 'react';
-import { ROOM_SIZES, type RoomSize, type Seat, type SeatView } from '../../shared/roomsProtocol';
+import type { Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, type Copy } from '../i18n';
 import Icon from '../Icon';
 import MenuHeading from '../MenuHeading';
 import { ignoreSettlingTap, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
-import CardSetChoice from '../logic/CardSetChoice';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
-import type { PexesoSet } from '../logic/pexeso';
-import type { TrailLevel } from '../logic/numberTrail';
 import { digitName } from './codePictures';
 import { PublicGamesArea } from './PublicGames';
 import { useCompactList } from './useCompactList';
 import { usePublicGames } from './usePublicGames';
 import RaceGameIcon from './RaceGameIcon';
-import RaceLevelChoice from './RaceLevelChoice';
+import RoomSettingsBlock from './settings/RoomSettingsBlock';
+import type { RoomSettings } from './settings/types';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 import WaitingRoom from './WaitingRoom';
 
@@ -105,9 +103,6 @@ type Props = {
   screen: DuoScreen;
   /** Changes with every screen change (focus, tap guards). */
   shownAt: number;
-  size: RoomSize;
-  /** SCRUM-391: the hub's Cards choice (sent with Start). */
-  cardSet: PexesoSet;
   code: string | null;
   /** SCRUM-434: the room's taken seats and this device's seat (null until the room answers). */
   seats: readonly SeatView[] | null;
@@ -124,11 +119,12 @@ type Props = {
   game: 'pexeso' | 'trail';
   /** SCRUM-448: the game list's Trail race: its create screen. */
   onRace: () => void;
-  /** SCRUM-448: the race room's level (the creator chooses it in the waiting room). */
-  level: TrailLevel;
-  onLevel: (level: TrailLevel) => void;
-  onSize: (size: RoomSize) => void;
-  onCardSet: (set: PexesoSet) => void;
+  /**
+   * SCRUM-456: the room's settings (the server's; the creator changes them in the waiting room)
+   * and the creator's change.
+   */
+  settings: RoomSettings;
+  onSettings: (settings: RoomSettings) => void;
   /** SCRUM-430: Private (false) or Public (true). */
   onCreate: (isPublic: boolean) => void;
   onJoin: () => void;
@@ -234,35 +230,7 @@ export default function DuoScreens(props: Props) {
           headingRef={headingRef}
         />
         <div className="pick-panel">
-          {/* SCRUM-448: a race has no pictures or cards (its level is chosen in the room). */}
-          {!race && (
-            <>
-              <fieldset className="session-options duo-sizes">
-                <legend>{d.pictures}</legend>
-                {ROOM_SIZES.map((n) => (
-                  <label key={n}>
-                    <input
-                      type="radio"
-                      name="duo-size"
-                      checked={props.size === n}
-                      onChange={() => props.onSize(n)}
-                    />
-                    <span>
-                      {n} <span>{d.picturesWord}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              {/* SCRUM-391: the creator picks the cards; the friend who joins sees the same set. */}
-              <CardSetChoice
-                t={t}
-                name="duo-cards"
-                value={props.cardSet}
-                className="duo-card-sets"
-                onChange={props.onCardSet}
-              />
-            </>
-          )}
+          {/* SCRUM-457: no Pictures or Cards here (Q1): the creator chooses them in the waiting room. */}
           {/* SCRUM-430: Start a game: Private (the filled default) or Public, one row. */}
           <div className="duo-start-group" role="group" aria-labelledby="duo-start-label">
             <p id="duo-start-label" className="duo-start-label">
@@ -323,16 +291,15 @@ export default function DuoScreens(props: Props) {
         headingRef={headingRef}
         onStart={props.onStart}
         eyebrow={race ? d.race.eyebrow : undefined}
-        levelBlock={
-          race ? (
-            <RaceLevelChoice
-              t={t}
-              level={props.level}
-              creator={props.you === 1}
-              onLevel={props.onLevel}
-              shownAt={key}
-            />
-          ) : undefined
+        settingsBlock={
+          <RoomSettingsBlock
+            t={t}
+            game={props.game}
+            settings={props.settings}
+            creator={props.you === 1}
+            onSettings={props.onSettings}
+            shownAt={key}
+          />
         }
       />
     );
