@@ -1,0 +1,12 @@
+/* SCRUM-461 honey streak pictures and animations (src/progress/honey). Only transform and
+   opacity move; reduced motion shows the final picture (the components also render it). */
+.honey-icon {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+/* Not yet today: the same picture, pale (like the old shadow flame). */
+.honey-icon.faded {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}

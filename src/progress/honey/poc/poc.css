@@ -1,0 +1,101 @@
+/* SCRUM-464 POC page only (deleted before merge). */
+.poc-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 16px 14px 48px;
+  color: var(--ink);
+}
+.poc-page h1 {
+  font-size: 1.5rem;
+  margin: 0 0 4px;
+}
+.poc-page h2 {
+  font-size: 1.25rem;
+  margin: 28px 0 4px;
+}
+.poc-page h3 {
+  font-size: 1.05rem;
+  margin: 16px 0 8px;
+}
+.poc-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.poc-still-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.poc-still-card {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.poc-still-head {
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.poc-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Like the app bar's streak chip. */
+.poc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--target);
+  color: #b2611a;
+  font-weight: 800;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.poc-chip.frozen,
+.poc-summary.frozen,
+.poc-lb-streak.frozen {
+  color: #2f6f9a;
+}
+.poc-chip.faded,
+.poc-summary.faded {
+  color: #8d8079;
+}
+/* Like the summary streak beside the check mark. */
+.poc-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #b2611a;
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.poc-check {
+  color: var(--green);
+  margin-inline-end: 6px;
+}
+.poc-lb-row {
+  display: grid;
+  grid-template-columns: 1.2em 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: #fff3d6;
+  font-size: 0.95rem;
+}
+.poc-lb-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.poc-lb-points {
+  font-variant-numeric: tabular-nums;
+}
