@@ -68,9 +68,19 @@ class FakeSocket implements SocketLike {
   }
 }
 
-const G1: LobbyGame = { code: '3701', game: 'pexeso', size: 10, set: 'classic', players: 1 };
-const G2: LobbyGame = { code: '0042', game: 'pexeso', size: 6, set: 'pokemon', players: 3 };
-const T1: LobbyGame = { code: '5555', game: 'trail', level: 11, players: 2 };
+const G1: LobbyGame = {
+  code: '3701',
+  game: 'pexeso',
+  settings: { size: 10, set: 'classic' },
+  players: 1,
+};
+const G2: LobbyGame = {
+  code: '0042',
+  game: 'pexeso',
+  settings: { size: 6, set: 'pokemon' },
+  players: 3,
+};
+const T1: LobbyGame = { code: '5555', game: 'trail', settings: { level: 11 }, players: 2 };
 
 function setup(baseUrl = 'wss://rooms.test/', startHidden = false) {
   const sockets: FakeSocket[] = [];
@@ -151,16 +161,29 @@ describe('lobby messages (protocol 5)', () => {
     expect(parseLobbyQuery(new URLSearchParams(`v=${v}&v=${v}`))).toBe('bad');
   });
 
-  it('encodes exactly code, game, size, set / level and players in order', () => {
-    const extra = { ...G1, created: 5, ip: 'x', tab: 'abcdefghijkl', level: 9 } as LobbyGame;
-    const extraT = { ...T1, size: 6, set: 'classic', tab: 'abcdefghijkl' } as LobbyGame;
+  it('protocol 7: encodes exactly code, game, settings (the game keys in order) and players', () => {
+    const extra = {
+      ...G1,
+      created: 5,
+      ip: 'x',
+      tab: 'abcdefghijkl',
+      level: 9,
+      settings: { set: 'classic', size: 10, level: 9 },
+    } as LobbyGame;
+    const extraT = {
+      ...T1,
+      size: 6,
+      set: 'classic',
+      tab: 'abcdefghijkl',
+      settings: { level: 11, size: 6 },
+    } as LobbyGame;
     expect(encodeLobby([extra, G2, extraT])).toBe(
-      `{"v":${v},"t":"lobby","games":[{"code":"3701","game":"pexeso","size":10,"set":"classic","players":1},{"code":"0042","game":"pexeso","size":6,"set":"pokemon","players":3},{"code":"5555","game":"trail","level":11,"players":2}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"3701","game":"pexeso","settings":{"size":10,"set":"classic"},"players":1},{"code":"0042","game":"pexeso","settings":{"size":6,"set":"pokemon"},"players":3},{"code":"5555","game":"trail","settings":{"level":11},"players":2}]}`,
     );
     expect(encodeLobby([])).toBe(`{"v":${v},"t":"lobby","games":[]}`);
   });
 
-  it('parses strictly: exact keys, valid code/size/set, at most 12 games', () => {
+  it('parses strictly: exact keys, valid code/game/settings, at most 12 games', () => {
     expect(parseLobbyMessage(encodeLobby([G1, T1, G2]))).toEqual({
       v,
       t: 'lobby',
@@ -170,8 +193,7 @@ describe('lobby messages (protocol 5)', () => {
       Array.from({ length: n }, (_, i) => ({
         code: String(i).padStart(4, '0'),
         game: 'pexeso',
-        size: 6,
-        set: 'classic',
+        settings: { size: 6, set: 'classic' },
         players: 2,
       }));
     expect(
@@ -193,24 +215,35 @@ describe('lobby messages (protocol 5)', () => {
       { v, t: 'lobby', games: [{ ...G1, players: null }] },
       { v, t: 'lobby', games: [{ ...G1, code: '123' }] },
       { v, t: 'lobby', games: [{ ...G1, code: 3701 }] },
-      { v, t: 'lobby', games: [{ ...G1, size: 8 }] },
-      { v, t: 'lobby', games: [{ ...G1, size: '10' }] },
-      { v, t: 'lobby', games: [{ ...G1, set: 'Classic' }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: { size: 8, set: 'classic' } }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: { size: '10', set: 'classic' } }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: { size: 10, set: 'Classic' } }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: { size: 10 } }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: { size: 10, set: 'classic', level: 9 } }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: null }] },
+      { v, t: 'lobby', games: [{ ...G1, settings: [10, 'classic'] }] },
       { v, t: 'lobby', games: [G1, G1] },
       { v, t: 'lobby', games: [G1, { ...T1, code: G1.code }] },
-      // protocol 6: game is required and decides the keys
-      { v, t: 'lobby', games: [{ code: '3701', size: 10, set: 'classic', players: 1 }] },
+      // protocol 6: game is required and decides the settings keys
+      { v, t: 'lobby', games: [{ code: '3701', settings: G1.settings, players: 1 }] },
       { v, t: 'lobby', games: [{ ...G1, game: 'trail' }] },
       { v, t: 'lobby', games: [{ ...G1, game: 'chess' }] },
       { v, t: 'lobby', games: [{ ...G1, level: 9 }] },
       { v, t: 'lobby', games: [{ ...T1, game: 'pexeso' }] },
       { v, t: 'lobby', games: [{ ...T1, size: 6 }] },
-      { v, t: 'lobby', games: [{ ...T1, set: 'classic' }] },
-      { v, t: 'lobby', games: [{ ...T1, level: 8 }] },
-      { v, t: 'lobby', games: [{ ...T1, level: 13 }] },
-      { v, t: 'lobby', games: [{ ...T1, level: '9' }] },
-      { v, t: 'lobby', games: [{ ...T1, level: 9.5 }] },
+      { v, t: 'lobby', games: [{ ...T1, settings: { level: 8 } }] },
+      { v, t: 'lobby', games: [{ ...T1, settings: { level: 13 } }] },
+      { v, t: 'lobby', games: [{ ...T1, settings: { level: '9' } }] },
+      { v, t: 'lobby', games: [{ ...T1, settings: { level: 9.5 } }] },
+      { v, t: 'lobby', games: [{ ...T1, settings: { level: 9, set: 'classic' } }] },
       { v, t: 'lobby', games: [{ code: '5555', game: 'trail', players: 2 }] },
+      // protocol 6 row shapes (top-level size/set/level, no settings)
+      {
+        v,
+        t: 'lobby',
+        games: [{ code: '3701', game: 'pexeso', size: 10, set: 'classic', players: 1 }],
+      },
+      { v, t: 'lobby', games: [{ code: '5555', game: 'trail', level: 11, players: 2 }] },
       { v, t: 'lobby', games: [null] },
       [],
       null,
@@ -227,6 +260,8 @@ describe('lobby messages (protocol 5)', () => {
     expect(parseLobbyMessage(JSON.stringify({ v: 4, t: 'lobby', games: [] }))).toBe('version');
     // a v5 server (rows without game) is another version
     expect(parseLobbyMessage(JSON.stringify({ v: 5, t: 'lobby', games: [] }))).toBe('version');
+    // a v6 server (rows without settings) is another version
+    expect(parseLobbyMessage(JSON.stringify({ v: 6, t: 'lobby', games: [] }))).toBe('version');
   });
 });
 
