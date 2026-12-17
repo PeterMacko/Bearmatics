@@ -140,3 +140,46 @@ test('SCRUM-467: the old unlock answer route is gone (404) and changes nothing',
   expect(old).toEqual({ status: 404, body: { error: 'not_found' } });
   expect(await progress(page)).toMatchObject({ points: 100, streak: 4, frozen: true });
 });
+
+// SCRUM-468: a milestone day opens the full-screen pour once, after the points fill.
+for (const reduced of [false, true])
+  test(`SCRUM-468: streak 29 played yesterday -> lesson -> pour "30 days in a row!" closes by itself${reduced ? ' (reduce motion)' : ''}`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await createAccount(page, uniqueName(reduced ? 'still' : 'pour'));
+    const set = await setStreak(page, { streak: 29, missed: 0, points: 120 });
+    expect(set.body).toMatchObject({ streak: 29, frozen: false, today: false });
+    await page.goto('/');
+    const nav = page.getByRole('navigation', { name: 'Main controls' });
+    await expect(nav.getByRole('button', { name: /^Streak 29 days\./ })).toBeVisible();
+    await playFive(page);
+    const full = page.getByRole('dialog', { name: '30 days in a row!' });
+    await expect(full).toBeVisible({ timeout: 8000 });
+    await expect(full).toHaveAttribute('data-kind', 'pour');
+    await expect(page.locator('main')).toHaveAttribute('inert', '');
+    await expect(page.locator('.summary-streak .summary-streak-days')).toHaveText('30');
+    await expect(page.locator('.honey-drops')).toHaveCount(0);
+    const moving = await page.evaluate(() => document.getAnimations().length);
+    if (reduced) {
+      await expect(full).toHaveAttribute('data-still', 'true');
+      expect(moving).toBe(0);
+    } else expect(moving).toBeGreaterThan(0);
+    // Said once: the full screen's name; no live region repeats it.
+    expect(
+      await page.evaluate(
+        () =>
+          [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter(
+            (el) => el.textContent?.includes('days in a row'),
+          ).length,
+      ),
+    ).toBe(0);
+    await expect(full).toHaveCount(0, { timeout: 6000 });
+    await expect(page.getByRole('button', { name: 'Play again' })).toBeFocused();
+    await expect(nav.getByRole('button', { name: 'Streak 30 days' })).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });

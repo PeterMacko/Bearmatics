@@ -178,6 +178,55 @@ test('the example: a finished lesson warms the frozen streak up by itself: full 
   expect(screen.getByRole('button', { name: 'Bear badge 4, 131 points' })).toBeInTheDocument();
 }, 25000);
 
+// SCRUM-468 (fails on 6cf36e5: no milestone full screen in the app).
+test('milestone 6: after the points fill the pour "6 days in a row!" opens once over an inert summary, closes by itself, focus back; said once', async () => {
+  server({ points: 50, streak: 5, frozen: false });
+  render(<App />);
+  await screen.findByRole('button', { name: /^Streak 5 days/ });
+  await playFive();
+  const summary = await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 6 days' },
+    { timeout: 3000 },
+  );
+  expect(summary).toHaveTextContent('5');
+  const full = await screen.findByRole('dialog', { name: '6 days in a row!' }, { timeout: 5000 });
+  expect(full).toHaveAttribute('data-kind', 'pour');
+  // No drops on a milestone; the summary shows the new day under the full screen.
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  expect(summary).toHaveTextContent('6');
+  expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+  // Said once: the full screen's name; no live region repeats the line.
+  const live = [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')];
+  expect(live.filter((el) => el.textContent?.includes('days in a row'))).toEqual([]);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4500 });
+  expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+  expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+  // Once: it does not come back.
+  await act(() => new Promise((done) => setTimeout(done, 1500)));
+  expect(screen.queryByRole('dialog')).toBeNull();
+}, 20000);
+
+test('leaving the summary before the full screen opens cancels it (no full screen over the next screen)', async () => {
+  server({ points: 50, streak: 29, frozen: false });
+  render(<App />);
+  await screen.findByRole('button', { name: /^Streak 29 days/ });
+  await playFive();
+  await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 30 days' },
+    { timeout: 3000 },
+  );
+  // The summary's own Choose level (the bar's Back has the same name).
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Choose level' }), {
+    detail: 1,
+  });
+  expect(screen.queryByRole('img', { name: 'Streak 30 days' })).toBeNull();
+  await act(() => new Promise((done) => setTimeout(done, 5000)));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+}, 20000);
+
 test('Slovak texts', async () => {
   server({ points: 140, streak: 12, frozen: true });
   render(<App />);
