@@ -64,7 +64,7 @@ export async function recapPage(
   await page.locator('.duo-waiting').waitFor();
   const p = snakePuzzle(4);
   const show = async (c: Case, pct = 100) => {
-    const seats = [1, 2, 3, 4].map((seat) => ({ seat: seat as 1 | 2 | 3 | 4 }));
+    const seats = c.times.map((t) => ({ seat: t.seat as 1 | 2 | 3 | 4 }));
     await m.state(
       raceSnap({
         you: c.you,
@@ -85,7 +85,10 @@ export async function recapPage(
         seats: seats.map((s) => ({
           ...s,
           ready: false,
-          presence: c.times.find((t) => t.seat === s.seat)?.state === 'left' ? 'left' : 'here',
+          presence:
+            c.times.find((t) => t.seat === s.seat)?.state === 'left' || c.left?.includes(s.seat)
+              ? 'left'
+              : 'here',
         })),
       }),
       { k: 'end' },
