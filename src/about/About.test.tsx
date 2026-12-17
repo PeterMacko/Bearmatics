@@ -9,7 +9,7 @@ import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
 import { topicLevelName } from '../topicMenus';
 import AboutPage from './AboutPage';
-import { aboutCopy, SHOTS, shotSize } from './aboutCopy';
+import { aboutCopy, SHOTS, shotSize, SMALL_SHOTS } from './aboutCopy';
 import { aboutHref, aboutRoute, browserLanguage } from './aboutRoute';
 
 describe('About page addresses (SCRUM-218)', () => {
@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the twenty-six screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its compact button and the public games window; SCRUM-434: the waiting room, a 4-player game and the end with a tie; SCRUM-444: the game choice and Trail race: waiting room, race, frozen board, recap), lazily, sized and with alt text', () => {
+  it('shows the twenty-five screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub; SCRUM-434: the waiting room, a 4-player game and the end with a tie; SCRUM-444: the game choice and Trail race: waiting room, race, frozen board, recap; SCRUM-453: a joiner’s waiting room, the compact hub shots gone), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -96,9 +96,8 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'leaderboard',
         'friends-games',
         'duo-hub',
-        'duo-compact',
-        'duo-public-games',
         'duo-waiting',
+        'duo-waiting-joiner',
         'duo-game',
         'duo-end',
         'race-waiting',
@@ -107,20 +106,20 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'race-end',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(26);
+    expect(SHOTS).toHaveLength(25);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
-      // SCRUM-426: the compact hub and its window are small-phone shots (320 x 568).
-      const small = ['duo-compact', 'duo-public-games'].includes(SHOTS[index]);
-      expect(image).toHaveAttribute('width', small ? '320' : '390');
-      expect(image).toHaveAttribute('height', small ? '568' : '844');
+      // SCRUM-453: every shot is a 390 x 844 phone (the 320 x 568 compact hub shots are gone).
+      expect(SMALL_SHOTS).toEqual([]);
+      expect(image).toHaveAttribute('width', '390');
+      expect(image).toHaveAttribute('height', '844');
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(26);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(25);
   });
 
-  it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots)', () => {
+  it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots; none since SCRUM-453)', () => {
     for (const shot of SHOTS) {
       const file = readFileSync(
         resolve(process.cwd(), 'public', 'about', language, `${shot}.webp`),
@@ -198,6 +197,31 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(privacy[at]).toMatch(
       language === 'en' ? /no names, nicknames or accounts/ : /žiadne mená, prezývky ani účty/,
     );
+  });
+
+  it('SCRUM-453: the settings are picked in the waiting room (both games), seen by the others, and sent only as the game’s settings', () => {
+    const friend = a.friend.join(' ');
+    expect(friend).toContain(
+      language === 'en'
+        ? 'While friends join, the child who started the game picks the settings in the waiting room: in Matching pairs the number of pictures (6, 10 or 15) and the cards, in Trail race the level.'
+        : 'Kým sa kamaráti pripájajú, dieťa, ktoré hru založilo, vyberie v čakárni nastavenia: v Pexese počet obrázkov (6, 10 alebo 15) a karty, v Pretekoch na cestičke úroveň.',
+    );
+    expect(friend).toContain(
+      language === 'en'
+        ? 'The choice can be changed again before every round, also after Play again or Next game'
+        : 'Výber sa dá zmeniť pred každým kolom, aj po Hrať znova alebo Ďalšia hra',
+    );
+    const sent = a.friend.find((line) =>
+      line.startsWith(language === 'en' ? 'What is sent: ' : 'Čo sa posiela: '),
+    )!;
+    expect(sent).toContain(
+      language === 'en'
+        ? 'The chosen settings of a game (number of pictures and cards, or the level) go to the rooms server when the game is made and with each change in the waiting room; the other players see them, and for a public game the list too. Only this device remembers the last choice.'
+        : 'Vybrané nastavenia hry (počet obrázkov a karty alebo úroveň) idú na server hier pri založení hry a pri každej zmene v čakárni; vidia ich ostatní hráči a pri verejnej hre aj zoznam. Posledný výber si pamätá len toto zariadenie.',
+    );
+    // The hub has no Pictures/Cards any more: no text says the list needs a small screen.
+    expect(friend).not.toMatch(language === 'en' ? /On small screens/ : /Na malých obrazovkách/);
+    expect(aboutCopy.en.friend.length).toBe(aboutCopy.sk.friend.length);
   });
 
   it('has exactly one picture file per screenshot, and no left-over files (SCRUM-403)', () => {

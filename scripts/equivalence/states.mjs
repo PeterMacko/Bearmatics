@@ -1364,40 +1364,40 @@ Object.assign(STATES, {
 /**
  * The made-up public games list (lobby message, exact keys; SCRUM-434: protocol 5 adds the
  * players 1-3, shown as "2/4"; SCRUM-444: protocol 6 adds the game, and a Trail race row has
- * its level instead of size and set); a Classic Pexeso game and a race at L3.
+ * its level instead of size and set; SCRUM-453: protocol 7 puts them in the row's `settings`);
+ * a Classic Pexeso game and a race at L3.
  */
 export const LOBBY_GAMES = [
-  { code: '3701', game: 'pexeso', size: 10, set: 'classic', players: 2 },
-  { code: '5248', game: 'trail', level: 11, players: 1 },
+  { code: '3701', game: 'pexeso', settings: { size: 10, set: 'classic' }, players: 2 },
+  { code: '5248', game: 'trail', settings: { level: 11 }, players: 1 },
 ];
 /** SCRUM-434: the rooms protocol of the app (shared/roomsProtocol.ts ROOMS_PROTOCOL_VERSION). */
-export const ROOMS_V = 6;
+export const ROOMS_V = 7;
 
-/** Defined devices where the hub shows the list on the page (signed out, 100% text). */
+/**
+ * Defined devices where the hub shows the list on the page (signed out, 100% text). SCRUM-453:
+ * without Pictures and Cards the hub is shorter, so every upright phone (369x700 too), 884x600
+ * and 1280x520 show it inline now (measured in both engines, EN and SK).
+ */
 export const DUO_INLINE = [
   '390x844',
-  // Not 369x700: there the list only just fits, inline in Chromium but compact in Firefox (EN).
+  '360x640',
+  '320x568',
+  '369x700',
   '820x1180',
   '1180x820',
   '884x1004',
   '884x838',
+  '884x600',
   '742x702',
+  '1280x520',
   '1366x900',
 ];
 /**
- * Defined devices where the hub shows the compact Public games button instead. 884x600 (the
- * foldable in Vivaldi) since the SCRUM-426 review: an always-full inline list there would put
- * the hub's title under the app bar.
+ * Defined devices where the hub shows the compact Public games button instead: the short
+ * landscape windows (useCompactList's SHORT_LANDSCAPE rule; SCRUM-453: only these).
  */
-export const DUO_COMPACT = [
-  '360x640',
-  '320x568',
-  '844x390',
-  '568x320',
-  '1280x520',
-  '733x500',
-  '884x600',
-];
+export const DUO_COMPACT = ['844x390', '568x320', '733x500'];
 
 /**
  * Opens the hub at its address with Classic cards chosen and the lobby socket answering
@@ -1456,7 +1456,7 @@ Object.assign(STATES, {
 
 // SCRUM-434: Pexeso with friends for 2-4 players: the waiting room with 4 bears (creator), a
 // 4-player game (another player's turn, one player away) and the end screen with a tie at the
-// top. The rooms socket is faked (one protocol 5 snapshot per screen, as the server sends it);
+// top. The rooms socket is faked (one snapshot per screen, as the server sends it; protocol 7);
 // the About screenshots use the same steps.
 
 /** Bear looks of the 4 seats (null = a guest: the plain bear); `mine` replaces seat 1's. */
@@ -1488,9 +1488,13 @@ function roomBoard(ended) {
   return board;
 }
 
-/** The protocol 6 snapshot of `kind` ('waiting', 'game' or 'end'); I am seat 1 (the creator). */
-export function roomSnapshot(kind, mine = null) {
-  const looks = [mine, ...SEAT_LOOKS.slice(1)];
+/**
+ * The protocol 7 snapshot of `kind` ('waiting', 'game' or 'end'); I am seat `you` (1 = the
+ * creator, the default; seat 2 sees the read-only settings line). SCRUM-453: the room's settings
+ * (6 pictures, Classic cards) are in `settings`. `players` (waiting only): how many seats are taken.
+ */
+export function roomSnapshot(kind, mine = null, { you = 1, players = 4 } = {}) {
+  const looks = [mine, ...SEAT_LOOKS.slice(1)].slice(0, kind === 'waiting' ? players : 4);
   const pairs = { waiting: [0, 0, 0, 0], game: [2, 1, 1, 0], end: [2, 2, 1, 1] }[kind];
   const seats = looks.map((look, i) => ({
     seat: i + 1,
@@ -1503,10 +1507,9 @@ export function roomSnapshot(kind, mine = null) {
   return {
     game: 'pexeso',
     code: '3061',
-    size: 6,
-    set: 'classic',
+    settings: { size: 6, set: 'classic' },
     phase: { waiting: 'waiting', game: 'playing', end: 'ended' }[kind],
-    you: 1,
+    you,
     seats,
     board: kind === 'waiting' ? [] : roomBoard(kind === 'end'),
     open: kind === 'game' ? [4] : [],
@@ -1522,8 +1525,16 @@ export function roomSnapshot(kind, mine = null) {
  * (after the started game, so the app plays a whole game, as a points save needs). `mine` is my
  * own bear look (a signed-in player) or null; `beforeEnd` runs right before the end snapshot (the
  * About shot moves the clock there, for a real game time). Waits until the screen shows it.
+ * SCRUM-453: the waiting room shows the room's settings: Pictures and Cards for the creator, the
+ * read-only line with the card back for `you: 2` (a joiner; the faked create is answered with
+ * seat 2); `players` = taken seats in the waiting room (4 by default).
  */
-export async function duoRoom(page, lang, kind, { mine = null, beforeEnd } = {}) {
+export async function duoRoom(
+  page,
+  lang,
+  kind,
+  { mine = null, beforeEnd, you = 1, players = 4 } = {},
+) {
   let sock = null;
   const send = (s, ev) => sock.send(JSON.stringify({ v: ROOMS_V, t: 'state', now: 0, s, ev }));
   await page.routeWebSocket(/\/lobby\?/, (ws) => {
@@ -1537,7 +1548,7 @@ export async function duoRoom(page, lang, kind, { mine = null, beforeEnd } = {})
     ws.onMessage((message) => {
       if (message === 'hb') ws.send('hb-ok');
     });
-    send(roomSnapshot('waiting', mine), { k: 'joined', seat: 4 });
+    send(roomSnapshot('waiting', mine, { you, players }), { k: 'joined', seat: players });
   });
   await page.addInitScript(() => {
     localStorage.setItem('bearmatics-pexeso-cards', '"classic"');
@@ -1548,7 +1559,12 @@ export async function duoRoom(page, lang, kind, { mine = null, beforeEnd } = {})
   await page.locator('.duo-hub').waitFor();
   await tick(page, 1_000); // the hub ignores taps in its first 600 ms
   await page.locator('.duo-start-private').click();
-  await page.locator('.seat-places .seat-place[data-seat="4"][data-presence]').waitFor();
+  await page.locator(`.seat-places .seat-place[data-seat="${players}"][data-presence]`).waitFor();
+  await page
+    .locator(
+      `.room-settings.pexeso-settings.room-settings-${you === 1 ? 'edit' : 'read'}[data-size="6"][data-set="classic"]`,
+    )
+    .waitFor();
   if (kind === 'waiting') return;
   send(roomSnapshot('game', mine), kind === 'game' ? { k: 'away', seat: 4 } : { k: 'start' });
   await page.locator('.duo-bears .seat-place[data-seat="2"][data-turn]').waitFor();
@@ -1562,13 +1578,15 @@ export async function duoRoom(page, lang, kind, { mine = null, beforeEnd } = {})
 
 Object.assign(STATES, {
   'duo-waiting-4': { steps: (page, lang) => duoRoom(page, lang, 'waiting') },
+  // SCRUM-453: a joiner's waiting room (seat 2 of 4): the read-only line with the card back.
+  'duo-waiting-joiner': { steps: (page, lang) => duoRoom(page, lang, 'waiting', { you: 2 }) },
   'duo-game-4': { steps: (page, lang) => duoRoom(page, lang, 'game') },
   'duo-end-tie': { steps: (page, lang) => duoRoom(page, lang, 'end') },
 });
 
 // SCRUM-444: Trail race with friends: the game choice of Games with friends, the creator's
 // waiting room with the level choice (3 bears, L3 chosen), a race mid-way (one bear finished),
-// my frozen board and the recap with a tie at the top. The rooms socket is faked with protocol 6
+// my frozen board and the recap with a tie at the top. The rooms socket is faked with protocol 7
 // race snapshots; the clock is paused before the race so its m:ss is the same every run (the
 // state's `now` = the page's clock, so the app's server-clock offset is 0; pings get no pong).
 // The About screenshots use the same steps.
@@ -1595,11 +1613,12 @@ export const RACE_TIE = [
 ];
 
 /**
- * The protocol 6 race snapshot (I am seat 1, the creator; L3 = level 11, 6 minutes). `kind`:
+ * The protocol 7 race snapshot (I am seat `you`, 1 = the creator; L3 = level 11, 6 minutes, in
+ * `settings` since SCRUM-453). `kind`:
  * 'waiting' (3 players, or `players`), 'playing' (4 players, the blue one finished in 1:01),
  * 'frozen' (I finished in 1:34 too: `mine` = my line) or 'end' (RACE_TIE). `goAt` in page ms.
  */
-export function raceSnapshot(kind, { mine = null, goAt = null, players = 4 } = {}) {
+export function raceSnapshot(kind, { mine = null, goAt = null, players = 4, you = 1 } = {}) {
   const { puzzle, line } = snakePuzzle(6);
   const looks = [mine, ...SEAT_LOOKS.slice(1)].slice(0, kind === 'waiting' ? players : 4);
   const raceOf = (seat) => {
@@ -1616,7 +1635,7 @@ export function raceSnapshot(kind, { mine = null, goAt = null, players = 4 } = {
     game: 'trail',
     code: '5248',
     phase: { waiting: 'waiting', playing: 'playing', frozen: 'playing', end: 'ended' }[kind],
-    you: 1,
+    you,
     seats: looks.map((look, i) => ({
       seat: i + 1,
       look,
@@ -1625,7 +1644,7 @@ export function raceSnapshot(kind, { mine = null, goAt = null, players = 4 } = {
       ready: kind !== 'end',
       race: raceOf(i + 1),
     })),
-    level: 11,
+    settings: { level: 11 },
     goAt: kind === 'waiting' ? null : goAt,
     limitMs: 360_000,
     puzzle: kind === 'waiting' ? null : puzzle,
@@ -1674,7 +1693,7 @@ export async function raceRoom(page, lang, kind, { mine = null, beforeEnd } = {}
   await opened;
   send(raceSnapshot('waiting', { mine, players: 3 }), { k: 'joined', seat: 3 }, await pageNow());
   await page.locator('.seat-places .seat-place[data-seat="3"][data-presence]').waitFor();
-  await page.locator('.race-levels[data-level="11"]').waitFor();
+  await page.locator('.room-settings.race-level[data-level="11"]').waitFor();
   if (kind === 'waiting') return;
   // A 4th friend joins, then the race runs (go 1:23 ago).
   send(raceSnapshot('waiting', { mine, players: 4 }), { k: 'joined', seat: 4 }, await pageNow());

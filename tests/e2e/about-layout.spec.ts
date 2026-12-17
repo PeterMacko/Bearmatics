@@ -123,10 +123,11 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
     .locator('main figure img')
     .evaluateAll((images) => images.map((image) => image.getBoundingClientRect().toJSON()));
   // SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject, Matching pairs menu;
-  // SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, compact button, window;
-  // SCRUM-434: the waiting room, a 4-player game, the end with a tie; SCRUM-444: the game
-  // choice and Trail race (waiting room, race, frozen board, recap).
-  expect(boxes).toHaveLength(26);
+  // SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub; SCRUM-434: the waiting
+  // room, a 4-player game, the end with a tie; SCRUM-444: the game choice and Trail race (waiting
+  // room, race, frozen board, recap); SCRUM-453: a joiner's waiting room, the compact hub shots
+  // gone.
+  expect(boxes).toHaveLength(25);
   for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(260);
     expect(box.width).toBeLessThanOrEqual(300);
@@ -138,14 +139,13 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
 /** Scrolls every screenshot into view (they load lazily) and waits until each has loaded. */
 async function expectImagesLoaded(page: Page, lang: AboutLang) {
   const images = page.locator('main img');
-  await expect(images).toHaveCount(26);
+  await expect(images).toHaveCount(25);
   for (const image of await images.all()) {
     await image.scrollIntoViewIfNeeded();
-    // SCRUM-426: the compact hub and its window are 320 x 568 small-phone shots.
-    const small = /\/duo-(compact|public-games)\.webp$/.test((await image.getAttribute('src'))!);
+    // SCRUM-453: every shot is a 390 x 844 phone (the 320 x 568 compact hub shots are gone).
     await expect
       .poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))
-      .toBe(small ? 320 : 390);
+      .toBe(390);
     expect(await image.getAttribute('src')).toMatch(new RegExp(`^/about/${lang}/[a-z-]+\\.webp$`));
     expect((await image.getAttribute('alt'))!.length).toBeGreaterThan(30);
   }
@@ -224,12 +224,12 @@ for (const lang of LANGS)
     const links = await page
       .locator('a[href]')
       .evaluateAll((list) => list.map((a) => a.getAttribute('href')));
-    // Bearmatics, Slovenčina, English, play (bar), the 26 full-size screenshots (SCRUM-241: Word
+    // Bearmatics, Slovenčina, English, play (bar), the 25 full-size screenshots (SCRUM-241: Word
     // search; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the
-    // Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub, its
-    // compact button and the public games window; SCRUM-434: the waiting room, a 4-player game,
-    // the end with a tie; SCRUM-444: the game choice, the race waiting room, a race, the frozen
-    // board, the recap), What we store, e-mail.
+    // Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub;
+    // SCRUM-434: the waiting room, a 4-player game, the end with a tie; SCRUM-444: the game
+    // choice, the race waiting room, a race, the frozen board, the recap; SCRUM-453: a joiner's
+    // waiting room, the compact hub shots gone), What we store, e-mail.
     const shots = [
       'course',
       'subject',
@@ -256,9 +256,8 @@ for (const lang of LANGS)
         'leaderboard',
         'friends-games',
         'duo-hub',
-        'duo-compact',
-        'duo-public-games',
         'duo-waiting',
+        'duo-waiting-joiner',
         'duo-game',
         'duo-end',
         'race-waiting',
@@ -267,9 +266,9 @@ for (const lang of LANGS)
         'race-end',
       ].map((shot) => `/about/${lang}/${shot}.webp`),
       '#about-store',
-      links[31],
+      links[30],
     ]);
-    expect(links[31]).toMatch(/^mailto:/);
+    expect(links[30]).toMatch(/^mailto:/);
     const reached: (string | null)[] = [];
     // WebKit-style "Tab skips links" does not apply to Chromium/Firefox on Linux.
     for (let i = 0; i < links.length; i++) {
