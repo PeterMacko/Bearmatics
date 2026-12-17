@@ -11,6 +11,8 @@ const ART = { x: 15, y: 30 } as const;
 /** The pipe's mouth (bottom of the nozzle, picture units) and the jar mouth's centre (jar units). */
 const NOZZLE_Y = 18;
 const JAR_MOUTH_X = 9;
+/** The pipe's top end: far above the picture, so it always reaches past the window's top edge. */
+const PIPE_TOP = -1000;
 
 type JarPlan = {
   key: string;
@@ -121,16 +123,17 @@ function Pipe({ pour }: { pour: NonNullable<Plan['pour']> }) {
   return (
     <g className="honey-pipe-out" style={anim('honey-pipe-out', goOut, 350)}>
       <g className="honey-pipe" style={comeIn}>
+        {/* Peter 23:13: the pipe runs up past the card to the window's top edge (no floating end). */}
         <rect
           x="27"
-          y="-4"
+          y={PIPE_TOP}
           width="6"
-          height="18"
+          height={14 - PIPE_TOP}
           fill="#a9bfd2"
           stroke="#5b7489"
           strokeWidth="0.9"
         />
-        <rect x="28.2" y="-4" width="1.3" height="18" fill="#e6f0f8" />
+        <rect x="28.2" y={PIPE_TOP} width="1.3" height={14 - PIPE_TOP} fill="#e6f0f8" />
         <rect
           x="28.2"
           y="13.4"
