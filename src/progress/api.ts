@@ -27,10 +27,16 @@ export const finishLesson = (
 
 /**
  * SCRUM-467 (AC13): preview-only streak setter for Peter and QA (the server answers 404 on the
- * live app). No UI yet (SCRUM-466).
+ * live app). Its small form is in the streak window on previews (SCRUM-466).
  */
 export const setTestStreak = (body: TestStreakBody) =>
   call<Progress>('/api/test/streak', 'POST', body);
+/** SCRUM-466 (AC13): is the setter there (previews)? Live answers 404: false, so no test form. */
+export const testStreakAvailable = () =>
+  call<{ ok?: boolean }>('/api/test/streak').then(
+    (reply) => reply.ok === true,
+    () => false,
+  );
 
 /** SCRUM-148: leaderboard rows (only nickname, bear look, streak and points of other players). */
 export const loadLeaderboard = () => call<Leaderboard>('/api/leaderboard');

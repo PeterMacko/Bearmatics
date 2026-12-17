@@ -83,7 +83,7 @@ describe('streak setter (SCRUM-467 AC13)', () => {
     expect(await progress(cookie)).toMatchObject({ streak: 0, points: 0 });
   });
 
-  it('needs a signed-in player and our Origin; only POST', async () => {
+  it('needs a signed-in player and our Origin; GET only says it is there', async () => {
     expect((await api('/api/test/streak', { body: { streak: 5, missed: 0 } })).status).toBe(401);
     const cookie = await newPlayer();
     const foreign = await api('/api/test/streak', {
@@ -96,9 +96,16 @@ describe('streak setter (SCRUM-467 AC13)', () => {
       (await api('/api/test/streak', { body: { streak: 5, missed: 0 }, cookie, origin: null }))
         .status,
     ).toBe(403);
-    const get = await api('/api/test/streak', { cookie });
-    expect(get.status).toBe(405);
-    expect(get.headers.get('allow')).toBe('POST');
+    // SCRUM-466: GET answers {ok: true} (signed in or not) and changes nothing; the app shows
+    // its test form only then.
+    for (const who of [cookie, undefined]) {
+      const get = await api('/api/test/streak', { cookie: who });
+      expect(get.status).toBe(200);
+      expect(await read(get)).toEqual({ ok: true });
+    }
+    const put = await api('/api/test/streak', { method: 'PUT', body: {}, cookie });
+    expect(put.status).toBe(405);
+    expect(put.headers.get('allow')).toBe('GET, POST, HEAD');
     expect(await progress(cookie)).toMatchObject({ streak: 0 });
   });
 

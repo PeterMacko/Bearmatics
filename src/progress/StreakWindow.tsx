@@ -56,7 +56,7 @@ export default function StreakWindow({
       scene.style.height = `${size}px`;
     };
     fit();
-    return watchResize(fit, [], { frame: 'next', fonts: true, visualViewport: true });
+    return watchResize(fit, [body], { frame: 'next', fonts: true, visualViewport: true });
   }, [key, children]);
   return (
     <div className="streak-window" ref={ref}>

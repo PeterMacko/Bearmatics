@@ -183,3 +183,36 @@ for (const reduced of [false, true])
     await page.waitForTimeout(1500);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+
+// AC13: the preview-only Test streak form in the streak window (the account test server has
+// the setter, like the previews).
+test('AC13: the Test streak form in the streak window sets the streak, frozen and points', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await createAccount(page, uniqueName('form'));
+  const nav = page.getByRole('navigation', { name: 'Main controls' });
+  await nav.getByRole('button', { name: /^No streak yet/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Streak' });
+  const form = dialog.getByRole('form', { name: 'Test streak' });
+  await expect(form).toBeVisible();
+  await form.getByLabel('Streak', { exact: true }).fill('120');
+  await form.getByLabel('Played today').check();
+  await form.getByLabel('Points').fill('300');
+  await form.getByRole('button', { name: 'Apply' }).click();
+  await expect(form.getByText('Applied.')).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Streak 120 days' })).toBeAttached();
+  await expect(dialog.getByText('Your hive is full!')).toBeVisible();
+  await expect(dialog.locator('.honey-scene .honey-hive')).toHaveCount(1);
+  expect(await progress(page)).toMatchObject({ streak: 120, today: true, points: 300 });
+  // Frozen: 2 missed days.
+  await form.getByLabel('Missed days').fill('2');
+  await form.getByLabel('Played today').uncheck();
+  await form.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.getByText('Finish a lesson to warm up your honey.')).toBeVisible();
+  expect(await progress(page)).toMatchObject({ streak: 120, frozen: true, points: 300 });
+  await page.keyboard.press('Escape');
+  await expect(nav.getByRole('button', { name: /^Streak 120 days, frozen/ })).toBeFocused();
+});

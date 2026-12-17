@@ -2,7 +2,7 @@
 import * as accounts from './accounts';
 import * as leaderboard from './leaderboard';
 import * as progress from './progress';
-import { setTestStreak, testToolsOn, type TestToolsEnv } from './testTools';
+import { setTestStreak, testStreakProbe, testToolsOn, type TestToolsEnv } from './testTools';
 import {
   googleCallback,
   googleComplete,
@@ -83,7 +83,10 @@ const routes: Record<string, Record<string, Route>> = {
 };
 /** SCRUM-467: preview-only routes, unknown (404) unless env.STREAK_TEST_TOOLS is '1'. */
 const testRoutes: Record<string, Record<string, Route>> = {
-  '/api/test/streak': { POST: { handler: setTestStreak, write: true, auth: 'keep' } },
+  '/api/test/streak': {
+    GET: { handler: async () => testStreakProbe() },
+    POST: { handler: setTestStreak, write: true, auth: 'keep' },
+  },
 };
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {

@@ -2,11 +2,11 @@
 // streak, missed days and (optionally) points, so Peter and QA can see every honey tier, a frozen
 // streak, its warm-up and the milestones. The route exists only when the Worker var
 // STREAK_TEST_TOOLS is '1' (wrangler.jsonc previews.vars and the local test server); on the live
-// app it answers like any unknown route (404).
+// app it answers like any unknown route (404). GET tells the app that the setter is there.
 import type { TestStreakBody } from '../shared/api-types';
 import { dayStartUtc, slovakDay } from '../shared/slovakDay';
 import { notSignedIn, Renewed, type AccountEnv, type SessionHandler } from './accounts';
-import { BadRequest, readJson } from './http';
+import { BadRequest, json, readJson } from './http';
 import { progressBody, readRow } from './progress';
 import { DAY_MS, now } from './time';
 
@@ -16,6 +16,12 @@ export interface TestToolsEnv extends AccountEnv {
 }
 
 export const testToolsOn = (env: TestToolsEnv) => env.STREAK_TEST_TOOLS === '1';
+
+/**
+ * SCRUM-466 (AC13): GET /api/test/streak answers 200 {ok: true} when the setter exists, so the
+ * app shows its small test form only on previews (live: 404, no form).
+ */
+export const testStreakProbe = () => json({ ok: true });
 
 const FIELDS: (keyof TestStreakBody)[] = ['streak', 'missed', 'playedToday', 'points'];
 

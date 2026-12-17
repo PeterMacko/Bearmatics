@@ -145,3 +145,65 @@ test('Slovak: the window is "Séria" with Slovak text', async () => {
   expect(within(dialog).getByText('Ešte 3 dni do ďalšieho pohára!')).toBeInTheDocument();
   expect(within(dialog).getByRole('button', { name: 'Zavrieť sériu' })).toBeInTheDocument();
 });
+
+// AC13 (fails on 6cf36e5: no form): the preview-only Test streak form, only when the server
+// has the setter (GET /api/test/streak 200).
+test('previews: the Test streak form sets streak, missed, played today and points; the app shows them', async () => {
+  const state = { points: 112, streak: 31, frozen: false, today: true };
+  const calls = fakeServer(({ path, method, body }) => {
+    if (path === '/api/me') return reply({ account: ACCOUNT });
+    if (path === '/api/auth/google') return reply({ available: false });
+    if (path === '/api/progress') return reply(state);
+    if (path === '/api/test/streak' && method === 'GET') return reply({ ok: true });
+    if (path === '/api/test/streak' && method === 'POST') {
+      const sent = body as {
+        streak: number;
+        missed: number;
+        playedToday: boolean;
+        points?: number;
+      };
+      Object.assign(state, {
+        streak: sent.streak,
+        frozen: sent.missed > 0,
+        today: sent.playedToday,
+        ...(sent.points !== undefined && { points: sent.points }),
+      });
+      return reply(state);
+    }
+    return reply({ error: 'not_found' }, 404);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Streak 31 days' }));
+  const dialog = screen.getByRole('dialog', { name: 'Streak' });
+  const form = await within(dialog).findByRole('form', { name: 'Test streak' });
+  fireEvent.change(within(form).getByLabelText('Streak'), { target: { value: '85' } });
+  fireEvent.change(within(form).getByLabelText('Missed days'), { target: { value: '2' } });
+  fireEvent.click(within(form).getByLabelText('Played today'));
+  fireEvent.change(within(form).getByLabelText('Points'), { target: { value: '300' } });
+  await act(async () => {
+    fireEvent.click(within(form).getByRole('button', { name: 'Apply' }));
+  });
+  expect(await within(form).findByText('Applied.')).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === '/api/test/streak' && c.method === 'POST')).toEqual([
+    expect.objectContaining({ body: { streak: 85, missed: 2, playedToday: false, points: 300 } }),
+  ]);
+  // The bar and the window show the new streak at once.
+  expect(
+    screen.getByRole('button', {
+      name: 'Streak 85 days, frozen. Finish one lesson to warm up your streak',
+    }),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByText('Finish a lesson to warm up your honey.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Bear badge \d+, 300 points$/ })).toBeInTheDocument();
+});
+
+test('live: no setter (404), no Test streak form', async () => {
+  const calls = server(view(31));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Streak 31 days' }));
+  const dialog = screen.getByRole('dialog', { name: 'Streak' });
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(calls.some((c) => c.path === '/api/test/streak')).toBe(true);
+  expect(within(dialog).queryByRole('form')).toBeNull();
+  expect(within(dialog).queryByText(/Test streak/)).toBeNull();
+});

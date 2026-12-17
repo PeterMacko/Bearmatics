@@ -45,6 +45,7 @@ import SettingsDialog from './SettingsDialog';
 import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
 import StreakChip from './progress/StreakChip';
+import TestStreakForm from './progress/TestStreakForm';
 import SummaryStreak from './progress/SummaryStreak';
 import HoneyMomentScreen from './progress/HoneyMomentScreen';
 import BadgeButton from './progress/BadgeButton';
@@ -237,6 +238,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const {
     points,
     streak,
+    showProgress,
     lessonSave,
     beginLesson,
     saveLesson,
@@ -511,7 +513,12 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             }}
           />
         )}
-        {account && streak && <StreakChip t={t.points} streak={streak} />}
+        {account && streak && (
+          <StreakChip t={t.points} streak={streak}>
+            {/* AC13: previews only (the server has the setter); live shows nothing. */}
+            <TestStreakForm streak={streak} points={points} onApplied={showProgress} />
+          </StreakChip>
+        )}
         {/* The same bar on every screen: in a lesson the profile asks first, like Back. */}
         <AccountButton
           t={t.account}

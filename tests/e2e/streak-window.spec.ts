@@ -27,6 +27,8 @@ test('tap and keyboard open the window; Escape and X close it, focus back on the
   expect(await dialog.evaluate((d) => d.getAnimations({ subtree: true }).length)).toBeGreaterThan(
     0,
   );
+  // Live (no streak setter: the mocked server answers "not available"): no test form.
+  await expect(dialog.getByRole('form')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
