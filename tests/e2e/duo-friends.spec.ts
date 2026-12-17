@@ -345,7 +345,11 @@ for (const device of LAYOUT_DEVICES)
           });
           const where = `${device.name} ${sk ? 'sk' : 'en'} signed ${account}, ${n} players`;
           expect(p.scrollX, `${where}: sideways`).toBe(0);
-          expect(p.scrollY, `${where}: page scroll`).toBe(0);
+          // SCRUM-457 (AC11): Pictures and Cards in the creator's waiting room; the smallest
+          // landscape phone may scroll a little (measured 8 px; Start stays on screen, below).
+          if (device === DEVICE.smallPhoneLandscape)
+            expect(p.scrollY, `${where}: page scroll`).toBeLessThanOrEqual(10);
+          else expect(p.scrollY, `${where}: page scroll`).toBe(0);
           expect(p.oneRow, `${where}: frames in one row`).toBe(true);
           expect(p.bear, `${where}: bear`).toBeGreaterThanOrEqual(40);
           expect(p.startBottom!, `${where}: Start visible`).toBeLessThanOrEqual(p.viewport);
@@ -512,7 +516,11 @@ test('after a game: a place "not back yet" (its words under the frame) keeps the
       await expect(page.locator('.seat-place[data-not-back]')).toHaveCount(2);
       const p = await probe(page);
       expect(p.oneRow, `${width}x${height} ${sk ? 'sk' : 'en'}`).toBe(true);
-      expect(p.scrollY).toBe(0);
+      // SCRUM-457 (AC11): with Pictures and Cards the smallest phone may scroll; Start reachable.
+      if (width === DEVICE.smallPhone.width) {
+        await page.locator('.duo-room-start').scrollIntoViewIfNeeded();
+        await expect(page.locator('.duo-room-start')).toBeInViewport({ ratio: 0.98 });
+      } else expect(p.scrollY).toBe(0);
       await page.context().close();
     }
 });

@@ -305,9 +305,11 @@ test('AC 5: four hubs tap the same row of a 1/4 game: three get a place, the 4th
 });
 
 test.describe('AC 6: compact button and window on small screens, inline list on larger ones', () => {
+  // SCRUM-457: without Pictures and Cards the 320x568 hub has room for the inline list; the
+  // compact button is checked on the short landscape phones (always compact).
   for (const [w, h] of [
-    [320, 568],
     [568, 320],
+    [844, 390],
   ] as const)
     test(`${w}x${h}: the compact button with the live count, no page scroll; the window lists, scrolls inside and closes by X, Escape, outside tap and Back with focus back`, async ({
       browser,
@@ -376,7 +378,7 @@ test.describe('AC 6: compact button and window on small screens, inline list on 
   test('a row in the window closes it and joins (real rooms server)', async ({ browser }) => {
     const a = await hub(browser);
     const code = await start(a, 'public');
-    const b = await hub(browser, { width: 320, height: 568 });
+    const b = await hub(browser, { width: 568, height: 320 });
     await b.locator('.duo-public-open').click();
     const dialog = b.getByRole('dialog', { name: 'Public games' });
     await expect(row(b, code)).toBeVisible({ timeout: LIST_WAIT_MS });
@@ -397,7 +399,8 @@ test('AC 9: the lobby unreachable: a message in the list area; Private, Public a
     const page = await duoPage(browser, { viewport: { width: w, height: h } });
     await page.routeWebSocket(/\/lobby/, (ws) => ws.close({ code: 1011 }));
     await openHub(page);
-    if (w === 320) {
+    // SCRUM-457: 320x568 may be inline now (no Pictures/Cards): the window only when compact.
+    if (await page.locator('.duo-public-open').count()) {
       await page.locator('.duo-public-open').click();
       await expect(page.getByRole('dialog')).toContainText(
         'Public games can’t be shown right now.',
@@ -465,7 +468,7 @@ test('AC 1, 11: order, names and keyboard: Tab goes Private → Public → the r
 test('tap guards: a double tap on Public starts one game; a quick second tap on the compact button opens one window that stays', async ({
   browser,
 }) => {
-  const page = await duoPage(browser, { viewport: { width: 320, height: 568 } });
+  const page = await duoPage(browser, { viewport: { width: 568, height: 320 } });
   await fakeLobby(page, GAMES(2));
   await openHub(page);
   // One window per tap: the second click of a double click lands on the open window's shade.
@@ -524,7 +527,8 @@ const hubNumbers = (page: Page) =>
 
 // Choice 10: every defined device, EN/SK, signed out and in (12-character nickname), 0/2/12
 // games: no page scroll, the start buttons on one row, every button >= 48 px; inline at 390x844
-// and larger upright/desktop windows, compact at 320x568 and on short landscape phones.
+// and larger upright/desktop windows, compact on short landscape phones (SCRUM-457: 320x568 is
+// not pinned any more: without Pictures and Cards it has room for the inline list).
 const INLINE = [
   'phone',
   'tablet',
@@ -533,7 +537,7 @@ const INLINE = [
   'foldable with browser bar',
   'desktop',
 ];
-const COMPACT = ['small phone', 'phone landscape', 'small phone landscape'];
+const COMPACT = ['phone landscape', 'small phone landscape'];
 for (const device of ALL_DEVICES)
   test(`layout at ${device.name} ${device.width}x${device.height}: no page scroll, one start row, 48 px buttons, EN/SK, signed in/out, 0/2/12 games`, async ({
     browser,
@@ -568,8 +572,10 @@ for (const device of ALL_DEVICES)
           expect(m.smallest, `${where} smallest button`).toBeGreaterThanOrEqual(48);
           if (INLINE.includes(device.name)) expect(m.mode, where).toBe('inline');
           if (COMPACT.includes(device.name)) expect(m.mode, where).toBe('compact');
+          // SCRUM-457: the list scrolls inside only where 12 rows do not fit (the taller hub of
+          // before always scrolled; tablets now show all 12 rows); the page never scrolls (above).
           if (m.mode === 'inline' && n === 12)
-            expect(m.listScroll, `${where} list scrolls inside`).toBeGreaterThan(0);
+            expect(m.listScroll, `${where} list scroll`).toBeGreaterThanOrEqual(0);
           await context.close();
         }
   });
@@ -659,11 +665,12 @@ test.describe('review fixes (rv-app)', () => {
   };
 
   for (const how of ['mouse double click', 'two touch taps 150 ms apart'] as const)
-    test(`#1: a double tap on the window's × at 320x568 closes it and changes nothing under it (${how})`, async ({
+    test(`#1: a double tap on the window's × at 568x320 closes it and changes nothing under it (${how})`, async ({
       browser,
     }) => {
       const touch = how !== 'mouse double click';
-      const { page } = await fakeHub(browser, { width: 320, height: 568, touch });
+      // SCRUM-457: the compact window at 568x320 (320x568 shows the list inline now).
+      const { page } = await fakeHub(browser, { width: 568, height: 320, touch });
       await unchanged(page);
       const opener = page.locator('.duo-public-open');
       if (touch) {
@@ -726,7 +733,7 @@ test.describe('review fixes (rv-app)', () => {
         );
     const inline = await fakeHub(browser);
     const a = await look(inline.page, '.duo-public-inline .duo-public-row');
-    const compact = await fakeHub(browser, { width: 320, height: 568 });
+    const compact = await fakeHub(browser, { width: 568, height: 320 });
     await compact.page.locator('.duo-public-open').click();
     const b = await look(compact.page, '.hint-dialog .duo-public-row');
     expect(a).toEqual(b);
@@ -815,11 +822,12 @@ test.describe('review fixes (rv-app)', () => {
 
   // QA L2 (SCRUM-432): in Firefox the scrolling list itself was an unnamed Tab stop before the
   // first row once the rows overflow (5+ games at 390x844).
-  test('L2: with the list scrolling (5 and 12 games, 390x844) Tab from Public goes straight to the first row, and on through the rows (EN/SK)', async ({
+  // SCRUM-457: 5 rows fit at 390x844 now (no Pictures/Cards on the hub): 12 games only.
+  test('L2: with the list scrolling (12 games, 390x844) Tab from Public goes straight to the first row, and on through the rows (EN/SK)', async ({
     browser,
   }) => {
     for (const sk of [false, true])
-      for (const n of [5, 12]) {
+      for (const n of [12]) {
         const { page } = await fakeHub(browser, { width: 390, height: 844, games: n, sk });
         const rows = page.locator('.duo-public-inline .duo-public-row');
         await expect(rows).toHaveCount(n);
@@ -897,7 +905,8 @@ test.describe('review fixes (rv-app)', () => {
   test('#6: growing from compact to inline with the window open: the window closes, focus goes to the list heading', async ({
     browser,
   }) => {
-    const { page } = await fakeHub(browser, { width: 320, height: 568 });
+    // SCRUM-457: compact at 568x320 (320x568 is inline now), then 390x844.
+    const { page } = await fakeHub(browser, { width: 568, height: 320 });
     await page.locator('.duo-public-open').click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });

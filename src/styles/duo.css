@@ -1301,3 +1301,21 @@
     white-space: nowrap;
   }
 }
+
+/* Small upright phones (320x568, up to 600 px high): the creator's code tiles in their one-row
+   form (number beside its picture, as on short landscape phones), so Pictures, Cards and Start
+   fit without page scroll. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .duo-waiting:has(.pexeso-settings.room-settings-edit) .duo-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--target);
+    gap: 6px;
+    padding-block: 2px;
+  }
+  .duo-waiting:has(.pexeso-settings.room-settings-edit) .duo-tile-art {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+}

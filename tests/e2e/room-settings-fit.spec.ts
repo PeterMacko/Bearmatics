@@ -9,7 +9,7 @@ import { mockRace, openRaceHub, raceSnap } from './support/race';
 // with the card back (others), 1, 2 and 4 players, at every defined device (mocked rooms server,
 // any state at once), EN signed in (a 12-character nickname in the bar) and SK signed out:
 // nothing sideways, no text cut off, every choice and Start >= 48 px, Start reachable; no page
-// scroll except on the two smallest windows (320x568, 568x320: a few px, measured and printed).
+// scroll except on the smallest landscape phone (568x320: 8 px measured, printed; Start on screen).
 // 200% text (320x568, 390x844, 1280x520): usable (nothing sideways, Start reachable, >= 48 px).
 // The race waiting room (same block) is checked the same way. Each line prints `FIT {...}`.
 // Negative controls (injected CSS, ROOM_NEGATIVE=scroll|target|cut|side) prove the checks fail.
@@ -23,8 +23,8 @@ const NEGATIVE_CSS: Record<string, string> = {
   cut: '.room-settings label > span, .card-set-name { white-space: nowrap !important; overflow: hidden !important; max-width: 12px !important; display: block !important; }',
   side: '.room-settings { width: 2000px !important; }',
 };
-/** The two smallest windows may scroll a little (AC11: "the page may scroll on the smallest"). */
-const MAY_SCROLL = new Set(['320x568', '568x320']);
+/** The smallest landscape phone may scroll a little (AC11: "the page may scroll on the smallest"). */
+const MAY_SCROLL = new Set(['568x320']);
 const BIG = new Set(['320x568', '390x844', '1280x520']);
 const seatsOf = (n: number) =>
   [1, 2, 3, 4]
@@ -144,8 +144,8 @@ for (const d of ALL_DEVICES)
             row[`race_${you === 1 ? 'creator' : 'joiner'}_${n}`] = await check(
               p2,
               `${tag} race ${you === 1 ? 'creator' : 'joiner'} ${n} players`,
-              // The race waiting room had no scroll on main at 568x320 either: the same rule.
-              size === '320x568',
+              // The race waiting room (unchanged look) never scrolls at 100%.
+              false,
               big,
             );
           }
