@@ -67,9 +67,10 @@ import {
   type RoomGame,
   type RoomKind,
   type RoomPhase,
+  type PexesoSettings,
   type RoomSettings,
   type RoomSnapshot,
-  type SettingsOf,
+  type TrailSettings,
   type Seat,
   type SeatView,
   type TrailSnapshot,
@@ -258,13 +259,9 @@ export function isRoomState(x: unknown): x is RoomState {
 export const kindOf = (state: RoomState): RoomKind =>
   ({ game: state.kind, settings: settingsCopy(state.kind, state.settings) }) as RoomKind;
 
-/** The room's settings as `game`'s type (Start only: the per-game use of the settings). */
-const settingsAs = <G extends RoomGame>(state: RoomState, _game: G): SettingsOf<G> =>
-  state.settings as SettingsOf<G>;
-
 /** A trail room's time limit for its current level (or the local e2e override). */
 const trailLimit = (state: RoomState, t: TrailRoom): number =>
-  t.limitOverride ?? TRAIL_LIMIT_MS[settingsAs(state, 'trail').level];
+  t.limitOverride ?? TRAIL_LIMIT_MS[(state.settings as TrailSettings).level];
 
 const newSeat = (tab: string, look: BearLook | null): SeatState => ({
   tab,
@@ -532,7 +529,7 @@ export function start(state: RoomState, seat: Seat, rng: () => number, now = 0):
     return { state: s, changed: true, ev: { k: 'countdown' } };
   }
   // Pexeso: the board is dealt from the CURRENT settings (size + card set).
-  const { size, set } = settingsAs(state, 'pexeso');
+  const { size, set } = state.settings as PexesoSettings;
   s = {
     ...s,
     seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
@@ -736,7 +733,7 @@ function go(state: RoomState, now: number, rng: () => number): RoomState {
       ...t,
       goAt: Math.max(t.goAt ?? now, now),
       // Start: the puzzle of the room's level (settings cannot change outside `waiting`).
-      puzzle: generateTrail(settingsAs(state, 'trail').level, rng),
+      puzzle: generateTrail((state.settings as TrailSettings).level, rng),
       races,
     },
   };
@@ -867,7 +864,7 @@ function trailSnapshot(state: RoomState, t: TrailRoom, you: Seat): TrailSnapshot
     you,
     seats: seatViews(state),
     game: 'trail',
-    settings: settingsCopy('trail', settingsAs(state, 'trail')),
+    settings: settingsCopy(state.kind, state.settings) as TrailSettings,
     goAt: state.phase === 'waiting' ? null : t.goAt,
     limitMs: t.limitMs,
     puzzle:
@@ -902,7 +899,7 @@ function pexesoSnapshot(state: RoomState, you: Seat): PexesoSnapshot {
     you,
     seats: seatViews(state),
     game: 'pexeso',
-    settings: settingsCopy('pexeso', settingsAs(state, 'pexeso')),
+    settings: settingsCopy(state.kind, state.settings) as PexesoSettings,
     board,
     open: g ? [...g.open] : [],
     closing: g?.closing ?? false,

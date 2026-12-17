@@ -1,7 +1,8 @@
 // SCRUM-368: `bearmatics-rooms` Worker. One Durable Object `Room` per 4-digit code
 // (`idFromName`), WebSocket Hibernation (idle rooms cost nothing), heartbeat "hb" -> "hb-ok"
 // answered by Cloudflare without waking the room. The game rules live in `room.ts` (pure).
-// Privacy: storage holds only the board, card set, public flag, turn, phase, times and per seat
+// Privacy: storage holds only the game and its settings (protocol 7: Pexeso size + card set, or
+// the Trail race level), the board, public flag, turn, phase, times and per seat
 // (up to 4) a random tab id, the bear look (5 part numbers, signed-in players only), presence,
 // pairs and ready; no names, accounts or addresses; everything is deleted with the room. Tab ids
 // never leave the server. The code logs nothing (no console output: no moves, lines, times or
@@ -9,6 +10,8 @@
 // SCRUM-429 (protocol 4): public rooms are listed by the `Lobby` object (`lobby.ts`); the Room
 // tells it every change of its listing (listed / unlisted / gone) and (protocol 5) of its
 // number of taken seats and (protocol 6) of what it plays (a trail room's level).
+// SCRUM-456 (protocol 7): the creator's settings changes in the waiting room (`setSettings`, one
+// rule for every game) update the room, every seat and (throttled) the lobby row.
 // SCRUM-447 (protocol 6): Trail race rooms. Storage adds, for a trail room, the level, goAt, the
 // round's puzzle (with its solution, never sent), per seat the race state/ms and the accepted
 // solved line of the current round; the alarm also fires the countdown's go and the time limit.
@@ -25,6 +28,7 @@ import {
   encodeLook,
   isRoomGame,
   parseLook,
+  ROOM_GAMES,
   ROOM_SETTINGS,
   sameKind,
   parseClientMessage,
@@ -767,7 +771,7 @@ export class Room extends DurableObject<Env> {
       // The Worker checked game and settings (parseConnectQuery); anything else here = the
       // game's defaults (never reached from a browser: the Worker builds this address).
       const g = q.get('game');
-      const game = isRoomGame(g) ? g : 'pexeso';
+      const game = isRoomGame(g) ? g : ROOM_GAMES[0];
       const settings = settingsFromQuery(game, q) ?? ROOM_SETTINGS[game].defaults;
       // The Worker set `limit` only on the local no-limits e2e server.
       const limit = localTrailLimit(q.get('limit') ?? undefined);

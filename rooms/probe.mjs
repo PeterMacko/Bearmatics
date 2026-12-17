@@ -31,6 +31,11 @@
 // /lobby. Counts messages and connects of the race (request budget). Time limit: only against a
 // local server started with `--var ROOMS_LOCAL_NO_LIMITS:1 --var ROOMS_LOCAL_TRAIL_LIMIT_MS:<ms>`
 // (PROBE_ONLY=trail-limit); deployed servers never shorten it.
+// Protocol 7 (SCRUM-456): settings through one path for both games (PROBE_ONLY=settings, also in
+// the full run): Pexeso 10/second set -> 15/classic seen by both joiners within 1 s and on the
+// row; a joiner's change ignored; Start = 30 classic cards; Play again keeps 15/classic; 6 -> 12
+// cards. Trail L1 -> L3 -> Start = 6x6; Next game keeps it; L2 -> 4x4. 5 changes in 200 ms ->
+// only the gap-allowed one goes out. A v6 app gets `version` on /ws and /lobby.
 // Env PROBE_ONLY=lobby runs only the public games part; PROBE_ONLY=four only the 4-player part;
 // PROBE_ONLY=trail only the trail race; PROBE_ONLY=trail-limit only the time-limit round;
 // PROBE_ONLY=level-spam only the level-spam check (SCRUM-444 review #1: 20 level toggles/s for
@@ -220,9 +225,9 @@ function setsSeen(players, from = []) {
   players.forEach((p, k) => {
     for (const e of p.log.slice(from[k] ?? 0)) {
       if (!isState(e)) continue;
-      sets.add(e.state.set);
+      sets.add(e.state.settings.set);
       for (const c of e.state.board)
-        if (c && !SET_PICTURES[e.state.set]?.includes(c.p)) foreign.add(c.p);
+        if (c && !SET_PICTURES[e.state.settings.set]?.includes(c.p)) foreign.add(c.p);
     }
   });
   return { sets: [...sets], foreign: [...foreign] };
@@ -251,7 +256,7 @@ async function pairUp(size, set) {
   const A = player('A');
   const B = player('B', { viaProxy: true });
   const t0 = now();
-  A.c.create(size, set, false, null);
+  A.c.create('pexeso', { size: size, set: set }, false, null);
   const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting');
   const code = w.state.code;
   const created = now() - t0;
@@ -406,7 +411,7 @@ async function lobbyChecks() {
 
   // private: never listed
   const Pv = player('Pv');
-  Pv.c.create(6, 'classic', false, null);
+  Pv.c.create('pexeso', { size: 6, set: 'classic' }, false, null);
   const pv = (await Pv.waitFor((e) => isState(e))).state.code;
   await sleep(2500);
   check('privateNeverListed', !H1.codes().includes(pv) && !H2.codes().includes(pv), { code: pv });
@@ -415,11 +420,11 @@ async function lobbyChecks() {
   // public: listed on another hub within 2 s, exact shape
   const P = player('P');
   const tP = now();
-  P.c.create(10, SECOND, true, null);
+  P.c.create('pexeso', { size: 10, set: SECOND }, true, null);
   const pc = (await P.waitFor((e) => isState(e))).state.code;
   const listedMs = await H2.until(has(pc), tP);
   await sleep(200);
-  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","game":"pexeso","size":10,"set":"${SECOND}","players":1}]}`;
+  const exact = `{"v":${V},"t":"lobby","games":[{"code":"${pc}","game":"pexeso","settings":{"size":10,"set":"${SECOND}"},"players":1}]}`;
   const rawHit = raw.msgs.find((m) => m.includes(`"${pc}"`));
   check('publicListedWithin2s', listedMs !== null && listedMs <= 2000, { code: pc, ms: listedMs });
   check('lobbyMessageExactShape', rawHit === exact, { got: rawHit, want: exact });
@@ -444,7 +449,7 @@ async function lobbyChecks() {
 
   // creator disconnects -> unlisted; reconnects (same tab id) within the wait -> listed again
   const Q = player('Q');
-  Q.c.create(6, 'classic', true, null);
+  Q.c.create('pexeso', { size: 6, set: 'classic' }, true, null);
   const qc = (await Q.waitFor((e) => isState(e))).state.code;
   await H1.until(has(qc), now());
   const tD = now();
@@ -469,12 +474,12 @@ async function lobbyChecks() {
   const Ps = [];
   for (let k = 0; k < PUBLIC_WAITING_PER_CLIENT; k++) {
     const p = player(`Pub${k}`);
-    p.c.create(6, 'classic', true, null);
+    p.c.create('pexeso', { size: 6, set: 'classic' }, true, null);
     await p.waitFor((e) => isState(e) || e.type === 'ended');
     Ps.push(p);
   }
   const P4 = player('Pub4');
-  P4.c.create(6, 'classic', true, null);
+  P4.c.create('pexeso', { size: 6, set: 'classic' }, true, null);
   const p4 = await P4.waitFor((e) => isState(e) || e.type === 'ended');
   const okFirst = Ps.every((p) => p.c.state?.phase === 'waiting');
   check('fourthPublicRefused', okFirst && p4.type === 'ended' && p4.reason === 'slow-down', {
@@ -548,7 +553,7 @@ async function fourPlayers() {
   /** The players by seat (index 0 = seat 1); P[k] takes seat k + 1 by join order. */
   const bySeat = (seat) => G.seats[seat - 1];
   const G = { seats: [...P], known: new Map(), turns: [] };
-  P[0].c.create(6, 'classic', true, looks[0]);
+  P[0].c.create('pexeso', { size: 6, set: 'classic' }, true, looks[0]);
   const code = (await P[0].waitFor(isState)).state.code;
   F.code = code;
   const rowPlayers = () => H.c.view.games.find((g) => g.code === code)?.players ?? 0;
@@ -799,7 +804,7 @@ async function fourPlayers() {
 
   // the creator's Back in a waiting room: cancelled for everyone
   const C = [player('C1'), player('C2'), player('C3')];
-  C[0].c.create(6, 'classic', false, null);
+  C[0].c.create('pexeso', { size: 6, set: 'classic' }, false, null);
   const cc = (await C[0].waitFor(isState)).state.code;
   for (const p of C.slice(1)) {
     p.c.join(cc);
@@ -845,22 +850,28 @@ async function trailRace() {
   const A = player('TA');
   const B = player('TB');
   const C = player('TC');
-  A.c.createTrail(11, true, randomLook());
+  A.c.create('trail', { level: 11 }, true, randomLook());
   const code = (await A.waitFor(isState)).state.code;
   T.code = code;
   const row = () => H.c.view.games.find((g) => g.code === code);
   const listedMs = await H.until(has(code), now());
   check(
     'trailListedWithGameAndLevel',
-    listedMs !== null && listedMs <= 2000 && row()?.game === 'trail' && row()?.level === 11,
+    listedMs !== null &&
+      listedMs <= 2000 &&
+      row()?.game === 'trail' &&
+      row()?.settings.level === 11,
     {
       ms: listedMs,
       row: row(),
     },
   );
   const tL = now();
-  await A.act(() => A.c.setLevel(12));
-  const levelMs = await H.until((v) => v.games.some((g) => g.code === code && g.level === 12), tL);
+  await A.act(() => A.c.setSettings({ level: 12 }));
+  const levelMs = await H.until(
+    (v) => v.games.some((g) => g.code === code && g.settings.level === 12),
+    tL,
+  );
   check('trailLevelChangeUpdatesRow', levelMs !== null && levelMs <= 2000, {
     ms: levelMs,
     row: row(),
@@ -872,9 +883,9 @@ async function trailRace() {
   await A.waitFor((e) => isState(e) && e.state.seats.length === 3);
   check(
     'trailLevelSeenByAll',
-    [A, B, C].every((p) => p.c.state.level === 12),
+    [A, B, C].every((p) => p.c.state.settings.level === 12),
     {
-      levels: [A, B, C].map((p) => p.c.state.level),
+      levels: [A, B, C].map((p) => p.c.state.settings.level),
     },
   );
   // a start by a non-creator: nothing happens
@@ -1009,7 +1020,10 @@ async function trailRace() {
   const w = await A.waitFor((e) => isState(e) && e.state.phase === 'waiting', 5000, nA4);
   check(
     'trailNextGameWaiting',
-    w.state.level === 12 && w.state.puzzle === null && w.state.goAt === null && !!w.state.result,
+    w.state.settings.level === 12 &&
+      w.state.puzzle === null &&
+      w.state.goAt === null &&
+      !!w.state.result,
   );
   await C2.act(() => C2.c.playAgain());
   await A.waitFor(
@@ -1050,7 +1064,7 @@ async function trailLimit() {
   const T = (out.trailLimit = {});
   const A = player('LA');
   const B = player('LB');
-  A.c.createTrail(9, false, null);
+  A.c.create('trail', { level: 9 }, false, null);
   const code = (await A.waitFor(isState)).state.code;
   B.c.join(code);
   await A.waitFor((e) => isState(e) && e.state.seats.length === 2);
@@ -1084,7 +1098,7 @@ async function levelSpam() {
   const H = hubClient('HS');
   await H.until((v) => v.status === 'open', now(), 8000);
   const A = player('SA');
-  A.c.createTrail(9, true, null);
+  A.c.create('trail', { level: 9 }, true, null);
   const code = (await A.waitFor(isState)).state.code;
   await H.until(has(code), now());
   const rowOf = (text) => {
@@ -1099,15 +1113,15 @@ async function levelSpam() {
   const t0 = now();
   let sent = 0;
   while (now() - t0 < 3000) {
-    A.c.setLevel(sent % 2 ? 11 : 10);
+    A.c.setSettings({ level: sent % 2 ? 11 : 10 });
     sent++;
     await sleep(50);
   }
   const spamMs = now() - t0;
-  const accepted = A.log.slice(fromLog).filter(stateEv('level')).length;
+  const accepted = A.log.slice(fromLog).filter(stateEv('settings')).length;
   const tEnd = now();
   const settled = await H.until(
-    (v) => v.games.some((g) => g.code === code && g.level === A.c.state?.level),
+    (v) => v.games.some((g) => g.code === code && g.settings.level === A.c.state?.settings.level),
     tEnd,
     4000,
   );
@@ -1116,7 +1130,7 @@ async function levelSpam() {
   let rowPushes = 0;
   for (const text of raw.msgs.slice(fromRaw)) {
     const r = rowOf(text);
-    if (r && last && r.level !== last.level) rowPushes++;
+    if (r && last && r.settings.level !== last.settings.level) rowPushes++;
     if (r) last = r;
   }
   Object.assign(S, {
@@ -1128,7 +1142,7 @@ async function levelSpam() {
     hubMessages: raw.msgs.length - fromRaw,
     rowLevelPushes: rowPushes,
     finalRow: last,
-    creatorLevel: A.c.state?.level ?? null,
+    creatorLevel: A.c.state?.settings.level ?? null,
     rowSettledAfterSpamMs: settled,
     creatorSocket: A.c.status ?? null,
   });
@@ -1141,12 +1155,243 @@ async function levelSpam() {
   });
   check(
     'levelSpamRowEndsAtCreatorLevel',
-    settled !== null && settled <= 2000 && last?.level === A.c.state?.level,
-    { settled, row: last, creatorLevel: A.c.state?.level },
+    settled !== null && settled <= 2000 && last?.settings.level === A.c.state?.settings.level,
+    { settled, row: last, creatorLevel: A.c.state?.settings.level },
   );
   A.c.close();
   H.c.close();
   raw.ws.close();
+}
+
+/**
+ * SCRUM-456 (protocol 7): settings in the waiting room through the one settings path, for both
+ * games. Pexeso: a public room 10 / second set, 2 joiners; the hub row shows it; the creator
+ * changes to 15 / classic -> both joiners see the `settings` event within 1 s and the row follows;
+ * a joiner's change is ignored; Start deals 30 classic cards; Play again keeps 15 / classic;
+ * 6 -> the next Start deals 12 cards. Trail: L1 -> L3 -> Start = 6x6; Next game keeps L3; L2 ->
+ * Start = 4x4. Rapid: 5 changes in 200 ms from the creator -> only the gap-allowed one goes out.
+ */
+async function settingsFlow() {
+  const S = (out.settings = {});
+  const t0traffic = snapTraffic();
+  const raw = rawHub();
+  const H = hubClient('HG');
+  await H.until((v) => v.status === 'open', now(), 8000);
+  const evSettings = stateEv('settings');
+  const latSaved = { other: lat.other.length, echo: lat.echo.length, close: lat.closeDelay.length };
+
+  // ---- Pexeso
+  const A = player('GA');
+  const B = player('GB');
+  const C = player('GC');
+  A.c.create('pexeso', { size: 10, set: SECOND }, true, null);
+  const code = (await A.waitFor(isState)).state.code;
+  S.pexesoCode = code;
+  B.c.join(code);
+  await B.waitFor(isState);
+  C.c.join(code, { listed: true });
+  await C.waitFor(isState);
+  await A.waitFor((e) => isState(e) && e.state.seats.length === 3);
+  const row = () => H.c.view.games.find((g) => g.code === code);
+  const rowMs = await H.until(
+    (v) =>
+      v.games.some(
+        (g) =>
+          g.code === code && g.players === 3 && g.settings.size === 10 && g.settings.set === SECOND,
+      ),
+    now(),
+  );
+  check('settingsRowShowsStart', rowMs !== null, { row: row() });
+  const rowRaw = raw.msgs.filter((m) => m.includes(`"code":"${code}"`)).at(-1) ?? '';
+  check(
+    'settingsRowExactShape',
+    rowRaw.includes(
+      `{"code":"${code}","game":"pexeso","settings":{"size":10,"set":"${SECOND}"},"players":3}`,
+    ),
+    { row: rowRaw },
+  );
+  let from = [B, C].map((p) => p.log.length);
+  let t = now();
+  await A.act(() => A.c.setSettings({ size: 15, set: 'classic' }));
+  const seen = await Promise.all([B, C].map((p, k) => p.waitFor(evSettings, 5000, from[k])));
+  const seenMs = Math.max(...seen.map((e) => e.at - t));
+  check(
+    'settingsJoinersSeeWithin1s',
+    seenMs <= 1000 &&
+      seen.every(
+        (e) =>
+          e.ev.settings.size === 15 &&
+          e.ev.settings.set === 'classic' &&
+          e.state.settings.size === 15 &&
+          e.state.settings.set === 'classic',
+      ),
+    { ms: +seenMs.toFixed(1) },
+  );
+  const rowChangeMs = await H.until(
+    (v) =>
+      v.games.some(
+        (g) => g.code === code && g.settings.size === 15 && g.settings.set === 'classic',
+      ),
+    t,
+  );
+  check('settingsRowFollows', rowChangeMs !== null && rowChangeMs <= 2000, { ms: rowChangeMs });
+  // a joiner's change: ignored (no state to anybody)
+  check(
+    'settingsByJoinerIgnored',
+    await ignoredStates([A, B, C], () => B.act(() => B.c.setSettings({ size: 6, set: SECOND }))),
+  );
+  check(
+    'settingsByJoinerNoChange',
+    A.c.state.settings.size === 15 && A.c.state.settings.set === 'classic',
+  );
+  // C leaves the waiting room (the 2-player game below is played with perfect memory)
+  C.c.leave();
+  await A.waitFor((e) => isState(e) && e.state.seats.length === 2);
+  await sleep(600);
+  from = [A, B].map((p) => p.log.length);
+  await A.act(() => A.c.start());
+  const started = await Promise.all(
+    [A, B].map((p, k) =>
+      p.waitFor((e) => isState(e) && e.state.phase === 'playing', 5000, from[k]),
+    ),
+  );
+  check(
+    'settingsStartDeals30Classic',
+    started.every((e) => e.state.board.length === 30 && e.state.settings.set === 'classic'),
+    { cards: started.map((e) => e.state.board.length) },
+  );
+  const R = { A, B, code };
+  const g = await playGame(R, null);
+  check('settingsGameEnds', g.final.phase === 'ended', { flips: g.flips });
+  const seenSets = setsSeen([A, B], from);
+  check(
+    'settingsOnlyClassicPictures',
+    seenSets.foreign.length === 0 && seenSets.sets.join() === 'classic',
+    seenSets,
+  );
+  from = [A, B].map((p) => p.log.length);
+  await A.act(() => A.c.playAgain());
+  await B.act(() => B.c.playAgain());
+  const w2 = await A.waitFor(
+    (e) => isState(e) && e.state.phase === 'waiting' && e.state.seats.every((x) => x.ready),
+    10000,
+    from[0],
+  );
+  check(
+    'settingsAgainKeeps',
+    w2.state.settings.size === 15 && w2.state.settings.set === 'classic',
+    { settings: w2.state.settings },
+  );
+  await sleep(600);
+  await A.act(() => A.c.setSettings({ size: 6, set: 'classic' }));
+  await B.waitFor((e) => evSettings(e) && e.ev.settings.size === 6, 5000, from[1]);
+  from = [A, B].map((p) => p.log.length);
+  await A.act(() => A.c.start());
+  const s2 = await B.waitFor((e) => isState(e) && e.state.phase === 'playing', 5000, from[1]);
+  check('settingsNextStartDeals12', s2.state.board.length === 12, { cards: s2.state.board.length });
+  // ---- rapid: 5 changes in 200 ms (back in a waiting room: B leaves, A plays nothing)
+  for (const p of [A, B]) p.c.close();
+  const RA = player('RA');
+  const RB = player('RB');
+  RA.c.create('pexeso', { size: 6, set: 'classic' }, false, null);
+  const rc = (await RA.waitFor(isState)).state.code;
+  RB.c.join(rc);
+  await RB.waitFor(isState);
+  await RA.waitFor((e) => isState(e) && e.state.seats.length === 2);
+  await sleep(600);
+  const fromR = RB.log.length;
+  const rapid = [10, 15, 10, 15, 10];
+  const tr = now();
+  for (const size of rapid) {
+    RA.c.setSettings({ size, set: 'classic' });
+    await sleep(40);
+  }
+  S.rapidSendMs = +(now() - tr).toFixed(0);
+  await sleep(1500);
+  const rapidSeen = RB.log.slice(fromR).filter(evSettings);
+  check(
+    'settingsRapidOnlyGapAllowed',
+    S.rapidSendMs <= 250 && rapidSeen.length === 1 && RB.c.state.settings.size === 10,
+    { sent: rapid.length, broadcast: rapidSeen.length, final: RB.c.state.settings },
+  );
+  for (const p of [RA, RB]) p.c.close();
+
+  // ---- Trail
+  const TA = player('GTA');
+  const TB = player('GTB');
+  TA.c.create('trail', { level: 9 }, false, null);
+  const tc = (await TA.waitFor(isState)).state.code;
+  TB.c.join(tc);
+  await TB.waitFor(isState);
+  await TA.waitFor((e) => isState(e) && e.state.seats.length === 2);
+  await sleep(600);
+  from = [TA, TB].map((p) => p.log.length);
+  t = now();
+  await TA.act(() => TA.c.setSettings({ level: 11 }));
+  const tl = await TB.waitFor(evSettings, 5000, from[1]);
+  check('settingsTrailLevelSeenWithin1s', tl.at - t <= 1000 && tl.state.settings.level === 11, {
+    ms: +(tl.at - t).toFixed(1),
+    limitMs: tl.state.limitMs,
+  });
+  check(
+    'settingsTrailJoinerIgnored',
+    await ignoredStates([TA, TB], () => TB.act(() => TB.c.setSettings({ level: 12 }))),
+  );
+  const round = async (level, size) => {
+    const f = [TA, TB].map((p) => p.log.length);
+    await TA.act(() => TA.c.start());
+    const go = await Promise.all([TA, TB].map((p, k) => p.waitFor(stateEv('go'), 10000, f[k])));
+    const ok = go.every((e) => e.state.puzzle.size === size && e.state.settings.level === level);
+    const line = solve(go[0].state.puzzle, level);
+    await TA.act(() => TA.c.sendLine(line));
+    await TB.act(() => TB.c.sendLine(line));
+    await TA.waitFor(stateEv('end'), 10000, f[0]);
+    return { ok, size: go[0].state.puzzle.size, limitMs: go[0].state.limitMs };
+  };
+  const r1 = await round(11, 6);
+  check('settingsTrailStartL3Is6x6', r1.ok, r1);
+  from = [TA, TB].map((p) => p.log.length);
+  await TA.act(() => TA.c.playAgain());
+  await TB.act(() => TB.c.playAgain());
+  const tw = await TA.waitFor(
+    (e) => isState(e) && e.state.phase === 'waiting' && e.state.seats.every((x) => x.ready),
+    10000,
+    from[0],
+  );
+  check('settingsTrailNextGameKeeps', tw.state.settings.level === 11, {
+    settings: tw.state.settings,
+  });
+  await sleep(600);
+  await TA.act(() => TA.c.setSettings({ level: 10 }));
+  await TB.waitFor((e) => evSettings(e) && e.ev.settings.level === 10, 5000, from[1]);
+  const r2 = await round(10, 4);
+  check('settingsTrailStartL2Is4x4', r2.ok, r2);
+  for (const p of [TA, TB]) p.c.close();
+  H.c.close();
+  raw.ws.close();
+  // the latency stats stay those of the main 2-player game
+  lat.other.length = latSaved.other;
+  lat.echo.length = latSaved.echo;
+  lat.closeDelay.length = latSaved.close;
+  S.traffic = diffTraffic(t0traffic, snapTraffic());
+
+  // ---- a v6 app gets `version` on /ws and /lobby
+  const v6c = await firstAnswer(
+    `v=6&op=create&game=pexeso&size=6&set=classic&public=0&tab=${tab()}`,
+  );
+  const v6t = await firstAnswer(`v=6&op=create&game=trail&level=9&public=0&tab=${tab()}`);
+  const v6j = await firstAnswer(`v=6&op=join&code=1234&tab=${tab()}`);
+  const v6l = await new Promise((resolve) => {
+    const r = rawHub('v=6');
+    setTimeout(() => resolve({ msgs: r.msgs, close: r.close }), 2000);
+  });
+  check(
+    'protocol6GetsVersion',
+    [v6c, v6t, v6j].every((a) => a?.msg === 'version' && a?.close === CLOSE.version) &&
+      v6l.msgs.length === 1 &&
+      JSON.parse(v6l.msgs[0]).t === 'version',
+    { create: v6c, createTrail: v6t, join: v6j, lobby: v6l },
+  );
 }
 
 if (process.env.PROBE_ONLY === 'trail' || process.env.PROBE_ONLY === 'trail-limit') {
@@ -1166,10 +1411,12 @@ if (process.env.PROBE_ONLY === 'trail' || process.env.PROBE_ONLY === 'trail-limi
 if (
   process.env.PROBE_ONLY === 'lobby' ||
   process.env.PROBE_ONLY === 'four' ||
-  process.env.PROBE_ONLY === 'level-spam'
+  process.env.PROBE_ONLY === 'level-spam' ||
+  process.env.PROBE_ONLY === 'settings'
 ) {
   try {
     if (process.env.PROBE_ONLY === 'lobby') await lobbyChecks();
+    else if (process.env.PROBE_ONLY === 'settings') await settingsFlow();
     else if (process.env.PROBE_ONLY === 'level-spam') await levelSpam();
     else await fourPlayers();
   } catch (e) {
@@ -1218,8 +1465,8 @@ try {
     'bothSeatsSameSet',
     seen1.sets.length === 1 &&
       seen1.sets[0] === SECOND &&
-      R.A.c.state.set === SECOND &&
-      R.B.c.state.set === SECOND &&
+      R.A.c.state.settings.set === SECOND &&
+      R.B.c.state.settings.set === SECOND &&
       seen1.foreign.length === 0,
     { wanted: SECOND, ...seen1 },
   );
@@ -1255,7 +1502,7 @@ try {
   const seenAgain = setsSeen([R.A, R.B], [nA, nB]);
   check(
     'playAgainKeepsSet',
-    ng.state.set === SECOND &&
+    ng.state.settings.set === SECOND &&
       seenAgain.sets.length === 1 &&
       seenAgain.sets[0] === SECOND &&
       seenAgain.foreign.length === 0,
@@ -1486,6 +1733,8 @@ try {
   await trailRace();
   // 8e. SCRUM-444 review #1: level spam on a public trail room.
   await levelSpam();
+  // 8f. SCRUM-456: settings in the waiting room for both games (protocol 7).
+  await settingsFlow();
   // 9. Wrong codes and the rate limit (last: it blocks this address for a minute).
   const used = new Set([R.code, R2.code]);
   const reasons = [];
