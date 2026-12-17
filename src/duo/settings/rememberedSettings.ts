@@ -54,11 +54,21 @@ export function readRemembered<G extends RoomGame>(game: G): SettingsOf<G> {
   return out as SettingsOf<G>;
 }
 
-/** Saves the creator's settings (valid fields only; blocked or full storage is ignored). */
-export function remember<G extends RoomGame>(game: G, settings: SettingsOf<G>): void {
+/**
+ * Saves the creator's settings (valid fields only; blocked or full storage is ignored). With
+ * `previous` (the room's settings before this change), only the fields that differ are written
+ * (SCRUM-457 rv-app #5: a size change must not write the room's old set over a newer choice made
+ * in one-player Pexeso, which shares that entry).
+ */
+export function remember<G extends RoomGame>(
+  game: G,
+  settings: SettingsOf<G>,
+  previous?: SettingsOf<G>,
+): void {
   const { def, stores } = fieldsOf(game);
   for (const k of def.keys) {
     const value = (settings as Record<string, unknown>)[k];
+    if (previous && (previous as Record<string, unknown>)[k] === value) continue;
     if (def.options[k].includes(value)) stores[k].write(value);
   }
 }

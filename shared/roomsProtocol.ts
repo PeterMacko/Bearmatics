@@ -34,6 +34,7 @@ import {
   settingsCopy,
   settingsEqual,
   settingsFromQuery,
+  settingsOrDefaults,
   settingsToQuery,
   settingsValid,
   type RoomGame,
@@ -50,6 +51,7 @@ export {
   isRoomSize,
   settingsCopy,
   settingsEqual,
+  settingsOrDefaults,
   settingsValid,
   type GameSettingsDef,
   type PexesoSettings,
@@ -192,7 +194,9 @@ export function connectQuery(p: ConnectParams): string {
   const q = new URLSearchParams({ v: String(ROOMS_PROTOCOL_VERSION), op: p.op, tab: p.tab });
   if (p.op === 'create') {
     q.set('game', p.game);
-    for (const [k, v] of settingsToQuery(p.game, p.settings)) q.set(k, v);
+    // rv-server #2: never `undefined` in the query (settings of another game = its defaults).
+    const settings = settingsOrDefaults(p.game, p.settings);
+    for (const [k, v] of settingsToQuery(p.game, settings)) q.set(k, v);
     q.set('public', p.public ? '1' : '0');
   } else {
     q.set('code', p.code);

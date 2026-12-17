@@ -78,6 +78,9 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 
 // A 4×4 L1 puzzle: a snake through every row, numbers 1-5 on it (no walls).
 const SNAKE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
@@ -209,9 +212,9 @@ describe('create and the waiting room', () => {
     send(race({ you: 2, settings: { level: 10 } }));
     expect(window.location.pathname).toBe('/en/games-for-two/trail-race');
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Level 2 · 4×4 with walls')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 2 · 4×4 with walls'))).toBeInTheDocument();
     send(race({ you: 2, settings: { level: 12 } }), { k: 'settings', settings: { level: 12 } });
-    expect(screen.getByText('Level 4 · 6×6 with walls')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 4 · 6×6 with walls'))).toBeInTheDocument();
     expect(document.querySelector('.race-level-news')).toHaveTextContent('Level 4 chosen');
     // SCRUM-456: a joiner never saves the room's level.
     expect(localStorage.getItem('bearmatics-race-level')).toBeNull();
@@ -398,6 +401,33 @@ describe('the race', () => {
     );
     expect(document.querySelector('.race-practice')).toHaveAttribute('data-finished');
     expect(document.activeElement).toHaveClass('trail-title');
+  });
+  // SCRUM-457 rv-app #1: Next game on `ended`, then a blip; the creator changed the level and
+  // started: the next countdown (another level) is shown, not dropped.
+  test('a ready device that missed the waiting room follows the countdown with another level', () => {
+    startRace();
+    send(playing(), { k: 'go' });
+    const ended = race({
+      phase: 'ended',
+      goAt: GO,
+      seats: [seat(1, { ready: false }), seat(2, { ready: false })],
+      result: {
+        times: [
+          { seat: 1, state: 'dnf', ms: null },
+          { seat: 2, state: 'finished', ms: 83_000 },
+        ],
+      },
+    });
+    send(ended, { k: 'timeup' });
+    wait(700);
+    click(button('Next game'));
+    send({ ...ended, seats: [seat(1, { ready: true }), seat(2, { ready: false })] });
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    send(race({ phase: 'countdown', goAt: GO + 9_000, settings: { level: 12 } }), {
+      k: 'countdown',
+    });
+    expect(document.querySelector('.race-practice')).toHaveAttribute('data-phase', 'countdown');
+    expect(document.querySelector('.race-end-row')).toBeNull();
   });
   test('SCRUM-449: the creator left mid-race: the recap says so, no Next game, Back to menu', () => {
     toRaceHub();

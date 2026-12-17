@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copy, type Copy } from '../../i18n';
 import RoomSettingsBlock, { SETTINGS_GAP_MS } from './RoomSettingsBlock';
@@ -12,6 +12,9 @@ import type { RoomGame, RoomSettings } from './types';
 
 const en = copy.en;
 const sk = copy.sk;
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 
 afterEach(() => {
   cleanup();
@@ -60,10 +63,10 @@ describe('Trail race (SCRUM-448 level block through the generic block)', () => {
   test('the others: one read-only line (no radios) and a polite "Level 3 chosen" on change', () => {
     const { rerender } = render(block('trail', { level: 9 }, { creator: false }));
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Level 1 · 4×4')).toHaveClass('race-level-line');
+    expect(screen.getByText(readLine('Level 1 · 4×4'))).toHaveClass('race-level-line');
     expect(screen.getByRole('status')).toHaveTextContent('');
     rerender(block('trail', { level: 11 }, { creator: false }));
-    expect(screen.getByText('Level 3 · 6×6')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 3 · 6×6'))).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Level 3 chosen');
     rerender(block('trail', { level: 10 }, { creator: false, t: sk }));
     expect(screen.getByRole('status')).toHaveTextContent('Zvolená úroveň 2');
@@ -146,7 +149,11 @@ describe('Pexeso (SCRUM-457): Pictures 6/10/15 + Cards', () => {
       const { container, rerender } = render(block('pexeso', s, { creator: false, t }));
       expect(screen.queryAllByRole('radio')).toEqual([]);
       expect(screen.queryAllByRole('group')).toEqual([]);
-      expect(screen.getByText(line)).toHaveClass('room-settings-line');
+      expect(screen.getByText(readLine(line))).toHaveClass('room-settings-line');
+      // rv-app #2: the parts never break inside; a wrap is only possible at " · ".
+      expect(
+        [...container.querySelectorAll('.room-settings-part')].map((e) => e.textContent),
+      ).toEqual(line.split(' · '));
       const back = container.querySelector('.room-settings-back')!;
       expect(back).toHaveAttribute('aria-hidden', 'true');
       expect(back).toHaveAttribute('data-set', 'pokemon');
@@ -257,6 +264,60 @@ describe('SCRUM-449 taps and quick choices, for every field kind', () => {
     rerender(block('trail', { level: 12 }, { onSettings }));
     expect(radios[3]).toHaveFocus();
     expect(radios[3]).toBeChecked();
+  });
+  // SCRUM-457 rv-app #4: the server ignored a keyboard change (no new settings within ~1 s):
+  // focus goes back to the checked (server) value, in both games; a server update or unmount
+  // first clears that timer.
+  describe('rv-app #4: focus after an ignored keyboard change', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const cases = [
+      ['trail', { level: 9 }, 'race-level', { level: 10 }],
+      ['pexeso', { size: 6, set: 'classic' }, 'duo-size', { size: 10, set: 'classic' }],
+    ] as const;
+    test.each(cases)('%s: no answer in 1 s: focus back on the checked value', (game, s, name) => {
+      const onSettings = vi.fn();
+      const { container } = render(block(game, s as RoomSettings, { onSettings }));
+      settle();
+      const radios = [...container.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
+      radios[1].focus();
+      fireEvent.click(radios[1], { detail: 0 });
+      expect(onSettings).toHaveBeenCalledTimes(1);
+      expect(radios[0]).toBeChecked();
+      act(() => vi.advanceTimersByTime(900));
+      expect(radios[1]).toHaveFocus();
+      act(() => vi.advanceTimersByTime(200));
+      expect(radios[0]).toHaveFocus();
+      expect(radios[0]).toBeChecked();
+    });
+    test.each(cases)(
+      '%s: the server answers in time: focus stays with it',
+      (game, s, name, next) => {
+        const onSettings = vi.fn();
+        const { container, rerender, unmount } = render(
+          block(game, s as RoomSettings, { onSettings }),
+        );
+        settle();
+        const radios = [...container.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
+        radios[1].focus();
+        fireEvent.click(radios[1], { detail: 0 });
+        act(() => vi.advanceTimersByTime(300));
+        rerender(block(game, next as RoomSettings, { onSettings }));
+        expect(radios[1]).toBeChecked();
+        act(() => vi.advanceTimersByTime(2000));
+        expect(radios[1]).toHaveFocus();
+        // Unmount with a change pending: nothing left running.
+        now += SETTINGS_GAP_MS;
+        radios[2].focus();
+        fireEvent.click(radios[2], { detail: 0 });
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
   });
   test('the block shows the server value: an ignored change snaps back (Pexeso cards)', () => {
     const onSettings = vi.fn();

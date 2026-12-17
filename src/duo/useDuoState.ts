@@ -552,13 +552,15 @@ export function useDuoState() {
       const before = last.current;
       // A room keeps its game: a snapshot of the open room (same code) with another game can only
       // be a server fault: drop it. SCRUM-386 review + SCRUM-456: its settings change only in the
-      // waiting room (the creator); other settings between two snapshots of a round in progress
-      // can only be a server fault too: dropped.
+      // waiting room (the creator); other settings between two snapshots of ONE running round
+      // (both `playing`) can only be a server fault too: dropped. SCRUM-457 rv-app #1: anywhere
+      // else the server is the truth (a device that missed the waiting room after Play again /
+      // Next game goes from `ended` straight to the next game with the creator's new settings).
       if (before && before.code === s.code && before.game !== s.game) return;
       if (
         before?.code === s.code &&
-        before.phase !== 'waiting' &&
-        s.phase !== 'waiting' &&
+        before.phase === 'playing' &&
+        s.phase === 'playing' &&
         !sameRoomSettings(before, s)
       )
         return;
@@ -575,9 +577,10 @@ export function useDuoState() {
       // SCRUM-456: the room's settings (always the server's; Play alone later uses them too).
       setSettings(s.settings);
       // SCRUM-456 (Q2/Q6): the creator's own change in this room is remembered on this device
-      // (seat 1 only; a joiner never writes; the first snapshot holds what create sent).
+      // (seat 1 only; a joiner never writes; the first snapshot holds what create sent). SCRUM-457
+      // rv-app #5: only the fields that changed (the same game here: checked above).
       if (s.you === 1 && before?.code === s.code && !sameRoomSettings(before, s))
-        remember(s.game, s.settings);
+        remember(s.game, s.settings, before.settings);
       if (s.game === 'pexeso') {
         // The room's set: its card pictures start loading when the board first shows it.
         if (before?.game !== 'pexeso' || s.settings.set !== before.settings.set)

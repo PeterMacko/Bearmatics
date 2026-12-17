@@ -32,6 +32,18 @@ describe('remembered settings', () => {
     writeCardSet('classic');
     expect(readRemembered('pexeso')).toEqual({ size: 10, set: 'classic' });
   });
+  // SCRUM-457 rv-app #5: only the fields that changed are written, so a size change in the room
+  // never writes the room's old set over a newer one-player choice (another tab).
+  test('with the previous settings: only changed fields are written', () => {
+    remember('pexeso', { size: 6, set: 'classic' });
+    writeCardSet('pokemon'); // one-player Pexeso in another tab
+    remember('pexeso', { size: 10, set: 'classic' }, { size: 6, set: 'classic' });
+    expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBe('10');
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"pokemon"');
+    // A changed set is written.
+    remember('pexeso', { size: 10, set: 'classic' }, { size: 10, set: 'pokemon' });
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"classic"');
+  });
   test.each([
     ['7', '"gold"', '8'],
     ['"10"', '42', '"11"'],

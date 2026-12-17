@@ -122,6 +122,9 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 /**
  * A v5 snapshot written the 2-player way (SCRUM-434): `scores`, `again` and `friend` build the
  * two seats (seat 1 and seat 2); `result.winner` builds the result's pairs from the scores;
@@ -930,10 +933,14 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
     wait(700);
     click(sizeRadio(10));
     expect(client().calls.at(-1)).toBe('settings {"size":10,"set":"classic"}');
+    // SCRUM-457 rv-app #5: one-player Pexeso (another tab) chose Pokémon meanwhile: the room's
+    // size change writes the size only, never the room's old set over it.
+    localStorage.setItem(CARD_SET_KEY, JSON.stringify('pokemon'));
     send(waiting({ friend: 'here', size: 10 }), {
       k: 'settings',
       settings: { size: 10, set: 'classic' },
     });
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"pokemon"');
     send(snap({ size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'start' });
     expect(cards()).toHaveLength(20);
     expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBe('10');
@@ -947,7 +954,7 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
     for (const d of '3061') fireEvent.keyDown(window, { key: d });
     send(waiting({ you: 2, friend: 'here', size: 6 }), { k: 'joined' });
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('6 pictures · Classic cards')).toBeInTheDocument();
+    expect(screen.getByText(readLine('6 pictures · Classic cards'))).toBeInTheDocument();
     const news = () => document.querySelector('.room-settings-news');
     expect(news()).toHaveTextContent('');
     expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'classic');
@@ -955,13 +962,40 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
       k: 'settings',
       settings: { size: 15, set: 'pokemon' },
     });
-    expect(screen.getByText('15 pictures · Pokémon cards')).toBeInTheDocument();
+    expect(screen.getByText(readLine('15 pictures · Pokémon cards'))).toBeInTheDocument();
     expect(news()).toHaveTextContent('15 pictures, Pokémon cards chosen');
     expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'pokemon');
     // The joiner's device keeps its own values.
     expect(localStorage.getItem(CARD_SET_KEY)).toBe('"classic"');
     expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBeNull();
     expect(client().calls.filter((c) => c.startsWith('settings'))).toEqual([]);
+  });
+
+  // SCRUM-457 rv-app #1: a ready device (Play again on `ended`) that misses the waiting room (a
+  // short blip) must follow the next game with the creator's new settings: only snapshots of one
+  // running round (both `playing`) with other settings are a server fault.
+  test('a ready joiner that missed the waiting room follows the next game with new settings', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ you: 2 }), { k: 'joined' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    const end = {
+      you: 2,
+      phase: 'ended',
+      board: found,
+      scores: [4, 2],
+      result: { winner: 1 },
+    } as const;
+    send(snap(end), { k: 'end' });
+    wait(700);
+    click(button('Play again'));
+    // Ready while the room is still `ended`; the link drops; meanwhile the creator opened the
+    // waiting room, chose 10 pictures and started.
+    send(snap({ ...end, again: [false, true] }), { k: 'again', seat: 2 });
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    send(snap({ you: 2, size: 10, board: Array.from({ length: 20 }, () => null) }));
+    expect(cards()).toHaveLength(20);
   });
 
   test('StrictMode: one client, one settings message per change, nothing left after leaving', () => {

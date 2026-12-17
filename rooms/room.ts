@@ -506,31 +506,49 @@ export function start(state: RoomState, seat: Seat, rng: () => number, now = 0):
   if (ready.length < 2 || !ready.includes(1)) return same(state);
   let s = state;
   for (const t of taken(state)) if (!seatOf(state, t)!.ready) s = withSeat(s, t, null);
-  if (s.trail) {
-    // Trail: the countdown; the puzzle is made at go (tick), never before.
-    const t = s.trail;
-    s = {
-      ...s,
-      seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
-      phase: 'countdown',
-      played: state.played + 1,
-      closeAt: null,
-      result: null,
-      trail: {
-        ...t,
-        goAt: now + TRAIL_COUNTDOWN_MS,
-        // Start uses the CURRENT settings (the level of this round).
-        limitMs: trailLimit(s, t),
-        puzzle: null,
-        races: NO_RACES,
-        times: null,
-      },
-    };
-    return { state: s, changed: true, ev: { k: 'countdown' } };
+  // rv-server #3: one branch per game; a new game is a compile error here (never Pexeso's deal).
+  switch (s.kind) {
+    case 'trail':
+      // (isRoomState: a trail room always has its race data)
+      return s.trail ? startTrail(state, s, s.trail, now) : same(state);
+    case 'pexeso':
+      return startPexeso(state, s, rng);
+    default:
+      return unknownGame(s.kind);
   }
-  // Pexeso: the board is dealt from the CURRENT settings (size + card set).
+}
+
+/** rv-server #3: exhaustive `switch` on the game kind (a missing case does not compile). */
+function unknownGame(kind: never): never {
+  throw new Error(`unknown game ${String(kind)}`);
+}
+
+/** Trail Start: the countdown; the puzzle is made at go (tick), never before. */
+function startTrail(state: RoomState, s: RoomState, t: TrailRoom, now: number): Step {
+  const next: RoomState = {
+    ...s,
+    seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
+    phase: 'countdown',
+    played: state.played + 1,
+    closeAt: null,
+    result: null,
+    trail: {
+      ...t,
+      goAt: now + TRAIL_COUNTDOWN_MS,
+      // Start uses the CURRENT settings (the level of this round).
+      limitMs: trailLimit(s, t),
+      puzzle: null,
+      races: NO_RACES,
+      times: null,
+    },
+  };
+  return { state: next, changed: true, ev: { k: 'countdown' } };
+}
+
+/** Pexeso Start: the board is dealt from the CURRENT settings (size + card set). */
+function startPexeso(state: RoomState, s: RoomState, rng: () => number): Step {
   const { size, set } = state.settings as PexesoSettings;
-  s = {
+  const next: RoomState = {
     ...s,
     seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
     phase: 'playing',
@@ -541,7 +559,7 @@ export function start(state: RoomState, seat: Seat, rng: () => number, now = 0):
     closeAt: null,
     result: null,
   };
-  return { state: s, changed: true, ev: { k: 'start' } };
+  return { state: next, changed: true, ev: { k: 'start' } };
 }
 
 /**
@@ -834,7 +852,16 @@ function raceView(state: RoomState, seat: Seat): SeatView['race'] {
  * line. Exact keys (AC9, SCRUM-444 AC11).
  */
 export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
-  return state.trail ? trailSnapshot(state, state.trail, you) : pexesoSnapshot(state, you);
+  // rv-server #3: one branch per game (a new game is a compile error, never a Pexeso view).
+  switch (state.kind) {
+    case 'trail':
+      // (isRoomState: a trail room always has its race data)
+      return state.trail ? trailSnapshot(state, state.trail, you) : pexesoSnapshot(state, you);
+    case 'pexeso':
+      return pexesoSnapshot(state, you);
+    default:
+      return unknownGame(state.kind);
+  }
 }
 
 function seatViews(state: RoomState): SeatView[] {

@@ -22,6 +22,10 @@ const NEGATIVE_CSS: Record<string, string> = {
   target: '.room-settings label { min-height: 0 !important; height: 30px !important; }',
   cut: '.room-settings label > span, .card-set-name { white-space: nowrap !important; overflow: hidden !important; max-width: 12px !important; display: block !important; }',
   side: '.room-settings { width: 2000px !important; }',
+  // rv-app #2: a narrow pill wraps the line to 3+ lines; the back moved out of the pill.
+  lines:
+    '.room-settings-read { max-width: 150px !important; } .room-settings-part { white-space: normal !important; }',
+  back: '.room-settings-back { position: relative !important; left: -60px !important; }',
 };
 /** The smallest landscape phone may scroll a little (AC11: "the page may scroll on the smallest"). */
 const MAY_SCROLL = new Set(['568x320']);
@@ -53,6 +57,44 @@ const roomFit = (page: Page) =>
       ...document.querySelectorAll<HTMLElement>('.room-settings label, .duo-room-start'),
     ].map((e) => Math.min(e.offsetWidth, e.offsetHeight));
     const start = document.querySelector('.duo-room-start')?.getBoundingClientRect();
+    // SCRUM-457 rv-app #2: the others' read-only line: its text lines (Range rects by top), and
+    // whether the card back lies inside the bordered pill.
+    const line = document.querySelector('.room-settings-line');
+    let readLines: number | null = null;
+    let backInside: boolean | null = null;
+    if (line) {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const tops = [...range.getClientRects()]
+        .filter((r) => r.width > 0)
+        .map((r) => Math.round(r.top + r.height / 2));
+      readLines = tops.filter((t, i) => tops.findIndex((u) => Math.abs(u - t) <= 4) === i).length;
+      const read = document.querySelector<HTMLElement>('.room-settings-read');
+      const back = document.querySelector('.room-settings-back')?.getBoundingClientRect();
+      const pillEl =
+        read && parseFloat(getComputedStyle(read).borderTopWidth) > 0
+          ? read
+          : (line as HTMLElement);
+      const pill = pillEl.getBoundingClientRect();
+      if (back)
+        backInside =
+          back.left >= pill.left &&
+          back.right <= pill.right &&
+          back.top >= pill.top &&
+          back.bottom <= pill.bottom;
+    }
+    // rv-app #3: the smallest option text (px: the options' own text and the set names; the small
+    // "pictures" word under the number is the app-wide session-options style) and place rows.
+    const fonts = [
+      ...document.querySelectorAll<HTMLElement>(
+        '.room-settings-edit label > span, .room-settings-edit .card-set-name',
+      ),
+    ]
+      .filter((e) => e.textContent?.trim())
+      .map((e) => parseFloat(getComputedStyle(e).fontSize));
+    const placeTops = [...document.querySelectorAll('.seat-place')].map((e) =>
+      Math.round(e.getBoundingClientRect().top),
+    );
     return {
       y: d.scrollHeight - d.clientHeight,
       x: d.scrollWidth - d.clientWidth,
@@ -60,10 +102,23 @@ const roomFit = (page: Page) =>
       minTarget: targets.length ? Math.min(...targets) : null,
       startBottom: start ? Math.round(start.bottom) : null,
       vh: d.clientHeight,
+      readLines,
+      backInside,
+      minFont: fonts.length ? Math.min(...fonts) : null,
+      placeRows: new Set(placeTops).size,
     };
   });
 
-async function check(page: Page, where: string, mayScroll: boolean, big: boolean) {
+/** The sizes where the Pexeso joiner's line must be one line at 100% (rv-app #2, measured). */
+const ONE_LINE = new Set(['320x568', '390x844']);
+
+async function check(
+  page: Page,
+  where: string,
+  mayScroll: boolean,
+  big: boolean,
+  o: { size?: string; pexeso?: 'creator' | 'joiner' } = {},
+) {
   if (NEGATIVE) await page.addStyleTag({ content: NEGATIVE_CSS[NEGATIVE] });
   await page.waitForTimeout(250);
   const m = await roomFit(page);
@@ -71,6 +126,20 @@ async function check(page: Page, where: string, mayScroll: boolean, big: boolean
   expect(m.cut, `${where}: text cut off`).toEqual([]);
   if (m.minTarget !== null) expect(m.minTarget, `${where}: targets`).toBeGreaterThanOrEqual(48);
   if (!big && !mayScroll) expect(m.y, `${where}: page scroll`).toBeLessThanOrEqual(1);
+  // SCRUM-457 rv-app #2: the joiner's line is at most 2 lines (a wrap only at " · "), one line on
+  // the defined phones at 100%, and the card back is inside its pill.
+  if (o.pexeso === 'joiner') {
+    expect.soft(m.readLines, `${where}: read-only line lines`).toBeLessThanOrEqual(2);
+    if (!big && ONE_LINE.has(o.size ?? ''))
+      expect.soft(m.readLines, `${where}: read-only line on one line`).toBe(1);
+    expect.soft(m.backInside, `${where}: card back inside the pill`).toBe(true);
+  }
+  // rv-app #3: the joiner's places stay in one row at 568x320 (one column, no choices beside);
+  // the creator's option text there is >= 13.6 px (0.85rem, as on every other size).
+  if (o.pexeso === 'joiner' && !big && o.size === '568x320')
+    expect.soft(m.placeRows, `${where}: places in one row`).toBe(1);
+  if (o.pexeso === 'creator' && !big)
+    expect.soft(m.minFont, `${where}: option text px`).toBeGreaterThanOrEqual(13.6);
   const start = page.locator('.duo-room-start');
   if (await start.count()) {
     await start.scrollIntoViewIfNeeded();
@@ -119,6 +188,7 @@ for (const d of ALL_DEVICES)
               `${tag} Pexeso ${you === 1 ? 'creator' : 'joiner'} ${n} players`,
               MAY_SCROLL.has(size),
               big,
+              { size, pexeso: you === 1 ? 'creator' : 'joiner' },
             );
           }
         await ctx.close();

@@ -232,6 +232,45 @@ test('AC10: the tap that opened the waiting room changes nothing; a quick double
   expect(sent.n).toBe(2);
 });
 
+test('rv-app #1: a joiner who pressed Play again and missed the waiting room follows the next game with the new size', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  // B's link goes quiet for a while (server → B held back and never delivered), as after a short
+  // screen lock or network blip; then the next server message reaches B again.
+  let quiet = false;
+  await b.routeWebSocket(/\/ws\?/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => {
+      if (!quiet) ws.send(m);
+    });
+  });
+  await openHub(a);
+  const code = await startGame(a);
+  await openHub(b);
+  await joinGame(b, code);
+  await pressStart(a, 2, [a, b]);
+  await expect(b.locator('.pexeso-card')).toHaveCount(12);
+  await playToEnd([a, b]);
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  await b.getByRole('button', { name: 'Play again' }).click();
+  await expect(b.locator('.duo-waiting')).toBeVisible();
+  quiet = true;
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await a.getByRole('button', { name: 'Play again' }).click();
+  await expect(a.locator('.duo-waiting')).toBeVisible();
+  await chooseSettings(a, { size: 10 });
+  await pressStart(a, 2, [a]);
+  await expect(a.locator('.pexeso-card')).toHaveCount(20);
+  quiet = false;
+  // A's flip makes the server send B the running game (10 pictures, 20 cards).
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  await a.locator('.duo-practice .pexeso-card').first().click();
+  await expect(b.locator('.duo-practice .pexeso-card')).toHaveCount(20, { timeout: 5000 });
+  await expect(b.locator('.duo-waiting')).toHaveCount(0);
+});
+
 test('AC12: keyboard: arrows move the picture count (focus follows the server value), Tab to Cards and Start', async ({
   browser,
 }) => {

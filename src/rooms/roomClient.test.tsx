@@ -5,6 +5,7 @@ import {
   ROOMS_PROTOCOL_VERSION,
   TRAIL_LIMIT_MS,
   type PexesoSnapshot,
+  type RoomGame,
   type TrailSnapshot,
 } from '../../shared/roomsProtocol';
 import { PEXESO_SETS } from '../logic/pexeso';
@@ -388,6 +389,21 @@ describe('room client: trail race (protocol 6)', () => {
     expect(last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=pokemon&public=0`,
     );
+  });
+
+  it('rv-server #2: a game/settings mismatch the types let through creates with the game defaults', () => {
+    const { client, last } = setup();
+    client.create('pexeso' as RoomGame, { level: 10 }, false, null);
+    expect(last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0`,
+    );
+    client.close();
+    const t = setup();
+    t.client.create('trail' as RoomGame, { size: 15, set: 'classic' }, true, null);
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=1`,
+    );
+    expect(t.last().url).not.toContain('undefined');
   });
 
   it('protocol 7: setSettings sends the full Pexeso settings object as given', () => {
