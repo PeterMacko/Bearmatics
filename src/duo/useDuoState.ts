@@ -14,13 +14,18 @@ import type {
   RoomSnapshot,
   TrailSnapshot,
 } from '../../shared/roomsProtocol';
-import { isSeat, ROOM_CODE_RE } from '../../shared/roomsProtocol';
+import { isRoomGame, isSeat, ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
-import { readCardSet, writeCardSet } from '../logic/cardSet';
-import { readRemembered } from './settings/rememberedSettings';
-import type { RoomSettings } from './settings/types';
-import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
-import { isSolved, isTrailLevel, type TrailLevel, type TrailPuzzle } from '../logic/numberTrail';
+import { readRemembered, remember } from './settings/rememberedSettings';
+import {
+  settingsEqual,
+  settingsValid,
+  type PexesoSettings,
+  type RoomGame,
+  type RoomSettings,
+} from './settings/types';
+import { SET_PICTURES, type PexesoLevel } from '../logic/pexeso';
+import { isSolved, type TrailPuzzle } from '../logic/numberTrail';
 import type { Line } from '../logic/trailBoard';
 import { preloadSetArt } from '../logic/PokemonArt';
 import {
@@ -196,7 +201,7 @@ function duoProgress(room: RoomSnapshot): LessonProgress {
     ? (room.result?.pairs ?? []).reduce((n, p) => n + p.pairs, 0)
     : room.seats.reduce((n, v) => n + v.pairs, 0);
   return {
-    exercises: Array.from({ length: room.size }, (_, i) => i),
+    exercises: Array.from({ length: room.settings.size }, (_, i) => i),
     index: found,
     firstTry: done ? duoPoints(room) : 0,
     attempts: 0,
@@ -236,19 +241,17 @@ const inRound = (room: RoomSnapshot | null): room is TrailSnapshot =>
 export function useDuoState() {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
-  const [size, setSize] = useState<RoomSize>(6);
-  /**
-   * SCRUM-391: the hub's Cards choice (this device's remembered set; Start sends it). Joining
-   * never reads or writes it: a joined room shows the creator's set (`room.set`).
-   */
-  const [cardSet, setCardSet] = useState<PexesoSet>(() => readCardSet());
   /**
    * SCRUM-448: the game of the screens past the game list (Pexeso or Trail race): the hub, the
    * waiting room, the messages and the address. A joined room's game comes from its snapshot.
    */
-  const [game, setGame] = useState<'pexeso' | 'trail'>('pexeso');
-  /** SCRUM-448: the race room's level (L1 = 9 by default; the server's from the snapshot). */
-  const [level, setLevel] = useState<TrailLevel>(9);
+  const [game, setGame] = useState<RoomGame>('pexeso');
+  /**
+   * SCRUM-456: the settings of the current game: this device's remembered ones before a room
+   * (create sends them), then always the room's (its snapshot; kept after leaving for Play alone).
+   * Joining never reads or writes the remembered ones.
+   */
+  const [settings, setSettings] = useState<RoomSettings>(() => readRemembered('pexeso'));
   /** SCRUM-448: the server clock minus this device's (the client's best sample; 0 before). */
   const [offset, setOffset] = useState(0);
   /** SCRUM-448: this round's puzzle (the server's, adapted once per round) and its key. */
@@ -439,7 +442,6 @@ export function useDuoState() {
    */
   const raceSnapshot = useCallback(
     (s: TrailSnapshot) => {
-      setLevel(s.level);
       const key = roundKey(s);
       const mine = s.seats.find((v) => v.seat === s.you)?.race;
       if (!inRound(s) || !key || !s.puzzle) {
@@ -460,7 +462,7 @@ export function useDuoState() {
       if (raceRef.current?.key !== key) {
         // A new round on this device (go, or a reload mid-race): my accepted line, else the
         // line this tab kept, else the start.
-        const puzzle = toTrailPuzzle(s.level, s.puzzle);
+        const puzzle = toTrailPuzzle(s.settings.level, s.puzzle);
         raceRef.current = { key, puzzle };
         setRace(raceRef.current);
         sentLine.current = null;
@@ -548,15 +550,16 @@ export function useDuoState() {
       // The server is ours, but a broken snapshot must not break the screen: drop it.
       if (!isSnapshot(s)) return;
       const before = last.current;
-      // SCRUM-386 review: a room keeps its card set. A snapshot of the open room (same code) with
-      // another set can only be a server fault: drop it too (a new room or code may have any set;
-      // leaving a room forgets it).
+      // A room keeps its game: a snapshot of the open room (same code) with another game can only
+      // be a server fault: drop it. SCRUM-386 review + SCRUM-456: its settings change only in the
+      // waiting room (the creator); other settings between two snapshots of a round in progress
+      // can only be a server fault too: dropped.
       if (before && before.code === s.code && before.game !== s.game) return;
       if (
-        before?.game === 'pexeso' &&
-        s.game === 'pexeso' &&
-        before.code === s.code &&
-        before.set !== s.set
+        before?.code === s.code &&
+        before.phase !== 'waiting' &&
+        s.phase !== 'waiting' &&
+        !sameRoomSettings(before, s)
       )
         return;
       window.clearTimeout(giveUp.current);
@@ -569,11 +572,16 @@ export function useDuoState() {
       setGame(s.game); // SCRUM-448: a joined code lands on its game's screens and address
       if (s.phase === 'playing' || s.phase === 'countdown') setEndRoom(null);
       else if (s.result) setEndRoom((frozen) => (frozen ? leftSince(frozen, s) : s));
+      // SCRUM-456: the room's settings (always the server's; Play alone later uses them too).
+      setSettings(s.settings);
+      // SCRUM-456 (Q2/Q6): the creator's own change in this room is remembered on this device
+      // (seat 1 only; a joiner never writes; the first snapshot holds what create sent).
+      if (s.you === 1 && before?.code === s.code && !sameRoomSettings(before, s))
+        remember(s.game, s.settings);
       if (s.game === 'pexeso') {
         // The room's set: its card pictures start loading when the board first shows it.
-        if (before?.game !== 'pexeso' || s.set !== before.set)
-          preloadSetArt(s.set, SET_PICTURES[s.set]);
-        setSize(s.size); // Play alone later uses the same board size
+        if (before?.game !== 'pexeso' || s.settings.set !== before.settings.set)
+          preloadSetArt(s.settings.set, SET_PICTURES[s.settings.set]);
       } else raceSnapshot(s);
       if (e.ev) {
         let picture: string | undefined;
@@ -629,29 +637,25 @@ export function useDuoState() {
 
   /** "Games with friends" on the home screen: the list of games. */
   const openGames = () => setScreen({ kind: 'games' });
-  /** Pexeso in the game list: the hub, 6 pictures and this device's remembered card set chosen. */
-  const openHub = () => {
-    setGame('pexeso');
-    setSize(6);
-    setCardSet(readCardSet());
+  /** A game in the game list: its hub (SCRUM-457: no settings there; the waiting room has them). */
+  const openGame = (g: RoomGame) => {
+    setGame(g);
+    setSettings(readRemembered(g));
     setScreen({ kind: 'hub' });
   };
-  /** SCRUM-448: Trail race in the game list: its create screen (no size or cards). */
-  const openRace = () => {
-    setGame('trail');
-    setLevel(9);
-    setScreen({ kind: 'hub' });
-  };
+  const openHub = () => openGame('pexeso');
+  /** SCRUM-448: Trail race in the game list: its create screen. */
+  const openRace = () => openGame('trail');
   /**
-   * SCRUM-448: the creator's level choice in the race waiting room. SCRUM-449: only sent; the
-   * radios show the server's level from its next snapshot (it ignores a change from anyone
-   * else, after Start, or too soon after the last one).
+   * SCRUM-456: the creator's settings change in the waiting room (every game). SCRUM-449: only
+   * sent; the block shows the server's settings from its next snapshot (it ignores a change from
+   * anyone else, after Start, or too soon after the last one).
    */
-  const chooseLevel = (next: TrailLevel) => {
+  const chooseSettings = (next: RoomSettings) => {
     const room = last.current;
-    if (room?.game !== 'trail' || room.phase !== 'waiting' || room.you !== 1) return;
-    if (!isTrailLevel(next) || next === room.level) return;
-    client.current?.setLevel(next);
+    if (!room || room.phase !== 'waiting' || room.you !== 1) return;
+    if (!settingsValid(room.game, next) || settingsEqual(room.game, next, room.settings)) return;
+    client.current?.setSettings(next);
   };
   /**
    * SCRUM-448: my line changed on the race board: kept for a reload; a solved line goes to the
@@ -673,11 +677,6 @@ export function useDuoState() {
     sendSolved(r.key, line);
   };
   const latestRaceLine = useCallback(() => raceLineRef.current, []);
-  /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
-  const chooseSet = (set: PexesoSet) => {
-    setCardSet(set);
-    writeCardSet(set);
-  };
   /**
    * SCRUM-430: the last Start's kind (Private/Public): the code screen's "in the list" line and
    * the expired/busy screens' Start again. rv-app #7: kept with the tab's stored room (a reload
@@ -691,16 +690,9 @@ export function useDuoState() {
     setListedJoin(false);
     setScreen({ kind: 'code' });
     // SCRUM-456 (Q2/Q6): a new room starts with this device's remembered settings.
-    if (game === 'trail') {
-      const { level: first } = readRemembered('trail');
-      setLevel(first);
-      connect((c) => c.createTrail(first, isPublic, look.current));
-    } else {
-      const first = readRemembered('pexeso');
-      setSize(first.size);
-      setCardSet(first.set);
-      connect((c) => c.create(first.size, first.set, isPublic, look.current));
-    }
+    const first = readRemembered(game);
+    setSettings(first);
+    connect((c) => c.create(game, first, isPublic, look.current));
     // After connect (it drops the old room): this tab's new room is Public or Private.
     storePublic(isPublic);
   };
@@ -838,10 +830,6 @@ export function useDuoState() {
   return {
     screen,
     shownAt,
-    size,
-    setSize,
-    cardSet,
-    chooseSet,
     room,
     /** rv-app 3: the finished game the end screen draws its ranking from (frozen per game). */
     endRoom,
@@ -854,21 +842,12 @@ export function useDuoState() {
     openRace,
     game,
     /**
-     * SCRUM-448: the race level. SCRUM-449: in a room always the server's (its snapshot): the
-     * server may ignore a change (e.g. one < 500 ms after the last), so a tap shows nothing
-     * until the server confirms it.
+     * SCRUM-456: the game's settings. In a room always the server's (its snapshot): the server
+     * may ignore a change (e.g. one < 500 ms after the last), so a tap shows nothing until the
+     * server confirms it.
      */
-    level: room?.game === 'trail' ? room.level : level,
-    chooseLevel,
-    /** SCRUM-456 (interim until protocol 7): the room's settings for the waiting room's block. */
-    settings: (room?.game === 'trail'
-      ? { level: room.level }
-      : game === 'trail'
-        ? { level }
-        : { size: room?.game === 'pexeso' ? room.size : size, set: cardSet }) as RoomSettings,
-    chooseSettings: (next: RoomSettings) => {
-      if ('level' in next) chooseLevel(next.level);
-    },
+    settings: room?.settings ?? settings,
+    chooseSettings,
     /** SCRUM-448: the race (server clock offset, puzzle, my line, checking). */
     offset,
     racePuzzle,
@@ -906,6 +885,10 @@ export function useDuoState() {
 
 export type DuoState = ReturnType<typeof useDuoState>;
 
+/** The same room with the same settings (no new choice to remember). */
+const sameRoomSettings = (a: RoomSnapshot | null, b: RoomSnapshot) =>
+  !!a && a.code === b.code && a.game === b.game && settingsEqual(b.game, a.settings, b.settings);
+
 const PHASES: readonly unknown[] = ['waiting', 'countdown', 'playing', 'ended', 'closed'];
 const isCard = (c: unknown) => {
   if (c === null) return true;
@@ -932,18 +915,15 @@ function isSnapshot(s: unknown): s is RoomSnapshot {
     Array.isArray(o.seats) &&
     o.seats.some((v) => (v as { seat?: unknown } | null)?.seat === o.you);
   if (!base) return false;
-  // SCRUM-448: a race: its level and (after go) its puzzle; the rest is the client's check.
+  // SCRUM-456: the room's settings, valid for its game (shared definition).
+  if (!isRoomGame(o.game) || !settingsValid(o.game, o.settings)) return false;
+  // SCRUM-448: a race: (after go) its puzzle; the rest is the client's check.
   if (o.game === 'trail')
     return (
-      typeof o.level === 'number' &&
-      isTrailLevel(o.level) &&
       (o.puzzle === null || typeof o.puzzle === 'object') &&
       (o.phase !== 'playing' || (o.puzzle !== null && typeof o.goAt === 'number'))
     );
-  if (o.game !== 'pexeso') return false;
-  const size = o.size;
-  if (size !== 6 && size !== 10 && size !== 15) return false;
-  if (!isPexesoSet(o.set)) return false;
+  const size = (o.settings as PexesoSettings).size;
   const board = o.board;
   const empty = o.phase !== 'playing' && o.phase !== 'ended';
   return (

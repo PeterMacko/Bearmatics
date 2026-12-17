@@ -44,12 +44,11 @@ afterEach(() => {
 const G = (
   code: string,
   size: 6 | 10 | 15 = 10,
-  set: Extract<LobbyGame, { game: 'pexeso' }>['set'] = 'classic',
+  set: 'classic' | 'pokemon' = 'classic',
 ): LobbyGame => ({
   code,
   game: 'pexeso',
-  size,
-  set,
+  settings: { size, set },
   players: 1,
 });
 const open = (...games: LobbyGame[]): LobbyView => ({ status: 'open', games });
@@ -497,7 +496,12 @@ describe('SCRUM-448: game choice, race create screen and race rows', () => {
     expect(screen.getByRole('button', { name: 'Preteky na cestičke' })).toBeInTheDocument();
   });
   test('race create screen: Private/Public, Join and the one public list, no pictures or cards', () => {
-    const race = { code: '1234', game: 'trail' as const, level: 12 as const, players: 1 as const };
+    const race = {
+      code: '1234',
+      game: 'trail' as const,
+      settings: { level: 12 as const },
+      players: 1 as const,
+    };
     const { p } = hub('en', {
       game: 'trail',
       lobby: { status: 'open', games: [G('5678'), race] },

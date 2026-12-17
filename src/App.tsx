@@ -624,8 +624,9 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             onRetry={duoState.openJoin}
             onPlayAlone={() => {
               // SCRUM-448: after a race, one-player Number trail at the room's level.
-              if (duoState.game === 'trail') {
-                const level = duoState.level;
+              const settings = duoState.settings;
+              if ('level' in settings) {
+                const level = settings.level;
                 duoState.end();
                 openTopic('number-trail', topicShown('number-trail', level));
                 trail.start(level, false);
@@ -633,7 +634,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
               }
               // Single-player Pexeso at the Logic level of the same board size: a Logic lesson
               // (its Back shows the Logic menu).
-              const level = levelOfSize(duoState.size);
+              const level = levelOfSize(settings.size);
               duoState.end();
               openTopic('matching-pairs', topicShown('matching-pairs', level));
               pexeso.start(level, false);

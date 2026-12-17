@@ -12,7 +12,7 @@ import { useCompactList } from './useCompactList';
 import { usePublicGames } from './usePublicGames';
 import RaceGameIcon from './RaceGameIcon';
 import RoomSettingsBlock from './settings/RoomSettingsBlock';
-import type { RoomSettings } from './settings/types';
+import type { RoomGame, RoomSettings } from './settings/types';
 import type { DuoMessage, DuoScreen } from './useDuoState';
 import WaitingRoom from './WaitingRoom';
 
@@ -116,7 +116,7 @@ type Props = {
   /** The game list's Pexeso: the hub. */
   onPexeso: () => void;
   /** SCRUM-448: the game of the hub, waiting room and messages (Pexeso or Trail race). */
-  game: 'pexeso' | 'trail';
+  game: RoomGame;
   /** SCRUM-448: the game list's Trail race: its create screen. */
   onRace: () => void;
   /**

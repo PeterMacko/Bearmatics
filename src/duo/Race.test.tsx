@@ -268,7 +268,12 @@ describe('race screen', () => {
 
 describe('public list row of a race', () => {
   test('the race name and level in the spoken name, "L3" shown instead of size/cards', () => {
-    const game = { code: '3701', game: 'trail' as const, level: 11 as const, players: 2 as const };
+    const game = {
+      code: '3701',
+      game: 'trail' as const,
+      settings: { level: 11 as const },
+      players: 2 as const,
+    };
     expect(gameName(en, game)).toBe(
       'Join game 3 frog, 7 owl, 0 cat, 1 dog. Trail race, level 3, 2 of 4 players',
     );

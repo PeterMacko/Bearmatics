@@ -151,7 +151,7 @@ export default function DuoGameView({
   const lastTap = useRef(-Infinity);
   const waiting = conn !== 'open' ? d.reconnecting : null;
   const myTurn = room.phase === 'playing' && room.turn === room.you && !room.closing && !waiting;
-  const sectionRef = usePexesoFit(room.size, t, myTurn, !!waiting, room.seats.length);
+  const sectionRef = usePexesoFit(room.settings.size, t, myTurn, !!waiting, room.seats.length);
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {
     const now = performance.now();
     const tooSoon =
@@ -165,7 +165,7 @@ export default function DuoGameView({
     <section
       ref={sectionRef}
       className="practice pexeso-practice duo-practice"
-      data-pairs={room.size}
+      data-pairs={room.settings.size}
       data-players={room.seats.length}
       data-my-turn={myTurn || undefined}
       style={{ '--cols': 3, '--rows': 4 } as CSSProperties}
@@ -217,13 +217,13 @@ export default function DuoGameView({
                 <span
                   className="pexeso-face"
                   key={card ? 'up' : 'down'}
-                  data-set={room.set}
+                  data-set={room.settings.set}
                   data-picture={card?.p}
                 >
                   {card ? (
                     <PexesoFace picture={card.p as PexesoPicture} />
                   ) : (
-                    <PexesoBack set={room.set} />
+                    <PexesoBack set={room.settings.set} />
                   )}
                 </span>
                 {by !== null && <DuoMark seat={by} />}

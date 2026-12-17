@@ -29,8 +29,7 @@ const seat = (n: Seat, o: Partial<SeatView> = {}): SeatView => ({
 const room = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   game: 'pexeso',
   code: '3061',
-  size: 6,
-  set: 'classic',
+  settings: { size: 6, set: 'classic' },
   phase: 'playing',
   you: 1,
   seats: [seat(1), seat(2), seat(3), seat(4)],

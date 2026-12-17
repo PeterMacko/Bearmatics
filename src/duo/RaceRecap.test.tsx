@@ -102,7 +102,7 @@ function ended(times: TrailTime[], o: Partial<TrailSnapshot> = {}): TrailSnapsho
     phase: 'ended',
     you: 1,
     seats: times.map((x) => seat(x.seat, x.state === 'left' ? { presence: 'left' } : {})),
-    level: 9,
+    settings: { level: 9 },
     goAt: 1_000,
     limitMs: 180_000,
     puzzle: null,

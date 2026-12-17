@@ -45,11 +45,19 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number, set: string) => fake.calls.push(`create ${size} ${set}`),
-      createTrail: (level: number, isPublic: boolean) =>
-        fake.calls.push(`createTrail ${level}${isPublic ? ' public' : ''}`),
+      // SCRUM-456 (protocol 7): one create and one settings call for every game (logged as before).
+      create: (
+        game: string,
+        s: { size?: number; set?: string; level?: number },
+        isPublic: boolean,
+      ) =>
+        fake.calls.push(
+          game === 'trail'
+            ? `createTrail ${s.level}${isPublic ? ' public' : ''}`
+            : `create ${s.size} ${s.set}`,
+        ),
       join: (code: string) => fake.calls.push(`join ${code}`),
-      setLevel: (level: number) => fake.calls.push(`level ${level}`),
+      setSettings: (s: object) => fake.calls.push(`settings ${JSON.stringify(s)}`),
       sendLine: (line: readonly number[]) => fake.calls.push(`line ${line.join(',')}`),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
       playAgain: log('again'),
@@ -91,7 +99,7 @@ const race = (o: Partial<TrailSnapshot> = {}): TrailSnapshot => ({
   phase: 'waiting',
   you: 1,
   seats: [seat(1), seat(2)],
-  level: 9,
+  settings: { level: 9 },
   goAt: null,
   limitMs: 180_000,
   puzzle: null,
@@ -118,6 +126,7 @@ const wait = (ms: number) => {
   act(() => vi.advanceTimersByTime(ms));
 };
 beforeEach(() => {
+  localStorage.removeItem('bearmatics-race-level'); // SCRUM-456: remembered level
   now = 1000;
   h.clients.length = 0;
   sessionStorage.clear();
@@ -168,19 +177,24 @@ describe('create and the waiting room', () => {
     // SCRUM-449 (rv-app #3): a deliberate tap after the waiting room settled.
     wait(700);
     click(screen.getByRole('radio', { name: 'Level 3 · 6×6' }));
-    expect(client().calls).toEqual(['createTrail 9', 'level 11']);
+    expect(client().calls).toEqual(['createTrail 9', 'settings {"level":11}']);
     // SCRUM-449: the radios show the server's level only (it may ignore a change).
     expect(screen.getByRole('radio', { name: 'Level 1 · 4×4' })).toBeChecked();
-    send(race({ level: 11 }), { k: 'level', level: 11 });
+    send(race({ settings: { level: 11 } }), { k: 'settings', settings: { level: 11 } });
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
+    // SCRUM-456 (Q6): the creator's level is remembered on this device.
+    expect(localStorage.getItem('bearmatics-race-level')).toBe('11');
     // A change the server ignores: no snapshot, the radio stays (rv-app #7: 500 ms later).
     wait(600);
     click(screen.getByRole('radio', { name: 'Level 4 · 6×6 with walls' }));
-    expect(client().calls.at(-1)).toBe('level 12');
+    expect(client().calls.at(-1)).toBe('settings {"level":12}');
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Level 4 · 6×6 with walls' })).not.toBeChecked();
     // Another snapshot (a player joins) still carries the server's level.
-    send(race({ level: 11, seats: [seat(1), seat(2), seat(3)] }), { k: 'joined', seat: 3 });
+    send(race({ settings: { level: 11 }, seats: [seat(1), seat(2), seat(3)] }), {
+      k: 'joined',
+      seat: 3,
+    });
     expect(screen.getByRole('radio', { name: 'Level 3 · 6×6' })).toBeChecked();
   });
   test('a joiner (keypad on the Pexeso screen) lands on the race address; the level is read-only', () => {
@@ -192,13 +206,15 @@ describe('create and the waiting room', () => {
     wait(700);
     for (const d of '4711') fireEvent.click(button(new RegExp(`^${d},`)), { detail: 0 });
     expect(client().calls).toEqual(['join 4711']);
-    send(race({ you: 2, level: 10 }));
+    send(race({ you: 2, settings: { level: 10 } }));
     expect(window.location.pathname).toBe('/en/games-for-two/trail-race');
     expect(screen.queryAllByRole('radio')).toEqual([]);
     expect(screen.getByText('Level 2 · 4×4 with walls')).toBeInTheDocument();
-    send(race({ you: 2, level: 12 }), { k: 'level', level: 12 });
+    send(race({ you: 2, settings: { level: 12 } }), { k: 'settings', settings: { level: 12 } });
     expect(screen.getByText('Level 4 · 6×6 with walls')).toBeInTheDocument();
     expect(document.querySelector('.race-level-news')).toHaveTextContent('Level 4 chosen');
+    // SCRUM-456: a joiner never saves the room's level.
+    expect(localStorage.getItem('bearmatics-race-level')).toBeNull();
   });
 });
 
