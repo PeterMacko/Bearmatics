@@ -45,9 +45,18 @@ test('fixMultiplier: first try capped at the size, the plays before it decide th
 test('savedView: the answer as the summary shows it; a retry that was already counted', () => {
   const lesson = newLesson(5, { topic: 'honey-hunt', shown: 2, bearPicks: true });
   fixMultiplier(lesson, 4, 'password:kid', DAY);
-  const reply = { points: 50, streak: 1, frozen: false, today: true, added: 6, offer: null };
+  const reply = {
+    points: 50,
+    streak: 1,
+    frozen: false,
+    today: true,
+    added: 6,
+    warmUp: null,
+    streakBefore: 1,
+  };
   expect(savedView(reply, lesson)).toEqual({
     state: 'saved',
+    streakBefore: 1,
     added: 6,
     before: 44,
     after: 50,
@@ -63,10 +72,36 @@ test('savedView: the answer as the summary shows it; a retry that was already co
   const plain = newLesson(5, null);
   expect(savedView({ ...reply, added: 0 }, plain)).toEqual({
     state: 'saved',
+    streakBefore: 1,
     added: 0,
     before: 50,
     after: 50,
     firstTry: 0,
     multiplier: 1,
+  });
+});
+
+// SCRUM-467 (fails on e316132: the warm-up's cost was not added back, the fill started too low).
+test('savedView: a warm-up lesson fills from the total before it; the reply carries cost and streakBefore', () => {
+  const lesson = newLesson(5, null);
+  fixMultiplier(lesson, 5, null, DAY);
+  const reply = {
+    points: 126,
+    streak: 12,
+    frozen: false,
+    today: true,
+    added: 5,
+    warmUp: { cost: 14, missed: 2 },
+    streakBefore: 12,
+  };
+  expect(savedView(reply, lesson)).toEqual({
+    state: 'saved',
+    added: 5,
+    before: 135,
+    after: 140,
+    firstTry: 5,
+    multiplier: 1,
+    warmUp: { cost: 14, missed: 2 },
+    streakBefore: 12,
   });
 });

@@ -98,7 +98,8 @@ export const signedIn = (page: Page) =>
       frozen: false,
       today: true,
       added: body.points,
-      offer: null,
+      warmUp: null,
+      streakBefore: 1,
     }),
     record: true,
   });

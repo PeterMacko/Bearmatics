@@ -23,8 +23,10 @@ database_name = "bearmatics"
 database_id = "8489f23b-69cf-4e11-a377-316189ddb584"
 migrations_dir = "migrations"
 
+# SCRUM-467: the preview-only streak setter (POST /api/test/streak); never in the live [vars].
 [previews.vars]
 GOOGLE_CLIENT_ID = "182275285165-b98ddo557hgpj0m19gbi1kvcftsspfdh.apps.googleusercontent.com"
+STREAK_TEST_TOOLS = "1"
 
 [[previews.d1_databases]]
 binding = "DB"

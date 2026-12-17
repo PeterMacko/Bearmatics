@@ -2,6 +2,7 @@
 import * as accounts from './accounts';
 import * as leaderboard from './leaderboard';
 import * as progress from './progress';
+import { setTestStreak, testToolsOn, type TestToolsEnv } from './testTools';
 import {
   googleCallback,
   googleComplete,
@@ -11,7 +12,7 @@ import {
 } from './google';
 import { BadRequest, fromOwnSite, json, methodNotAllowed, notFound, withoutBody } from './http';
 
-export interface Env extends GoogleEnv {
+export interface Env extends GoogleEnv, TestToolsEnv {
   ASSETS?: Fetcher;
 }
 
@@ -69,9 +70,6 @@ const routes: Record<string, Record<string, Route>> = {
   '/api/progress/lessons/finish': {
     POST: { handler: progress.finishLesson, write: true, auth: 'keep' },
   },
-  '/api/progress/streak': {
-    POST: { handler: progress.answerStreak, write: true, auth: 'keep' },
-  },
   '/api/leaderboard': { GET: { handler: leaderboard.getLeaderboard, auth: 'keep' } },
   '/api/auth/signup': { POST: { handler: accounts.signUp, write: true } },
   '/api/auth/signin': { POST: { handler: accounts.signIn, write: true } },
@@ -83,10 +81,14 @@ const routes: Record<string, Record<string, Route>> = {
   '/api/auth/google/callback': { GET: { handler: (request, env) => googleCallback(request, env) } },
   '/api/auth/google/complete': { POST: { handler: googleComplete, write: true } },
 };
+/** SCRUM-467: preview-only routes, unknown (404) unless env.STREAK_TEST_TOOLS is '1'. */
+const testRoutes: Record<string, Record<string, Route>> = {
+  '/api/test/streak': { POST: { handler: setTestStreak, write: true, auth: 'keep' } },
+};
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
-  const route = routes[pathname];
+  const route = routes[pathname] ?? (testToolsOn(env) ? testRoutes[pathname] : undefined);
   if (!route) return notFound();
   const method = request.method === 'HEAD' ? 'GET' : request.method;
   const entry = route[method];

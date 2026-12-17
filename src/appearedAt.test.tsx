@@ -7,7 +7,6 @@ import HintDialog from './HintDialog';
 import { copy } from './i18n';
 import PexesoView from './logic/PexesoView';
 import { gameFromCards, PEXESO_PICTURES } from './logic/pexeso';
-import StreakOffer from './progress/StreakOffer';
 import { useAppearedAt } from './tapGuard';
 import { releaseStrayTaps } from './useShadeClose';
 
@@ -103,36 +102,6 @@ describe('599 ms after appearing a tap is ignored, at 601 ms it counts', () => {
     const alert = within(dialog).getByRole('alert');
     if (ms > 600) expect(alert).toHaveTextContent('Type the answer first.');
     else expect(alert).toBeEmptyDOMElement();
-  });
-
-  test.each([599, 601])('Streak offer, the offer and then the next step, at %i ms', (ms) => {
-    render(
-      <StreakOffer
-        t={t.points}
-        offer={{ streak: 3, missed: 1, cost: 10 }}
-        points={100}
-        onAnswered={vi.fn()}
-        onClose={vi.fn()}
-        onWarm={vi.fn()}
-      />,
-    );
-    const offer = () => document.querySelector('.streak-offer')!;
-    const main = () => offer().querySelector<HTMLElement>('.streak-offer-actions .primary')!;
-    const back = () => offer().querySelector<HTMLElement>('.streak-offer-actions .secondary')!;
-    after(ms);
-    tap(main());
-    if (ms < 600) {
-      expect(offer()).toHaveClass('step-offer');
-      return;
-    }
-    expect(offer()).toHaveClass('step-confirm');
-    // The confirm step appeared at 1601: its own settle time.
-    now += 599;
-    tap(back());
-    expect(offer()).toHaveClass('step-confirm');
-    now += 2;
-    tap(back());
-    expect(offer()).toHaveClass('step-offer');
   });
 
   test.each([599, 601])('a dialog with a settle time (shade tap) at %i ms', (ms) => {

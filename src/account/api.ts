@@ -14,15 +14,13 @@ type ApiError =
   | 'google_expired'
   | 'server_error'
   | 'unknown_lesson'
-  | 'no_offer'
-  | 'offer_changed'
   | 'not_allowed';
 
 export class AccountError extends Error {
   constructor(
     readonly code: ApiError,
     readonly field?: string,
-    /** The whole error answer, for errors that carry data (streak offer changed). */
+    /** The whole error answer (for errors that carry data). */
     readonly data?: unknown,
   ) {
     super(code);

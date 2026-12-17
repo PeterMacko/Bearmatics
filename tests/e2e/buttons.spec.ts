@@ -139,7 +139,7 @@ for (const device of ALL_DEVICES) {
       await expect(page.locator('.bear-bubble')).toHaveText(c.bubble);
     });
 
-    test(`${device.name} ${size} ${lang}: streak offer, signed-in summary, leaderboard Try again`, async ({
+    test(`${device.name} ${size} ${lang}: frozen streak warms up without a window, signed-in summary, leaderboard Try again`, async ({
       page,
     }) => {
       test.setTimeout(90_000);
@@ -148,32 +148,9 @@ for (const device of ALL_DEVICES) {
       await expect(page.locator('.badge-button')).toBeVisible();
       await startMaths(page, lang);
       await finishLesson(page);
-      const offer = page.getByRole('dialog', { name: c.offer });
-      await expect(offer).toBeVisible({ timeout: 8000 });
-      await expectButton(
-        offer.getByRole('button', { name: c.unlock, exact: true }),
-        'unlock',
-        false,
-      );
-      await expectButton(
-        offer.getByRole('button', { name: c.noThanks, exact: true }),
-        'cross',
-        true,
-      );
-      for (const name of [c.unlock, c.noThanks])
-        await expect(offer.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
-      await page.waitForTimeout(700);
-      await offer.getByRole('button', { name: c.unlock, exact: true }).click();
-      await expectButton(offer.getByRole('button', { name: c.yes, exact: true }), 'tick', false);
-      await expectButton(
-        offer.getByRole('button', { name: c.offerBack, exact: true }),
-        'back',
-        true,
-      );
-      for (const name of [c.yes, c.offerBack])
-        await expect(offer.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
-      await page.keyboard.press('Escape');
-      await expect(offer).toHaveCount(0);
+      // SCRUM-467: the frozen streak warms up by itself: no window after the points fill.
+      await page.waitForTimeout(3500);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       // Signed-in summary: still no page scroll.
       await expectButton(summaryButton(page, c.back), 'list', true);
       await nextFrames(page);
@@ -283,15 +260,8 @@ for (const device of [DEVICE.smallPhone, DEVICE.phone]) {
       await expectIconsInline(page);
       await page.getByRole('dialog').getByRole('button', { name: c.stay, exact: true }).click();
       await finishLesson(page);
-      const offer = page.getByRole('dialog', { name: c.offer });
-      await expect(offer).toBeVisible({ timeout: 8000 });
-      await expectIconsInline(page);
-      await page.waitForTimeout(700);
-      await offer.getByRole('button', { name: c.unlock, exact: true }).click();
-      await expect(offer.getByRole('button', { name: c.yes, exact: true })).toBeVisible();
-      await expectIconsInline(page);
-      await page.keyboard.press('Escape');
-      await expect(offer).toHaveCount(0);
+      await page.waitForTimeout(3500);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await expectIconsInline(page);
       await page.waitForTimeout(700);
       await page.getByRole('button', { name: c.board }).click();

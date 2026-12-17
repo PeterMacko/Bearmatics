@@ -6,17 +6,17 @@ import { playFive } from './testing/lesson';
 import { tap } from './testing/ui';
 import { ACCOUNT } from './testing/account';
 
-// SCRUM-118: streak in the bar and the unlock offer after the summary.
+// SCRUM-118: streak in the bar and on the summary; SCRUM-467: a frozen streak warms up by itself.
 
 function server(state: {
   points: number;
   streak: number;
   frozen: boolean;
   today?: boolean;
-  offer?: { streak: number; missed: number; cost: number } | null;
-  changedCost?: number;
+  /** SCRUM-467: the warm-up cost the server takes when a lesson finishes on a frozen streak. */
+  cost?: number;
+  missed?: number;
 }) {
-  let changed = state.changedCost;
   return fakeServer(({ path, body }) => {
     const view = () => ({
       points: state.points,
@@ -30,28 +30,19 @@ function server(state: {
     if (path === '/api/progress/lessons') return reply({ lessonId: 'a'.repeat(32) }, 201);
     if (path === '/api/progress/lessons/finish') {
       const added = (body as { points: number }).points;
+      const streakBefore = state.streak;
       state.points += added;
-      if (!state.frozen && !state.today) {
+      let warmUp = null;
+      if (state.frozen) {
+        warmUp = { cost: state.cost!, missed: state.missed! };
+        state.points -= state.cost!;
+        state.frozen = false;
+        state.today = true;
+      } else if (!state.today) {
         state.streak += 1;
         state.today = true;
       }
-      return reply({ ...view(), added, offer: state.offer ?? null });
-    }
-    if (path === '/api/progress/streak') {
-      const { unlock, cost } = body as { unlock: boolean; cost: number };
-      if (changed !== undefined && unlock) {
-        const offer = { ...state.offer!, cost: changed };
-        state.offer = offer;
-        changed = undefined;
-        return reply({ error: 'offer_changed', offer, ...view() }, 409);
-      }
-      if (unlock) {
-        state.points -= cost;
-        state.streak += 1;
-      } else state.streak = 1;
-      state.frozen = false;
-      state.today = true;
-      return reply(view());
+      return reply({ ...view(), added, warmUp, streakBefore });
     }
     return reply({ error: 'not_found' }, 404);
   });
@@ -61,20 +52,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-// Buttons in the offer ignore taps in the first 600 ms after a step change (QA131-01).
-const settle = () =>
-  act(async () => {
-    await new Promise((done) => setTimeout(done, 650));
-  });
-const press = async (dialog: HTMLElement, name: string) => {
-  await settle();
-  await act(async () => {
-    fireEvent.click(within(dialog).getByRole('button', { name }), { detail: 1 });
-  });
-};
-
-const offerDialog = () => screen.findByRole('dialog', { name: 'Frozen streak' }, { timeout: 6000 });
 
 test("lit flame only after today's lesson: shadow before; the summary switches 5 -> 6 after 1 s", async () => {
   server({ points: 50, streak: 5, frozen: false });
@@ -120,101 +97,44 @@ test('frozen streak: accessible name says how to warm it up', async () => {
   ).toBeInTheDocument();
 });
 
-test('the example: unlock offer after the summary, confirmation, Yes pays 14 and continues', async () => {
-  const calls = server({
-    points: 135,
-    streak: 12,
-    frozen: true,
-    offer: { streak: 12, missed: 2, cost: 14 },
-  });
+// SCRUM-467 (fails on e316132: the unlock offer window opened after the summary).
+test('the example: a finished lesson warms the frozen streak up by itself: no window, 12 days, 126 points', async () => {
+  const calls = server({ points: 135, streak: 12, frozen: true, cost: 14, missed: 2 });
   render(<App />);
-  await screen.findByRole('img', { name: /Streak 12 days, frozen/ });
+  const nav = await screen.findByRole('navigation', { name: 'Main controls' });
+  await within(nav).findByRole('img', { name: /Streak 12 days, frozen/ });
   await playFive();
-  const dialog = await offerDialog();
-  expect(
-    within(dialog).getByText('Your 12-day streak is frozen. Unlock it for 14 points?'),
-  ).toBeInTheDocument();
-  await press(dialog, 'Unlock');
-  expect(
-    within(dialog).getByText('You will have 126 points. Your bear badge goes from 4 to 3.'),
-  ).toBeInTheDocument();
-  // Back returns to the offer; nothing is paid without Yes.
-  await press(dialog, 'Back');
-  await press(dialog, 'Unlock');
-  expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  await press(dialog, 'Yes');
-  expect(
-    await within(dialog).findByText('Your streak is warm again: 13 days!'),
-  ).toBeInTheDocument();
-  expect(calls.find((c) => c.path === '/api/progress/streak')?.body).toEqual({
-    unlock: true,
-    cost: 14,
+  await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 12 days' },
+    { timeout: 3000 },
+  );
+  // Long past the moment the old offer opened (fill + 900 ms): no window, nothing to answer.
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 4000));
   });
-  expect(
-    within(screen.getByRole('navigation', { name: 'Main controls' })).getByRole('img', {
-      name: 'Streak 13 days',
-    }),
-  ).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
-}, 15000);
-
-test('No thanks starts again at 1', async () => {
-  const calls = server({
-    points: 50,
-    streak: 6,
-    frozen: true,
-    offer: { streak: 6, missed: 1, cost: 5 },
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await press(dialog, 'No thanks');
-  expect(await within(dialog).findByText('A new streak starts today: 1 day.')).toBeInTheDocument();
-  expect(calls.find((c) => c.path === '/api/progress/streak')?.body).toEqual({
-    unlock: false,
-    cost: 5,
-  });
-  expect(
-    within(screen.getByRole('navigation', { name: 'Main controls' })).getByRole('img', {
-      name: 'Streak 1 day',
-    }),
-  ).toBeInTheDocument();
-}, 15000);
-
-test('Decide later closes without an answer; a changed price shows the new offer', async () => {
-  const calls = server({
-    points: 100,
-    streak: 3,
-    frozen: true,
-    offer: { streak: 3, missed: 2, cost: 10 },
-    changedCost: 11,
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  let dialog = await offerDialog();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Decide later' }));
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toHaveClass('flame');
+  expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
   expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  // Next lesson the same day: the offer comes back (taps right after closing are ignored).
-  await settle();
+  // A second lesson the same day: no window either, the streak stays 12.
   tap('Play again');
   for (let i = 0; i < 5; i++) {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
     tap('Check answer');
     tap(i < 4 ? 'Next exercise' : 'See how you did');
   }
-  dialog = await offerDialog();
-  await press(dialog, 'Unlock');
-  await press(dialog, 'Yes');
-  expect(
-    await within(dialog).findByText('Your 3-day streak is frozen. Unlock it for 11 points?'),
-  ).toBeInTheDocument();
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 4000));
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toBeInTheDocument();
+  // 126 + this lesson's 5 points, never a second payment.
+  expect(screen.getByRole('button', { name: 'Bear badge 4, 131 points' })).toBeInTheDocument();
 }, 20000);
 
 test('Slovak texts', async () => {
-  server({ points: 140, streak: 12, frozen: true, offer: { streak: 12, missed: 2, cost: 14 } });
+  server({ points: 140, streak: 12, frozen: true });
   render(<App />);
   await screen.findByRole('img', { name: /frozen/ });
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -226,60 +146,6 @@ test('Slovak texts', async () => {
     }),
   ).toBeInTheDocument();
 });
-
-test('QA131-01/02: a double tap never answers the next question; focus goes to OK at the end', async () => {
-  const calls = server({
-    points: 135,
-    streak: 12,
-    frozen: true,
-    offer: { streak: 12, missed: 2, cost: 14 },
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await settle();
-  // Double tap on Unlock: the first tap opens the confirmation, the second (detail 2, or a
-  // quick second tap) lands on Yes and is ignored.
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }), { detail: 1 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }), { detail: 2 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }), { detail: 1 });
-  // Double tap on Back: the second tap lands on No thanks and is ignored.
-  await settle();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }), { detail: 1 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'No thanks' }), { detail: 2 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'No thanks' }), { detail: 1 });
-  await act(async () => {});
-  expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  expect(within(dialog).getByRole('button', { name: 'Unlock' })).toHaveFocus();
-  await press(dialog, 'Unlock');
-  expect(within(dialog).getByRole('button', { name: 'Yes' })).toHaveFocus();
-  await press(dialog, 'Yes');
-  const ok = await within(dialog).findByRole('button', { name: 'OK' });
-  await act(async () => {});
-  expect(ok).toHaveFocus();
-  fireEvent.keyDown(ok, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
-}, 15000);
-
-test('QA131-06: a quick second tap after OK does not start a new lesson', async () => {
-  server({ points: 135, streak: 12, frozen: true, offer: { streak: 12, missed: 2, cost: 14 } });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await press(dialog, 'Unlock');
-  await press(dialog, 'Yes');
-  await within(dialog).findByRole('button', { name: 'OK' });
-  await press(dialog, 'OK');
-  // The second tap of a double tap lands on Play again below the closed dialog.
-  fireEvent.click(screen.getByRole('button', { name: 'Play again' }), { detail: 1 });
-  expect(screen.getByRole('button', { name: 'Play again' })).toBeInTheDocument();
-  // A deliberate tap later works.
-  await settle();
-  fireEvent.click(screen.getByRole('button', { name: 'Play again' }), { detail: 1 });
-  expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
-}, 15000);
 
 test('QA131-07: no streak yet: the summary shows 1 at once, never a lit flame with 0', async () => {
   server({ points: 0, streak: 0, frozen: false });

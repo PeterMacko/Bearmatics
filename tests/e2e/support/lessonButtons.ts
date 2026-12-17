@@ -18,11 +18,6 @@ export const BUTTON_COPY = {
     leave: 'Choose a new trail',
     tryAgain: 'Try again',
     wordFailed: 'The word could not play.',
-    unlock: 'Unlock',
-    noThanks: 'No thanks',
-    yes: 'Yes',
-    offerBack: 'Back',
-    offer: 'Frozen streak',
     board: /^Leaderboard, /,
     bubble: 'Grrr!',
   },
@@ -35,11 +30,6 @@ export const BUTTON_COPY = {
     leave: 'Vybrať novú cestu',
     tryAgain: 'Skúsiť znova',
     wordFailed: 'Slovo sa nepodarilo prehrať.',
-    unlock: 'Odomknúť',
-    noThanks: 'Nie, ďakujem',
-    yes: 'Áno',
-    offerBack: 'Späť',
-    offer: 'Zamrznutá séria',
     board: /^Rebríček, /,
     bubble: 'Brum brum!',
   },
@@ -86,7 +76,10 @@ export async function finishLesson(page: Page) {
   await expect(page.locator('.summary')).toBeVisible();
 }
 
-/** Signed in with a frozen streak: finishing a lesson offers the unlock; the leaderboard fails. */
+/**
+ * Signed in with a frozen streak: finishing a lesson warms it up by itself (SCRUM-467: pays 14,
+ * no window); the leaderboard fails.
+ */
 export async function signedInFrozenStreak(page: Page) {
   const view = { points: 135, streak: 12, frozen: true, today: false };
   await mockLessonApi(page, {
@@ -94,7 +87,15 @@ export async function signedInFrozenStreak(page: Page) {
     progress: view,
     lessonId: 'a'.repeat(32),
     lessonStatus: 201,
-    finish: { ...view, points: 140, added: 5, offer: { streak: 12, missed: 2, cost: 14 } },
+    finish: {
+      ...view,
+      points: 126,
+      frozen: false,
+      today: true,
+      added: 5,
+      warmUp: { cost: 14, missed: 2 },
+      streakBefore: 12,
+    },
     leaderboard: { status: 500, body: { error: 'offline' } },
   });
 }
