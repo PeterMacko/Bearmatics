@@ -27,6 +27,19 @@ export const SNAP_BACK_MS = 1000;
 const keyOf = (fields: readonly FieldUi<AnySettings>[], s: AnySettings) =>
   fields.map((f) => String(s[f.key])).join('|');
 
+/**
+ * SCRUM-457 rv-app #2: the read-only line in parts that never break inside ("10 pictures",
+ * "Pokémon cards"): a narrow window wraps it only at the " · " between them.
+ */
+const SEP = ' · ';
+const lineParts = (line: string) =>
+  line.split(SEP).flatMap((part, i) => [
+    ...(i > 0 ? [SEP] : []),
+    <span key={i} className="room-settings-part">
+      {part}
+    </span>,
+  ]);
+
 export default function RoomSettingsBlock({
   t,
   game,
@@ -96,7 +109,7 @@ export default function RoomSettingsBlock({
         {...data}
       >
         {ui.lineArt?.(s)}
-        <p className={`room-settings-line ${ui.lineClassName}`}>{ui.line(t, s)}</p>
+        <p className={`room-settings-line ${ui.lineClassName}`}>{lineParts(ui.line(t, s))}</p>
         <p
           className={`sr-only room-settings-news ${ui.newsClassName}`}
           role="status"

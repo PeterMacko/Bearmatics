@@ -78,6 +78,9 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 
 // A 4×4 L1 puzzle: a snake through every row, numbers 1-5 on it (no walls).
 const SNAKE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
@@ -209,9 +212,9 @@ describe('create and the waiting room', () => {
     send(race({ you: 2, settings: { level: 10 } }));
     expect(window.location.pathname).toBe('/en/games-for-two/trail-race');
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Level 2 · 4×4 with walls')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 2 · 4×4 with walls'))).toBeInTheDocument();
     send(race({ you: 2, settings: { level: 12 } }), { k: 'settings', settings: { level: 12 } });
-    expect(screen.getByText('Level 4 · 6×6 with walls')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 4 · 6×6 with walls'))).toBeInTheDocument();
     expect(document.querySelector('.race-level-news')).toHaveTextContent('Level 4 chosen');
     // SCRUM-456: a joiner never saves the room's level.
     expect(localStorage.getItem('bearmatics-race-level')).toBeNull();

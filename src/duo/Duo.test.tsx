@@ -122,6 +122,9 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 /**
  * A v5 snapshot written the 2-player way (SCRUM-434): `scores`, `again` and `friend` build the
  * two seats (seat 1 and seat 2); `result.winner` builds the result's pairs from the scores;
@@ -951,7 +954,7 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
     for (const d of '3061') fireEvent.keyDown(window, { key: d });
     send(waiting({ you: 2, friend: 'here', size: 6 }), { k: 'joined' });
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('6 pictures · Classic cards')).toBeInTheDocument();
+    expect(screen.getByText(readLine('6 pictures · Classic cards'))).toBeInTheDocument();
     const news = () => document.querySelector('.room-settings-news');
     expect(news()).toHaveTextContent('');
     expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'classic');
@@ -959,7 +962,7 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
       k: 'settings',
       settings: { size: 15, set: 'pokemon' },
     });
-    expect(screen.getByText('15 pictures · Pokémon cards')).toBeInTheDocument();
+    expect(screen.getByText(readLine('15 pictures · Pokémon cards'))).toBeInTheDocument();
     expect(news()).toHaveTextContent('15 pictures, Pokémon cards chosen');
     expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'pokemon');
     // The joiner's device keeps its own values.

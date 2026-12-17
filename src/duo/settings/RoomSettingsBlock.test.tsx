@@ -12,6 +12,9 @@ import type { RoomGame, RoomSettings } from './types';
 
 const en = copy.en;
 const sk = copy.sk;
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 
 afterEach(() => {
   cleanup();
@@ -60,10 +63,10 @@ describe('Trail race (SCRUM-448 level block through the generic block)', () => {
   test('the others: one read-only line (no radios) and a polite "Level 3 chosen" on change', () => {
     const { rerender } = render(block('trail', { level: 9 }, { creator: false }));
     expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Level 1 · 4×4')).toHaveClass('race-level-line');
+    expect(screen.getByText(readLine('Level 1 · 4×4'))).toHaveClass('race-level-line');
     expect(screen.getByRole('status')).toHaveTextContent('');
     rerender(block('trail', { level: 11 }, { creator: false }));
-    expect(screen.getByText('Level 3 · 6×6')).toBeInTheDocument();
+    expect(screen.getByText(readLine('Level 3 · 6×6'))).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Level 3 chosen');
     rerender(block('trail', { level: 10 }, { creator: false, t: sk }));
     expect(screen.getByRole('status')).toHaveTextContent('Zvolená úroveň 2');
@@ -146,7 +149,11 @@ describe('Pexeso (SCRUM-457): Pictures 6/10/15 + Cards', () => {
       const { container, rerender } = render(block('pexeso', s, { creator: false, t }));
       expect(screen.queryAllByRole('radio')).toEqual([]);
       expect(screen.queryAllByRole('group')).toEqual([]);
-      expect(screen.getByText(line)).toHaveClass('room-settings-line');
+      expect(screen.getByText(readLine(line))).toHaveClass('room-settings-line');
+      // rv-app #2: the parts never break inside; a wrap is only possible at " · ".
+      expect(
+        [...container.querySelectorAll('.room-settings-part')].map((e) => e.textContent),
+      ).toEqual(line.split(' · '));
       const back = container.querySelector('.room-settings-back')!;
       expect(back).toHaveAttribute('aria-hidden', 'true');
       expect(back).toHaveAttribute('data-set', 'pokemon');

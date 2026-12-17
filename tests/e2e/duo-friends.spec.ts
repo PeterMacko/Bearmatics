@@ -361,6 +361,26 @@ for (const device of LAYOUT_DEVICES)
         }
         await context.close();
       }
+    // SCRUM-457 rv-app #3: a joiner (no choices, no Start) keeps the 4 places in one row and no
+    // page scroll on every device, 568x320 too (one column there).
+    for (const sk of [false, true]) {
+      const context = await browser.newContext({
+        viewport: { width: device.width, height: device.height },
+        hasTouch: device.touch,
+      });
+      await context.addInitScript(() => localStorage.setItem('bearmatics-logic-demo-seen', '1'));
+      const page = await context.newPage();
+      await signedOut(page);
+      await waitingRoom(page, { n: 4, you: 2, sk });
+      await page.waitForTimeout(150);
+      const p = await probe(page);
+      const where = `${device.name} ${sk ? 'sk' : 'en'} joiner, 4 players`;
+      expect(p.scrollX, `${where}: sideways`).toBe(0);
+      expect(p.scrollY, `${where}: page scroll`).toBe(0);
+      expect(p.oneRow, `${where}: frames in one row`).toBe(true);
+      expect(p.tilesBottom, `${where}: code visible`).toBeLessThanOrEqual(p.viewport);
+      await context.close();
+    }
   });
 
 test('200% text (320x568, 390x844, 1280x520), 4 players, EN/SK, signed in: usable (Start reachable by scroll, nothing sideways, frames wrap but stay whole)', async ({
@@ -519,8 +539,13 @@ test('after a game: a place "not back yet" (its words under the frame) keeps the
       await expect(page.locator('.seat-place[data-not-back]')).toHaveCount(2);
       const p = await probe(page);
       expect(p.oneRow, `${width}x${height} ${sk ? 'sk' : 'en'}`).toBe(true);
-      // SCRUM-457 (AC11): with Pictures and Cards the smallest phone may scroll; Start reachable.
+      // SCRUM-457 (AC11): with Pictures and Cards the smallest phone may scroll a little: rv-app
+      // note on assertion 9: pinned as an upper bound (measured 35/27 px EN/SK Chromium, 36/42
+      // px Firefox, + 8 px); Start reachable.
       if (width === DEVICE.smallPhone.width) {
+        expect(p.scrollY, `${width}x${height} ${sk ? 'sk' : 'en'} page scroll`).toBeLessThanOrEqual(
+          50,
+        );
         await page.locator('.duo-room-start').scrollIntoViewIfNeeded();
         await expect(page.locator('.duo-room-start')).toBeInViewport({ ratio: 0.98 });
       } else expect(p.scrollY).toBe(0);
