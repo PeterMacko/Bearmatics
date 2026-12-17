@@ -577,9 +577,10 @@ export function useDuoState() {
       // SCRUM-456: the room's settings (always the server's; Play alone later uses them too).
       setSettings(s.settings);
       // SCRUM-456 (Q2/Q6): the creator's own change in this room is remembered on this device
-      // (seat 1 only; a joiner never writes; the first snapshot holds what create sent).
+      // (seat 1 only; a joiner never writes; the first snapshot holds what create sent). SCRUM-457
+      // rv-app #5: only the fields that changed (the same game here: checked above).
       if (s.you === 1 && before?.code === s.code && !sameRoomSettings(before, s))
-        remember(s.game, s.settings);
+        remember(s.game, s.settings, before.settings);
       if (s.game === 'pexeso') {
         // The room's set: its card pictures start loading when the board first shows it.
         if (before?.game !== 'pexeso' || s.settings.set !== before.settings.set)

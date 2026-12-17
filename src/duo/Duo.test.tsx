@@ -930,10 +930,14 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
     wait(700);
     click(sizeRadio(10));
     expect(client().calls.at(-1)).toBe('settings {"size":10,"set":"classic"}');
+    // SCRUM-457 rv-app #5: one-player Pexeso (another tab) chose Pokémon meanwhile: the room's
+    // size change writes the size only, never the room's old set over it.
+    localStorage.setItem(CARD_SET_KEY, JSON.stringify('pokemon'));
     send(waiting({ friend: 'here', size: 10 }), {
       k: 'settings',
       settings: { size: 10, set: 'classic' },
     });
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"pokemon"');
     send(snap({ size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'start' });
     expect(cards()).toHaveLength(20);
     expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBe('10');
