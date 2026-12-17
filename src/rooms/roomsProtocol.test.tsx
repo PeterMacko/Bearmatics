@@ -18,7 +18,10 @@ import {
   TRAIL_COUNTDOWN_MS,
   TRAIL_LIMIT_MS,
   ROOM_GAMES,
+  ROOM_SETTINGS,
   SNAPSHOT_KEYS,
+  type ConnectParams,
+  type RoomGame,
   type RoomSnapshot,
   type TrailSnapshot,
 } from '../../shared/roomsProtocol';
@@ -168,6 +171,33 @@ describe('look in the connect query', () => {
     expect(connectQuery({ op: 'join', code: '0007', tab: TAB, look: { ...LOOK, head: 6 } })).toBe(
       `v=${v}&op=join&tab=${TAB}&code=0007`,
     );
+  });
+
+  it('rv-server #2: connectQuery with settings of another game (or junk) sends the game defaults, never undefined', () => {
+    const mismatched = (game: RoomGame, settings: unknown) =>
+      connectQuery({
+        op: 'create',
+        game,
+        settings,
+        public: false,
+        tab: TAB,
+        look: null,
+      } as ConnectParams);
+    expect(mismatched('pexeso' as RoomGame, { level: 10 })).toBe(
+      `v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0`,
+    );
+    expect(mismatched('trail', { size: 15, set: 'classic' })).toBe(
+      `v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=0`,
+    );
+    for (const junk of [{}, null, { size: 7, set: 'classic' }, { level: 13 }])
+      for (const game of ROOM_GAMES) {
+        const c = mismatched(game, junk);
+        expect(c).not.toContain('undefined');
+        expect(parseConnectQuery(q(c))).toMatchObject({
+          game,
+          settings: ROOM_SETTINGS[game].defaults,
+        });
+      }
   });
 });
 

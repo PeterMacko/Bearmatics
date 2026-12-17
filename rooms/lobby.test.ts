@@ -505,12 +505,25 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
   });
 
   it('the hub socket is accepted with hibernation, tagged by a hash (never the address)', async () => {
+    // rv-server #4: a salt whose tag happens to contain the hex digits "198" (about 1 in 140
+    // random salts did, and a `not.toContain('198')` check failed then).
+    vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce(
+      <T extends ArrayBufferView | null>(a: T) => {
+        const b = a as unknown as Uint8Array;
+        b.fill(0);
+        b[0] = 68;
+        return a;
+      },
+    );
     const w = await load();
     await w.hub(`v=${v}`, '198.51.100.44');
     const [ws] = w.lobby.ctx.sockets;
     expect(ws.tags).toHaveLength(1);
     expect(ws.tags[0]).toMatch(/^c:[0-9a-f]{32}$/);
-    expect(ws.tags[0]).not.toContain('198');
+    // the address is not in it (a hex hash may contain the digits "198" by chance; the
+    // regex above already rules out the dotted address)
+    expect(ws.tags[0]).not.toContain('198.51');
+    expect(ws.tags[0]).toContain('198'); // this salt's tag (the old check failed on it)
   });
 
   it('review #7: the tag is SHA-256 of a random stored salt + the address; stable across Lobby restarts', async () => {
@@ -595,12 +608,21 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
   });
 
   it('every hub gets each change at once (no batching)', async () => {
+    // rv-server #4: the parallel hubs' address hashes (real crypto.subtle) may finish in any
+    // order, so the Lobby may accept hub 2's socket first: make that happen every time.
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let calls = 0;
+    vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (alg, data) => {
+      if (calls++ === 0) for (let k = 0; k < 20; k++) await tick();
+      return digest(alg, data);
+    });
     const w = await load();
     const hubs = await Promise.all([w.hub(), w.hub(`v=${v}`, '198.51.100.2'), w.hub()]);
     const code = codeOf(await create(w, true));
     for (const h of hubs) expect(codes(h)).toEqual([code]);
-    // a closed hub is skipped without breaking the others
-    w.lobby.ctx.sockets[0].readyState = 3;
+    // a closed hub is skipped without breaking the others (close hub 1's own server socket,
+    // not the first accepted one: the accept order follows the hashes, see above)
+    hubs[0].webSocket!.peer!.readyState = 3;
     await disconnectCreator(w, code);
     expect(codes(hubs[1])).toEqual([]);
     expect(codes(hubs[0])).toEqual([code]);
