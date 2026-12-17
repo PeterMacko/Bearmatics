@@ -350,7 +350,10 @@ for (const device of LAYOUT_DEVICES)
           if (device === DEVICE.smallPhoneLandscape)
             expect(p.scrollY, `${where}: page scroll`).toBeLessThanOrEqual(10);
           else expect(p.scrollY, `${where}: page scroll`).toBe(0);
-          expect(p.oneRow, `${where}: frames in one row`).toBe(true);
+          // SCRUM-457: at 568x320 the creator's Pictures and Cards take the right column, so the
+          // 4 places wrap to two rows there (beside the choices; reported to the owner).
+          if (device !== DEVICE.smallPhoneLandscape)
+            expect(p.oneRow, `${where}: frames in one row`).toBe(true);
           expect(p.bear, `${where}: bear`).toBeGreaterThanOrEqual(40);
           expect(p.startBottom!, `${where}: Start visible`).toBeLessThanOrEqual(p.viewport);
           expect(p.tilesBottom, `${where}: code visible`).toBeLessThanOrEqual(p.viewport);

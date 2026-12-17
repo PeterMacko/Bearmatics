@@ -490,21 +490,6 @@
     margin-top: max(0px, calc(var(--bar-height, 0px) - 4px));
   }
 }
-@media (max-height: 500px) {
-  @container (min-width: 26em) {
-    .menu-shell .duo-hub .pick-panel {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: start;
-    }
-    .menu-shell .duo-hub .pick-panel > .duo-actions,
-    .menu-shell .duo-hub .pick-panel > .duo-points-note {
-      grid-column: 1 / span 2;
-    }
-    .menu-shell .duo-hub .pick-panel:has(> .duo-points-note) {
-      align-items: center;
-    }
-  }
-}
 @media (max-height: 600px) and (orientation: portrait), (max-height: 500px) and (max-width: 620px) {
   .menu-shell .duo-hub:has(.duo-points-note) .menu-heading .intro {
     font-size: 0.85rem;
