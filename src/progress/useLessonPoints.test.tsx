@@ -205,7 +205,7 @@ describe('useLessonPoints', () => {
   });
 
   // SCRUM-467 (fails on e316132: there the warm-up was ignored and the fill started at 35).
-  it('SCRUM-467: a warm-up lesson fills from the total before the lesson, then shows the paid total', async () => {
+  it('SCRUM-467: a warm-up lesson fills from the total before the lesson, holds it during the full screen, then shows the paid total', async () => {
     vi.useFakeTimers();
     // 40 points + 7 = 47, the warm-up pays 5 -> 42.
     api.finishLesson.mockResolvedValue(finished(42, 7, { cost: 5, missed: 1 }));
@@ -227,13 +227,20 @@ describe('useLessonPoints', () => {
       streakBefore: 3,
     });
     expect(result.current.points).toBe(42);
-    // Reduced motion (matchMedia matches): the final total at once.
+    // Reduced motion (matchMedia matches): filled at once; SCRUM-467: the bar holds the lesson's
+    // total while the warm-up's full screen shows, then drops by the cost (at once here).
+    expect(result.current.shownFrame?.points).toBe(47);
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(result.current.honey.fullOpen).toBe(true);
+    expect(result.current.shownFrame?.points).toBe(47);
+    act(() => result.current.honey.onFullDone());
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(result.current.shownFrame?.points).toBe(42);
     expect(result.current).not.toHaveProperty('offer');
     expect(result.current).not.toHaveProperty('offerOpen');
   });
 
-  it('SCRUM-467: with motion the bar fills by the lesson points first, then the paid total', async () => {
+  it('SCRUM-467: with motion the bar fills by the lesson points, holds during the full screen, then shrinks by the cost', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     api.finishLesson.mockResolvedValue(finished(42, 7, { cost: 5, missed: 1 }));
@@ -247,13 +254,24 @@ describe('useLessonPoints', () => {
     rerender({ account: KID, accountKnown: true, finishedFirstTry: 7 });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(result.current.shownFrame?.points).toBe(40);
-    const seen = new Set<number>();
-    for (let ms = 0; ms < 6000; ms += 50) {
-      await act(() => vi.advanceTimersByTimeAsync(50));
-      seen.add(result.current.shownFrame!.points);
-    }
-    expect([...seen].filter((p) => p > 42)).not.toEqual([]);
+    const seen: number[] = [];
+    const watch = async (ms: number) => {
+      for (let t = 0; t < ms; t += 50) {
+        await act(() => vi.advanceTimersByTimeAsync(50));
+        if (seen.at(-1) !== result.current.shownFrame!.points)
+          seen.push(result.current.shownFrame!.points);
+      }
+    };
+    // The fill (0.7 s + about 1.5 s) and the 900 ms pause: the full screen is up, bar at 47.
+    await watch(4000);
+    expect(result.current.honey.fullOpen).toBe(true);
+    expect(seen).toEqual([40, 41, 42, 43, 44, 45, 46, 47]);
+    // SCRUM-467: when it closes, the bar shrinks point by point to the paid total in ~600 ms.
+    act(() => result.current.honey.onFullDone());
+    await watch(700);
+    expect(seen.slice(8)).toEqual([46, 45, 44, 43, 42]);
     expect(result.current.shownFrame?.points).toBe(42);
+    expect(result.current.honey.phase).toBe('done');
   });
 
   it('SCRUM-417 review M1: saved before the summary shows, the fill waits for it', async () => {

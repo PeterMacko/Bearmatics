@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { fakeServer, reply } from './testing/fakeServer';
@@ -53,12 +53,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("honey only after today's lesson: faded before; the summary switches 5 -> 6 after 1 s", async () => {
-  server({ points: 50, streak: 5, frozen: false });
+test("honey only after today's lesson: faded before; drops and 21 -> 22 once the points filled the bar; none on the second lesson", async () => {
+  server({ points: 50, streak: 21, frozen: false });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
   const chip = await within(nav).findByRole('button', {
-    name: 'Streak 5 days. Finish a lesson today to keep it',
+    name: 'Streak 21 days. Finish a lesson today to keep it',
   });
   expect(chip).toHaveClass('faded');
   // SCRUM-466: the faded still honey jar replaces the shadow flame.
@@ -66,19 +66,44 @@ test("honey only after today's lesson: faded before; the summary switches 5 -> 6
   await playFive();
   const summary = await within(screen.getByRole('main')).findByRole(
     'img',
-    { name: 'Streak 6 days' },
+    { name: 'Streak 22 days' },
     { timeout: 3000 },
   );
   expect(summary).toHaveClass('summary-streak', 'normal');
+  // First the old number while the points fill the bar (0.7 s + 1.5 s)...
+  expect(summary).toHaveTextContent('21');
   expect(summary.querySelector('svg.honey-icon.normal')).not.toBeNull();
-  // First the old number, then the new one.
-  expect(summary).toHaveTextContent('5');
-  await act(async () => {
-    await new Promise((done) => setTimeout(done, 1100));
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  // ...then the drops fall into the jar and the number is the new day.
+  await waitFor(() => expect(summary.querySelector('svg.honey-drops')).not.toBeNull(), {
+    timeout: 3000,
   });
-  expect(summary).toHaveTextContent('6');
-  expect(within(nav).getByRole('button', { name: 'Streak 6 days' })).toHaveClass('normal');
-});
+  expect(summary).toHaveTextContent('22');
+  expect(summary.querySelector('.summary-streak-days.switched')).not.toBeNull();
+  await waitFor(() => expect(summary.querySelector('svg.honey-drops')).toBeNull(), {
+    timeout: 2000,
+  });
+  expect(summary.querySelector('svg.honey-icon.normal')).not.toBeNull();
+  expect(summary).toHaveTextContent('22');
+  expect(within(nav).getByRole('button', { name: 'Streak 22 days' })).toHaveClass('normal');
+  // A second lesson the same day: the streak stays 22, no drops.
+  tap('Play again');
+  for (let i = 0; i < 5; i++) {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
+    tap('Check answer');
+    tap(i < 4 ? 'Next exercise' : 'See how you did');
+  }
+  const again = await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 22 days' },
+    { timeout: 3000 },
+  );
+  for (let i = 0; i < 6; i++) {
+    expect(again.querySelector('.honey-drops')).toBeNull();
+    expect(again).toHaveTextContent('22');
+    await act(() => new Promise((done) => setTimeout(done, 500)));
+  }
+}, 20000);
 
 test('no streak yet: faded dotted jar without a number', async () => {
   server({ points: 0, streak: 0, frozen: false });

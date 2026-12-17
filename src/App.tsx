@@ -46,6 +46,7 @@ import AccountScreens from './account/AccountScreens';
 import { useAccount, useAccountLoad } from './account/useAccount';
 import StreakChip from './progress/StreakChip';
 import SummaryStreak from './progress/SummaryStreak';
+import HoneyMomentScreen from './progress/HoneyMomentScreen';
 import BadgeButton from './progress/BadgeButton';
 import SummaryPoints, { SignInHint } from './progress/SummaryPoints';
 import { staticFrame } from './progress/animation';
@@ -236,7 +237,6 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const {
     points,
     streak,
-    streakAtStart,
     lessonSave,
     beginLesson,
     saveLesson,
@@ -244,6 +244,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     newBadge,
     shownFrame,
     nextMultiplier,
+    honey,
   } = useLessonPoints({
     account,
     accountKnown,
@@ -251,7 +252,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     summaryShown: !!active?.done,
     playBadge: () => play('badge'),
   });
-  const modalOpen = leaveBlocked || boardOpen;
+  // SCRUM-467/468: a honey full screen over the summary makes it inert too.
+  const modalOpen = leaveBlocked || boardOpen || honey.fullOpen;
   // Presentation counter, picture demo and the start/Next prologue of every lesson run.
   const lessonRun = useLessonRun({ resetForNewSession, activateSound, beginLesson });
   const { hideDemo } = lessonRun;
@@ -400,7 +402,21 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   const summaryFooter = accountKnown && !account ? <SignInHint t={t.points} /> : null;
   const summaryStreak =
     account && streak && lessonSave?.state === 'saved' ? (
-      <SummaryStreak t={t.points} before={streakAtStart.current} streak={streak} />
+      <SummaryStreak
+        t={t.points}
+        streak={streak}
+        shown={honey.shownDays}
+        frozen={honey.stillFrozen}
+        drops={honey.phase === 'drops'}
+        // The number pops when it switches from an old day (not from no streak).
+        switched={
+          !!honey.moment &&
+          honey.moment.from > 0 &&
+          honey.moment.from !== honey.moment.to &&
+          honey.shownDays === honey.moment.to
+        }
+        onDropsDone={honey.onDropsDone}
+      />
     ) : null;
 
   // Every course's menu state (a topic's menu shows its course's state for the topic's levels).
@@ -711,6 +727,12 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
           onClose={() => setBoardOpen(false)}
         />
       )}
+      <HoneyMomentScreen
+        t={t.points}
+        moment={honey.moment}
+        open={honey.fullOpen}
+        onDone={honey.onFullDone}
+      />
       {settingsOpen && (
         <SettingsDialog
           t={t}

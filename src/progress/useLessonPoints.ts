@@ -8,6 +8,7 @@ import { multiplierFor, type Multiplier } from './multipliers';
 import { playsAccountKey, playsToday } from './playCounts';
 import { useLessonSave } from './useLessonSave';
 import { useProgress } from './useProgress';
+import { useHoneySummary } from './useHoneySummary';
 import { useSummaryAnimation } from './useSummaryAnimation';
 
 /**
@@ -75,17 +76,28 @@ export function useLessonPoints({
     return multiplierFor(place.topic, place.shown, plays + 1);
   };
   // Before the first animation frame the bar still shows the old total (no flash of the new one).
-  // SCRUM-467: a warm-up paid its cost after the lesson's points: the bar fills to `after` and,
-  // once full, shows the final total (after - cost; the next slice animates the drop). After
-  // the lesson's animation the total can change again (another device): then the new total.
+  // SCRUM-467: a warm-up paid its cost after the lesson's points: the bar fills to `after`, stays
+  // there while the warm-up's full screen plays, then drops point by point to after - cost.
+  // After the lesson's animation the total can change again (another device): then the new total.
   const paid = lessonSave?.state === 'saved' ? (lessonSave.warmUp?.cost ?? 0) : 0;
-  const filled = paid > 0 && animated !== null && animated.points === animationRun?.after;
-  const animating = animationRun !== null && points === animationRun.after - paid && !filled;
-  const shownFrame = animating
-    ? (animated ?? staticFrame(animationRun.before))
-    : points === null
-      ? null
-      : staticFrame(points);
+  const fillDone =
+    animationRun !== null && animated !== null && animated.points === animationRun.after;
+  const honey = useHoneySummary({
+    lessonSave,
+    streak,
+    shown: summaryShown,
+    fillDone: fillDone || animationRun === null,
+    noFill: animationRun === null,
+  });
+  const ours = animationRun !== null && points === animationRun.after - paid;
+  const shownFrame =
+    ours && honey.phase === 'shrink'
+      ? staticFrame(animationRun.after - honey.shrunk)
+      : ours && (paid === 0 || (honey.phase !== null && honey.phase !== 'done'))
+        ? (animated ?? staticFrame(animationRun.before))
+        : points === null
+          ? null
+          : staticFrame(points);
   return {
     points,
     streak,
@@ -98,5 +110,6 @@ export function useLessonPoints({
     newBadge,
     shownFrame,
     nextMultiplier,
+    honey,
   };
 }

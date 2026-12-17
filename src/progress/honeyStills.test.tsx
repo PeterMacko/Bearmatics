@@ -41,7 +41,7 @@ test('summary: the 44 px still honey picture of the shown number, nothing moving
   const { container } = render(
     <SummaryStreak
       t={copy.en.points}
-      before={29}
+      shown={29}
       streak={{ streak: 30, frozen: false, today: true }}
     />,
   );
