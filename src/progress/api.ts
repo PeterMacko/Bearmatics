@@ -1,5 +1,5 @@
 // Browser side of the points and streak API (SCRUM-117/118). Only for signed-in players.
-import type { FinishReply, Leaderboard, Progress } from '../../shared/api-types';
+import type { FinishReply, Leaderboard, Progress, TestStreakBody } from '../../shared/api-types';
 import type { LessonKindName } from '../../shared/lessonSizes';
 import { call } from '../account/api';
 
@@ -24,6 +24,13 @@ export const finishLesson = (
     ...(kind === 'duo' && { kind }),
     points,
   });
+
+/**
+ * SCRUM-467 (AC13): preview-only streak setter for Peter and QA (the server answers 404 on the
+ * live app). No UI yet (SCRUM-466).
+ */
+export const setTestStreak = (body: TestStreakBody) =>
+  call<Progress>('/api/test/streak', 'POST', body);
 
 /** SCRUM-148: leaderboard rows (only nickname, bear look, streak and points of other players). */
 export const loadLeaderboard = () => call<Leaderboard>('/api/leaderboard');

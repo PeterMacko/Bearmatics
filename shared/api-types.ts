@@ -34,6 +34,17 @@ export type FinishReply = Progress & {
   streakBefore: number;
 };
 
+/**
+ * SCRUM-467 (AC13): body of the preview-only POST /api/test/streak (answers Progress). The last
+ * played day becomes today with playedToday, else today - missed - 1; points stay when omitted.
+ */
+export type TestStreakBody = {
+  streak: number;
+  missed: number;
+  playedToday?: boolean;
+  points?: number;
+};
+
 /** SCRUM-148: leaderboard rows (only nickname, bear look, streak and points of other players). */
 export type LeaderboardRow = {
   place: number;

@@ -34,7 +34,12 @@
     }
   },
   "previews": {
-    "vars": { "GOOGLE_CLIENT_ID": "182275285165-b98ddo557hgpj0m19gbi1kvcftsspfdh.apps.googleusercontent.com" },
+    // SCRUM-467: STREAK_TEST_TOOLS turns on the preview-only streak setter (POST /api/test/streak).
+    // Never put it in the top-level (live) vars.
+    "vars": {
+      "GOOGLE_CLIENT_ID": "182275285165-b98ddo557hgpj0m19gbi1kvcftsspfdh.apps.googleusercontent.com",
+      "STREAK_TEST_TOOLS": "1"
+    },
     "d1_databases": [
       {
         "binding": "DB",

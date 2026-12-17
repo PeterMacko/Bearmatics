@@ -24,11 +24,11 @@ const KEEP_LESSONS_MS = 2 * DAY_MS;
 /** A lesson ID: randomHex(16), 32 lowercase hex digits (see startLesson). */
 const LESSON_ID = /^[0-9a-f]{32}$/;
 
-type Row = { points: number; state: StreakState };
+export type Row = { points: number; state: StreakState };
 
 // SCRUM-467: the column offer_day (an unanswered unlock offer of the old version) is no longer
 // read: a frozen streak warms up on its next lesson. Every streak write sets it to NULL.
-async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
+export async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
   const row = await env.DB.prepare(
     'SELECT points, streak, last_day FROM progress WHERE account_id = ?',
   )
@@ -44,7 +44,7 @@ async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
  * Points plus the streak as the app shows it (SCRUM-118), and the Slovak day
  * ('YYYY-MM-DD'): the app's daily play counts (SCRUM-202) change with it.
  */
-function progressBody(row: Row, today: string): Progress {
+export function progressBody(row: Row, today: string): Progress {
   return { points: row.points, ...streakView(row.state, today, row.points), day: today };
 }
 
