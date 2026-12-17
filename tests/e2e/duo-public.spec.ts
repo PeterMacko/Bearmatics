@@ -504,6 +504,25 @@ const hubNumbers = (page: Page) =>
       ),
     ].map((e) => e.offsetHeight);
     const rows = document.querySelector('.duo-public-rows');
+    // SCRUM-457 rv-app #6: the list scrolls inside (its own overflow scrolls and has more to
+    // show), or every row is wholly visible (inside the list's box and the window): a clipped
+    // list (overflow hidden) fails both.
+    const listBox = rows?.getBoundingClientRect();
+    const scrollsInside =
+      !!rows &&
+      ['auto', 'scroll'].includes(getComputedStyle(rows).overflowY) &&
+      rows.scrollHeight - rows.clientHeight > 0;
+    const allRowsVisible =
+      !!listBox &&
+      [...document.querySelectorAll('.duo-public-row')].every((r) => {
+        const b = r.getBoundingClientRect();
+        return (
+          b.top >= listBox.top - 0.5 &&
+          b.bottom <= listBox.bottom + 0.5 &&
+          b.top >= 0 &&
+          b.bottom <= d.clientHeight + 0.5
+        );
+      });
     // rv-app #3 follow-up: the title never under the app bar (the inline area grows upwards on
     // vertically centred hubs).
     const h2 = box('.duo-hub h2')!;
@@ -521,6 +540,8 @@ const hubNumbers = (page: Page) =>
       mode: document.querySelector('.duo-public-compact') ? 'compact' : 'inline',
       smallest: Math.min(...heights),
       listScroll: rows ? rows.scrollHeight - rows.clientHeight : null,
+      scrollsInside,
+      allRowsVisible,
       underBar,
     };
   });
@@ -574,8 +595,12 @@ for (const device of ALL_DEVICES)
           if (COMPACT.includes(device.name)) expect(m.mode, where).toBe('compact');
           // SCRUM-457: the list scrolls inside only where 12 rows do not fit (the taller hub of
           // before always scrolled; tablets now show all 12 rows); the page never scrolls (above).
+          // rv-app #6: either it scrolls inside or every row is wholly visible (never clipped).
           if (m.mode === 'inline' && n === 12)
-            expect(m.listScroll, `${where} list scroll`).toBeGreaterThanOrEqual(0);
+            expect(
+              m.scrollsInside || m.allRowsVisible,
+              `${where} list scrolls inside or shows all rows (list scroll ${m.listScroll})`,
+            ).toBe(true);
           await context.close();
         }
   });
