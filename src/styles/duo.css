@@ -1216,3 +1216,88 @@
   color: var(--blue-ink);
   text-align: center;
 }
+
+/* Low windows (up to 700 px high: 320x568, 360x640, short landscape, wide-short): the card-set
+   tiles in their low form (the one-player Logic menu's: a 40 px back beside the name, 48 px
+   high), so the waiting room grows less. */
+@media (max-height: 700px) {
+  .pexeso-settings .card-sets {
+    --card: 40px;
+    align-content: flex-start;
+  }
+  .pexeso-settings .card-set {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: var(--target);
+    padding: 3px 8px 3px 3px;
+  }
+  .pexeso-settings .card-set-name {
+    text-align: start;
+  }
+}
+/* The small landscape phone (568x320: the panel under the heading, beside the side app bar):
+   like the race's waiting room, two columns: the code and the places on the left, Pictures,
+   Cards and Start on the right; the legends are heard, not shown (the options say "6 pictures"
+   and the set names). Wider short windows (844x390, 733x500) have the panel beside the heading
+   and keep one column. */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 620px) {
+  .menu-shell .duo-waiting:has(.pexeso-settings) .pick-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: dense;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .menu-shell .duo-waiting:has(.pexeso-settings) .pick-panel > * {
+    grid-column: 1;
+  }
+  .menu-shell
+    .duo-waiting:has(.pexeso-settings)
+    .pick-panel
+    > :is(.room-settings, .duo-start-area, .duo-wait-line) {
+    grid-column: 2;
+  }
+  .menu-shell .duo-waiting:has(.pexeso-settings) .seat-places {
+    justify-content: start;
+  }
+  .menu-shell .duo-waiting .pexeso-settings.room-settings-edit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .duo-sizes label > span {
+    padding-inline: 2px;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .card-sets {
+    flex-wrap: nowrap;
+  }
+}
+/* Every short landscape window: the legends are heard, not shown (as the race's). */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-shell .duo-waiting .pexeso-settings legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .menu-shell .duo-waiting:has(.pexeso-settings) .menu-heading .intro {
+    display: none;
+  }
+}
+/* The narrowest phones (320 px): the legends are heard, not shown (as the race's). */
+@media (max-width: 340px) {
+  .duo-waiting .pexeso-settings legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
