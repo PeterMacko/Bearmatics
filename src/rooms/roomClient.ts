@@ -17,6 +17,7 @@ import {
   ROOM_AWAY_MS,
   encode,
   parseServerMessage,
+  settingsOrDefaults,
   TERMINAL_MESSAGES,
   type ClientMessageBody,
   type ConnectParams,
@@ -450,7 +451,8 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
       start({
         op: 'create',
         game,
-        settings,
+        // rv-server #2: settings of another game (past the types) = the game's defaults
+        settings: settingsOrDefaults(game, settings),
         public: isPublic,
         tab: opts.tab,
         look,

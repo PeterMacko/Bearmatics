@@ -18,7 +18,12 @@ export const isRoomSize = (n: unknown): n is RoomSize => ROOM_SIZES.includes(n a
 
 export type PexesoSettings = Readonly<{ size: RoomSize; set: PexesoSet }>;
 export type TrailSettings = Readonly<{ level: TrailLevel }>;
-export type SettingsOf<G extends RoomGame> = G extends 'pexeso' ? PexesoSettings : TrailSettings;
+/**
+ * Each game's settings type (rv-server #3a: a map, so a game added to ROOM_GAMES without an
+ * entry here is a compile error instead of silently getting another game's type).
+ */
+type SettingsByGame = { pexeso: PexesoSettings; trail: TrailSettings };
+export type SettingsOf<G extends RoomGame> = SettingsByGame[G];
 export type RoomSettings = PexesoSettings | TrailSettings;
 
 export type GameSettingsDef<S> = Readonly<{
@@ -98,6 +103,14 @@ const defOf = (game: RoomGame): AnyDef => ROOM_SETTINGS[game] as unknown as AnyD
 
 export const settingsValid = (game: RoomGame, x: unknown): x is RoomSettings =>
   defOf(game).isValid(x);
+
+/**
+ * rv-server #2: `x` when it is valid settings of `game`, else the game's defaults (a caller
+ * holding a plain `RoomGame` can pass the other game's settings past the types; the server
+ * would answer `bad`).
+ */
+export const settingsOrDefaults = <G extends RoomGame>(game: G, x: unknown): SettingsOf<G> =>
+  settingsValid(game, x) ? (x as SettingsOf<G>) : ROOM_SETTINGS[game].defaults;
 
 export const settingsEqual = (game: RoomGame, a: RoomSettings, b: RoomSettings): boolean =>
   defOf(game).equal(a, b);
