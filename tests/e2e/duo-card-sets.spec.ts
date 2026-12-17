@@ -3,6 +3,7 @@ import { copy } from '../../src/i18n';
 import { CARD_SET_KEY } from '../../src/logic/cardSet';
 import { PEXESO_SETS, SET_PICTURES, type PexesoPicture } from '../../src/logic/pexeso';
 import {
+  chooseSettings,
   duoPage,
   joinGame,
   pressStart,
@@ -17,8 +18,9 @@ import {
 import { expectNoImageHit, signedIn, signedOut } from './support/pexeso';
 import { SETTLE_WAIT_MS } from './support/timing';
 
-// SCRUM-391 (feature SCRUM-386): Pexeso with a friend - the Cards choice on the hub, the room's
-// card set on both boards (rooms protocol 3, local rooms server from the developer config).
+// SCRUM-391 (feature SCRUM-386): Pexeso with a friend - the room's card set on both boards
+// (local rooms server from the developer config). SCRUM-457: the Cards choice moved from the hub
+// to the creator's waiting room (the room starts with this device's remembered set).
 // Set-agnostic: the second set is PEXESO_SETS[1]; cards are identified by the face wrapper's
 // data-set / data-picture and by accessible names, backs by comparing with the hub tile's back
 // (whatever PexesoBack draws: a file or a placeholder).
@@ -34,9 +36,9 @@ const faces = (page: Page) =>
       picture: e.getAttribute('data-picture'),
     })),
   );
-/** The back a set's hub tile shows (the same component the board uses). */
+/** The back a set's waiting-room tile shows (the same component the board uses). */
 const tileBack = (page: Page, set: string) =>
-  page.locator(`.duo-card-sets .card-set[data-set="${set}"] .pexeso-face`).innerHTML();
+  page.locator(`.room-settings .card-set[data-set="${set}"] .pexeso-face`).innerHTML();
 const downBacks = (page: Page) =>
   page
     .locator('.pexeso-card[data-state="down"] .pexeso-face')
@@ -50,15 +52,17 @@ test('the creator picks the second set: both boards show its backs and faces, Pl
   // The joiner remembered Classic on its device.
   await openHub(b);
   await b.evaluate((key) => localStorage.setItem(key, JSON.stringify('classic')), CARD_SET_KEY);
-  await openHub(a, { set: SECOND });
+  await openHub(a);
+  const code = await startGame(a);
+  // SCRUM-457: the creator picks the second set in the waiting room (remembered on its device).
+  await chooseSettings(a, { set: SECOND });
   expect(await stored(a)).toBe(JSON.stringify(SECOND));
   const back = await tileBack(a, SECOND);
   const classicBack = await tileBack(a, 'classic');
   expect(back).not.toBe(classicBack);
-  const code = await startGame(a);
   await openHub(b);
-  await expect(b.locator('.duo-card-sets input[value="classic"]')).toBeChecked();
   await joinGame(b, code);
+  await expect(b.locator('.room-settings-back')).toHaveAttribute('data-set', SECOND);
   await pressStart(a, 2, [a, b]);
   for (const p of [a, b]) {
     await expect(p.locator('.duo-practice')).toBeVisible();
@@ -113,9 +117,9 @@ test('a Classic room: both boards show the Classic back and pictures; Start send
   await page.goto(`/?rooms=${encodeURIComponent(MOCK_ROOMS)}`);
   await page.evaluate((key) => localStorage.setItem(key, JSON.stringify('classic')), CARD_SET_KEY);
   await openHub(page, { rooms: MOCK_ROOMS, goto: false, size: 10 });
-  const back = await tileBack(page, 'classic');
   await page.locator('.duo-start').click();
   await expect(page.locator('.duo-tile').first()).toBeVisible();
+  const back = await tileBack(page, 'classic');
   const url = new URL(rooms.url());
   expect(url.searchParams.get('set')).toBe('classic');
   expect(url.searchParams.get('size')).toBe('10');
@@ -140,20 +144,21 @@ test('a Classic room: both boards show the Classic back and pictures; Start send
   await expect(page.locator('.pexeso-card').nth(3)).toHaveAccessibleName('Card 4, apple');
 });
 
-test('long press on the second set: a finger on a hub tile or on a duo card (face down and up) hits the label or button, never an image', async ({
+test('long press on the second set: a finger on a waiting-room tile or on a duo card (face down and up) hits the label or button, never an image', async ({
   browser,
 }) => {
   const page = await duoPage(browser);
   const rooms = await mockRooms(page);
   await openHub(page, { rooms: MOCK_ROOMS, set: SECOND });
-  for (const set of PEXESO_SETS)
-    await expectNoImageHit(
-      page.locator(`.duo-card-sets .card-set[data-set="${set}"] .card-set-back`),
-      '.card-set',
-      `hub tile ${set}`,
-    );
   await page.locator('.duo-start').click();
   await expect(page.locator('.duo-tile').first()).toBeVisible();
+  // SCRUM-457: the tiles are in the creator's waiting room now.
+  for (const set of PEXESO_SETS)
+    await expectNoImageHit(
+      page.locator(`.room-settings .card-set[data-set="${set}"] .card-set-back`),
+      '.card-set',
+      `waiting-room tile ${set}`,
+    );
   const picture = SET_PICTURES[SECOND][0];
   rooms.state({
     code: '3061',
@@ -178,12 +183,12 @@ test('long press on the second set: a finger on a hub tile or on a duo card (fac
 });
 
 for (const sk of [false, true])
-  test(`keyboard (${sk ? 'sk' : 'en'}): Tab reaches the Cards radios after the picture count, arrows switch the set, names and group are announced`, async ({
+  test(`keyboard (${sk ? 'sk' : 'en'}): in the waiting room Tab reaches the Cards radios after the picture count, arrows switch the set (the server's value), names and group are announced`, async ({
     browser,
   }) => {
     const page = await duoPage(browser);
-    const rooms = await mockRooms(page);
-    await openHub(page, { rooms: MOCK_ROOMS, sk });
+    await openHub(page, { sk });
+    await startGame(page);
     const t = copy[sk ? 'sk' : 'en'];
     const group = page.getByRole('group', { name: t.pexeso.cardSets, exact: true });
     await expect(group).toBeVisible();
@@ -193,36 +198,36 @@ for (const sk of [false, true])
         group.getByRole('radio', { name: t.pexeso.setNames[set], exact: true }),
       ).toHaveAttribute('value', set);
     // From the checked picture count, Tab moves into the Cards group (to its checked radio).
-    await page.locator('.duo-sizes input:checked').focus();
+    await page.locator('.room-settings .duo-sizes input:checked').focus();
     await page.keyboard.press('Tab');
     const classic = group.getByRole('radio', { name: t.pexeso.setNames.classic, exact: true });
     await expect(classic).toBeFocused();
     await expect(classic).toBeChecked();
     await page.keyboard.press('ArrowRight');
     const second = group.getByRole('radio', { name: t.pexeso.setNames[SECOND], exact: true });
-    await expect(second).toBeFocused();
+    // SCRUM-457: checked when the server's settings come (focus goes with it).
     await expect(second).toBeChecked();
+    await expect(second).toBeFocused();
     expect(await stored(page)).toBe(JSON.stringify(SECOND));
+    await page.waitForTimeout(600); // the 500 ms gap between two changes
     await page.keyboard.press('ArrowLeft');
     await expect(classic).toBeChecked();
+    await page.waitForTimeout(600);
     await page.keyboard.press('ArrowDown');
     await expect(second).toBeChecked();
     // The focus ring is on the tile (visible), and the next Tab reaches Start.
     const ring = await page
-      .locator(`.duo-card-sets .card-set[data-set="${SECOND}"]`)
+      .locator(`.room-settings .card-set[data-set="${SECOND}"]`)
       .evaluate((e) => getComputedStyle(e).outlineStyle);
     expect(ring).not.toBe('none');
     await page.keyboard.press('Tab');
-    await expect(page.locator('.duo-start')).toBeFocused();
-    // Enter on Start sends the chosen set.
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.duo-tile').first()).toBeVisible();
-    expect(new URL(rooms.url()).searchParams.get('set')).toBe(SECOND);
+    await expect(page.locator('.duo-room-start')).toBeFocused();
   });
 
 // AC 9: the hub at the defined sizes, 100% and 200% text, SK and EN, signed in and out:
-// nothing outside the window or overlapping, no text cut off, both card tiles whole, Start
-// reachable; at 100% text no page scroll at all (Start and Join in view).
+// nothing outside the window or overlapping, no text cut off, Start reachable; at 100% text no
+// page scroll at all (Start and Join in view). SCRUM-457: no Pictures or Cards on the hub (the
+// waiting room's fit: room-settings-fit.spec.ts).
 const SIZES = [
   [320, 568],
   [360, 640],
@@ -232,7 +237,7 @@ const SIZES = [
   [1280, 800],
 ];
 for (const sk of [false, true])
-  test(`hub fit with the Cards choice (${sk ? 'sk' : 'en'}): defined sizes, 100% and 200% text, signed in and out`, async ({
+  test(`hub fit without Pictures and Cards (${sk ? 'sk' : 'en'}): defined sizes, 100% and 200% text, signed in and out`, async ({
     browser,
   }) => {
     test.setTimeout(300_000);
@@ -262,7 +267,7 @@ for (const sk of [false, true])
               const r = e.getBoundingClientRect();
               return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
             };
-            const parts = ['.duo-hub h2', '.duo-sizes', '.duo-card-sets', '.duo-start', '.duo-join']
+            const parts = ['.duo-hub h2', '.duo-start', '.duo-join']
               .concat(document.querySelector('.duo-points-note') ? ['.duo-points-note'] : [])
               .concat(['.app-bar']);
             const boxes = parts.map((s) => [s, box(s)!] as const);
@@ -291,32 +296,18 @@ for (const sk of [false, true])
               if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible')
                 cut.push(`clipped ${e.className}`);
             }
-            const tiles = [...document.querySelectorAll('.duo-card-sets .card-set')].map((t) =>
-              t.getBoundingClientRect(),
-            );
-            const backs = [...document.querySelectorAll('.duo-card-sets .card-set-back')].map(
-              (t) => (t as HTMLElement).offsetWidth,
-            );
             return {
               overlaps,
               cut,
-              tilesApart:
-                tiles.length === 2 &&
-                !(
-                  tiles[0].left < tiles[1].right - 1 &&
-                  tiles[1].left < tiles[0].right - 1 &&
-                  tiles[0].top < tiles[1].bottom - 1 &&
-                  tiles[1].top < tiles[0].bottom - 1
-                ),
-              smallestBack: Math.min(...backs),
+              choices: document.querySelectorAll('.duo-hub fieldset, .duo-hub input[type=radio]')
+                .length,
               x: d.scrollWidth - d.clientWidth,
               y: d.scrollHeight - d.clientHeight,
             };
           });
           expect(m.overlaps, `${where} overlaps`).toEqual([]);
           expect(m.cut, `${where} text cut`).toEqual([]);
-          expect(m.tilesApart, `${where} tiles`).toBe(true);
-          expect(m.smallestBack, `${where} card back`).toBeGreaterThanOrEqual(48);
+          expect(m.choices, `${where} no Pictures or Cards`).toBe(0);
           expect(m.x, `${where} side scroll`).toBe(0);
           if (!big) {
             expect(m.y, `${where} page scroll`).toBe(0);

@@ -78,8 +78,14 @@ const boardSets = (page: Page) =>
     .locator('.duo-practice .pexeso-card .pexeso-face')
     .evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-set')))]);
 
-/** SCRUM-448 (protocol v6): a Pexeso lobby row says its game. */
-const v6 = (games: object[]) => games.map((g) => ({ game: 'pexeso', ...g }));
+/** SCRUM-448: a Pexeso lobby row says its game; SCRUM-456 (protocol 7): `settings`. */
+const v6 = (games: { code: string; size: number; set: string; players: number }[]) =>
+  games.map(({ code, size, set, players }) => ({
+    code,
+    game: 'pexeso',
+    settings: { size, set },
+    players,
+  }));
 
 /** A fake lobby in the page: the list it sends, and `send()` for a new list. */
 async function fakeLobby(
@@ -646,10 +652,11 @@ test.describe('review fixes (rv-app)', () => {
     if (account === 'in') await expect(page.locator('.duo-points-note')).toBeVisible();
     return { page, lobby };
   }
-  const sizeChecked = (page: Page) =>
-    page
-      .locator('.duo-sizes input')
-      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked));
+  /** SCRUM-457: the hub has no Pictures any more: "nothing changed" = still the hub, no game. */
+  const unchanged = async (page: Page) => {
+    await expect(page.locator('.duo-hub')).toBeVisible();
+    await expect(page.locator('.duo-waiting, .duo-keypad')).toHaveCount(0);
+  };
 
   for (const how of ['mouse double click', 'two touch taps 150 ms apart'] as const)
     test(`#1: a double tap on the window's × at 320x568 closes it and changes nothing under it (${how})`, async ({
@@ -657,7 +664,7 @@ test.describe('review fixes (rv-app)', () => {
     }) => {
       const touch = how !== 'mouse double click';
       const { page } = await fakeHub(browser, { width: 320, height: 568, touch });
-      expect(await sizeChecked(page)).toEqual([true, false, false]);
+      await unchanged(page);
       const opener = page.locator('.duo-public-open');
       if (touch) {
         const o = (await opener.boundingBox())!;
@@ -683,8 +690,7 @@ test.describe('review fixes (rv-app)', () => {
         ),
       );
       await page.waitForTimeout(SETTLE_WAIT_MS);
-      expect(await sizeChecked(page)).toEqual([true, false, false]);
-      await expect(page.locator('.duo-hub')).toBeVisible();
+      await unchanged(page);
     });
 
   test('#2: list rows look the same inline (390x844) and in the window (320x568): light blue, not the native button', async ({

@@ -136,13 +136,16 @@ export function snakePuzzle(size: 4 | 6) {
 }
 
 export type MockSeat = { seat: 1 | 2 | 3 | 4; race?: unknown; presence?: string; ready?: boolean };
-/** A v6 race snapshot for the mocked server. */
-export const raceSnap = (o: Record<string, unknown> & { seats?: MockSeat[] } = {}) => ({
+/** A race snapshot for the mocked server (protocol 7: `level` shorthand → `settings`). */
+export const raceSnap = ({
+  level = 9,
+  ...o
+}: Record<string, unknown> & { seats?: MockSeat[] } = {}) => ({
   game: 'trail',
   code: '4711',
   phase: 'waiting',
   you: 1,
-  level: 9,
+  settings: { level },
   goAt: null,
   limitMs: 180_000,
   puzzle: null,
