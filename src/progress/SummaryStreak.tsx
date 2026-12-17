@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Copy } from '../i18n';
 import type { Streak } from './api';
 import HoneyIcon from './honey/HoneyIcon';
-import { streakLook } from './StreakChip';
+import { streakLook } from './streakLook';
 import { STREAK_SWITCH_MS } from './timing';
 
 /**

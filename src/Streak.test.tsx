@@ -57,7 +57,7 @@ test("honey only after today's lesson: faded before; the summary switches 5 -> 6
   server({ points: 50, streak: 5, frozen: false });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
-  const chip = await within(nav).findByRole('img', {
+  const chip = await within(nav).findByRole('button', {
     name: 'Streak 5 days. Finish a lesson today to keep it',
   });
   expect(chip).toHaveClass('faded');
@@ -77,13 +77,13 @@ test("honey only after today's lesson: faded before; the summary switches 5 -> 6
     await new Promise((done) => setTimeout(done, 1100));
   });
   expect(summary).toHaveTextContent('6');
-  expect(within(nav).getByRole('img', { name: 'Streak 6 days' })).toHaveClass('normal');
+  expect(within(nav).getByRole('button', { name: 'Streak 6 days' })).toHaveClass('normal');
 });
 
 test('no streak yet: faded dotted jar without a number', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
-  const chip = await screen.findByRole('img', {
+  const chip = await screen.findByRole('button', {
     name: 'No streak yet. Finish a lesson to start one',
   });
   expect(chip).toHaveClass('faded');
@@ -94,7 +94,7 @@ test('frozen streak: accessible name says how to warm it up', async () => {
   server({ points: 50, streak: 1, frozen: true });
   render(<App />);
   expect(
-    await screen.findByRole('img', {
+    await screen.findByRole('button', {
       name: 'Streak 1 day, frozen. Finish one lesson to warm up your streak',
     }),
   ).toBeInTheDocument();
@@ -105,7 +105,7 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
   const calls = server({ points: 135, streak: 12, frozen: true, cost: 14, missed: 2 });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
-  await within(nav).findByRole('img', { name: /Streak 12 days, frozen/ });
+  await within(nav).findByRole('button', { name: /Streak 12 days, frozen/ });
   await playFive();
   await within(screen.getByRole('main')).findByRole(
     'img',
@@ -117,7 +117,7 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
     await new Promise((done) => setTimeout(done, 4000));
   });
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toHaveClass('normal');
+  expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toHaveClass('normal');
   expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
   expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
   // A second lesson the same day: no window either, the streak stays 12.
@@ -131,7 +131,7 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
     await new Promise((done) => setTimeout(done, 4000));
   });
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toBeInTheDocument();
+  expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toBeInTheDocument();
   // 126 + this lesson's 5 points, never a second payment.
   expect(screen.getByRole('button', { name: 'Bear badge 4, 131 points' })).toBeInTheDocument();
 }, 20000);
@@ -139,12 +139,12 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
 test('Slovak texts', async () => {
   server({ points: 140, streak: 12, frozen: true });
   render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
+  await screen.findByRole('button', { name: /frozen/ });
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Slovenčina' }));
   fireEvent.click(screen.getByRole('button', { name: 'Zavrieť nastavenia' }));
   expect(
-    screen.getByRole('img', {
+    screen.getByRole('button', {
       name: 'Séria 12 dní, zamrznutá. Dokonči jednu lekciu a zohreješ sériu',
     }),
   ).toBeInTheDocument();
@@ -153,7 +153,7 @@ test('Slovak texts', async () => {
 test('QA131-07: no streak yet: the summary shows 1 at once, never 0', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
-  await screen.findByRole('img', { name: /No streak yet/ });
+  await screen.findByRole('button', { name: /No streak yet/ });
   await playFive();
   const summary = await within(screen.getByRole('main')).findByRole(
     'img',

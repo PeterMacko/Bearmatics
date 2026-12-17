@@ -57,7 +57,7 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a window; strea
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Main controls' });
   await expect(
-    nav.getByRole('img', {
+    nav.getByRole('button', {
       name: 'Streak 10 days, frozen. Finish one lesson to warm up your streak',
     }),
   ).toBeVisible();
@@ -74,7 +74,7 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a window; strea
   // Long past the moment the old unlock offer opened: no window at all.
   await page.waitForTimeout(4000);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(nav.getByRole('img', { name: 'Streak 10 days' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Streak 10 days' })).toBeVisible();
   // Points = before + added - cost, cost = min(10 x 2, 10% of the points after the lesson).
   expect(finishes).toHaveLength(1);
   const reply = finishes[0] as { added: number; points: number; warmUp: unknown };

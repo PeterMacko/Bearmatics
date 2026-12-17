@@ -9,8 +9,9 @@ import { animationNodes } from '../testing/animationNodes';
 // (fails on 6cf36e5: the bar and summary drew the flame/ice StreakIcon).
 
 const chip = (streak: number, frozen: boolean, today: boolean) =>
-  render(<StreakChip t={copy.en.points} streak={{ streak, frozen, today }} />).container
-    .firstElementChild!;
+  render(
+    <StreakChip t={copy.en.points} streak={{ streak, frozen, today }} />,
+  ).container.querySelector('.streak-chip')!;
 
 test.each([
   // days, frozen, today, look, viewBox (one jar is cropped narrower)

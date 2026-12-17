@@ -4,8 +4,18 @@
 .streak-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   min-height: var(--target);
+  /* SCRUM-466: a button (opens the streak window) with a 48 px target. */
+  min-width: var(--target);
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
   padding-inline: 2px;
   color: #b2611a;
   font-weight: 800;
@@ -15,6 +25,28 @@
 }
 .streak-chip.frozen {
   color: #2f6f9a;
+}
+.streak-chip:hover .honey-icon {
+  transform: scale(1.06);
+}
+.streak-slot {
+  display: inline-flex;
+}
+/* The streak window: the honey picture shrinks with the window's height (200% text: em). */
+.streak-window {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.streak-window p {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.streak-window .honey-scene {
+  /* The height is fitted to the window (StreakWindow); the width follows the picture. */
+  width: auto;
 }
 .streak-warm-up {
   margin-inline-start: 6px;
@@ -47,7 +79,6 @@
 @media (max-height: 500px) and (max-width: 950px) and (orientation: landscape) {
   .app-bar .streak-chip {
     flex-direction: column;
-    min-height: 0;
     width: var(--target);
     justify-content: center;
     font-size: 0.85rem;
@@ -63,6 +94,15 @@
   }
   .app-bar .streak-chip {
     padding-inline: 0;
+    /* SCRUM-466: 4 px narrower so Back and the bar keep one row at 320 px (Firefox); the
+       2 px gaps on both sides still answer a tap (48 px target). */
+    position: relative;
+    min-width: 44px;
+  }
+  .app-bar .streak-chip::before {
+    content: '';
+    position: absolute;
+    inset: 0 -2px;
   }
   .app-bar .badge-medal svg {
     width: 32px;

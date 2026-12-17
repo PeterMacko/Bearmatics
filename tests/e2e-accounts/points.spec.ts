@@ -230,7 +230,7 @@ test('QA124-05/06: 320x568 bar stays one row with 4-digit points; summary has no
 const streak = (page: Page) =>
   page
     .getByRole('navigation', { name: 'Main controls' })
-    .getByRole('img', { name: /^(Streak|Séria|No streak)/ });
+    .getByRole('button', { name: /^(Streak|Séria|No streak)/ });
 
 test('streak: first finished lesson gives 1 day; bar fits at the defined devices (also frozen)', async ({
   page,
@@ -238,7 +238,7 @@ test('streak: first finished lesson gives 1 day; bar fits at the defined devices
   test.setTimeout(120_000); // 15 devices x 2 screens x 2 states
   await createAccount(page, 'Twelve chars');
   await expect(
-    page.getByRole('img', { name: 'No streak yet. Finish a lesson to start one' }),
+    page.getByRole('button', { name: 'No streak yet. Finish a lesson to start one' }),
   ).toBeVisible();
   await playMaths(page, 5);
   // Beside the check mark: 0 for a second, then 1 with a burning flame.
