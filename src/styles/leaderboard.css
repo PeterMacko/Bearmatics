@@ -123,7 +123,8 @@
   .summary-streak {
     font-size: 1.1rem;
   }
-  .summary-streak .honey-icon {
+  .summary-streak .honey-icon,
+  .summary-streak .honey-drops {
     width: auto;
     height: 28px;
   }

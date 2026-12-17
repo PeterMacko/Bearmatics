@@ -41,7 +41,7 @@ async function playFive(page: Page) {
   await expect(page.getByRole('heading', { name: 'Look how far you\u2019ve come!' })).toBeVisible();
 }
 
-test('SCRUM-467: a lesson on a frozen streak warms it up without a window; streak stays, cost paid', async ({
+test('SCRUM-467: a lesson on a frozen streak warms it up without a question: full screen −N, streak stays, bar drops by the cost', async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -71,15 +71,13 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a window; strea
   const summaryStreak = page.getByRole('main').locator('.summary-streak');
   await expect(summaryStreak).toHaveAccessibleName('Streak 10 days');
   await expect(summaryStreak.locator('.summary-streak-days')).toHaveText('10');
-  // Long past the moment the old unlock offer opened: no window at all.
-  await page.waitForTimeout(4000);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(nav.getByRole('button', { name: 'Streak 10 days' })).toBeVisible();
-  // Points = before + added - cost, cost = min(10 x 2, 10% of the points after the lesson).
-  expect(finishes).toHaveLength(1);
+  // SCRUM-467: the frozen honey stays on the summary until the warm-up's full screen.
+  await expect(summaryStreak).toHaveClass(/frozen/);
+  await expect.poll(() => finishes.length).toBe(1);
   const reply = finishes[0] as { added: number; points: number; warmUp: unknown };
   const { added } = reply;
   expect(added).toBeGreaterThan(0);
+  // Points = before + added - cost, cost = min(10 x 2, 10% of the points after the lesson).
   const cost = Math.min(20, Math.floor((200 + added) / 10));
   expect(reply).toMatchObject({
     streak: 10,
@@ -87,6 +85,21 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a window; strea
     warmUp: { cost, missed: 2 },
     streakBefore: 10,
   });
+  // After the points fill: the full screen with "−N points"; the bar shows before + added.
+  const full = page.getByRole('dialog', { name: `Honey warmed up! −${cost} points` });
+  await expect(full).toBeVisible({ timeout: 8000 });
+  await expect(full).toContainText(`Honey warmed up! −${cost} points`);
+  await expect(page.locator('.app-bar .bar-progress-points')).toHaveText(String(200 + added));
+  await expect(page.locator('main')).toHaveAttribute('inert', '');
+  await expect(page.locator('.honey-drops')).toHaveCount(0);
+  // It closes by itself; the bar drops by the cost; focus on the summary's main button.
+  await expect(full).toHaveCount(0, { timeout: 6000 });
+  await expect(page.getByRole('button', { name: 'Play again' })).toBeFocused();
+  await expect(page.locator('.app-bar .bar-progress-points')).toHaveText(
+    String(200 + added - cost),
+  );
+  await expect(summaryStreak).toHaveClass(/normal/);
+  await expect(nav.getByRole('button', { name: 'Streak 10 days' })).toBeVisible();
   await expect.poll(() => barPoints(page)).toBe(200 + added - cost);
   expect(await progress(page)).toMatchObject({
     points: 200 + added - cost,
@@ -101,8 +114,9 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a window; strea
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await page.getByRole('button', { name: /^(Next exercise|See how you did)$/ }).click();
   }
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(5000);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.honey-drops')).toHaveCount(0);
   expect(finishes).toHaveLength(2);
   expect(finishes[1]).toMatchObject({ streak: 10, warmUp: null, streakBefore: 10 });
   const second = (finishes[1] as { added: number }).added;

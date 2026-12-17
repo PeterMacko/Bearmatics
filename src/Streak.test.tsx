@@ -125,27 +125,43 @@ test('frozen streak: accessible name says how to warm it up', async () => {
   ).toBeInTheDocument();
 });
 
-// SCRUM-467 (fails on e316132: the unlock offer window opened after the summary).
-test('the example: a finished lesson warms the frozen streak up by itself: no window, 12 days, 126 points', async () => {
+// SCRUM-467 (fails on e316132: the unlock offer window opened after the summary; fails on
+// 6cf36e5: no warm-up full screen, the bar jumped to the paid total).
+test('the example: a finished lesson warms the frozen streak up by itself: full screen "−14 points", then 12 days, 126 points', async () => {
   const calls = server({ points: 135, streak: 12, frozen: true, cost: 14, missed: 2 });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
   await within(nav).findByRole('button', { name: /Streak 12 days, frozen/ });
   await playFive();
-  await within(screen.getByRole('main')).findByRole(
+  const summary = await within(screen.getByRole('main')).findByRole(
     'img',
     { name: 'Streak 12 days' },
     { timeout: 3000 },
   );
-  // Long past the moment the old offer opened (fill + 900 ms): no window, nothing to answer.
-  await act(async () => {
-    await new Promise((done) => setTimeout(done, 4000));
-  });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  // Frozen honey on the summary until the warm-up's full screen closed; never drops.
+  expect(summary).toHaveClass('frozen');
+  const full = await screen.findByRole(
+    'dialog',
+    { name: 'Honey warmed up! −14 points' },
+    { timeout: 5000 },
+  );
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  // The summary and the bar under it are inert; the bar still shows the lesson's total
+  // (135 + 5; its name always says the saved total).
+  expect(document.querySelector('.bar-progress-points')).toHaveTextContent('140');
+  expect(full).toHaveTextContent('Honey warmed up! −14 points');
+  // It closes by itself, focus goes to the summary's main button, the bar drops by 14.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
+  expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+  expect(summary).toHaveClass('normal');
+  await waitFor(
+    () => expect(document.querySelector('.bar-progress-points')).toHaveTextContent('126'),
+    { timeout: 2000 },
+  );
   expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toHaveClass('normal');
   expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
   expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  // A second lesson the same day: no window either, the streak stays 12.
+  // A second lesson the same day: no full screen, no drops, the streak stays 12.
   tap('Play again');
   for (let i = 0; i < 5; i++) {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
@@ -156,10 +172,11 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
     await new Promise((done) => setTimeout(done, 4000));
   });
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.querySelector('.honey-drops')).toBeNull();
   expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toBeInTheDocument();
   // 126 + this lesson's 5 points, never a second payment.
   expect(screen.getByRole('button', { name: 'Bear badge 4, 131 points' })).toBeInTheDocument();
-}, 20000);
+}, 25000);
 
 test('Slovak texts', async () => {
   server({ points: 140, streak: 12, frozen: true });
