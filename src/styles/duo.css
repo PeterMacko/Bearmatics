@@ -1258,6 +1258,31 @@
   .menu-shell .duo-waiting .pexeso-settings .card-sets {
     flex-wrap: nowrap;
   }
+  /* Pictures: always one row of three (a long Slovak word breaks inside its option). */
+  .menu-shell .duo-waiting .pexeso-settings .duo-sizes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .duo-sizes label > span {
+    font-size: 0.8rem;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .card-set {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .card-set {
+    gap: 4px;
+  }
+  .menu-shell .duo-waiting .pexeso-settings .card-set-name {
+    font-size: 0.75rem;
+  }
+  .menu-shell .duo-waiting:has(.pexeso-settings) .duo-start-hint {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
 }
 /* Every short landscape window: the legends are heard, not shown (as the race's). */
 @media (max-height: 500px) and (orientation: landscape) {
