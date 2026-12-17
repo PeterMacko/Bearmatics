@@ -1,7 +1,7 @@
 // SCRUM-429: the one `Lobby` Durable Object (`idFromName('lobby')`): the public games that wait
-// for players, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=5`).
-// Storage holds per public room ONLY its code, game (Pexeso size + card set, or the Trail race
-// level; protocol 6), since when it waits, how many
+// for players, pushed live to every open hub over a hibernating WebSocket (`/lobby?v=7`).
+// Storage holds per public room ONLY its code, game and that game's settings (protocol 7: Pexeso
+// size + card set, or the Trail race level), since when it waits, how many
 // seats are taken (protocol 5) and whether it is shown now (its creator is connected and a seat
 // is free), plus one random salt for socket tags (a random secret,
 // not about any player). No addresses, tab ids or anything else; sockets carry a tag with a
@@ -27,10 +27,10 @@ import {
 } from '../shared/roomsProtocol';
 import type { Env } from './index';
 
-/** One stored public room (protocol 6 shape; older rows are dropped on load). */
+/** One stored public room (protocol 7 shape; older rows are dropped on load). */
 export type LobbyEntry = Readonly<{
   code: string;
-  /** What it plays: Pexeso size + card set, or the Trail race level (protocol 6). */
+  /** What it plays: the game and its current settings (protocol 7). */
   kind: RoomKind;
   /** When its current waiting room opened (creation, or the creator's Play again). */
   since: number;
@@ -116,7 +116,7 @@ const byAge = (a: LobbyEntry, b: LobbyEntry) =>
 
 /**
  * The list hubs see: listed rooms with a free seat, longest waiting first, at most
- * LOBBY_MAX_SHOWN; a row is exactly code, game, size + set or level, and players (1-3).
+ * LOBBY_MAX_SHOWN; a row is exactly code, game, settings and players (1-3).
  */
 export function shownGames(entries: readonly LobbyEntry[]): LobbyGame[] {
   const shown: LobbyGame[] = [];
@@ -149,7 +149,8 @@ export class Lobby extends DurableObject<Env> {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('hb', 'hb-ok'));
     void ctx.blockConcurrencyWhile(async () => {
-      // Rows stored by protocol 4 (no seat count) or 5 (no game kind) are dropped (their rooms are deleted on wake);
+      // Rows stored by protocol 4 (no seat count), 5 (no game kind) or 6 (no settings) are dropped
+      // (their rooms are deleted on wake);
       // the next save writes the list without them.
       const stored = await ctx.storage.get<unknown>(KEY);
       this.games = (Array.isArray(stored) ? stored.filter(isEntry) : []).sort(byAge);
@@ -289,8 +290,8 @@ export class Lobby extends DurableObject<Env> {
 
   /**
    * The Room reports a waiting public room: listed (creator connected, a seat free) or not,
-   * since when it waits, how many seats are taken and what it plays (protocol 6: a trail
-   * room's level change in the waiting room updates the row). No write when nothing changed.
+   * since when it waits, how many seats are taken and what it plays (protocol 7: a settings
+   * change in the waiting room updates the row). No write when nothing changed.
    */
   async update(
     code: string,
