@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { Copy } from '../i18n';
 import type { Streak } from './api';
+import HoneyIcon from './honey/HoneyIcon';
 import { streakLook } from './StreakChip';
-import StreakIcon from './StreakIcon';
 import { STREAK_SWITCH_MS } from './timing';
 
 /**
- * Streak beside the summary check mark (Peter's review of SCRUM-118): the streak from before
- * the lesson stays 1 second, then switches to the new number with a pop; the flame burns.
+ * Streak beside the summary check mark (Peter's review of SCRUM-118; SCRUM-466 honey): the
+ * streak from before the lesson stays 1 second, then switches to the new number with a pop.
  * The accessible name always says the current streak.
  */
 export default function SummaryStreak({
@@ -20,7 +20,7 @@ export default function SummaryStreak({
   before: number | null;
   streak: Streak;
 }) {
-  // No streak before (0): show the new number at once; a lit flame with 0 looked wrong (QA131-07).
+  // No streak before (0): show the new number at once (QA131-07).
   const changes = before !== null && before > 0 && before !== streak.streak;
   // The new number this summary has already switched to (after the 1 second).
   const [switchedTo, setSwitchedTo] = useState<number | null>(null);
@@ -34,7 +34,7 @@ export default function SummaryStreak({
   const { look, label } = streakLook(t, streak);
   return (
     <span className={`summary-streak ${look}`} role="img" aria-label={label}>
-      <StreakIcon look={look} size={44} flicker={look === 'flame'} />
+      <HoneyIcon days={shown} look={look} size={44} />
       <span
         className={`summary-streak-days${switched && changes ? ' switched' : ''}`}
         key={shown}

@@ -24,23 +24,7 @@
   font-weight: 700;
   line-height: 1.15;
 }
-.streak-chip.warming .streak-icon {
-  animation: streak-warm 1.2s ease-out;
-}
-@keyframes streak-warm {
-  0% {
-    transform: scale(0.5);
-    opacity: 0.3;
-  }
-  55% {
-    transform: scale(1.2);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-/* Phones and short windows: frozen = the ice icon only (text stays in the accessible name). */
+/* Phones and short windows: frozen = the frozen honey only (text stays in the accessible name). */
 @media (max-width: 620px), (max-height: 500px) {
   .streak-chip .streak-warm-up {
     display: none;
@@ -49,9 +33,13 @@
     display: none;
   }
 }
+/* SCRUM-466: the honey picture's height (its width follows the picture: one jar is narrower). */
+.streak-chip .honey-icon {
+  width: auto;
+  height: 28px;
+}
 @media (max-width: 420px) {
-  .streak-chip .streak-icon {
-    width: 22px;
+  .streak-chip .honey-icon {
     height: 22px;
   }
 }
@@ -63,11 +51,6 @@
     width: var(--target);
     justify-content: center;
     font-size: 0.85rem;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .streak-chip.warming .streak-icon {
-    animation: none;
   }
 }
 /* Smallest phones: badge, streak, profile and settings still fit next to Back in one row. */
@@ -96,14 +79,13 @@
     font-size: 0.8rem;
     letter-spacing: -0.02em;
   }
-  .app-bar .streak-chip .streak-icon {
-    width: 20px;
+  .app-bar .streak-chip .honey-icon {
     height: 20px;
   }
 }
 
-/* Peter's review (SCRUM-118): shadow flame until today's lesson, burning flame on the summary. */
-.streak-chip.shadow {
+/* Peter's review (SCRUM-118, SCRUM-466): faded honey and grey number until today's lesson. */
+.streak-chip.faded {
   color: #8d8079;
 }
 .completion-row {
@@ -124,10 +106,10 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.summary-streak.ice {
+.summary-streak.frozen {
   color: #2f6f9a;
 }
-.summary-streak.shadow {
+.summary-streak.faded {
   color: #8d8079;
 }
 .summary-streak-days.switched {
@@ -146,41 +128,6 @@
     transform: none;
   }
 }
-.streak-icon.flicker {
-  overflow: visible;
-}
-.streak-icon.flicker .flame-outer {
-  transform-origin: 50% 90%;
-  animation: flame-flicker 0.9s ease-in-out infinite alternate;
-}
-.streak-icon.flicker .flame-inner {
-  transform-origin: 50% 90%;
-  animation: flame-flicker-inner 0.6s ease-in-out infinite alternate;
-}
-@keyframes flame-flicker {
-  0% {
-    transform: scale(1, 1) skewX(0deg);
-  }
-  35% {
-    transform: scale(0.96, 1.06) skewX(-3deg);
-  }
-  70% {
-    transform: scale(1.03, 0.97) skewX(2deg);
-  }
-  100% {
-    transform: scale(0.98, 1.08) skewX(-1deg);
-  }
-}
-@keyframes flame-flicker-inner {
-  0% {
-    transform: scale(1, 1);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(0.85, 1.15);
-    opacity: 0.85;
-  }
-}
 @media (max-height: 760px) {
   .summary .completion-row {
     margin: 8px 0;
@@ -188,14 +135,12 @@
   .summary-streak {
     font-size: 1.3rem;
   }
-  .summary-streak .streak-icon {
-    width: 34px;
+  .summary-streak .honey-icon {
+    width: auto;
     height: 34px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .streak-icon.flicker .flame-outer,
-  .streak-icon.flicker .flame-inner,
   .summary-streak-days.switched {
     animation: none;
   }

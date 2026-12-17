@@ -123,8 +123,8 @@
   .summary-streak {
     font-size: 1.1rem;
   }
-  .summary-streak .streak-icon {
-    width: 28px;
+  .summary-streak .honey-icon {
+    width: auto;
     height: 28px;
   }
   .summary .completed-total {
@@ -188,8 +188,8 @@
   .leaderboard-player > span:last-child {
     min-width: 3em;
   }
-  .leaderboard-streak .streak-icon {
-    width: 14px;
+  .leaderboard-streak .honey-icon {
+    width: auto;
     height: 14px;
   }
   .leaderboard-table .mid {

@@ -53,37 +53,40 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("lit flame only after today's lesson: shadow before; the summary switches 5 -> 6 after 1 s", async () => {
+test("honey only after today's lesson: faded before; the summary switches 5 -> 6 after 1 s", async () => {
   server({ points: 50, streak: 5, frozen: false });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
   const chip = await within(nav).findByRole('img', {
     name: 'Streak 5 days. Finish a lesson today to keep it',
   });
-  expect(chip).toHaveClass('shadow');
+  expect(chip).toHaveClass('faded');
+  // SCRUM-466: the faded still honey jar replaces the shadow flame.
+  expect(chip.querySelector('svg.honey-icon.faded')).not.toBeNull();
   await playFive();
   const summary = await within(screen.getByRole('main')).findByRole(
     'img',
     { name: 'Streak 6 days' },
     { timeout: 3000 },
   );
-  expect(summary).toHaveClass('summary-streak', 'flame');
+  expect(summary).toHaveClass('summary-streak', 'normal');
+  expect(summary.querySelector('svg.honey-icon.normal')).not.toBeNull();
   // First the old number, then the new one.
   expect(summary).toHaveTextContent('5');
   await act(async () => {
     await new Promise((done) => setTimeout(done, 1100));
   });
   expect(summary).toHaveTextContent('6');
-  expect(within(nav).getByRole('img', { name: 'Streak 6 days' })).toHaveClass('flame');
+  expect(within(nav).getByRole('img', { name: 'Streak 6 days' })).toHaveClass('normal');
 });
 
-test('no streak yet: shadow flame without a number', async () => {
+test('no streak yet: faded dotted jar without a number', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
   const chip = await screen.findByRole('img', {
     name: 'No streak yet. Finish a lesson to start one',
   });
-  expect(chip).toHaveClass('shadow');
+  expect(chip).toHaveClass('faded');
   expect(chip).toHaveTextContent('');
 });
 
@@ -114,7 +117,7 @@ test('the example: a finished lesson warms the frozen streak up by itself: no wi
     await new Promise((done) => setTimeout(done, 4000));
   });
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toHaveClass('flame');
+  expect(within(nav).getByRole('img', { name: 'Streak 12 days' })).toHaveClass('normal');
   expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
   expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
   // A second lesson the same day: no window either, the streak stays 12.
@@ -147,7 +150,7 @@ test('Slovak texts', async () => {
   ).toBeInTheDocument();
 });
 
-test('QA131-07: no streak yet: the summary shows 1 at once, never a lit flame with 0', async () => {
+test('QA131-07: no streak yet: the summary shows 1 at once, never 0', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
   await screen.findByRole('img', { name: /No streak yet/ });
