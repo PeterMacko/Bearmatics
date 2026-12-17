@@ -296,22 +296,27 @@ describe('streak (SCRUM-118) through the API', () => {
       .bind(`player${users}x`)
       .first<{ id: string }>())!.id;
   }
-  const setRow = (id: string, points: number, streak: number, lastDay: string | null) =>
+  const setRow = (
+    id: string,
+    points: number,
+    streak: number,
+    lastDay: string | null,
+    offerDay: string | null = null,
+  ) =>
     env.DB.prepare(
-      'UPDATE progress SET points = ?, streak = ?, last_day = ?, offer_day = NULL WHERE account_id = ?',
+      'UPDATE progress SET points = ?, streak = ?, last_day = ?, offer_day = ? WHERE account_id = ?',
     )
-      .bind(points, streak, lastDay, id)
+      .bind(points, streak, lastDay, offerDay, id)
       .run();
   const play = async (cookie: string, points = 5) => {
     const id = await lesson(cookie, 5);
     return read(await finish(cookie, { lessonId: id, size: 5, points }));
   };
-  const answer = (cookie: string, body: Record<string, unknown>) =>
-    api('/api/progress/streak', { body, cookie });
+  const progress = async (cookie: string) => read(await api('/api/progress', { cookie }));
 
   it('first lesson -> streak 1; same day again -> still 1; saved twice -> once', async () => {
     const cookie = await newPlayer();
-    expect(await read(await api('/api/progress', { cookie }))).toEqual({
+    expect(await progress(cookie)).toEqual({
       points: 0,
       streak: 0,
       frozen: false,
@@ -326,81 +331,141 @@ describe('streak (SCRUM-118) through the API', () => {
       today: true,
       day: slovakDay(Date.now()),
       added: 5,
-      offer: null,
+      warmUp: null,
+      streakBefore: 0,
     });
     expect(await read(await finish(cookie, { lessonId: id, size: 5, points: 5 }))).toMatchObject({
       streak: 1,
       added: 0,
+      warmUp: null,
+      streakBefore: 1,
     });
-    expect(await play(cookie)).toMatchObject({ points: 10, streak: 1 });
+    expect(await play(cookie)).toMatchObject({ points: 10, streak: 1, streakBefore: 1 });
   });
 
-  it('yesterday -> +1; the example: 12 days, 2 missed, 140 points -> cost 14, Yes -> 126 / 13', async () => {
+  // SCRUM-467 AC5 (fails on main e316132: there the lesson returned an offer and kept the day).
+  it('SCRUM-467: the example, 12 days, 2 missed, 140 points -> warm-up pays 14, streak stays 12', async () => {
     const cookie = await newPlayer();
     await play(cookie, 0);
     const id = await accountOf(cookie);
     await setRow(id, 10, 4, day(-1));
-    expect(await play(cookie)).toMatchObject({ streak: 5, frozen: false, offer: null });
+    expect(await play(cookie)).toMatchObject({ streak: 5, warmUp: null, streakBefore: 4 });
     await setRow(id, 135, 12, day(-3));
-    expect(await read(await api('/api/progress', { cookie }))).toMatchObject({
-      streak: 12,
-      frozen: true,
-    });
-    const offered = await play(cookie, 5);
-    expect(offered).toMatchObject({ points: 140, streak: 12, frozen: true });
-    expect(offered.offer).toEqual({ streak: 12, missed: 2, cost: 14 });
-    // Wrong price (it changed meanwhile) -> the new offer, nothing paid.
-    const changed = await answer(cookie, { unlock: true, cost: 10 });
-    expect(changed.status).toBe(409);
-    expect(await read(changed)).toMatchObject({ error: 'offer_changed', offer: { cost: 14 } });
-    const yes = await answer(cookie, { unlock: true, cost: 14 });
-    expect(yes.status).toBe(200);
-    expect(await read(yes)).toEqual({
+    expect(await progress(cookie)).toMatchObject({ streak: 12, frozen: true });
+    expect(await play(cookie, 5)).toEqual({
       points: 126,
-      streak: 13,
+      streak: 12,
       frozen: false,
       today: true,
       day: slovakDay(Date.now()),
+      added: 5,
+      warmUp: { cost: 14, missed: 2 },
+      streakBefore: 12,
     });
-    // Answered: no second payment.
-    expect((await answer(cookie, { unlock: true, cost: 14 })).status).toBe(409);
-    expect(await play(cookie, 0)).toMatchObject({ points: 126, streak: 13, offer: null });
+    expect(await progress(cookie)).toMatchObject({ points: 126, streak: 12, today: true });
+    // A second lesson the same day: no second payment, no +1.
+    expect(await play(cookie, 4)).toMatchObject({
+      points: 130,
+      streak: 12,
+      added: 4,
+      warmUp: null,
+      streakBefore: 12,
+    });
+    // The day after the warm-up: +1 as usual.
+    await env.DB.prepare('UPDATE progress SET last_day = ? WHERE account_id = ?')
+      .bind(day(-1), id)
+      .run();
+    expect(await play(cookie, 2)).toMatchObject({
+      points: 132,
+      streak: 13,
+      warmUp: null,
+      streakBefore: 12,
+    });
   });
 
-  it('No thanks -> 1; 8 missed -> 1 without offer; 0 points -> 1', async () => {
+  it('SCRUM-467: 1 and 7 missed days warm up; 8 missed -> 1 without warm-up; 0 points -> 1', async () => {
     const cookie = await newPlayer();
     await play(cookie, 0);
     const id = await accountOf(cookie);
     await setRow(id, 50, 6, day(-2));
-    expect((await play(cookie)).offer).toEqual({ streak: 6, missed: 1, cost: 5 });
-    expect(await read(await answer(cookie, { unlock: false }))).toEqual({
-      points: 55,
-      streak: 1,
-      frozen: false,
+    expect(await play(cookie)).toMatchObject({
+      points: 50,
+      streak: 6,
       today: true,
-      day: slovakDay(Date.now()),
+      warmUp: { cost: 5, missed: 1 },
+      streakBefore: 6,
+    });
+    await setRow(id, 1000, 9, day(-8));
+    expect(await play(cookie, 0)).toMatchObject({
+      points: 930,
+      streak: 9,
+      warmUp: { cost: 70, missed: 7 },
     });
     await setRow(id, 50, 6, day(-9));
-    expect(await play(cookie)).toMatchObject({ streak: 1, offer: null });
+    expect(await play(cookie)).toMatchObject({
+      points: 55,
+      streak: 1,
+      warmUp: null,
+      streakBefore: 0,
+    });
     await setRow(id, 0, 6, day(-2));
-    expect(await play(cookie, 0)).toMatchObject({ streak: 1, offer: null });
+    expect(await play(cookie, 0)).toMatchObject({
+      points: 0,
+      streak: 1,
+      warmUp: null,
+      streakBefore: 0,
+    });
+    // 1 point is enough: the cost is 1 and the total ends at 0, never below.
+    await setRow(id, 0, 6, day(-2));
+    expect(await play(cookie, 1)).toMatchObject({
+      points: 0,
+      streak: 6,
+      warmUp: { cost: 1, missed: 1 },
+    });
   });
 
-  it('an unanswered offer comes back after the next lesson the same day', async () => {
+  it('SCRUM-467: a stored unanswered offer of the old version is ignored (warm-up) and cleared', async () => {
+    const cookie = await newPlayer();
+    await play(cookie, 0);
+    const id = await accountOf(cookie);
+    // Old app: lesson 2 days ago on a frozen streak, the offer left unanswered (no midnight rule).
+    await setRow(id, 100, 3, day(-4), day(-2));
+    expect(await progress(cookie)).toMatchObject({ streak: 3, frozen: true });
+    expect(await play(cookie, 5)).toMatchObject({
+      points: 95,
+      streak: 3,
+      warmUp: { cost: 10, missed: 3 },
+      streakBefore: 3,
+    });
+    const row = await env.DB.prepare('SELECT offer_day FROM progress WHERE account_id = ?')
+      .bind(id)
+      .first<{ offer_day: string | null }>();
+    expect(row?.offer_day).toBeNull();
+    // Today's offer of the old version: the next lesson today warms up too.
+    await setRow(id, 100, 3, day(-3), day(0));
+    expect(await play(cookie, 0)).toMatchObject({
+      points: 90,
+      streak: 3,
+      warmUp: { cost: 10, missed: 2 },
+    });
+  });
+
+  it('a repeated save of a warm-up lesson pays nothing again', async () => {
     const cookie = await newPlayer();
     await play(cookie, 0);
     const id = await accountOf(cookie);
     await setRow(id, 100, 3, day(-3));
-    // Cost from the points after each lesson: min(20, 10% of 105 / 110).
-    expect((await play(cookie, 5)).offer).toEqual({ streak: 3, missed: 2, cost: 10 });
-    expect((await play(cookie, 5)).offer).toEqual({ streak: 3, missed: 2, cost: 11 });
-    // QA131-04: a repeated save of a counted lesson (lost answer, Try again) shows the offer too.
-    const again = await lesson(cookie, 5);
-    const first = await read(await finish(cookie, { lessonId: again, size: 5, points: 0 }));
-    const repeat = await read(await finish(cookie, { lessonId: again, size: 5, points: 0 }));
-    expect(repeat.added).toBe(0);
-    expect(repeat.offer).toEqual(first.offer);
-    expect(repeat.offer).not.toBeNull();
+    const lessonId = await lesson(cookie, 5);
+    const first = await read(await finish(cookie, { lessonId, size: 5, points: 5 }));
+    expect(first).toMatchObject({ points: 95, streak: 3, warmUp: { cost: 10, missed: 2 } });
+    const repeat = await read(await finish(cookie, { lessonId, size: 5, points: 5 }));
+    expect(repeat).toMatchObject({
+      points: 95,
+      streak: 3,
+      added: 0,
+      warmUp: null,
+      streakBefore: 3,
+    });
   });
 
   it('parallel lessons on a new day add one day only', async () => {
@@ -410,7 +475,7 @@ describe('streak (SCRUM-118) through the API', () => {
     await setRow(id, 10, 4, day(-1));
     const ids = await Promise.all(Array.from({ length: 6 }, () => lesson(cookie, 5)));
     await Promise.all(ids.map((lessonId) => finish(cookie, { lessonId, size: 5, points: 1 })));
-    expect(await read(await api('/api/progress', { cookie }))).toEqual({
+    expect(await progress(cookie)).toEqual({
       points: 16,
       streak: 5,
       frozen: false,
@@ -419,20 +484,28 @@ describe('streak (SCRUM-118) through the API', () => {
     });
   });
 
-  it('answer needs a signed-in player, our Origin and a boolean', async () => {
-    expect((await api('/api/progress/streak', { body: { unlock: true } })).status).toBe(401);
+  it('SCRUM-467: parallel lessons on a frozen streak pay the warm-up once', async () => {
     const cookie = await newPlayer();
-    expect((await answer(cookie, { unlock: 'yes' })).status).toBe(400);
-    expect(
-      (
-        await api('/api/progress/streak', {
-          body: { unlock: false },
-          cookie,
-          origin: 'https://evil.test',
-        })
-      ).status,
-    ).toBe(403);
-    expect((await answer(cookie, { unlock: false })).status).toBe(409);
+    await play(cookie, 0);
+    const id = await accountOf(cookie);
+    await setRow(id, 200, 7, day(-3));
+    const ids = await Promise.all(Array.from({ length: 6 }, () => lesson(cookie, 5)));
+    const replies = await Promise.all(
+      ids.map(async (lessonId) => read(await finish(cookie, { lessonId, size: 5, points: 1 }))),
+    );
+    expect(replies.filter((r) => r.warmUp).map((r) => r.warmUp)).toEqual([{ cost: 20, missed: 2 }]);
+    expect(await progress(cookie)).toMatchObject({ points: 186, streak: 7, today: true });
+  });
+
+  it('SCRUM-467: the old unlock answer route is gone (404, nothing changes)', async () => {
+    const cookie = await newPlayer();
+    await play(cookie, 0);
+    const id = await accountOf(cookie);
+    await setRow(id, 100, 4, day(-3), day(0));
+    const old = await api('/api/progress/streak', { body: { unlock: true, cost: 10 }, cookie });
+    expect(old.status).toBe(404);
+    expect(await read(old)).toEqual({ error: 'not_found' });
+    expect(await progress(cookie)).toMatchObject({ points: 100, streak: 4, frozen: true });
   });
 });
 

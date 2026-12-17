@@ -160,23 +160,6 @@ const CASES: Case[] = [
       return { lessonId, size: 5, points: 3 };
     },
   },
-  {
-    name: 'answer streak (unlock)',
-    path: '/api/progress/streak',
-    method: 'POST',
-    body: async (s) => {
-      if (s.id) {
-        // A frozen streak with today's open offer: 2 missed days, 100 points -> cost 10.
-        await env.DB.prepare(
-          `INSERT INTO progress (account_id, points, streak, last_day, offer_day)
-           VALUES (?, 100, 4, ?, ?)`,
-        )
-          .bind(s.id, day(-3), day(0))
-          .run();
-      }
-      return { unlock: true, cost: 10 };
-    },
-  },
   { name: 'leaderboard', path: '/api/leaderboard', method: 'GET' },
   { name: 'leaderboard HEAD', path: '/api/leaderboard', method: 'HEAD' },
   {
@@ -296,21 +279,7 @@ describe('other answers of signed-in routes', () => {
     expect([changed, await call('/api/me', { cookie })]).toMatchSnapshot();
   });
 
-  it('streak: no offer, changed price, answer No', async () => {
-    const { cookie, id } = await player();
-    const answers = [await call('/api/progress/streak', { body: { unlock: false }, cookie })];
-    await env.DB.prepare(
-      `INSERT INTO progress (account_id, points, streak, last_day, offer_day)
-       VALUES (?, 100, 4, ?, ?)`,
-    )
-      .bind(id, day(-3), day(0))
-      .run();
-    answers.push(await call('/api/progress/streak', { body: { unlock: true, cost: 3 }, cookie }));
-    answers.push(await call('/api/progress/streak', { body: { unlock: false }, cookie }));
-    expect(answers).toMatchSnapshot();
-  });
-
-  it('finish: unknown lesson, size mismatch, repeated save, frozen-streak offer', async () => {
+  it('finish: unknown lesson, size mismatch, repeated save, frozen-streak warm-up', async () => {
     const { cookie, id } = await player();
     const start = async () =>
       (
@@ -326,7 +295,7 @@ describe('other answers of signed-in routes', () => {
     answers.push(await finish(lesson, 10, 24)); // SCRUM-309: at most ceil(9/4 x 10) = 23
     answers.push(await finish(lesson));
     answers.push(await finish(lesson));
-    // Next lesson after a 3-day break: an unlock offer.
+    // Next lesson after a 3-day break: the streak warms up (SCRUM-467).
     await env.DB.prepare('UPDATE progress SET last_day = ? WHERE account_id = ?')
       .bind(day(-3), id)
       .run();

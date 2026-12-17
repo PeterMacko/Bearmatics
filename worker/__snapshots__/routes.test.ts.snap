@@ -389,7 +389,7 @@ exports[`every /api route in every session state > GET leaderboard: unknown toke
 
 exports[`every /api route in every session state > GET leaderboard: valid 1`] = `
 {
-  "body": "{"rows":[{"place":1,"nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"points":90,"streak":5,"frozen":false,"me":false},{"place":2,"nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"points":3,"streak":1,"frozen":false,"me":false}],"gapBefore":null}",
+  "body": "{"rows":[{"place":1,"nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"points":3,"streak":1,"frozen":false,"me":false}],"gapBefore":null}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -889,73 +889,6 @@ exports[`every /api route in every session state > PATCH update profile: valid 1
 }
 `;
 
-exports[`every /api route in every session state > POST answer streak (unlock): expired 1`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`every /api route in every session state > POST answer streak (unlock): malformed token 1`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`every /api route in every session state > POST answer streak (unlock): signed out 1`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`every /api route in every session state > POST answer streak (unlock): unknown token 1`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`every /api route in every session state > POST answer streak (unlock): valid 1`] = `
-{
-  "body": "{"points":90,"streak":5,"frozen":false,"today":true,"day":"<day>"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [
-    "bm_session=<hex64>; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000",
-  ],
-  "status": 200,
-}
-`;
-
 exports[`every /api route in every session state > POST change password: expired 1`] = `
 {
   "body": "{"error":"not_signed_in"}",
@@ -1085,7 +1018,7 @@ exports[`every /api route in every session state > POST finish lesson: unknown t
 
 exports[`every /api route in every session state > POST finish lesson: valid 1`] = `
 {
-  "body": "{"points":3,"streak":1,"frozen":false,"today":true,"day":"<day>","added":3,"offer":null}",
+  "body": "{"points":3,"streak":1,"frozen":false,"today":true,"day":"<day>","added":3,"warmUp":null,"streakBefore":0}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1165,7 +1098,7 @@ exports[`every /api route in every session state > POST google complete: valid 1
 
 exports[`every /api route in every session state > POST sign in: expired 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"route38x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"route36x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1180,7 +1113,7 @@ exports[`every /api route in every session state > POST sign in: expired 1`] = `
 
 exports[`every /api route in every session state > POST sign in: malformed token 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"route40x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"route38x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1195,7 +1128,7 @@ exports[`every /api route in every session state > POST sign in: malformed token
 
 exports[`every /api route in every session state > POST sign in: signed out 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"route36x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"route34x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1210,7 +1143,7 @@ exports[`every /api route in every session state > POST sign in: signed out 1`] 
 
 exports[`every /api route in every session state > POST sign in: unknown token 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"route39x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"route37x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1225,7 +1158,7 @@ exports[`every /api route in every session state > POST sign in: unknown token 1
 
 exports[`every /api route in every session state > POST sign in: valid 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"route42x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"route40x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1315,7 +1248,7 @@ exports[`every /api route in every session state > POST sign out: valid 1`] = `
 
 exports[`every /api route in every session state > POST sign up: expired 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"signup31x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"signup29x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1330,7 +1263,7 @@ exports[`every /api route in every session state > POST sign up: expired 1`] = `
 
 exports[`every /api route in every session state > POST sign up: malformed token 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"signup33x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"signup31x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1345,7 +1278,7 @@ exports[`every /api route in every session state > POST sign up: malformed token
 
 exports[`every /api route in every session state > POST sign up: signed out 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"signup29x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"signup27x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1360,7 +1293,7 @@ exports[`every /api route in every session state > POST sign up: signed out 1`] 
 
 exports[`every /api route in every session state > POST sign up: unknown token 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"signup32x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"signup30x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1375,7 +1308,7 @@ exports[`every /api route in every session state > POST sign up: unknown token 1
 
 exports[`every /api route in every session state > POST sign up: valid 1`] = `
 {
-  "body": "{"account":{"kind":"password","username":"signup35x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+  "body": "{"account":{"kind":"password","username":"signup33x","nickname":"Cub","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
   "headers": {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -1527,7 +1460,7 @@ exports[`other answers of signed-in routes > account deleted while starting or f
 ]
 `;
 
-exports[`other answers of signed-in routes > finish: unknown lesson, size mismatch, repeated save, frozen-streak offer 1`] = `
+exports[`other answers of signed-in routes > finish: unknown lesson, size mismatch, repeated save, frozen-streak warm-up 1`] = `
 [
   {
     "body": "{"error":"unknown_lesson"}",
@@ -1560,7 +1493,7 @@ exports[`other answers of signed-in routes > finish: unknown lesson, size mismat
     "status": 400,
   },
   {
-    "body": "{"points":4,"streak":1,"frozen":false,"today":true,"day":"<day>","added":4,"offer":null}",
+    "body": "{"points":4,"streak":1,"frozen":false,"today":true,"day":"<day>","added":4,"warmUp":null,"streakBefore":0}",
     "headers": {
       "cache-control": "no-store",
       "content-type": "application/json; charset=utf-8",
@@ -1572,7 +1505,7 @@ exports[`other answers of signed-in routes > finish: unknown lesson, size mismat
     "status": 200,
   },
   {
-    "body": "{"points":4,"streak":1,"frozen":false,"today":true,"day":"<day>","added":0,"offer":null}",
+    "body": "{"points":4,"streak":1,"frozen":false,"today":true,"day":"<day>","added":0,"warmUp":null,"streakBefore":1}",
     "headers": {
       "cache-control": "no-store",
       "content-type": "application/json; charset=utf-8",
@@ -1584,7 +1517,7 @@ exports[`other answers of signed-in routes > finish: unknown lesson, size mismat
     "status": 200,
   },
   {
-    "body": "{"points":8,"streak":1,"frozen":true,"today":false,"day":"<day>","added":4,"offer":{"streak":1,"missed":2,"cost":1}}",
+    "body": "{"points":7,"streak":1,"frozen":false,"today":true,"day":"<day>","added":4,"warmUp":{"cost":1,"missed":2},"streakBefore":1}",
     "headers": {
       "cache-control": "no-store",
       "content-type": "application/json; charset=utf-8",
@@ -1596,7 +1529,7 @@ exports[`other answers of signed-in routes > finish: unknown lesson, size mismat
     "status": 200,
   },
   {
-    "body": "{"points":8,"streak":1,"frozen":true,"today":false,"day":"<day>"}",
+    "body": "{"points":7,"streak":1,"frozen":false,"today":true,"day":"<day>"}",
     "headers": {
       "cache-control": "no-store",
       "content-type": "application/json; charset=utf-8",
@@ -1700,7 +1633,7 @@ exports[`other answers of signed-in routes > password change for a Google-less p
     "status": 200,
   },
   {
-    "body": "{"account":{"kind":"password","username":"route75x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
+    "body": "{"account":{"kind":"password","username":"route71x","nickname":"Little Bear","look":{"fur":1,"background":2,"head":3,"neck":4,"eyes":1},"email":null,"leaderboard":true}}",
     "headers": {
       "cache-control": "no-store",
       "content-type": "application/json; charset=utf-8",
@@ -1805,43 +1738,6 @@ exports[`other answers of signed-in routes > sign-in attempt limit: 5 wrong trie
     },
     "setCookie": [],
     "status": 401,
-  },
-]
-`;
-
-exports[`other answers of signed-in routes > streak: no offer, changed price, answer No 1`] = `
-[
-  {
-    "body": "{"error":"no_offer","points":0,"streak":0,"frozen":false,"today":false,"day":"<day>"}",
-    "headers": {
-      "cache-control": "no-store",
-      "content-type": "application/json; charset=utf-8",
-      "x-content-type-options": "nosniff",
-    },
-    "setCookie": [],
-    "status": 409,
-  },
-  {
-    "body": "{"error":"offer_changed","offer":{"streak":4,"missed":2,"cost":10},"points":100,"streak":4,"frozen":true,"today":false,"day":"<day>"}",
-    "headers": {
-      "cache-control": "no-store",
-      "content-type": "application/json; charset=utf-8",
-      "x-content-type-options": "nosniff",
-    },
-    "setCookie": [],
-    "status": 409,
-  },
-  {
-    "body": "{"points":100,"streak":1,"frozen":false,"today":true,"day":"<day>"}",
-    "headers": {
-      "cache-control": "no-store",
-      "content-type": "application/json; charset=utf-8",
-      "x-content-type-options": "nosniff",
-    },
-    "setCookie": [
-      "bm_session=<hex64>; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000",
-    ],
-    "status": 200,
   },
 ]
 `;
@@ -2043,84 +1939,6 @@ exports[`write routes with a bad body, per session state > PATCH update profile:
 `;
 
 exports[`write routes with a bad body, per session state > PATCH update profile: invalid JSON fields, valid 2`] = `
-{
-  "body": "{"error":"json_required"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 400,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): foreign origin, signed out 1`] = `
-{
-  "body": "{"error":"forbidden"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 403,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): foreign origin, valid 1`] = `
-{
-  "body": "{"error":"forbidden"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 403,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): invalid JSON fields, signed out 1`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): invalid JSON fields, signed out 2`] = `
-{
-  "body": "{"error":"not_signed_in"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 401,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): invalid JSON fields, valid 1`] = `
-{
-  "body": "{"error":"invalid","field":"unlock"}",
-  "headers": {
-    "cache-control": "no-store",
-    "content-type": "application/json; charset=utf-8",
-    "x-content-type-options": "nosniff",
-  },
-  "setCookie": [],
-  "status": 400,
-}
-`;
-
-exports[`write routes with a bad body, per session state > POST answer streak (unlock): invalid JSON fields, valid 2`] = `
 {
   "body": "{"error":"json_required"}",
   "headers": {

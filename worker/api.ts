@@ -69,9 +69,6 @@ const routes: Record<string, Record<string, Route>> = {
   '/api/progress/lessons/finish': {
     POST: { handler: progress.finishLesson, write: true, auth: 'keep' },
   },
-  '/api/progress/streak': {
-    POST: { handler: progress.answerStreak, write: true, auth: 'keep' },
-  },
   '/api/leaderboard': { GET: { handler: leaderboard.getLeaderboard, auth: 'keep' } },
   '/api/auth/signup': { POST: { handler: accounts.signUp, write: true } },
   '/api/auth/signin': { POST: { handler: accounts.signIn, write: true } },

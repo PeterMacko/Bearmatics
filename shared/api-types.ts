@@ -16,15 +16,23 @@ export type Account = {
   leaderboard: boolean;
 };
 
-/** SCRUM-118: today's offer to unlock a frozen streak. */
-export type Offer = { streak: number; missed: number; cost: number };
+/** SCRUM-467: a frozen streak warmed up by a finished lesson: the points paid and the missed days. */
+export type WarmUp = { cost: number; missed: number };
 
 /** today: a lesson already counted for the streak today (lit flame). */
 export type Streak = { streak: number; frozen: boolean; today: boolean };
 /** day: the server's Slovak day 'YYYY-MM-DD' (SCRUM-202; missing from older servers). */
 export type Progress = { points: number; day?: string } & Streak;
-/** The answer to a finished lesson: the new progress, the points added and an unlock offer. */
-export type FinishReply = Progress & { added: number; offer: Offer | null };
+/**
+ * The answer to a finished lesson: the new progress (points after any warm-up payment), the
+ * lesson's points (`added`, the payment not subtracted), the warm-up of a frozen streak (or null)
+ * and the streak the app showed before this lesson (`streakBefore`: 0 when there was none).
+ */
+export type FinishReply = Progress & {
+  added: number;
+  warmUp: WarmUp | null;
+  streakBefore: number;
+};
 
 /** SCRUM-148: leaderboard rows (only nickname, bear look, streak and points of other players). */
 export type LeaderboardRow = {
