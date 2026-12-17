@@ -567,13 +567,13 @@ describe('useCardSetSlot', () => {
 });
 
 describe('privacy and About copy', () => {
-  it('the privacy list: the card set is remembered on this device and, with a friend, sent to the rooms server (SK, EN, right after Bear picks)', () => {
+  it('the privacy list: the card set is remembered on this device; SCRUM-453: the settings of a game with friends are sent when it is made and on each waiting-room change, seen by the others and the public list (SK, EN, right after Bear picks)', () => {
     const en = copy.en.account.privacy;
     const sk = copy.sk.account.privacy;
     const enLine =
-      'For Matching pairs the app remembers on this device which set of cards was chosen. In a game with friends the chosen set is also sent to the rooms server and kept only with that game.';
+      'For Matching pairs the app remembers on this device which set of cards was chosen. In games with friends the child who starts the game picks the settings in the waiting room (Matching pairs: the number of pictures and the cards; Trail race: the level). The settings are sent to the rooms server when the game is made and again with each change in the waiting room, and nothing else is sent with them. The other players in the game see them, and for a public game the list of public games too. The server keeps them only with that game; the last choice is remembered only on this device.';
     const skLine =
-      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. Pri hre s kamarátmi sa vybraná sada pošle aj na server hier a zostane uložená len pri tejto hre.';
+      'Pre Pexeso si aplikácia pamätá na tomto zariadení, ktorá sada kariet bola vybraná. V hrách s kamarátmi vyberie nastavenia v čakárni dieťa, ktoré hru zakladá (Pexeso: počet obrázkov a karty; Preteky na cestičke: úroveň). Nastavenia sa pošlú na server hier pri založení hry a znova pri každej zmene v čakárni a nič iné sa s nimi neposiela. Vidia ich ostatní hráči v hre a pri verejnej hre aj zoznam verejných hier. Server ich uchováva len pri tejto hre; posledný výber si pamätá len toto zariadenie.';
     expect(en.filter((l) => l === enLine)).toHaveLength(1);
     expect(sk.filter((l) => l === skLine)).toHaveLength(1);
     expect(en.indexOf(enLine)).toBe(en.findIndex((l) => l.includes('Bear picks a game')) + 1);
