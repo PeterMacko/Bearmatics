@@ -1,5 +1,6 @@
 // SCRUM-437: protocol 5 pieces shared by the app and the rooms Worker (look query, start,
-// cancelled, v5 snapshot shape check).
+// cancelled, snapshot shape check). SCRUM-447: protocol 6 (game kind, trail race messages and
+// snapshots).
 import { describe, expect, it } from 'vitest';
 import { PART_COUNTS } from '../../shared/bearLook';
 import {
@@ -14,7 +15,12 @@ import {
   ROOMS_PROTOCOL_VERSION,
   SEATS,
   TERMINAL_MESSAGES,
+  TRAIL_COUNTDOWN_MS,
+  TRAIL_LIMIT_MS,
+  ROOM_GAMES,
+  SNAPSHOT_KEYS,
   type RoomSnapshot,
+  type TrailSnapshot,
 } from '../../shared/roomsProtocol';
 
 const v = ROOMS_PROTOCOL_VERSION;
@@ -25,14 +31,15 @@ const q = (s: string) => new URLSearchParams(s);
 const snap = (over: Record<string, unknown> = {}): RoomSnapshot =>
   ({
     code: '0042',
+    game: 'pexeso',
     size: 6,
     set: 'classic',
     phase: 'playing',
     you: 2,
     seats: [
-      { seat: 1, look: LOOK, presence: 'here', pairs: 1, ready: true },
-      { seat: 2, look: null, presence: 'away', pairs: 0, ready: true },
-      { seat: 4, look: null, presence: 'left', pairs: 2, ready: false },
+      { seat: 1, look: LOOK, presence: 'here', pairs: 1, ready: true, race: null },
+      { seat: 2, look: null, presence: 'away', pairs: 0, ready: true, race: null },
+      { seat: 4, look: null, presence: 'left', pairs: 2, ready: false, race: null },
     ],
     board: [],
     open: [],
@@ -43,8 +50,8 @@ const snap = (over: Record<string, unknown> = {}): RoomSnapshot =>
   }) as RoomSnapshot;
 
 describe('protocol 5 basics', () => {
-  it('version 5, 4 seats, cancelled close code and terminal message', () => {
-    expect(v).toBe(5);
+  it('version 6, 4 seats, cancelled close code and terminal message', () => {
+    expect(v).toBe(6);
     expect(ROOM_SEATS).toBe(4);
     expect(SEATS).toEqual([1, 2, 3, 4]);
     expect(CLOSE.cancelled).toBe(4008);
@@ -55,6 +62,7 @@ describe('protocol 5 basics', () => {
   it('start is a client message; nothing else new', () => {
     expect(parseClientMessage(JSON.stringify({ v, t: 'start' }))).toEqual({ v, t: 'start' });
     expect(parseClientMessage(JSON.stringify({ v: 4, t: 'start' }))).toBe('version');
+    expect(parseClientMessage(JSON.stringify({ v: 5, t: 'start' }))).toBe('version');
     expect(parseClientMessage(JSON.stringify({ v, t: 'begin' }))).toBeNull();
   });
 });
@@ -104,11 +112,12 @@ describe('look in the connect query', () => {
   });
 
   it('parseConnectQuery: one valid look or none (guest = null); else bad', () => {
-    const create = `v=${v}&op=create&tab=${TAB}&size=6&set=classic&public=1`;
+    const create = `v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=1`;
     const join = `v=${v}&op=join&tab=${TAB}&code=1234`;
     expect(parseConnectQuery(q(create))).toMatchObject({ op: 'create', look: null });
     expect(parseConnectQuery(q(`${create}&look=7.0.5.1.3`))).toEqual({
       op: 'create',
+      game: 'pexeso',
       size: 6,
       set: 'classic',
       public: true,
@@ -141,6 +150,7 @@ describe('look in the connect query', () => {
     for (const look of [LOOK, null]) {
       const c = connectQuery({
         op: 'create',
+        game: 'pexeso',
         size: 10,
         set: 'pokemon',
         public: false,
@@ -149,6 +159,7 @@ describe('look in the connect query', () => {
       });
       expect(parseConnectQuery(q(c))).toEqual({
         op: 'create',
+        game: 'pexeso',
         size: 10,
         set: 'pokemon',
         public: false,
@@ -164,10 +175,10 @@ describe('look in the connect query', () => {
   });
 });
 
-describe('parseServerMessage on v5 snapshots', () => {
+describe('parseServerMessage on pexeso snapshots', () => {
   const state = (s: unknown) => JSON.stringify({ v, t: 'state', s, now: 1 });
 
-  it('accepts a v5 snapshot as is', () => {
+  it('accepts a pexeso snapshot as is', () => {
     const s = snap({
       result: {
         pairs: [
@@ -203,6 +214,17 @@ describe('parseServerMessage on v5 snapshots', () => {
       { ...base, result: { winner: 1 } },
       { ...base, result: { pairs: [{ seat: 9, pairs: 1 }] } },
       { ...base, board: null },
+      // protocol 6: game required, exact keys, race key on every seat (null in pexeso)
+      { ...base, game: undefined },
+      { ...base, game: 'trail' },
+      { ...base, extra: 1 },
+      { ...base, phase: 'countdown' },
+      { ...base, seats: [{ ...base.seats[0], race: undefined }, base.seats[1]] },
+      {
+        ...base,
+        seats: [{ ...base.seats[0], race: { state: 'solving', ms: null } }, base.seats[1]],
+      },
+      { ...base, seats: [{ ...base.seats[0], tab: 'abcdefghijkl' }, base.seats[1]] },
       null,
       [],
     ];
@@ -211,5 +233,266 @@ describe('parseServerMessage on v5 snapshots', () => {
     expect(parseServerMessage(JSON.stringify({ v: 4, t: 'state', s: base, now: 1 }))).toBe(
       'version',
     );
+  });
+});
+
+// ---------------------------------------------------------------- protocol 6 (SCRUM-447)
+
+const PUZZLE = { size: 4, clues: [0, 5, 10, 15], walls: [[1, 2]] } as const;
+const LINE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
+const tsnap = (over: Record<string, unknown> = {}): TrailSnapshot =>
+  ({
+    code: '0042',
+    phase: 'playing',
+    you: 2,
+    seats: [
+      {
+        seat: 1,
+        look: LOOK,
+        presence: 'here',
+        pairs: 0,
+        ready: true,
+        race: { state: 'finished', ms: 12345 },
+      },
+      {
+        seat: 2,
+        look: null,
+        presence: 'away',
+        pairs: 0,
+        ready: true,
+        race: { state: 'solving', ms: null },
+      },
+      {
+        seat: 3,
+        look: null,
+        presence: 'left',
+        pairs: 0,
+        ready: false,
+        race: { state: 'dnf', ms: null },
+      },
+    ],
+    game: 'trail',
+    level: 10,
+    goAt: 1_700_000_000_000,
+    limitMs: TRAIL_LIMIT_MS[10],
+    puzzle: PUZZLE,
+    mine: null,
+    result: null,
+    ...over,
+  }) as unknown as TrailSnapshot;
+
+describe('protocol 6 constants', () => {
+  it('games, countdown, one time-limit table per level', () => {
+    expect(ROOM_GAMES).toEqual(['pexeso', 'trail']);
+    expect(TRAIL_COUNTDOWN_MS).toBe(3000);
+    expect(TRAIL_LIMIT_MS).toEqual({ 9: 180_000, 10: 180_000, 11: 360_000, 12: 360_000 });
+    expect(SNAPSHOT_KEYS.trail).not.toContain('solution');
+  });
+});
+
+describe('protocol 6 connect query', () => {
+  const base = `v=${v}&op=create&tab=${TAB}&public=0`;
+
+  it('trail create: exactly one game=trail and one level 9..12', () => {
+    for (const level of [9, 10, 11, 12] as const) {
+      const p = parseConnectQuery(q(`${base}&game=trail&level=${level}`));
+      expect(p).toEqual({
+        op: 'create',
+        game: 'trail',
+        level,
+        public: false,
+        tab: TAB,
+        look: null,
+      });
+      const c = connectQuery({
+        op: 'create',
+        game: 'trail',
+        level,
+        public: true,
+        tab: TAB,
+        look: LOOK,
+      });
+      expect(c).toBe(
+        `v=${v}&op=create&tab=${TAB}&game=trail&level=${level}&public=1&look=7.0.5.1.3`,
+      );
+      expect(parseConnectQuery(q(c))).toEqual({
+        op: 'create',
+        game: 'trail',
+        level,
+        public: true,
+        tab: TAB,
+        look: LOOK,
+      });
+    }
+  });
+
+  it('pexeso create says game=pexeso', () => {
+    const c = connectQuery({
+      op: 'create',
+      game: 'pexeso',
+      size: 6,
+      set: 'classic',
+      public: false,
+      tab: TAB,
+      look: null,
+    });
+    expect(c).toBe(`v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0`);
+  });
+
+  it('anything else is bad', () => {
+    for (const bad of [
+      '&size=6&set=classic', // no game (a v5-shaped create)
+      '&game=pexeso&game=pexeso&size=6&set=classic',
+      '&game=Pexeso&size=6&set=classic',
+      '&game=chess&size=6&set=classic',
+      '&game=&size=6&set=classic',
+      '&game=pexeso&size=6&set=classic&level=9',
+      '&game=pexeso&size=6&size=6&set=classic',
+      '&game=pexeso&size=06&set=classic',
+      '&game=trail',
+      '&game=trail&level=',
+      '&game=trail&level=8',
+      '&game=trail&level=13',
+      '&game=trail&level=09',
+      '&game=trail&level=+9',
+      '&game=trail&level=9.0',
+      '&game=trail&level=1e1',
+      '&game=trail&level=%209',
+      '&game=trail&level=9&level=9',
+      '&game=trail&level=9&size=6',
+      '&game=trail&level=9&set=classic',
+      '&game=trail&game=pexeso&level=9',
+    ])
+      expect(parseConnectQuery(q(base + bad)), bad).toBe('bad');
+    // public is still required exactly once
+    expect(parseConnectQuery(q(`v=${v}&op=create&tab=${TAB}&game=trail&level=9`))).toBe('bad');
+    // a v5 client is another version
+    expect(parseConnectQuery(q(`v=5&op=create&tab=${TAB}&size=6&set=classic&public=0`))).toBe(
+      'version',
+    );
+  });
+});
+
+describe('protocol 6 client messages', () => {
+  const parse = (m: unknown) => parseClientMessage(JSON.stringify(m));
+
+  it('level: exactly {v,t,level} with 9..12', () => {
+    for (const level of [9, 10, 11, 12])
+      expect(parse({ v, t: 'level', level })).toEqual({ v, t: 'level', level });
+    for (const bad of [8, 13, '9', 9.5, null, undefined])
+      expect(parse({ v, t: 'level', level: bad }), String(bad)).toBeNull();
+    expect(parse({ v, t: 'level', level: 9, x: 1 })).toBeNull();
+    expect(parse({ v: 5, t: 'level', level: 9 })).toBe('version');
+  });
+
+  it('line: exactly {v,t,line}, 1..36 distinct integers 0..35; the longest fits the cap', () => {
+    const full = Array.from({ length: 36 }, (_, i) => 35 - i);
+    expect(parse({ v, t: 'line', line: full })).toEqual({ v, t: 'line', line: full });
+    expect(JSON.stringify({ v, t: 'line', line: full }).length).toBeLessThanOrEqual(200);
+    expect(parse({ v, t: 'line', line: [0] })).toEqual({ v, t: 'line', line: [0] });
+    expect(parse({ v, t: 'line', line: LINE })).toEqual({ v, t: 'line', line: LINE });
+    for (const bad of [
+      [],
+      [0, 0],
+      [0, 36],
+      [-1],
+      [1.5],
+      ['1'],
+      [null],
+      Array.from({ length: 37 }, (_, i) => i % 36),
+      'x',
+      null,
+      { 0: 1 },
+    ])
+      expect(parse({ v, t: 'line', line: bad }), JSON.stringify(bad)).toBeNull();
+    expect(parse({ v, t: 'line', line: [0], extra: true })).toBeNull();
+    // over the raw cap (spaces) = junk
+    expect(parseClientMessage(`{"v":${v},"t":"line","line":[${' '.repeat(200)}0]}`)).toBeNull();
+  });
+});
+
+describe('parseServerMessage on trail snapshots', () => {
+  const state = (s: unknown, ev?: unknown) =>
+    JSON.stringify({ v, t: 'state', s, ...(ev ? { ev } : {}), now: 1 });
+
+  it('accepts every phase as is', () => {
+    const ok: TrailSnapshot[] = [
+      tsnap({
+        phase: 'waiting',
+        goAt: null,
+        puzzle: null,
+        seats: [{ seat: 2, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
+      }),
+      tsnap({
+        phase: 'countdown',
+        puzzle: null,
+        seats: [{ seat: 2, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
+      }),
+      tsnap(),
+      tsnap({ mine: LINE }),
+      tsnap({
+        phase: 'ended',
+        result: {
+          times: [
+            { seat: 1, state: 'finished', ms: 12345 },
+            { seat: 2, state: 'dnf', ms: null },
+            { seat: 3, state: 'left', ms: null },
+          ],
+        },
+      }),
+      tsnap({ phase: 'closed' }),
+    ];
+    for (const s of ok) {
+      expect(parseServerMessage(state(s)), s.phase).toEqual({ v, t: 'state', s, now: 1 });
+    }
+    const ev = { k: 'finished', seat: 1, ms: 12345 };
+    expect(parseServerMessage(state(tsnap(), ev))).toEqual({
+      v,
+      t: 'state',
+      s: tsnap(),
+      ev,
+      now: 1,
+    });
+  });
+
+  it('drops a solution anywhere, extra keys and wrong shapes', () => {
+    const base = tsnap() as unknown as Record<string, unknown>;
+    const seats = base.seats as Record<string, unknown>[];
+    const junk: unknown[] = [
+      { ...base, solution: LINE },
+      { ...base, puzzle: { ...PUZZLE, solution: LINE } },
+      { ...base, puzzle: { ...PUZZLE, level: 10 } },
+      { ...base, lines: { 1: LINE } },
+      { ...base, size: 4 },
+      { ...base, level: 13 },
+      { ...base, level: undefined },
+      { ...base, goAt: -1 },
+      { ...base, goAt: '1' },
+      { ...base, limitMs: 0 },
+      { ...base, puzzle: { ...PUZZLE, size: 5 } },
+      { ...base, puzzle: { ...PUZZLE, clues: [0, 16] } },
+      { ...base, puzzle: { ...PUZZLE, clues: [0, 0] } },
+      { ...base, puzzle: { ...PUZZLE, walls: [[1]] } },
+      { ...base, puzzle: { ...PUZZLE, walls: [[1, 99]] } },
+      { ...base, mine: LINE.slice(1) }, // not a full line
+      { ...base, mine: LINE, puzzle: null },
+      { ...base, mine: [...LINE.slice(1), 16] },
+      { ...base, result: { times: [{ seat: 1, state: 'finished', ms: null }] } },
+      { ...base, result: { times: [{ seat: 1, state: 'dnf', ms: 5 }] } },
+      { ...base, result: { times: [{ seat: 1, state: 'won', ms: 5 }] } },
+      { ...base, result: { times: [{ seat: 1, state: 'left', ms: null, line: LINE }] } },
+      { ...base, result: { pairs: [] } },
+      { ...base, seats: [{ ...seats[0], race: { state: 'finished', ms: null } }, seats[1]] },
+      { ...base, seats: [{ ...seats[0], race: { state: 'solving', ms: 3 } }, seats[1]] },
+      {
+        ...base,
+        seats: [{ ...seats[0], race: { state: 'finished', ms: 3, line: LINE } }, seats[1]],
+      },
+      { ...base, seats: [{ ...seats[0], race: { state: 'racing', ms: null } }, seats[1]] },
+      { ...base, seats: [{ ...seats[0], line: LINE }, seats[1]] },
+      { ...base, board: [] },
+      { ...base, game: 'pexeso' },
+    ];
+    for (const s of junk) expect(parseServerMessage(state(s)), JSON.stringify(s)).toBeNull();
   });
 });

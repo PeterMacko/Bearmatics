@@ -118,11 +118,12 @@ describe('room: waiting room, seats by join order (AC1, AC6)', () => {
     expect(s.game).toBeNull();
     expect(snapshot(s, 1)).toEqual({
       code: '1234',
+      game: 'pexeso',
       size: 10,
       set: 'classic',
       phase: 'waiting',
       you: 1,
-      seats: [{ seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true }],
+      seats: [{ seat: 1, look: LOOK, presence: 'here', pairs: 0, ready: true, race: null }],
       board: [],
       open: [],
       closing: false,
@@ -638,6 +639,7 @@ describe('room: presence, expiry, storage', () => {
         'emptySince',
         'foundBy',
         'game',
+        'kind',
         'phase',
         'played',
         'public',
@@ -645,6 +647,7 @@ describe('room: presence, expiry, storage', () => {
         'seats',
         'set',
         'size',
+        'trail',
         'turn',
         'v',
         'waitSince',
@@ -657,7 +660,7 @@ describe('room: presence, expiry, storage', () => {
     expect(isRoomState(structuredClone(s))).toBe(true);
   });
 
-  it('a protocol 4 room (2-tuples, no v) is not a v5 room', () => {
+  it('a protocol 4 room (2-tuples, no v) or a protocol 5 room is not a v6 room', () => {
     const v4 = {
       code: '1234',
       size: 6,
@@ -679,7 +682,12 @@ describe('room: presence, expiry, storage', () => {
     expect(isRoomState(v4)).toBe(false);
     expect(isRoomState(null)).toBe(false);
     expect(isRoomState({ ...started(2), seats: [null, null] })).toBe(false);
-    expect(ROOMS_PROTOCOL_VERSION).toBe(5);
+    // protocol 5: v 5, no kind, no trail
+    const { kind: _k, trail: _t, ...v5 } = { ...started(2), v: 5 };
+    expect(isRoomState(v5)).toBe(false);
+    expect(isRoomState({ ...started(2), v: 5 })).toBe(false);
+    expect(isRoomState({ ...started(2), kind: 'trail' })).toBe(false); // no trail data
+    expect(ROOMS_PROTOCOL_VERSION).toBe(6);
   });
 
   it('a look that is out of range is never stored (guest)', () => {

@@ -1,7 +1,9 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { RoomEvent, RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+import type { PexesoSnapshot, RoomEvent, Seat, SeatView } from '../../shared/roomsProtocol';
+
+type RoomSnapshot = PexesoSnapshot;
 import { copy, type Copy } from '../i18n';
 import DuoGameView, { newsText, turnText } from './DuoGameView';
 import type { DuoNews } from './useDuoState';
@@ -21,9 +23,11 @@ const seat = (n: Seat, o: Partial<SeatView> = {}): SeatView => ({
   presence: 'here',
   pairs: 0,
   ready: true,
+  race: null,
   ...o,
 });
 const room = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
+  game: 'pexeso',
   code: '3061',
   size: 6,
   set: 'classic',
@@ -281,6 +285,8 @@ describe('no "friend" / "for two" wording left (AC 13)', () => {
       'gamesTitle',
       'hubTitle',
       'offlineTitle',
+      // SCRUM-448: "Trail race with friends" (plural).
+      'race.eyebrow',
       'startHint',
     ];
     expect(hits(en)).toEqual(both);

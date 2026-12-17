@@ -1363,14 +1363,15 @@ Object.assign(STATES, {
 
 /**
  * The made-up public games list (lobby message, exact keys; SCRUM-434: protocol 5 adds the
- * players 1-3, shown as "2/4"); Classic only.
+ * players 1-3, shown as "2/4"; SCRUM-444: protocol 6 adds the game, and a Trail race row has
+ * its level instead of size and set); a Classic Pexeso game and a race at L3.
  */
 export const LOBBY_GAMES = [
-  { code: '3701', size: 10, set: 'classic', players: 2 },
-  { code: '5248', size: 6, set: 'classic', players: 1 },
+  { code: '3701', game: 'pexeso', size: 10, set: 'classic', players: 2 },
+  { code: '5248', game: 'trail', level: 11, players: 1 },
 ];
 /** SCRUM-434: the rooms protocol of the app (shared/roomsProtocol.ts ROOMS_PROTOCOL_VERSION). */
-export const ROOMS_V = 5;
+export const ROOMS_V = 6;
 
 /** Defined devices where the hub shows the list on the page (signed out, 100% text). */
 export const DUO_INLINE = [
@@ -1487,7 +1488,7 @@ function roomBoard(ended) {
   return board;
 }
 
-/** The protocol 5 snapshot of `kind` ('waiting', 'game' or 'end'); I am seat 1 (the creator). */
+/** The protocol 6 snapshot of `kind` ('waiting', 'game' or 'end'); I am seat 1 (the creator). */
 export function roomSnapshot(kind, mine = null) {
   const looks = [mine, ...SEAT_LOOKS.slice(1)];
   const pairs = { waiting: [0, 0, 0, 0], game: [2, 1, 1, 0], end: [2, 2, 1, 1] }[kind];
@@ -1497,8 +1498,10 @@ export function roomSnapshot(kind, mine = null) {
     presence: kind === 'game' && i === 3 ? 'away' : 'here',
     pairs: pairs[i],
     ready: kind !== 'end',
+    race: null, // SCRUM-444: protocol 6 (only Trail race rooms fill it)
   }));
   return {
+    game: 'pexeso',
     code: '3061',
     size: 6,
     set: 'classic',
@@ -1561,6 +1564,166 @@ Object.assign(STATES, {
   'duo-waiting-4': { steps: (page, lang) => duoRoom(page, lang, 'waiting') },
   'duo-game-4': { steps: (page, lang) => duoRoom(page, lang, 'game') },
   'duo-end-tie': { steps: (page, lang) => duoRoom(page, lang, 'end') },
+});
+
+// SCRUM-444: Trail race with friends: the game choice of Games with friends, the creator's
+// waiting room with the level choice (3 bears, L3 chosen), a race mid-way (one bear finished),
+// my frozen board and the recap with a tie at the top. The rooms socket is faked with protocol 6
+// race snapshots; the clock is paused before the race so its m:ss is the same every run (the
+// state's `now` = the page's clock, so the app's server-clock offset is 0; pings get no pong).
+// The About screenshots use the same steps.
+
+/** A 6 x 6 race puzzle (L3, no walls): a snake through every row, 8 numbers on it. */
+export function snakePuzzle(size = 6) {
+  const line = [];
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++) line.push(r * size + (r % 2 ? size - 1 - c : c));
+  const count = size === 4 ? 5 : 8;
+  const clues = Array.from(
+    { length: count },
+    (_, k) => line[Math.round((k * (line.length - 1)) / (count - 1))],
+  );
+  return { puzzle: { size, clues, walls: [] }, line };
+}
+
+/** Race times of the recap: a tie at the top (1:01 and 1:01), 1:23 and didn't finish. */
+export const RACE_TIE = [
+  { seat: 1, state: 'finished', ms: 61_200 },
+  { seat: 2, state: 'finished', ms: 61_900 },
+  { seat: 3, state: 'finished', ms: 83_000 },
+  { seat: 4, state: 'dnf', ms: null },
+];
+
+/**
+ * The protocol 6 race snapshot (I am seat 1, the creator; L3 = level 11, 6 minutes). `kind`:
+ * 'waiting' (3 players, or `players`), 'playing' (4 players, the blue one finished in 1:01),
+ * 'frozen' (I finished in 1:34 too: `mine` = my line) or 'end' (RACE_TIE). `goAt` in page ms.
+ */
+export function raceSnapshot(kind, { mine = null, goAt = null, players = 4 } = {}) {
+  const { puzzle, line } = snakePuzzle(6);
+  const looks = [mine, ...SEAT_LOOKS.slice(1)].slice(0, kind === 'waiting' ? players : 4);
+  const raceOf = (seat) => {
+    if (kind === 'waiting') return null;
+    if (kind === 'end') {
+      const t = RACE_TIE.find((x) => x.seat === seat);
+      return { state: t.state, ms: t.ms };
+    }
+    if (seat === 2) return { state: 'finished', ms: 61_000 };
+    if (seat === 1 && kind === 'frozen') return { state: 'finished', ms: 94_000 };
+    return { state: 'solving', ms: null };
+  };
+  return {
+    game: 'trail',
+    code: '5248',
+    phase: { waiting: 'waiting', playing: 'playing', frozen: 'playing', end: 'ended' }[kind],
+    you: 1,
+    seats: looks.map((look, i) => ({
+      seat: i + 1,
+      look,
+      presence: 'here',
+      pairs: 0,
+      ready: kind !== 'end',
+      race: raceOf(i + 1),
+    })),
+    level: 11,
+    goAt: kind === 'waiting' ? null : goAt,
+    limitMs: 360_000,
+    puzzle: kind === 'waiting' ? null : puzzle,
+    mine: kind === 'frozen' ? line : null,
+    result: kind === 'end' ? { times: RACE_TIE } : null,
+  };
+}
+
+/**
+ * Games with friends -> Trail race -> Private (the faked rooms socket answers the create with the
+ * waiting room of 3 players at L3); 'playing', 'frozen' and 'end' then pause the clock and send
+ * the race (go 1:23 ago; the first 9 squares of my line drawn with the mouse), 'frozen' my
+ * finish and 'end' the round's end with the tie (after the race, as a points save needs a round
+ * on this device). `mine` is my bear look (signed in) or null; `beforeEnd` runs right before
+ * the end snapshot. Waits until the screen shows it.
+ */
+export async function raceRoom(page, lang, kind, { mine = null, beforeEnd } = {}) {
+  let sock = null;
+  const send = (s, ev, now) =>
+    sock.send(JSON.stringify({ v: ROOMS_V, t: 'state', now, s, ...(ev ? { ev } : {}) }));
+  const pageNow = () => page.evaluate(() => Date.now());
+  await page.routeWebSocket(/\/lobby\?/, (ws) => {
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    ws.send(JSON.stringify({ v: ROOMS_V, t: 'lobby', games: [] }));
+  });
+  let created = null;
+  const opened = new Promise((done) => (created = done));
+  await page.routeWebSocket(/\/ws\?/, (ws) => {
+    sock = ws;
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    created();
+  });
+  await page.addInitScript((key) => {
+    localStorage.setItem('bearmatics-logic-demo-seen', '1');
+    localStorage.setItem(key, '1');
+  }, TRAIL_DEMO_KEY);
+  await page.goto(`/${lang}/games-for-two/trail-race`);
+  if (LARGE.has(page)) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.locator('.duo-race-hub').waitFor();
+  await tick(page, 1_000); // the hub ignores taps in its first 600 ms
+  await page.locator('.duo-start-private').click();
+  await opened;
+  send(raceSnapshot('waiting', { mine, players: 3 }), { k: 'joined', seat: 3 }, await pageNow());
+  await page.locator('.seat-places .seat-place[data-seat="3"][data-presence]').waitFor();
+  await page.locator('.race-levels[data-level="11"]').waitFor();
+  if (kind === 'waiting') return;
+  // A 4th friend joins, then the race runs (go 1:23 ago).
+  send(raceSnapshot('waiting', { mine, players: 4 }), { k: 'joined', seat: 4 }, await pageNow());
+  await page.locator('.seat-places .seat-place[data-seat="4"][data-presence]').waitFor();
+  await pause(page);
+  let now = await pageNow();
+  const goAt = now - 81_000; // with the 2 s of taps below, the clock shows 1:23
+  send(raceSnapshot('playing', { mine, goAt }), { k: 'go' }, now);
+  await page.locator('.race-practice[data-phase="playing"] .trail-board').waitFor();
+  await tick(page, 1_000); // the board ignores taps in its first 600 ms
+  await drawTrail(page, snakePuzzle(6).line.slice(0, 9));
+  await page.locator('.trail-square[data-end][data-square="9"]').waitFor();
+  await tick(page, 1_000);
+  if (kind === 'playing') return;
+  if (kind === 'frozen') {
+    await tick(page, 11_000); // I finish at 1:34
+    now = await pageNow();
+    send(raceSnapshot('frozen', { mine, goAt }), { k: 'finished', seat: 1, ms: 94_000 }, now);
+    await page.locator('.race-practice[data-finished]').waitFor();
+    await tick(page, 1_000);
+    return;
+  }
+  await beforeEnd?.();
+  send(raceSnapshot('end', { mine, goAt }), { k: 'end' }, await pageNow());
+  await page.locator('.summary .race-ranking .duo-rank').nth(3).waitFor();
+  await tick(page, 3_000);
+}
+
+/** Games with friends: the game choice (Pexeso and Trail race), past its tap guard. */
+async function gameChoice(page, lang) {
+  await page.routeWebSocket(/\/lobby\?/, (ws) => {
+    ws.onMessage((message) => {
+      if (message === 'hb') ws.send('hb-ok');
+    });
+    ws.send(JSON.stringify({ v: ROOMS_V, t: 'lobby', games: [] }));
+  });
+  await page.goto(`/${lang}/games-for-two`);
+  if (LARGE.has(page)) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.locator('.duo-games .duo-game-race').waitFor();
+  await tick(page, 1_000);
+}
+export { gameChoice as raceHub };
+
+Object.assign(STATES, {
+  'race-hub': { steps: gameChoice },
+  'race-waiting': { steps: (page, lang) => raceRoom(page, lang, 'waiting') },
+  'race-playing': { steps: (page, lang) => raceRoom(page, lang, 'playing') },
+  'race-frozen': { steps: (page, lang) => raceRoom(page, lang, 'frozen') },
+  'race-recap-tie': { steps: (page, lang) => raceRoom(page, lang, 'end') },
 });
 
 /** The same state with the page text at 200% (browser text-size setting). */

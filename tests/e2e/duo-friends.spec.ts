@@ -470,7 +470,7 @@ test('the public row with "2/4" keeps its height (the count removed from the sam
           JSON.stringify({
             v: ROOMS_PROTOCOL_VERSION,
             t: 'lobby',
-            games: [{ code: '3701', size: 10, set: 'classic', players: 2 }],
+            games: [{ code: '3701', game: 'pexeso', size: 10, set: 'classic', players: 2 }],
           }),
         );
       });

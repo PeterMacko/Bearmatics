@@ -31,7 +31,7 @@ const at = (square: number, fx = 0.5, fy = 0.5) => ({
 
 let now = 1000;
 let lines: Line[] = [];
-function Harness() {
+function Harness({ settleGuard }: { settleGuard?: boolean }) {
   const [line, setLine] = useState<Line>([0]);
   const latest = useRef<Line>(line);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -46,6 +46,7 @@ function Harness() {
       balloon="hidden"
       boardRef={boardRef}
       latestLine={() => latest.current}
+      settleGuard={settleGuard}
       onLine={(next) => {
         latest.current = next;
         lines.push(next);
@@ -166,4 +167,37 @@ test('another finger, a second button or a press outside the board draws nothing
   });
   down({ clientX: LEFT - 5, clientY: TOP + 50 });
   expect(onLine()).toEqual([0]);
+});
+
+/** The board 50 ms after it appeared: a press, a drag, and a tap (click) on square 1. */
+function pressSoon(settleGuard?: boolean) {
+  const view = render(<Harness settleGuard={settleGuard} />);
+  now += 50;
+  const board = view.container.querySelector<HTMLElement>('.trail-board')!;
+  const onLine = () =>
+    [...board.querySelectorAll<HTMLElement>('[data-on]')].map((e) => Number(e.dataset.square));
+  const pointer = { pointerId: 7, isPrimary: true, button: 0, pointerType: 'touch' };
+  act(() => void fireEvent.pointerDown(board, { ...pointer, ...at(0) }));
+  act(() => void fireEvent.pointerMove(board, { ...pointer, ...at(1) }));
+  act(() => void fireEvent.pointerMove(board, { ...pointer, ...at(2) }));
+  act(() => void fireEvent.pointerUp(board, { ...pointer, ...at(2) }));
+  const dragged = onLine();
+  // A mouse/tap click (no press before it: past the press's own click time) 50 ms in.
+  view.unmount();
+  const again = render(<Harness settleGuard={settleGuard} />);
+  now += 50;
+  const board2 = again.container.querySelector<HTMLElement>('.trail-board')!;
+  fireEvent.click(board2.querySelector('[data-square="1"]')!, { detail: 1 });
+  const tapped = [...board2.querySelectorAll<HTMLElement>('[data-on]')].map((e) =>
+    Number(e.dataset.square),
+  );
+  return { dragged, tapped };
+}
+
+test('SCRUM-449 QA F3: the race board (no settle guard) draws a press 50 ms after it appeared', () => {
+  expect(pressSoon(false)).toEqual({ dragged: [0, 1, 2], tapped: [0, 1] });
+});
+
+test('SCRUM-449 QA F3: one player (default) still ignores a press 50 ms after the board appeared', () => {
+  expect(pressSoon()).toEqual({ dragged: [0], tapped: [0] });
 });

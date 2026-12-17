@@ -7,11 +7,19 @@
 // and (signed in, SCRUM-434) the account's bear look; guests send no look (the plain bear).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BearLook } from '../../shared/bearLook';
-import type { RoomEvent, RoomSize, RoomSnapshot } from '../../shared/roomsProtocol';
+import type {
+  PexesoSnapshot,
+  RoomEvent,
+  RoomSize,
+  RoomSnapshot,
+  TrailSnapshot,
+} from '../../shared/roomsProtocol';
 import { isSeat, ROOM_CODE_RE } from '../../shared/roomsProtocol';
 import type { RunningLesson } from '../lesson/types';
 import { readCardSet, writeCardSet } from '../logic/cardSet';
 import { isPexesoSet, SET_PICTURES, type PexesoLevel, type PexesoSet } from '../logic/pexeso';
+import { isSolved, isTrailLevel, type TrailLevel, type TrailPuzzle } from '../logic/numberTrail';
+import type { Line } from '../logic/trailBoard';
 import { preloadSetArt } from '../logic/PokemonArt';
 import {
   createRoomClient,
@@ -21,6 +29,8 @@ import {
 } from '../rooms/roomClient';
 import { roomsUrl, tabId } from '../rooms/roomsUrl';
 import type { LessonProgress } from '../session';
+import { clearRaceLine, restoreRaceLine, roundKey, storeRaceLine, toTrailPuzzle } from './raceLine';
+import { racePoints } from './raceRank';
 
 /** The room code of the game this tab is in (a reload comes back to it; cleared on leave/end). */
 export const DUO_ROOM_KEY = 'bearmatics-rooms-room';
@@ -134,18 +144,18 @@ const storedRoomCode = () => {
 };
 
 /** A seat's pairs in the last finished game (0 when it did not play it). */
-export const resultPairs = (room: RoomSnapshot, seat: number) =>
+export const resultPairs = (room: PexesoSnapshot, seat: number) =>
   room.result?.pairs.find((p) => p.seat === seat)?.pairs ?? 0;
 
 /** The most pairs in the last finished game. */
-const topPairs = (room: RoomSnapshot) =>
+const topPairs = (room: PexesoSnapshot) =>
   Math.max(0, ...(room.result?.pairs ?? []).map((p) => p.pairs));
 
 /** This device's seat has the most pairs (ties at the top included) in the last finished game. */
-export const onTop = (room: RoomSnapshot) => resultPairs(room, room.you) === topPairs(room);
+export const onTop = (room: PexesoSnapshot) => resultPairs(room, room.you) === topPairs(room);
 
 /** Points of a finished game for this device: the most pairs (ties too) 2, everyone else 1. */
-function duoPoints(room: RoomSnapshot): number {
+function duoPoints(room: PexesoSnapshot): number {
   return onTop(room) ? 2 : 1;
 }
 
@@ -170,13 +180,15 @@ function leftSince(frozen: RoomSnapshot, now: RoomSnapshot): RoomSnapshot {
  * until this player pressed Play again (`ready`), then the waiting room (SCRUM-434).
  */
 function viewOf(room: RoomSnapshot): 'room' | 'game' {
-  if (room.phase === 'playing') return 'game';
+  // SCRUM-448: a race's countdown is on the race screen already (the board comes at go).
+  if (room.phase === 'playing' || room.phase === 'countdown') return 'game';
   if (room.phase === 'ended') return mySeat(room)?.ready ? 'room' : 'game';
   return mySeat(room)?.ready === false && room.result ? 'game' : 'room';
 }
 
 /** The game as lesson progress: one "exercise" per pair; done once the game ended. */
 function duoProgress(room: RoomSnapshot): LessonProgress {
+  if (room.game === 'trail') return raceProgress(room);
   const done = room.phase !== 'playing';
   const found = done
     ? (room.result?.pairs ?? []).reduce((n, p) => n + p.pairs, 0)
@@ -193,6 +205,32 @@ function duoProgress(room: RoomSnapshot): LessonProgress {
   };
 }
 
+/**
+ * SCRUM-448: a race as lesson progress: one "exercise" (the puzzle), done once the round ended.
+ * SCRUM-449: its first-try score is this device's points of the round (AC10, `racePoints` of
+ * the ended round's times: fastest 2, the others still there 1, left 0 = nothing saved).
+ */
+function raceProgress(room: TrailSnapshot): LessonProgress {
+  const done = room.phase !== 'playing' && room.phase !== 'countdown';
+  return {
+    exercises: [0],
+    index: 0,
+    firstTry: done ? racePoints(room.result?.times ?? [], room.you) : 0,
+    attempts: 0,
+    solved: false,
+    done,
+    feedback: 'ready',
+    reviewing: false,
+  };
+}
+
+/** SCRUM-448: the server ignores a solved line (a rule mismatch): drawing again after this. */
+export const RACE_CHECK_MS = 3000;
+
+/** A race in a round (countdown, playing or its end). */
+const inRound = (room: RoomSnapshot | null): room is TrailSnapshot =>
+  room?.game === 'trail' && (room.phase === 'countdown' || room.phase === 'playing');
+
 export function useDuoState() {
   const [screen, setScreenState] = useState<DuoScreen | null>(null);
   const screenRef = useRef<DuoScreen | null>(null);
@@ -202,8 +240,43 @@ export function useDuoState() {
    * never reads or writes it: a joined room shows the creator's set (`room.set`).
    */
   const [cardSet, setCardSet] = useState<PexesoSet>(() => readCardSet());
+  /**
+   * SCRUM-448: the game of the screens past the game list (Pexeso or Trail race): the hub, the
+   * waiting room, the messages and the address. A joined room's game comes from its snapshot.
+   */
+  const [game, setGame] = useState<'pexeso' | 'trail'>('pexeso');
+  /** SCRUM-448: the race room's level (L1 = 9 by default; the server's from the snapshot). */
+  const [level, setLevel] = useState<TrailLevel>(9);
+  /** SCRUM-448: the server clock minus this device's (the client's best sample; 0 before). */
+  const [offset, setOffset] = useState(0);
+  /** SCRUM-448: this round's puzzle (the server's, adapted once per round) and its key. */
+  const [race, setRace] = useState<{ key: string; puzzle: TrailPuzzle } | null>(null);
+  const raceRef = useRef<{ key: string; puzzle: TrailPuzzle } | null>(null);
+  /** SCRUM-448: my line on the race board (kept per tab while unfinished). */
+  const [raceLine, setRaceLineState] = useState<Line>([]);
+  const raceLineRef = useRef<Line>([]);
+  /** SCRUM-448: my solved line went to the server; waiting for its `finished` (or 3 s). */
+  const [checking, setChecking] = useState(false);
+  const checkTimer = useRef(0);
+  /**
+   * The solved line sent (`key|line`): not sent again while its check runs. SCRUM-449 (rv-app
+   * #1): cleared when the check time runs out or the connection opens again (a send can be
+   * lost in a drop; the server ignores a second accepted line, so sending again is safe).
+   */
+  const sentLine = useRef<string | null>(null);
+  /**
+   * SCRUM-449 (rv-app #1): a snapshot already sent my solved line again on this connection
+   * (snapshots resend it at most once per open; a new open or round allows one more).
+   */
+  const resentOnOpen = useRef(false);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
-  const [conn, setConn] = useState<ConnectionStatus>('connecting');
+  const [conn, setConnState] = useState<ConnectionStatus>('connecting');
+  /** The connection as last heard (no line is sent while it is not open). */
+  const connRef = useRef<ConnectionStatus>('connecting');
+  const setConn = useCallback((next: ConnectionStatus) => {
+    connRef.current = next;
+    setConnState(next);
+  }, []);
   const [news, setNews] = useState<DuoNews | null>(null);
   /** Counts boards that started on this device (each one is a points run). */
   const [boardRun, setBoardRun] = useState(0);
@@ -253,6 +326,7 @@ export function useDuoState() {
   /** Stops listening to the room connection and closes it; the shown room stays. */
   const release = useCallback((how: 'leave' | 'close') => {
     window.clearTimeout(giveUp.current);
+    window.clearTimeout(checkTimer.current);
     off.current?.();
     off.current = null;
     const c = client.current;
@@ -288,6 +362,16 @@ export function useDuoState() {
       setGone(null);
       setAgainBusy(false);
       setEndRoom(null);
+      // SCRUM-448: the race goes with the room (its stored line too).
+      raceRef.current = null;
+      setRace(null);
+      raceLineRef.current = [];
+      setRaceLineState([]);
+      setChecking(false);
+      sentLine.current = null;
+      resentOnOpen.current = false;
+      // Leaving forgets this tab's line; a close (reconnect, unmount, reload) keeps it.
+      if (how === 'leave') clearRaceLine();
     },
     [release],
   );
@@ -297,6 +381,7 @@ export function useDuoState() {
     (message: DuoMessage | null) => {
       drop('close');
       storeCode(null);
+      clearRaceLine();
       setScreen(message ? { kind: 'message', message } : { kind: 'games' });
     },
     [drop, setScreen],
@@ -310,7 +395,12 @@ export function useDuoState() {
   const roomGone = useCallback(
     (why: 'left' | 'cancelled' | 'restarted') => {
       const room = last.current;
-      const onEnd = screenRef.current?.kind === 'game' && !!room && room.phase !== 'playing';
+      // SCRUM-449: a race's countdown is part of the round (not its end): over, as mid-game.
+      const onEnd =
+        screenRef.current?.kind === 'game' &&
+        !!room &&
+        room.phase !== 'playing' &&
+        room.phase !== 'countdown';
       if (!onEnd) return finish(why);
       release('close');
       storeCode(null);
@@ -319,9 +409,101 @@ export function useDuoState() {
     [finish, release],
   );
 
+  const setRaceLine = useCallback((line: Line) => {
+    raceLineRef.current = line;
+    setRaceLineState(line);
+  }, []);
+
+  /**
+   * SCRUM-448: sends my solved line (the server measures the time) and shows "Checking…" until
+   * its `finished` for me or RACE_CHECK_MS. SCRUM-449 (rv-app #1): when the time runs out the
+   * same line may go again (it may have been lost on the way).
+   */
+  const sendSolved = useCallback((key: string, line: Line) => {
+    sentLine.current = `${key}|${line.join(',')}`;
+    client.current?.sendLine(line);
+    setChecking(true);
+    window.clearTimeout(checkTimer.current);
+    checkTimer.current = window.setTimeout(() => {
+      sentLine.current = null;
+      setChecking(false);
+    }, RACE_CHECK_MS);
+  }, []);
+
+  /**
+   * SCRUM-448: a race snapshot: the round's puzzle (once per round: restore this tab's stored
+   * line, or my accepted line after a reload), my finish (stop checking, the frozen line) and the
+   * end of a round (the stored line goes).
+   */
+  const raceSnapshot = useCallback(
+    (s: TrailSnapshot) => {
+      setLevel(s.level);
+      const key = roundKey(s);
+      const mine = s.seats.find((v) => v.seat === s.you)?.race;
+      if (!inRound(s) || !key || !s.puzzle) {
+        if (s.phase !== 'countdown') {
+          // Between rounds (waiting, ended): nothing to restore any more.
+          clearRaceLine();
+          window.clearTimeout(checkTimer.current);
+          setChecking(false);
+        }
+        if (s.phase === 'waiting') {
+          raceRef.current = null;
+          setRace(null);
+          sentLine.current = null;
+          setRaceLine([]);
+        }
+        return;
+      }
+      if (raceRef.current?.key !== key) {
+        // A new round on this device (go, or a reload mid-race): my accepted line, else the
+        // line this tab kept, else the start.
+        const puzzle = toTrailPuzzle(s.level, s.puzzle);
+        raceRef.current = { key, puzzle };
+        setRace(raceRef.current);
+        sentLine.current = null;
+        resentOnOpen.current = false;
+        window.clearTimeout(checkTimer.current);
+        setChecking(false);
+        const accepted = s.mine && isSolved(puzzle, s.mine) ? s.mine : null;
+        setRaceLine(accepted ?? restoreRaceLine(key, puzzle));
+      }
+      if (mine?.state === 'finished') {
+        window.clearTimeout(checkTimer.current);
+        setChecking(false);
+        if (s.mine) setRaceLine(s.mine);
+        clearRaceLine();
+        return;
+      }
+      // SCRUM-449 (rv-app #1): the server still says I am solving, but my line is solved (its
+      // send was lost in a drop, or a reload restored it): send it again, once per connection.
+      const line = raceLineRef.current;
+      const r = raceRef.current;
+      if (s.phase !== 'playing' || mine?.state !== 'solving' || !r || !isSolved(r.puzzle, line))
+        return;
+      if (connRef.current !== 'open' || resentOnOpen.current) return;
+      if (sentLine.current === `${r.key}|${line.join(',')}`) return;
+      resentOnOpen.current = true;
+      sendSolved(r.key, line);
+    },
+    [setRaceLine, sendSolved],
+  );
+
   const onEvent = useCallback(
     (e: RoomClientEvent) => {
-      if (e.type === 'status') return setConn(e.status);
+      // SCRUM-448: every server message may bring a better clock sample (the client keeps it).
+      const sample = client.current?.serverOffset;
+      if (typeof sample === 'number') setOffset(sample);
+      if (e.type === 'status') {
+        // SCRUM-449 (rv-app #1): a new socket: a line sent on the old one may be lost; the next
+        // snapshot sends it again if the server still says I am solving.
+        if (e.status === 'open') {
+          sentLine.current = null;
+          resentOnOpen.current = false;
+        }
+        return setConn(e.status);
+      }
+      if (e.type === 'pong') return;
       // f1: not an end: the creator's Play again must wait a little (the end screen stays).
       if (e.type === 'again-slow-down') return setAgainBusy(true);
       if (e.type === 'ended') {
@@ -367,7 +549,14 @@ export function useDuoState() {
       // SCRUM-386 review: a room keeps its card set. A snapshot of the open room (same code) with
       // another set can only be a server fault: drop it too (a new room or code may have any set;
       // leaving a room forgets it).
-      if (before && before.code === s.code && before.set !== s.set) return;
+      if (before && before.code === s.code && before.game !== s.game) return;
+      if (
+        before?.game === 'pexeso' &&
+        s.game === 'pexeso' &&
+        before.code === s.code &&
+        before.set !== s.set
+      )
+        return;
       window.clearTimeout(giveUp.current);
       setConn('open'); // a snapshot came through: connected
       if (s.phase === 'closed') return roomGone('left');
@@ -375,25 +564,33 @@ export function useDuoState() {
       storeCode(s.code);
       setRoom(s);
       if (s.phase !== before?.phase) setAgainBusy(false); // f1: the next waiting room or game
-      if (s.phase === 'playing') setEndRoom(null);
+      setGame(s.game); // SCRUM-448: a joined code lands on its game's screens and address
+      if (s.phase === 'playing' || s.phase === 'countdown') setEndRoom(null);
       else if (s.result) setEndRoom((frozen) => (frozen ? leftSince(frozen, s) : s));
-      // The room's set: its card pictures start loading when the board first shows it.
-      if (s.set !== before?.set) preloadSetArt(s.set, SET_PICTURES[s.set]);
-      setSize(s.size); // Play alone later uses the same board size
+      if (s.game === 'pexeso') {
+        // The room's set: its card pictures start loading when the board first shows it.
+        if (before?.game !== 'pexeso' || s.set !== before.set)
+          preloadSetArt(s.set, SET_PICTURES[s.set]);
+        setSize(s.size); // Play alone later uses the same board size
+      } else raceSnapshot(s);
       if (e.ev) {
         let picture: string | undefined;
-        if (e.ev.k === 'pair' || e.ev.k === 'end') {
-          const i = s.board.findIndex((c, k) => c?.found && !before?.board[k]?.found);
+        if (s.game === 'pexeso' && (e.ev.k === 'pair' || e.ev.k === 'end')) {
+          const old = before?.game === 'pexeso' ? before.board : [];
+          const i = s.board.findIndex((c, k) => c?.found && !old[k]?.found);
           picture = i >= 0 ? (s.board[i]?.p ?? undefined) : undefined;
         }
         setNews({ seq: ++seq.current, ev: e.ev, ...(picture && { picture }) });
       }
       // A new board on this device (first deal, Play again, or a reload mid-game): a new run.
-      if (s.phase === 'playing' && before?.phase !== 'playing') setBoardRun((n) => n + 1);
+      // SCRUM-448: a race's run starts with its countdown (or a reload mid-race).
+      const inGame = (r: RoomSnapshot | null) =>
+        !!r && (r.phase === 'playing' || r.phase === 'countdown');
+      if (inGame(s) && !inGame(before)) setBoardRun((n) => n + 1);
       const kind = viewOf(s) === 'room' ? 'code' : 'game';
       if (screenRef.current?.kind !== kind) setScreen({ kind });
     },
-    [finish, roomGone, setScreen],
+    [finish, roomGone, setScreen, raceSnapshot, setConn],
   );
 
   const connect = useCallback(
@@ -412,7 +609,7 @@ export function useDuoState() {
       }, DUO_GIVE_UP_MS);
       start(c);
     },
-    [drop, finish, onEvent],
+    [drop, finish, onEvent, setConn],
   );
 
   // A reload during a game comes back to it (same tab id = same seat). Unmounting closes the
@@ -432,10 +629,48 @@ export function useDuoState() {
   const openGames = () => setScreen({ kind: 'games' });
   /** Pexeso in the game list: the hub, 6 pictures and this device's remembered card set chosen. */
   const openHub = () => {
+    setGame('pexeso');
     setSize(6);
     setCardSet(readCardSet());
     setScreen({ kind: 'hub' });
   };
+  /** SCRUM-448: Trail race in the game list: its create screen (no size or cards). */
+  const openRace = () => {
+    setGame('trail');
+    setLevel(9);
+    setScreen({ kind: 'hub' });
+  };
+  /**
+   * SCRUM-448: the creator's level choice in the race waiting room. SCRUM-449: only sent; the
+   * radios show the server's level from its next snapshot (it ignores a change from anyone
+   * else, after Start, or too soon after the last one).
+   */
+  const chooseLevel = (next: TrailLevel) => {
+    const room = last.current;
+    if (room?.game !== 'trail' || room.phase !== 'waiting' || room.you !== 1) return;
+    if (!isTrailLevel(next) || next === room.level) return;
+    client.current?.setLevel(next);
+  };
+  /**
+   * SCRUM-448: my line changed on the race board: kept for a reload; a solved line goes to the
+   * server (it measures the time). "Checking…" until its `finished` for me; if it does not
+   * come within RACE_CHECK_MS (the server did not accept it, or the send was lost), the line is
+   * editable again and may be sent again. SCRUM-449 (rv-app #1): never sent while the
+   * connection is not open (the board is locked then; the next snapshot sends a solved line).
+   */
+  const drawLine = (line: Line) => {
+    const room = last.current;
+    const r = raceRef.current;
+    if (!r || room?.game !== 'trail' || room.phase !== 'playing') return;
+    const me = room.seats.find((v) => v.seat === room.you);
+    if (me?.race?.state !== 'solving' || checking) return;
+    setRaceLine(line);
+    storeRaceLine(r.key, line);
+    if (!isSolved(r.puzzle, line) || connRef.current !== 'open') return;
+    if (sentLine.current === `${r.key}|${line.join(',')}`) return;
+    sendSolved(r.key, line);
+  };
+  const latestRaceLine = useCallback(() => raceLineRef.current, []);
   /** The hub's Cards choice: remembered on this device (like one-player Pexeso's). */
   const chooseSet = (set: PexesoSet) => {
     setCardSet(set);
@@ -453,7 +688,11 @@ export function useDuoState() {
     setPublicGame(isPublic);
     setListedJoin(false);
     setScreen({ kind: 'code' });
-    connect((c) => c.create(size, cardSet, isPublic, look.current));
+    // SCRUM-448: a race starts at L1 (the creator chooses in the waiting room; nothing kept).
+    if (game === 'trail') {
+      setLevel(9);
+      connect((c) => c.createTrail(9, isPublic, look.current));
+    } else connect((c) => c.create(size, cardSet, isPublic, look.current));
     // After connect (it drops the old room): this tab's new room is Public or Private.
     storePublic(isPublic);
   };
@@ -498,6 +737,8 @@ export function useDuoState() {
     setScreenState(next);
   }, []);
   const flip = (index: number) => client.current?.flip(index);
+  /** SCRUM-448: the race's board puzzle this round (null before go). */
+  const racePuzzle = race?.puzzle ?? null;
   const playAgain = () => {
     setAgainBusy(false); // a new try: the busy line goes until the server answers again
     client.current?.playAgain();
@@ -571,10 +812,14 @@ export function useDuoState() {
 
   const running = useMemo<RunningLesson | null>(
     () =>
-      screen?.kind === 'game' && room && (room.phase === 'playing' || !!room.result)
+      screen?.kind === 'game' &&
+      room &&
+      (room.phase === 'playing' || room.phase === 'countdown' || !!room.result)
         ? {
             // rv-app 3: a finished game counts with its frozen result.
-            progress: duoProgress(room.phase === 'playing' ? room : (endRoom ?? room)),
+            progress: duoProgress(
+              room.phase === 'playing' || room.phase === 'countdown' ? room : (endRoom ?? room),
+            ),
             sounds: 'fanfare-only',
             summaryFocus: { preventScroll: true },
           }
@@ -598,6 +843,22 @@ export function useDuoState() {
     running,
     openGames,
     openHub,
+    openRace,
+    game,
+    /**
+     * SCRUM-448: the race level. SCRUM-449: in a room always the server's (its snapshot): the
+     * server may ignore a change (e.g. one < 500 ms after the last), so a tap shows nothing
+     * until the server confirms it.
+     */
+    level: room?.game === 'trail' ? room.level : level,
+    chooseLevel,
+    /** SCRUM-448: the race (server clock offset, puzzle, my line, checking). */
+    offset,
+    racePuzzle,
+    raceLine,
+    latestRaceLine,
+    drawLine,
+    checking,
     toGames,
     create,
     publicGame,
@@ -628,7 +889,7 @@ export function useDuoState() {
 
 export type DuoState = ReturnType<typeof useDuoState>;
 
-const PHASES: readonly unknown[] = ['waiting', 'playing', 'ended', 'closed'];
+const PHASES: readonly unknown[] = ['waiting', 'countdown', 'playing', 'ended', 'closed'];
 const isCard = (c: unknown) => {
   if (c === null) return true;
   if (typeof c !== 'object') return false;
@@ -646,19 +907,31 @@ const isCard = (c: unknown) => {
 function isSnapshot(s: unknown): s is RoomSnapshot {
   if (typeof s !== 'object' || s === null) return false;
   const o = s as Record<string, unknown>;
+  const base =
+    typeof o.code === 'string' &&
+    ROOM_CODE_RE.test(o.code) &&
+    PHASES.includes(o.phase) &&
+    isSeat(o.you) &&
+    Array.isArray(o.seats) &&
+    o.seats.some((v) => (v as { seat?: unknown } | null)?.seat === o.you);
+  if (!base) return false;
+  // SCRUM-448: a race: its level and (after go) its puzzle; the rest is the client's check.
+  if (o.game === 'trail')
+    return (
+      typeof o.level === 'number' &&
+      isTrailLevel(o.level) &&
+      (o.puzzle === null || typeof o.puzzle === 'object') &&
+      (o.phase !== 'playing' || (o.puzzle !== null && typeof o.goAt === 'number'))
+    );
+  if (o.game !== 'pexeso') return false;
   const size = o.size;
   if (size !== 6 && size !== 10 && size !== 15) return false;
   if (!isPexesoSet(o.set)) return false;
   const board = o.board;
   const empty = o.phase !== 'playing' && o.phase !== 'ended';
   return (
-    typeof o.code === 'string' &&
-    ROOM_CODE_RE.test(o.code) &&
-    PHASES.includes(o.phase) &&
-    isSeat(o.you) &&
+    o.phase !== 'countdown' &&
     isSeat(o.turn) &&
-    Array.isArray(o.seats) &&
-    o.seats.some((v) => (v as { seat?: unknown } | null)?.seat === o.you) &&
     Array.isArray(board) &&
     (board.length === size * 2 || (empty && board.length === 0)) &&
     board.every(isCard) &&

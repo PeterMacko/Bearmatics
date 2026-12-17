@@ -778,7 +778,8 @@ test('Games for two: home card → game list → hub, Back paths, reload stays (
   await page.goto(`/?rooms=${encodeURIComponent(DEAD_ROOMS)}`);
   await expect(page.locator('.course-option').last()).toHaveClass(/course-duo/);
   await openGames(page);
-  await expect(page.locator('.duo-game-list .course-option')).toHaveCount(1);
+  // SCRUM-448: Pexeso and Trail race.
+  await expect(page.locator('.duo-game-list .course-option')).toHaveCount(2);
   // SCRUM-377: a reload shows the same screen (its address), without any room.
   await page.reload();
   await expect(page.locator('.duo-games h2')).toBeVisible();

@@ -1,0 +1,457 @@
+/* SCRUM-448: Trail race with friends. Part of index.css (after duo.css): the race icon, the
+   waiting room's level block, the countdown over the board, the clock, the race bear row and
+   the finished (frozen) view. The board itself is the one-player Number trail board
+   (number-trail.css) with its own --cell from useTrailFit. */
+.race-icon {
+  position: relative;
+  display: block;
+}
+.race-icon > svg:first-child {
+  border-radius: 14px;
+}
+.race-icon .race-stopwatch {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 42%;
+  height: 42%;
+}
+.course-icon .race-icon .race-stopwatch {
+  width: 42% !important;
+  height: 42% !important;
+}
+
+/* The level block: the creator's radios (filled when chosen) or one read-only line. */
+.race-levels label > span {
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+}
+.race-level-n {
+  font-weight: 800;
+}
+.race-level-name {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.race-level-read {
+  display: grid;
+  justify-items: center;
+}
+.race-level-line {
+  margin: 0;
+  padding: 6px 14px;
+  border: 2px solid var(--blue-soft);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 800;
+  color: var(--blue-ink);
+  text-align: center;
+}
+
+/* The clock sits where one-player shows "n of N squares"; the bear row is in the side part
+   (under the board on upright phones, beside it in two columns and on short landscape phones). */
+.race-status {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: max-content;
+  max-width: 100%;
+}
+/* Larger windows: the clock, Start again (or my time) and the status line share the header
+   line (no extra row; the side holds only the bears). */
+.app-shell:not(.compact-practice) .race-status {
+  margin-bottom: 4px;
+}
+.app-shell:not(.compact-practice) .race-status .feedback {
+  min-height: 0;
+  text-align: start;
+}
+.app-shell:not(.compact-practice) .race-status .race-my-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+.race-status .race-actions {
+  margin: 0;
+}
+/* The side part: under the board one wrapping row (clock, bears, Start again; my time and the
+   status line on their own lines); beside the board a column. */
+.race-side {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+}
+.race-side > :is(.feedback, .race-my-time) {
+  flex: 1 1 100%;
+}
+.race-side .race-bears {
+  justify-content: center;
+}
+@container trail (min-width: 520px) {
+  .race-side {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .race-side > :is(.feedback, .race-my-time) {
+    flex: none;
+  }
+}
+.race-bear {
+  min-width: 52px;
+}
+.race-bear-state {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--blue-ink);
+  white-space: nowrap;
+}
+.race-bear[data-race='finished'] .race-bear-state {
+  color: var(--good, #2a7d3c);
+}
+/* Upright phones: the clock left of the centred bear (one row less above the board); the bear
+   row under the board, a little tighter. */
+@media (orientation: portrait) {
+  .compact-practice .race-practice .practice-header {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+  .compact-practice .race-practice .race-status {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    min-height: calc(var(--practice-bear-size) * 1.077);
+  }
+  .compact-practice .race-practice .race-status > * {
+    max-width: calc(50% - var(--practice-bear-size) / 2 - 6px);
+  }
+  .compact-practice .race-practice .race-clock-button {
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .compact-practice .race-status .trail-start-again {
+    padding-inline: 6px;
+    line-height: 1.15;
+  }
+  .compact-practice .race-side .race-bears {
+    padding-top: 8px;
+  }
+}
+/* Beside the board (two columns): the bears two by two. */
+@container trail (min-width: 520px) {
+  .race-side .race-bears {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    justify-content: center;
+    gap: 4px 10px;
+  }
+}
+/* Short landscape phones: the clock under the bear in the narrow left column (its limit may
+   go to a second line). */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .race-side .race-bears {
+    gap: 2px 6px;
+    padding-right: 0;
+  }
+  .compact-practice .race-bear {
+    min-width: 0;
+  }
+  .compact-practice .race-bear-state {
+    font-size: 0.7rem;
+  }
+  .compact-practice .race-clock-button {
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .compact-practice .race-clock-time {
+    font-size: 1.05rem;
+  }
+  .compact-practice .race-clock-limit {
+    font-size: 0.8rem;
+  }
+}
+.race-clock {
+  flex: none;
+}
+.race-clock-button {
+  min-height: var(--target, 48px);
+  min-width: var(--target, 48px);
+  padding: 4px 12px;
+  border: 2px solid var(--blue-soft);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--blue-ink);
+  font: inherit;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.race-clock-time {
+  font-size: 1.25rem;
+}
+.race-clock-limit {
+  font-size: 0.95rem;
+  opacity: 0.8;
+}
+
+/* The countdown covers the board area (before go there is only an empty board-sized box). */
+.race-practice .trail-stage {
+  position: relative;
+}
+.race-board-placeholder {
+  width: calc(var(--cell) * 4 + var(--trail-gap) * 3);
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blue-soft) 35%, transparent);
+}
+.race-countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.race-countdown[hidden] {
+  display: none;
+}
+.race-countdown-value {
+  display: grid;
+  place-items: center;
+  min-width: 2.2em;
+  min-height: 2.2em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 4px solid var(--accent);
+  color: var(--blue-ink);
+  font-size: 3rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 15%);
+  animation: race-count 0.9s ease-out both;
+}
+.race-countdown[data-value='go'] .race-countdown-value {
+  border-color: var(--good, #2a7d3c);
+}
+.race-countdown[data-reduced] .race-countdown-value {
+  animation: none;
+}
+@keyframes race-count {
+  from {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-countdown-value {
+    animation: none;
+  }
+}
+
+/* Finished: my time big, "Waiting for the others…" under it; the board is frozen. */
+.race-my-time {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+}
+/* SCRUM-449 (rv-app #2): small upright phones (320x568: 6×6 with 4 bears): the separate "Your
+   time" row is heard, not shown (the stopped clock shows my time; "You finished: 1:23" was
+   said), so the frozen board and "Waiting for the others…" fit without page scroll. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .compact-practice .race-side > .race-my-time {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.race-my-time-label {
+  font-weight: 700;
+}
+.race-my-time-value {
+  font-size: 2.2rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-ink);
+}
+
+/* A race row in the public list: its picture where a Pexeso row has its card back. */
+.duo-public-race {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+.duo-public-race .race-icon svg:first-child {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+/* The narrowest short landscape phones (568x320, a 120 px side column): own frame without the
+   visible "You" (its colour fill and the spoken name say it), so two bears fit side by side. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 700px) {
+  .compact-practice .race-side .seat-bear-you {
+    display: none;
+  }
+  .compact-practice .race-side .race-bears {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+/* The waiting room's level choice: one row of four (two by two when the panel is narrow). */
+.race-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.race-levels legend {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+}
+.race-levels label {
+  min-width: 0;
+}
+.race-levels label > span {
+  padding: 2px;
+  line-height: 1.15;
+  min-height: var(--target, 48px);
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+.race-level-name {
+  font-size: 0.75em;
+}
+
+/* Short landscape phones (568x320, 844x390, 733x500): the race waiting room in two columns:
+   the code and the places on the left, the level (two by two) and Start on the right, so the
+   level block adds no row (the Pexeso waiting room fits there without page scroll). */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 10rem);
+    grid-auto-flow: dense;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel > * {
+    grid-column: 1;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .pick-panel > :is(.race-level, .duo-start-area) {
+    grid-column: 2;
+  }
+  .menu-shell .duo-waiting .race-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .menu-shell .duo-waiting .race-levels label > span {
+    font-size: 0.8rem;
+    padding: 2px;
+    line-height: 1.1;
+  }
+  /* The legend is heard, not shown, in this tight layout (the options say "Level n"). */
+  .menu-shell .duo-waiting .race-levels legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .menu-shell .duo-waiting:has(.race-level) .seat-places {
+    justify-content: start;
+  }
+}
+/* The smallest landscape phone (568x320): the intro line under "Your game code" gives its room
+   to the level block (the code, the places, the level and Start stay without page scroll). */
+@media (max-height: 340px) and (orientation: landscape) {
+  .menu-shell .duo-waiting:has(.race-level) .menu-heading .intro {
+    display: none;
+  }
+}
+
+/* The narrowest phones (320 px): the legend is heard, not shown (the options say "Level n"). */
+@media (max-width: 340px) {
+  .duo-waiting .race-levels legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* SCRUM-449 (Dev's review 5a): the frozen board's solved trail stays one unbroken line: a
+   keyboard-focused square is not raised over the line (its focus ring stays around it). */
+.race-practice[data-finished] .trail-square:focus-visible {
+  z-index: auto;
+}
+
+/* SCRUM-449: the race recap. The ranking is Pexeso's end ranking (one column per player: the
+   place on the frame, the bear, the time under it); the fastest time has a small cup. Rows
+   without a place (didn't finish, left) say so in small words that may break into two lines,
+   so four players keep one row on the narrowest phones. */
+.race-end {
+  display: contents;
+}
+.race-ranking .race-end-time {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.race-ranking .race-end-row:not([data-place]) .race-end-time {
+  max-width: 4.6em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--muted);
+}
+/* The cup sits on the frame's top left corner (the place on the top edge, the shape badge on the
+   top right), so it adds no width to the row. */
+.race-cup {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: -5px;
+  width: 20px;
+  height: 20px;
+}
+/* Short landscape windows: the place, bear and time stand side by side (Pexeso's rule); the cup
+   sits over the place, and "didn't finish" stays under its bear (as on phones), so four players
+   keep one row. */
+@media (max-height: 500px) and (orientation: landscape) {
+  @container duo-ranking (min-width: 460px) {
+    .race-cup {
+      top: -6px;
+      left: -2px;
+      width: 16px;
+      height: 16px;
+    }
+    .race-ranking .race-end-row:not([data-place]) .duo-rank-row {
+      grid-auto-flow: row;
+    }
+    .race-ranking .race-end-row:not([data-place]) .race-end-time {
+      max-width: none;
+      white-space: nowrap;
+    }
+  }
+}

@@ -43,6 +43,8 @@ export type LessonKind = RunningLesson & {
   /** The summary's time line wording (default: per exercise; Pexeso: per pair). */
   timeCopy?: TimeCopy;
   onAgain: () => void;
+  /** SCRUM-448: the Play again button's words when not "Play again" (a race: Next game). */
+  againLabel?: string;
   /** SCRUM-373: Play again was pressed and waits for the friend (the button is aria-disabled). */
   againPending?: boolean;
   /**

@@ -3,11 +3,19 @@
 // hooks it builds on, where these pieces used to sit.
 import { useRef, useState } from 'react';
 import { markDemoSeen, type DemoName } from '../demoSeen';
-import { startLessonClock } from '../lessonTime';
-import type { LessonKindName } from '../../shared/lessonSizes';
+import { clearLessonStart, startLessonClock } from '../lessonTime';
+import { PEXESO_PAIR_COUNTS, type LessonKindName } from '../../shared/lessonSizes';
 import type { Course } from '../courses';
 import { topicGame } from '../menuTree';
 import type { LessonPlace } from '../progress/lessonRecord';
+
+/**
+ * SCRUM-449: the size a Trail race round is recorded with as a 'duo' game. The server checks a
+ * 'duo' record's size against the Pexeso pair counts and caps its points at 1-2 (DUO_POINTS); it
+ * stores the size only to check the finish (lessons are deleted after 2 days, nothing reads it
+ * for statistics), so the smallest game size carries a race unchanged.
+ */
+export const RACE_RECORD_SIZE: number = PEXESO_PAIR_COUNTS[0];
 
 export function useLessonRun({
   resetForNewSession,
@@ -69,6 +77,16 @@ export function useLessonRun({
     setStarted(null);
     beginLesson(pairs, null, 'duo');
   };
+  /**
+   * SCRUM-449: a Trail race round: its points record as a game with friends ('duo', recorded
+   * with the server's smallest game size, RACE_RECORD_SIZE) and no lesson clock (the race has
+   * its own times).
+   */
+  const beginRace = () => {
+    clearLessonStart();
+    setStarted(null);
+    beginLesson(RACE_RECORD_SIZE, null, 'duo');
+  };
   /** Next in a lesson: the tap wakes the sound and shows a new presentation. */
   const showNext = () => {
     void activateSound();
@@ -90,6 +108,7 @@ export function useLessonRun({
     freshRun,
     beginRun,
     beginDuo,
+    beginRace,
     started,
     showNext,
     demoRun,

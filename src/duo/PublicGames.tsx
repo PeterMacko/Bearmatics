@@ -18,7 +18,8 @@ import { PexesoBack } from '../logic/PexesoArt';
 import { ignoreRepeatClick, SCREEN_SETTLE_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
 import { CODE_PICTURES } from './codePictures';
-import type { LobbyGame, LobbyView } from './lobbyView';
+import { isRaceRow, type ListedGame, type LobbyView } from './lobbyView';
+import RaceGameIcon from './RaceGameIcon';
 
 /** "Loading public games…" waits this long (a quick answer shows no flash). */
 export const LOBBY_LOADING_DELAY_MS = 400;
@@ -33,19 +34,22 @@ const spokenDigits = (t: Copy, code: string) =>
   [...code].map((c) => `${c} ${t.duo.names[CODE_PICTURES[Number(c)]]}`).join(', ');
 
 /** SCRUM-434: the players in a listed game (1-3; the lobby client checks it). */
-const playersOf = (game: LobbyGame): number | null =>
+const playersOf = (game: ListedGame): number | null =>
   game.players >= 1 && game.players <= 3 ? game.players : null;
 
 /**
  * A row's spoken name: "Join game 3 frog, 7 owl, 0 cat, 1 dog. 10 pictures, Classic cards, 2 of
  * 4 players".
  */
-export function gameName(t: Copy, game: LobbyGame): string {
-  const name = fill(t.duo.publicRow, {
-    code: spokenDigits(t, game.code),
-    size: pointsText(t.duo.sizeUnits, game.size),
-    cards: t.duo.listCards[game.set],
-  });
+export function gameName(t: Copy, game: ListedGame): string {
+  // SCRUM-448: a race says its game and level instead of pictures and cards.
+  const name = isRaceRow(game)
+    ? fill(t.duo.race.publicRow, { code: spokenDigits(t, game.code), n: game.level - 8 })
+    : fill(t.duo.publicRow, {
+        code: spokenDigits(t, game.code),
+        size: pointsText(t.duo.sizeUnits, game.size),
+        cards: t.duo.listCards[game.set],
+      });
   const n = playersOf(game);
   return n === null ? name : `${name}, ${fill(t.duo.publicPlayers[form(n)], { n })}`;
 }
@@ -86,7 +90,7 @@ function useLoadingShown(status: LobbyView['status']) {
  * Since when each code has been at its row (rows move up when a game above them leaves; a tap
  * meant for the old row must not join the game that slid under the finger).
  */
-function useRowSince(games: readonly LobbyGame[]) {
+function useRowSince(games: readonly ListedGame[]) {
   const since = useRef(new Map<string, { index: number; at: number }>());
   useLayoutEffect(() => {
     const now = performance.now();
@@ -106,7 +110,7 @@ function GameRow({
   onTap,
 }: {
   t: Copy;
-  game: LobbyGame;
+  game: ListedGame;
   onTap: (event: MouseEvent, code: string) => void;
 }) {
   return (
@@ -115,6 +119,7 @@ function GameRow({
         type="button"
         className="duo-public-row"
         data-code={game.code}
+        data-game={isRaceRow(game) ? 'trail' : 'pexeso'}
         aria-label={gameName(t, game)}
         onClick={(event) => onTap(event, game.code)}
       >
@@ -129,7 +134,9 @@ function GameRow({
           ))}
         </span>
         <span className="duo-public-size" aria-hidden="true">
-          {pointsText(t.duo.sizeUnits, game.size)}
+          {isRaceRow(game)
+            ? fill(t.duo.race.publicLevel, { n: game.level - 8 })
+            : pointsText(t.duo.sizeUnits, game.size)}
         </span>
         {playersOf(game) !== null && (
           // SCRUM-434: the players as a small bear and "2/4" (pre-readers see the number).
@@ -138,16 +145,23 @@ function GameRow({
             <span>{playersOf(game)}/4</span>
           </span>
         )}
-        <span
-          className="pexeso-card duo-public-back"
-          data-state="down"
-          data-set={game.set}
-          aria-hidden="true"
-        >
-          <span className="pexeso-face">
-            <PexesoBack set={game.set} />
+        {isRaceRow(game) ? (
+          // SCRUM-448: a race shows its picture where a Pexeso row shows its card back.
+          <span className="duo-public-back duo-public-race" aria-hidden="true">
+            <RaceGameIcon />
           </span>
-        </span>
+        ) : (
+          <span
+            className="pexeso-card duo-public-back"
+            data-state="down"
+            data-set={game.set}
+            aria-hidden="true"
+          >
+            <span className="pexeso-face">
+              <PexesoBack set={game.set} />
+            </span>
+          </span>
+        )}
       </button>
     </li>
   );

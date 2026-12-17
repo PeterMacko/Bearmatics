@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type MouseEvent, type RefObject } from 'react';
-import type { RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
+import type { PexesoSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, pointsText, type Copy } from '../i18n';
 import PracticeHeader from '../lesson/PracticeHeader';
 import { PexesoBack, PexesoFace } from '../logic/PexesoArt';
@@ -42,7 +42,7 @@ export const bearExtra = (t: Copy, pairs: number, onTurn = false) =>
 const pictureName = (t: Copy, p: string) => t.pexeso.names[p as PexesoPicture] ?? p;
 
 /** A card's accessible name: "Card 4, face down" / "Card 4, apple" / "apple, found by you". */
-function cardName(t: Copy, room: RoomSnapshot, index: number): string {
+function cardName(t: Copy, room: PexesoSnapshot, index: number): string {
   const card = room.board[index];
   if (!card) return fill(t.pexeso.cardDown, { n: index + 1 });
   const name = pictureName(t, card.p);
@@ -53,7 +53,7 @@ function cardName(t: Copy, room: RoomSnapshot, index: number): string {
 }
 
 /** The line under the bear row: "Your turn" or "Blue player is playing" (SCRUM-439). */
-export function turnText(t: Copy, room: RoomSnapshot): string {
+export function turnText(t: Copy, room: PexesoSnapshot): string {
   return room.turn === room.you ? t.duo.yourTurn : fill(t.duo.otherTurn, seatWho(t, room.turn));
 }
 
@@ -61,7 +61,7 @@ export function turnText(t: Copy, room: RoomSnapshot): string {
  * The polite message after a move or a seat change (SCRUM-439): this device's own moves say
  * "You…", everyone else's use the seat's colour name ("Blue player found a pair: apple.").
  */
-export function newsText(t: Copy, room: RoomSnapshot, news: DuoNews | null): string {
+export function newsText(t: Copy, room: PexesoSnapshot, news: DuoNews | null): string {
   const d = t.duo;
   if (!news) return '';
   const ev = news.ev;
@@ -93,7 +93,7 @@ export function newsText(t: Copy, room: RoomSnapshot, news: DuoNews | null): str
  * glows (thicker frame; animated only without reduced motion), on every device. Away: greyed
  * with ⏳; left: faded with "left". Every frame says it all in one spoken name.
  */
-export function DuoBearRow({ t, room }: { t: Copy; room: RoomSnapshot }) {
+export function DuoBearRow({ t, room }: { t: Copy; room: PexesoSnapshot }) {
   const playing = room.phase === 'playing';
   return (
     <ul className="duo-bears" aria-label={t.duo.places}>
@@ -140,7 +140,7 @@ export default function DuoGameView({
   onFlip,
 }: {
   t: Copy;
-  room: RoomSnapshot;
+  room: PexesoSnapshot;
   news: DuoNews | null;
   conn: ConnectionStatus;
   headingRef: RefObject<HTMLHeadingElement | null>;

@@ -22,8 +22,14 @@
     { "tag": "v1", "new_sqlite_classes": ["Room", "Guard"] },
     { "tag": "v2", "new_sqlite_classes": ["Lobby"] }
   ],
-  // No logs or traces: request URLs (which carry the room code) are never saved.
-  "observability": { "enabled": false },
+  // SCRUM-447 (Peter's decision): Cloudflare observability on, like the main app: Workers Logs
+  // keep Cloudflare's standard request logs (incl. the request URL with room code, tab id and
+  // look numbers, and the client address) for Cloudflare's retention period; 20% traces. The
+  // code itself prints nothing (no console output; no moves, lines, times or names).
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.2 }
+  },
   "env": {
     "preview": {
       "name": "bearmatics-rooms-preview",
@@ -35,7 +41,10 @@
           { "name": "LOBBY", "class_name": "Lobby" }
         ]
       },
-      "observability": { "enabled": false }
+      "observability": {
+        "logs": { "enabled": true, "invocation_logs": true, "persist": true },
+        "traces": { "enabled": true, "head_sampling_rate": 0.2 }
+      }
     }
   }
 }

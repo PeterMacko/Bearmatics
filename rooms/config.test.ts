@@ -35,13 +35,24 @@ describe('rooms Worker configuration', () => {
     }
   });
 
-  it('saves no logs or traces (request URLs carry the room code)', () => {
-    for (const c of [live, preview]) expect(c.observability).toEqual({ enabled: false });
+  it('SCRUM-447: observability on for both deployments (logs persisted, 20% traces), like the app', () => {
+    for (const c of [live, preview])
+      expect(c.observability).toEqual({
+        logs: { enabled: true, invocation_logs: true, persist: true },
+        traces: { enabled: true, head_sampling_rate: 0.2 },
+      });
   });
 
   it('leaves the main app Worker without Durable Objects', () => {
     expect(main.durable_objects.bindings).toEqual([]);
     expect(main.migrations).toEqual([]);
+  });
+});
+
+describe('SCRUM-447: the rooms code itself prints nothing', () => {
+  it('no console call in any rooms Worker source file', () => {
+    for (const f of ['index.ts', 'room.ts', 'lobby.ts', 'guard.ts', '../shared/roomsProtocol.ts'])
+      expect(readFileSync(join(import.meta.dirname, f), 'utf8'), f).not.toMatch(/\bconsole\./);
   });
 });
 
@@ -55,6 +66,13 @@ describe('SCRUM-368 crfix3: the local no-limits switch is only in the Playwright
   it('no deployed env (live, preview) has ROOMS_LOCAL_NO_LIMITS', () => {
     for (const c of [live, preview]) expect(c.vars).not.toHaveProperty('ROOMS_LOCAL_NO_LIMITS');
     expect(readFileSync(file, 'utf8')).not.toContain('ROOMS_LOCAL_NO_LIMITS');
+  });
+
+  it('SCRUM-447: no deployed env and no npm script has the local trail time limit', () => {
+    for (const c of [live, preview])
+      expect(c.vars).not.toHaveProperty('ROOMS_LOCAL_TRAIL_LIMIT_MS');
+    expect(readFileSync(file, 'utf8')).not.toContain('ROOMS_LOCAL_TRAIL_LIMIT_MS');
+    for (const s of Object.values(scripts)) expect(s).not.toContain('ROOMS_LOCAL_TRAIL_LIMIT_MS');
   });
 
   it('no npm script sets it (rooms:dev keeps the real limits for QA)', () => {

@@ -31,6 +31,7 @@ const seat = (n: SeatNumber, o: Partial<WaitingSeat> = {}): WaitingSeat => ({
   presence: 'here',
   pairs: 0,
   ready: true,
+  race: null,
   ...o,
 });
 

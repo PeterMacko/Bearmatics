@@ -288,8 +288,13 @@ export function v5(o: Legacy): Record<string, unknown> {
     presence: n === you || friend === 'none' ? 'here' : friend,
     pairs: phase === 'waiting' ? 0 : (scores[n - 1] ?? 0),
     ready: again ? !!again[n - 1] : phase !== 'ended',
+    race: null,
   });
-  const seats = rest.seats ?? (friend === 'none' ? [seat(you as 1 | 2)] : [seat(1), seat(2)]);
+  // SCRUM-448 (protocol v6): every seat has `race` (null in Pexeso), every snapshot its game.
+  const given = rest.seats as Record<string, unknown>[] | undefined;
+  const seats =
+    given?.map((s) => ({ race: null, ...s })) ??
+    (friend === 'none' ? [seat(you as 1 | 2)] : [seat(1), seat(2)]);
   const res =
     result && 'winner' in result
       ? {
@@ -299,7 +304,7 @@ export function v5(o: Legacy): Record<string, unknown> {
           ],
         }
       : result;
-  return { ...rest, seats, result: res };
+  return { game: 'pexeso', ...rest, seats, result: res };
 }
 
 /** A room snapshot (protocol 5: seats; the room's card set) for the mocked rooms server. */
