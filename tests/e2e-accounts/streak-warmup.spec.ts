@@ -1,0 +1,128 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createAccount, uniqueName } from '../e2e/support/account';
+import { badge } from '../e2e/support/bar';
+import { openTopic } from '../e2e/support/course';
+import { answerFor } from '../e2e/support/maths';
+
+// SCRUM-467: a frozen streak warms up by itself on the next finished lesson (real server + local
+// database). The preview-only streak setter (POST /api/test/streak, on in the local test server)
+// makes the streak frozen; the next day's +1 is covered by the server tests (no faked clock here).
+
+/** Calls the streak setter from the page (same origin: the session cookie and Origin go along). */
+const setStreak = (page: Page, body: Record<string, unknown>) =>
+  page.evaluate(async (sent) => {
+    const response = await fetch('/api/test/streak', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(sent),
+    });
+    return { status: response.status, body: await response.json() };
+  }, body);
+
+const progress = (page: Page) => page.evaluate(async () => (await fetch('/api/progress')).json());
+
+/** The points in the bar's badge name ("Bear badge 6, 185 points" / "No bear badge yet, 4 points"). */
+async function barPoints(page: Page): Promise<number> {
+  const name = (await badge(page).getAttribute('aria-label')) ?? '';
+  const match = /, (\d+) points?$/.exec(name);
+  expect(match, name).not.toBeNull();
+  return Number(match![1]);
+}
+
+async function playFive(page: Page) {
+  await openTopic(page, 'add-subtract');
+  await page.getByRole('radio', { name: '5 exercises', exact: true }).check();
+  await page.getByRole('button', { name: 'Let\u2019s count' }).click();
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole('textbox').fill(String(await answerFor(page)));
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+    await page.getByRole('button', { name: /^(Next exercise|See how you did)$/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Look how far you\u2019ve come!' })).toBeVisible();
+}
+
+test('SCRUM-467: a lesson on a frozen streak warms it up without a window; streak stays, cost paid', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/');
+  await createAccount(page, uniqueName('warm'));
+  // Streak 10 with 2 missed days and 200 points: frozen.
+  const set = await setStreak(page, { streak: 10, missed: 2, points: 200 });
+  expect(set).toEqual({
+    status: 200,
+    body: expect.objectContaining({ points: 200, streak: 10, frozen: true, today: false }),
+  });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main controls' });
+  await expect(
+    nav.getByRole('img', {
+      name: 'Streak 10 days, frozen. Finish one lesson to warm up your streak',
+    }),
+  ).toBeVisible();
+  await expect(badge(page)).toHaveAccessibleName(/, 200 points$/);
+  const finishes: Record<string, unknown>[] = [];
+  page.on('response', async (response) => {
+    if (response.url().endsWith('/api/progress/lessons/finish'))
+      finishes.push(await response.json());
+  });
+  await playFive(page);
+  const summaryStreak = page.getByRole('main').locator('.summary-streak');
+  await expect(summaryStreak).toHaveAccessibleName('Streak 10 days');
+  await expect(summaryStreak.locator('.summary-streak-days')).toHaveText('10');
+  // Long past the moment the old unlock offer opened: no window at all.
+  await page.waitForTimeout(4000);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(nav.getByRole('img', { name: 'Streak 10 days' })).toBeVisible();
+  // Points = before + added - cost, cost = min(10 x 2, 10% of the points after the lesson).
+  expect(finishes).toHaveLength(1);
+  const reply = finishes[0] as { added: number; points: number; warmUp: unknown };
+  const { added } = reply;
+  expect(added).toBeGreaterThan(0);
+  const cost = Math.min(20, Math.floor((200 + added) / 10));
+  expect(reply).toMatchObject({
+    streak: 10,
+    today: true,
+    warmUp: { cost, missed: 2 },
+    streakBefore: 10,
+  });
+  await expect.poll(() => barPoints(page)).toBe(200 + added - cost);
+  expect(await progress(page)).toMatchObject({
+    points: 200 + added - cost,
+    streak: 10,
+    frozen: false,
+    today: true,
+  });
+  // A second lesson the same day: no second payment, still 10, no window.
+  await page.getByRole('button', { name: 'Play again' }).click();
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole('textbox').fill(String(await answerFor(page)));
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+    await page.getByRole('button', { name: /^(Next exercise|See how you did)$/ }).click();
+  }
+  await page.waitForTimeout(3000);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(finishes).toHaveLength(2);
+  expect(finishes[1]).toMatchObject({ streak: 10, warmUp: null, streakBefore: 10 });
+  const second = (finishes[1] as { added: number }).added;
+  await expect.poll(() => barPoints(page)).toBe(200 + added - cost + second);
+});
+
+test('SCRUM-467: the old unlock answer route is gone (404) and changes nothing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createAccount(page, uniqueName('old'));
+  await setStreak(page, { streak: 4, missed: 1, points: 100 });
+  const old = await page.evaluate(async () => {
+    const response = await fetch('/api/progress/streak', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ unlock: true, cost: 10 }),
+    });
+    return { status: response.status, body: await response.json() };
+  });
+  expect(old).toEqual({ status: 404, body: { error: 'not_found' } });
+  expect(await progress(page)).toMatchObject({ points: 100, streak: 4, frozen: true });
+});
