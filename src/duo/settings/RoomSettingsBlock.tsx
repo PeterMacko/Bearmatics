@@ -20,6 +20,9 @@ import type { RoomGame, RoomSettings } from './types';
  */
 export const SETTINGS_GAP_MS = 500;
 
+/** SCRUM-457 rv-app #4: no new settings this long after a change: focus back to the server's. */
+export const SNAP_BACK_MS = 1000;
+
 /** The fields' values as one comparable key (the definition's field order). */
 const keyOf = (fields: readonly FieldUi<AnySettings>[], s: AnySettings) =>
   fields.map((f) => String(s[f.key])).join('|');
@@ -56,6 +59,14 @@ export default function RoomSettingsBlock({
   // SCRUM-449 (rv-app #7): the last change sent (and when), until the server's settings follow.
   const pending = useRef<{ settings: AnySettings; at: number } | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
+  // SCRUM-457 rv-app #4: a change sent but not answered (the server ignored it: at Start, the
+  // 0.5 s gap, a duplicate) leaves focus on an unchecked option; ~1 s later it goes back to the
+  // server's value (`current`). Cleared by the server's next settings and on unmount.
+  const snapBack = useRef<number | undefined>(undefined);
+  const current = useRef(s);
+  useEffect(() => {
+    current.current = s;
+  });
   /** Focus the checked option of `field` when focus is in that field's group. */
   const focusValue = (field: FieldUi<AnySettings>, value: SettingValue) => {
     const block = blockRef.current;
@@ -69,11 +80,14 @@ export default function RoomSettingsBlock({
   useEffect(() => {
     if (seen.current === now) return;
     seen.current = now;
+    // rv-app #4: the server answered (any new settings): no snap-back needed.
+    window.clearTimeout(snapBack.current);
     if (!creator) setNews((o) => ({ n: o.n + 1, text: ui.chosen(t, s) }));
     // rv-app #7: the server's settings came: focus goes with the checked option.
     else for (const f of ui.fields) focusValue(f, s[f.key]);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- per settings change
   }, [now]);
+  useEffect(() => () => window.clearTimeout(snapBack.current), []);
   const data = Object.fromEntries(ui.fields.map((f) => [`data-${f.key}`, s[f.key]]));
   if (!creator)
     return (
@@ -103,6 +117,11 @@ export default function RoomSettingsBlock({
     const next = { ...s, [field.key]: value };
     pending.current = { settings: next, at };
     onSettings(next as unknown as RoomSettings);
+    window.clearTimeout(snapBack.current);
+    snapBack.current = window.setTimeout(
+      () => focusValue(field, current.current[field.key]),
+      SNAP_BACK_MS,
+    );
   };
   // Before the option's change (it comes from this click; Chromium sends the second click of a
   // double click to the radio itself).
