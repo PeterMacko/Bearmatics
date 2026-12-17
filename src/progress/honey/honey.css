@@ -666,6 +666,8 @@
 @media (prefers-reduced-motion: reduce) {
   .honey-scene *,
   .honey-drops *,
+  .honey-full-card,
+  .honey-full-line,
   .honey-anim,
   .honey-anim * {
     animation: none !important;

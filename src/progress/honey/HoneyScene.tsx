@@ -4,10 +4,13 @@ import { Bee, FrostSparkles, Hive, SlotJar, type HoneyLook } from './art';
 import { prefersReducedMotion } from '../../motion';
 import { honeyTier, type HoneyTier } from './tier';
 
-/** Reduced motion asked by the caller (POC side by side) or by the player's system setting. */
+/**
+ * Still pictures only: asked by the caller (`reduced`, e.g. the POC side by side) or by the
+ * player's system setting, which always wins (AC9).
+ */
 export function useReducedMotion(reduced?: boolean) {
   const [system] = useState(prefersReducedMotion);
-  return reduced ?? system;
+  return Boolean(reduced) || system;
 }
 
 /** Scene box: 60 x 48 user units; the 30 x 32 art box stands at (15, 9). */
