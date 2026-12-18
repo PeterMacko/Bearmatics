@@ -3,7 +3,7 @@
 // a lesson must be started while signed in, it counts once, and it gives at most
 // ceil(9/4 x its size) (SCRUM-202: the app's daily multipliers go up to x1.5; SCRUM-309: a
 // "Bear picks a game" lesson gives x1.5 on top; the server cannot check either).
-import type { FinishReply, Offer, Progress } from '../shared/api-types';
+import type { FinishReply, Progress, WarmUp } from '../shared/api-types';
 import {
   DUO_POINTS,
   LESSON_KINDS,
@@ -15,7 +15,7 @@ import { slovakDay } from '../shared/slovakDay';
 import { notSignedIn, Renewed, type AccountEnv, type SessionHandler } from './accounts';
 import { randomHex } from './crypto';
 import { BadRequest, json, readJson } from './http';
-import { answerOffer, finishDay, openOffer, streakView, type StreakState } from './streak';
+import { finishDay, streakView, type StreakState } from './streak';
 import { DAY_MS, now } from './time';
 
 /** Every size a lesson may have (SCRUM-324: Pexeso saves its pair count as the size). */
@@ -24,21 +24,19 @@ const KEEP_LESSONS_MS = 2 * DAY_MS;
 /** A lesson ID: randomHex(16), 32 lowercase hex digits (see startLesson). */
 const LESSON_ID = /^[0-9a-f]{32}$/;
 
-type Row = { points: number; state: StreakState };
+export type Row = { points: number; state: StreakState };
 
-async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
+// SCRUM-467: the column offer_day (an unanswered unlock offer of the old version) is no longer
+// read: a frozen streak warms up on its next lesson. Every streak write sets it to NULL.
+export async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
   const row = await env.DB.prepare(
-    'SELECT points, streak, last_day, offer_day FROM progress WHERE account_id = ?',
+    'SELECT points, streak, last_day FROM progress WHERE account_id = ?',
   )
     .bind(accountId)
-    .first<{ points: number; streak: number; last_day: string | null; offer_day: string | null }>();
+    .first<{ points: number; streak: number; last_day: string | null }>();
   return {
     points: row?.points ?? 0,
-    state: {
-      streak: row?.streak ?? 0,
-      lastDay: row?.last_day ?? null,
-      offerDay: row?.offer_day ?? null,
-    },
+    state: { streak: row?.streak ?? 0, lastDay: row?.last_day ?? null },
   };
 }
 
@@ -46,7 +44,7 @@ async function readRow(env: AccountEnv, accountId: string): Promise<Row> {
  * Points plus the streak as the app shows it (SCRUM-118), and the Slovak day
  * ('YYYY-MM-DD'): the app's daily play counts (SCRUM-202) change with it.
  */
-function progressBody(row: Row, today: string): Progress {
+export function progressBody(row: Row, today: string): Progress {
   return { points: row.points, ...streakView(row.state, today, row.points), day: today };
 }
 
@@ -62,19 +60,17 @@ const fewestPoints = (kind: LessonKindName) => (kind === 'duo' ? DUO_POINTS.loss
  */
 async function writeRow(env: AccountEnv, accountId: string, read: Row, next: Row) {
   const result = await env.DB.prepare(
-    `UPDATE progress SET points = ?, streak = ?, last_day = ?, offer_day = ?
-     WHERE account_id = ? AND points = ? AND streak = ? AND last_day IS ? AND offer_day IS ?`,
+    `UPDATE progress SET points = ?, streak = ?, last_day = ?, offer_day = NULL
+     WHERE account_id = ? AND points = ? AND streak = ? AND last_day IS ?`,
   )
     .bind(
       next.points,
       next.state.streak,
       next.state.lastDay,
-      next.state.offerDay,
       accountId,
       read.points,
       read.state.streak,
       read.state.lastDay,
-      read.state.offerDay,
     )
     .run();
   return result.meta.changes > 0;
@@ -95,26 +91,6 @@ async function retryWrite<T>(attempt: () => Promise<T | undefined>, failure: str
 export const getProgress: SessionHandler = async (_request, env, session) => {
   const row = await readRow(env, session.account.id);
   return new Renewed(progressBody(row, slovakDay(now())));
-};
-
-/** The child answers today's unlock offer: {unlock: true|false, cost} (SCRUM-118 rule 5). */
-export const answerStreak: SessionHandler = async (request, env, session) => {
-  const body = await readJson(request);
-  if (typeof body.unlock !== 'boolean') throw new BadRequest('invalid', 'unlock');
-  const { unlock } = body;
-  const accountId = session.account.id;
-  return retryWrite(async () => {
-    const today = slovakDay(now());
-    const row = await readRow(env, accountId);
-    const offer = openOffer(row.state, today, row.points);
-    if (!offer) return json({ error: 'no_offer', ...progressBody(row, today) }, 409);
-    // The child agreed to a price; if it changed meanwhile, show the new offer instead.
-    if (unlock && body.cost !== offer.cost)
-      return json({ error: 'offer_changed', offer, ...progressBody(row, today) }, 409);
-    const answer = answerOffer(row.state, today, row.points, unlock)!;
-    const next = { points: answer.points, state: answer.state };
-    if (await writeRow(env, accountId, row, next)) return new Renewed(progressBody(next, today));
-  }, 'streak answer kept conflicting');
 };
 
 function lessonSize(value: unknown): number {
@@ -227,36 +203,34 @@ async function claimLesson(
 }
 
 /**
- * The progress after a finished lesson, today's Slovak day and the unlock offer. SCRUM-118: a
- * counted lesson is a played day. A repeated save of the same lesson never counts, so it
- * cannot add a day or make a second offer.
+ * The progress after a finished lesson and today's Slovak day. SCRUM-118: a counted lesson is a
+ * played day. SCRUM-467: on a frozen streak it pays the warm-up (`warmUp`). `streakBefore` is
+ * the streak the app showed before this lesson. A repeated save of the same lesson never counts,
+ * so it cannot add a day or pay twice (it reports no warm-up and the current streak).
  */
 async function playedDay(
   env: AccountEnv,
   accountId: string,
   counted: boolean,
-): Promise<{ row: Row; today: string; offer: Offer | null }> {
-  let offer: Offer | null;
+): Promise<{ row: Row; today: string; warmUp: WarmUp | null; streakBefore: number }> {
   let row = await readRow(env, accountId);
   const today = slovakDay(now());
-  if (counted) {
-    ({ row, offer } = await retryWrite(async () => {
-      const day = finishDay(row.state, today, row.points);
-      const next = { points: row.points, state: day.state };
-      const same =
-        next.state.streak === row.state.streak &&
-        next.state.lastDay === row.state.lastDay &&
-        next.state.offerDay === row.state.offerDay;
-      if (same || (await writeRow(env, accountId, row, next)))
-        return { row: next, offer: day.offer };
-      row = await readRow(env, accountId);
-    }, 'streak update kept conflicting'));
-  } else {
-    // A repeated save (e.g. Try again after a lost answer) changes nothing, but still shows
-    // today's open offer (QA131-04).
-    offer = openOffer(row.state, today, row.points);
+  if (!counted) {
+    const { streak } = streakView(row.state, today, row.points);
+    return { row, today, warmUp: null, streakBefore: streak };
   }
-  return { row, today, offer };
+  return retryWrite(async () => {
+    const streakBefore = streakView(row.state, today, row.points).streak;
+    const day = finishDay(row.state, today, row.points);
+    const next = { points: day.points, state: day.state };
+    const same =
+      next.points === row.points &&
+      next.state.streak === row.state.streak &&
+      next.state.lastDay === row.state.lastDay;
+    if (same || (await writeRow(env, accountId, row, next)))
+      return { row: next, today, warmUp: day.warmUp, streakBefore };
+    row = await readRow(env, accountId);
+  }, 'streak update kept conflicting');
 }
 
 /** A lesson is finished (including its review round): add its points once. */
@@ -277,7 +251,12 @@ export const finishLesson: SessionHandler = async (request, env, session) => {
   const claim = await claimLesson(env, accountId, id, earned);
   if (claim === 'gone') return notSignedIn();
   const counted = claim === 'counted';
-  const { row, today, offer } = await playedDay(env, accountId, counted);
-  const reply: FinishReply = { ...progressBody(row, today), added: counted ? earned : 0, offer };
+  const { row, today, warmUp, streakBefore } = await playedDay(env, accountId, counted);
+  const reply: FinishReply = {
+    ...progressBody(row, today),
+    added: counted ? earned : 0,
+    warmUp,
+    streakBefore,
+  };
   return new Renewed(reply);
 };

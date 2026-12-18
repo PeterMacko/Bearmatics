@@ -5,9 +5,7 @@
 export const SUMMARY_FILL_DELAY_MS = 700;
 /** The completion fanfare plays about this long after the summary appears: a badge chime waits. */
 export const FANFARE_MS = 2200;
-/** The streak unlock offer opens this long after the points have filled the bar. */
-export const OFFER_PAUSE_MS = 900;
-/** How long the streak flame warms up after a streak unlock. */
-export const WARM_UP_MS = 1600;
-/** The summary's streak number switches to the new one after this long. */
-export const STREAK_SWITCH_MS = 1000;
+/** SCRUM-467/468: a honey full screen opens this long after the points filled the bar. */
+export const HONEY_PAUSE_MS = 900;
+/** SCRUM-467: after the warm-up's full screen the bar drops by its cost in about this long. */
+export const WARM_UP_SHRINK_MS = 600;

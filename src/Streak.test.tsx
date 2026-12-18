@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
 import { fakeServer, reply } from './testing/fakeServer';
@@ -6,17 +6,17 @@ import { playFive } from './testing/lesson';
 import { tap } from './testing/ui';
 import { ACCOUNT } from './testing/account';
 
-// SCRUM-118: streak in the bar and the unlock offer after the summary.
+// SCRUM-118: streak in the bar and on the summary; SCRUM-467: a frozen streak warms up by itself.
 
 function server(state: {
   points: number;
   streak: number;
   frozen: boolean;
   today?: boolean;
-  offer?: { streak: number; missed: number; cost: number } | null;
-  changedCost?: number;
+  /** SCRUM-467: the warm-up cost the server takes when a lesson finishes on a frozen streak. */
+  cost?: number;
+  missed?: number;
 }) {
-  let changed = state.changedCost;
   return fakeServer(({ path, body }) => {
     const view = () => ({
       points: state.points,
@@ -30,28 +30,19 @@ function server(state: {
     if (path === '/api/progress/lessons') return reply({ lessonId: 'a'.repeat(32) }, 201);
     if (path === '/api/progress/lessons/finish') {
       const added = (body as { points: number }).points;
+      const streakBefore = state.streak;
       state.points += added;
-      if (!state.frozen && !state.today) {
+      let warmUp = null;
+      if (state.frozen) {
+        warmUp = { cost: state.cost!, missed: state.missed! };
+        state.points -= state.cost!;
+        state.frozen = false;
+        state.today = true;
+      } else if (!state.today) {
         state.streak += 1;
         state.today = true;
       }
-      return reply({ ...view(), added, offer: state.offer ?? null });
-    }
-    if (path === '/api/progress/streak') {
-      const { unlock, cost } = body as { unlock: boolean; cost: number };
-      if (changed !== undefined && unlock) {
-        const offer = { ...state.offer!, cost: changed };
-        state.offer = offer;
-        changed = undefined;
-        return reply({ error: 'offer_changed', offer, ...view() }, 409);
-      }
-      if (unlock) {
-        state.points -= cost;
-        state.streak += 1;
-      } else state.streak = 1;
-      state.frozen = false;
-      state.today = true;
-      return reply(view());
+      return reply({ ...view(), added, warmUp, streakBefore });
     }
     return reply({ error: 'not_found' }, 404);
   });
@@ -62,51 +53,65 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Buttons in the offer ignore taps in the first 600 ms after a step change (QA131-01).
-const settle = () =>
-  act(async () => {
-    await new Promise((done) => setTimeout(done, 650));
-  });
-const press = async (dialog: HTMLElement, name: string) => {
-  await settle();
-  await act(async () => {
-    fireEvent.click(within(dialog).getByRole('button', { name }), { detail: 1 });
-  });
-};
-
-const offerDialog = () => screen.findByRole('dialog', { name: 'Frozen streak' }, { timeout: 6000 });
-
-test("lit flame only after today's lesson: shadow before; the summary switches 5 -> 6 after 1 s", async () => {
-  server({ points: 50, streak: 5, frozen: false });
+test("honey only after today's lesson: faded before; drops and 21 -> 22 once the points filled the bar; none on the second lesson", async () => {
+  server({ points: 50, streak: 21, frozen: false });
   render(<App />);
   const nav = await screen.findByRole('navigation', { name: 'Main controls' });
-  const chip = await within(nav).findByRole('img', {
-    name: 'Streak 5 days. Finish a lesson today to keep it',
+  const chip = await within(nav).findByRole('button', {
+    name: 'Streak 21 days. Finish a lesson today to keep it',
   });
-  expect(chip).toHaveClass('shadow');
+  expect(chip).toHaveClass('faded');
+  // SCRUM-466: the faded still honey jar replaces the shadow flame.
+  expect(chip.querySelector('svg.honey-icon.faded')).not.toBeNull();
   await playFive();
   const summary = await within(screen.getByRole('main')).findByRole(
     'img',
-    { name: 'Streak 6 days' },
+    { name: 'Streak 22 days' },
     { timeout: 3000 },
   );
-  expect(summary).toHaveClass('summary-streak', 'flame');
-  // First the old number, then the new one.
-  expect(summary).toHaveTextContent('5');
-  await act(async () => {
-    await new Promise((done) => setTimeout(done, 1100));
+  expect(summary).toHaveClass('summary-streak', 'normal');
+  // First the old number while the points fill the bar (0.7 s + 1.5 s)...
+  expect(summary).toHaveTextContent('21');
+  expect(summary.querySelector('svg.honey-icon.normal')).not.toBeNull();
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  // ...then the drops fall into the jar and the number is the new day.
+  await waitFor(() => expect(summary.querySelector('svg.honey-drops')).not.toBeNull(), {
+    timeout: 3000,
   });
-  expect(summary).toHaveTextContent('6');
-  expect(within(nav).getByRole('img', { name: 'Streak 6 days' })).toHaveClass('flame');
-});
+  expect(summary).toHaveTextContent('22');
+  expect(summary.querySelector('.summary-streak-days.switched')).not.toBeNull();
+  await waitFor(() => expect(summary.querySelector('svg.honey-drops')).toBeNull(), {
+    timeout: 2000,
+  });
+  expect(summary.querySelector('svg.honey-icon.normal')).not.toBeNull();
+  expect(summary).toHaveTextContent('22');
+  expect(within(nav).getByRole('button', { name: 'Streak 22 days' })).toHaveClass('normal');
+  // A second lesson the same day: the streak stays 22, no drops.
+  tap('Play again');
+  for (let i = 0; i < 5; i++) {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
+    tap('Check answer');
+    tap(i < 4 ? 'Next exercise' : 'See how you did');
+  }
+  const again = await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 22 days' },
+    { timeout: 3000 },
+  );
+  for (let i = 0; i < 6; i++) {
+    expect(again.querySelector('.honey-drops')).toBeNull();
+    expect(again).toHaveTextContent('22');
+    await act(() => new Promise((done) => setTimeout(done, 500)));
+  }
+}, 20000);
 
-test('no streak yet: shadow flame without a number', async () => {
+test('no streak yet: faded dotted jar without a number', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
-  const chip = await screen.findByRole('img', {
+  const chip = await screen.findByRole('button', {
     name: 'No streak yet. Finish a lesson to start one',
   });
-  expect(chip).toHaveClass('shadow');
+  expect(chip).toHaveClass('faded');
   expect(chip).toHaveTextContent('');
 });
 
@@ -114,177 +119,132 @@ test('frozen streak: accessible name says how to warm it up', async () => {
   server({ points: 50, streak: 1, frozen: true });
   render(<App />);
   expect(
-    await screen.findByRole('img', {
+    await screen.findByRole('button', {
       name: 'Streak 1 day, frozen. Finish one lesson to warm up your streak',
     }),
   ).toBeInTheDocument();
 });
 
-test('the example: unlock offer after the summary, confirmation, Yes pays 14 and continues', async () => {
-  const calls = server({
-    points: 135,
-    streak: 12,
-    frozen: true,
-    offer: { streak: 12, missed: 2, cost: 14 },
-  });
+// SCRUM-467 (fails on e316132: the unlock offer window opened after the summary; fails on
+// 6cf36e5: no warm-up full screen, the bar jumped to the paid total).
+test('the example: a finished lesson warms the frozen streak up by itself: full screen "−14 points", then 12 days, 126 points', async () => {
+  const calls = server({ points: 135, streak: 12, frozen: true, cost: 14, missed: 2 });
   render(<App />);
-  await screen.findByRole('img', { name: /Streak 12 days, frozen/ });
+  const nav = await screen.findByRole('navigation', { name: 'Main controls' });
+  await within(nav).findByRole('button', { name: /Streak 12 days, frozen/ });
   await playFive();
-  const dialog = await offerDialog();
-  expect(
-    within(dialog).getByText('Your 12-day streak is frozen. Unlock it for 14 points?'),
-  ).toBeInTheDocument();
-  await press(dialog, 'Unlock');
-  expect(
-    within(dialog).getByText('You will have 126 points. Your bear badge goes from 4 to 3.'),
-  ).toBeInTheDocument();
-  // Back returns to the offer; nothing is paid without Yes.
-  await press(dialog, 'Back');
-  await press(dialog, 'Unlock');
-  expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  await press(dialog, 'Yes');
-  expect(
-    await within(dialog).findByText('Your streak is warm again: 13 days!'),
-  ).toBeInTheDocument();
-  expect(calls.find((c) => c.path === '/api/progress/streak')?.body).toEqual({
-    unlock: true,
-    cost: 14,
-  });
-  expect(
-    within(screen.getByRole('navigation', { name: 'Main controls' })).getByRole('img', {
-      name: 'Streak 13 days',
-    }),
-  ).toBeInTheDocument();
+  const summary = await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 12 days' },
+    { timeout: 3000 },
+  );
+  // Frozen honey on the summary until the warm-up's full screen closed; never drops.
+  expect(summary).toHaveClass('frozen');
+  const full = await screen.findByRole(
+    'dialog',
+    { name: 'Honey warmed up! −14 points' },
+    { timeout: 5000 },
+  );
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  // The summary and the bar under it are inert; the bar still shows the lesson's total
+  // (135 + 5; its name always says the saved total).
+  expect(document.querySelector('.bar-progress-points')).toHaveTextContent('140');
+  expect(full).toHaveTextContent('Honey warmed up! −14 points');
+  // It closes by itself, focus goes to the summary's main button, the bar drops by 14.
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
+  expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+  expect(summary).toHaveClass('normal');
+  await waitFor(
+    () => expect(document.querySelector('.bar-progress-points')).toHaveTextContent('126'),
+    { timeout: 2000 },
+  );
+  expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toHaveClass('normal');
   expect(screen.getByRole('button', { name: 'Bear badge 3, 126 points' })).toBeInTheDocument();
-}, 15000);
-
-test('No thanks starts again at 1', async () => {
-  const calls = server({
-    points: 50,
-    streak: 6,
-    frozen: true,
-    offer: { streak: 6, missed: 1, cost: 5 },
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await press(dialog, 'No thanks');
-  expect(await within(dialog).findByText('A new streak starts today: 1 day.')).toBeInTheDocument();
-  expect(calls.find((c) => c.path === '/api/progress/streak')?.body).toEqual({
-    unlock: false,
-    cost: 5,
-  });
-  expect(
-    within(screen.getByRole('navigation', { name: 'Main controls' })).getByRole('img', {
-      name: 'Streak 1 day',
-    }),
-  ).toBeInTheDocument();
-}, 15000);
-
-test('Decide later closes without an answer; a changed price shows the new offer', async () => {
-  const calls = server({
-    points: 100,
-    streak: 3,
-    frozen: true,
-    offer: { streak: 3, missed: 2, cost: 10 },
-    changedCost: 11,
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  let dialog = await offerDialog();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Decide later' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
   expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  // Next lesson the same day: the offer comes back (taps right after closing are ignored).
-  await settle();
+  // A second lesson the same day: no full screen, no drops, the streak stays 12.
   tap('Play again');
   for (let i = 0; i < 5; i++) {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '3' } });
     tap('Check answer');
     tap(i < 4 ? 'Next exercise' : 'See how you did');
   }
-  dialog = await offerDialog();
-  await press(dialog, 'Unlock');
-  await press(dialog, 'Yes');
-  expect(
-    await within(dialog).findByText('Your 3-day streak is frozen. Unlock it for 11 points?'),
-  ).toBeInTheDocument();
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 4000));
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.querySelector('.honey-drops')).toBeNull();
+  expect(within(nav).getByRole('button', { name: 'Streak 12 days' })).toBeInTheDocument();
+  // 126 + this lesson's 5 points, never a second payment.
+  expect(screen.getByRole('button', { name: 'Bear badge 4, 131 points' })).toBeInTheDocument();
+}, 25000);
+
+// SCRUM-468 (fails on 6cf36e5: no milestone full screen in the app).
+test('milestone 6: after the points fill the pour "6 days in a row!" opens once over an inert summary, closes by itself, focus back; said once', async () => {
+  server({ points: 50, streak: 5, frozen: false });
+  render(<App />);
+  await screen.findByRole('button', { name: /^Streak 5 days/ });
+  await playFive();
+  const summary = await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 6 days' },
+    { timeout: 3000 },
+  );
+  expect(summary).toHaveTextContent('5');
+  const full = await screen.findByRole('dialog', { name: '6 days in a row!' }, { timeout: 5000 });
+  expect(full).toHaveAttribute('data-kind', 'pour');
+  // No drops on a milestone; the summary shows the new day under the full screen.
+  expect(summary.querySelector('.honey-drops')).toBeNull();
+  expect(summary).toHaveTextContent('6');
+  expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+  // Said once: the full screen's name; no live region repeats the line.
+  const live = [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')];
+  expect(live.filter((el) => el.textContent?.includes('days in a row'))).toEqual([]);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4500 });
+  expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+  expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+  // Once: it does not come back.
+  await act(() => new Promise((done) => setTimeout(done, 1500)));
+  expect(screen.queryByRole('dialog')).toBeNull();
+}, 20000);
+
+test('leaving the summary before the full screen opens cancels it (no full screen over the next screen)', async () => {
+  server({ points: 50, streak: 29, frozen: false });
+  render(<App />);
+  await screen.findByRole('button', { name: /^Streak 29 days/ });
+  await playFive();
+  await within(screen.getByRole('main')).findByRole(
+    'img',
+    { name: 'Streak 30 days' },
+    { timeout: 3000 },
+  );
+  // The summary's own Choose level (the bar's Back has the same name).
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Choose level' }), {
+    detail: 1,
+  });
+  expect(screen.queryByRole('img', { name: 'Streak 30 days' })).toBeNull();
+  await act(() => new Promise((done) => setTimeout(done, 5000)));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('main')).not.toHaveAttribute('inert');
 }, 20000);
 
 test('Slovak texts', async () => {
-  server({ points: 140, streak: 12, frozen: true, offer: { streak: 12, missed: 2, cost: 14 } });
+  server({ points: 140, streak: 12, frozen: true });
   render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
+  await screen.findByRole('button', { name: /frozen/ });
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Slovenčina' }));
   fireEvent.click(screen.getByRole('button', { name: 'Zavrieť nastavenia' }));
   expect(
-    screen.getByRole('img', {
+    screen.getByRole('button', {
       name: 'Séria 12 dní, zamrznutá. Dokonči jednu lekciu a zohreješ sériu',
     }),
   ).toBeInTheDocument();
 });
 
-test('QA131-01/02: a double tap never answers the next question; focus goes to OK at the end', async () => {
-  const calls = server({
-    points: 135,
-    streak: 12,
-    frozen: true,
-    offer: { streak: 12, missed: 2, cost: 14 },
-  });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await settle();
-  // Double tap on Unlock: the first tap opens the confirmation, the second (detail 2, or a
-  // quick second tap) lands on Yes and is ignored.
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }), { detail: 1 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }), { detail: 2 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }), { detail: 1 });
-  // Double tap on Back: the second tap lands on No thanks and is ignored.
-  await settle();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }), { detail: 1 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'No thanks' }), { detail: 2 });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'No thanks' }), { detail: 1 });
-  await act(async () => {});
-  expect(calls.filter((c) => c.path === '/api/progress/streak')).toEqual([]);
-  expect(within(dialog).getByRole('button', { name: 'Unlock' })).toHaveFocus();
-  await press(dialog, 'Unlock');
-  expect(within(dialog).getByRole('button', { name: 'Yes' })).toHaveFocus();
-  await press(dialog, 'Yes');
-  const ok = await within(dialog).findByRole('button', { name: 'OK' });
-  await act(async () => {});
-  expect(ok).toHaveFocus();
-  fireEvent.keyDown(ok, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
-}, 15000);
-
-test('QA131-06: a quick second tap after OK does not start a new lesson', async () => {
-  server({ points: 135, streak: 12, frozen: true, offer: { streak: 12, missed: 2, cost: 14 } });
-  render(<App />);
-  await screen.findByRole('img', { name: /frozen/ });
-  await playFive();
-  const dialog = await offerDialog();
-  await press(dialog, 'Unlock');
-  await press(dialog, 'Yes');
-  await within(dialog).findByRole('button', { name: 'OK' });
-  await press(dialog, 'OK');
-  // The second tap of a double tap lands on Play again below the closed dialog.
-  fireEvent.click(screen.getByRole('button', { name: 'Play again' }), { detail: 1 });
-  expect(screen.getByRole('button', { name: 'Play again' })).toBeInTheDocument();
-  // A deliberate tap later works.
-  await settle();
-  fireEvent.click(screen.getByRole('button', { name: 'Play again' }), { detail: 1 });
-  expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
-}, 15000);
-
-test('QA131-07: no streak yet: the summary shows 1 at once, never a lit flame with 0', async () => {
+test('QA131-07: no streak yet: the summary shows 1 at once, never 0', async () => {
   server({ points: 0, streak: 0, frozen: false });
   render(<App />);
-  await screen.findByRole('img', { name: /No streak yet/ });
+  await screen.findByRole('button', { name: /No streak yet/ });
   await playFive();
   const summary = await within(screen.getByRole('main')).findByRole(
     'img',

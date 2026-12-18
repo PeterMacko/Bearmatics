@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DUO_POINTS, type LessonKindName } from '../../shared/lessonSizes';
 import type { Account } from '../account/api';
-import { finishLesson, startLesson, type Offer, type Progress } from './api';
+import { finishLesson, startLesson, type Progress } from './api';
 import { fixMultiplier, newLesson, savedView, type Lesson, type LessonPlace } from './lessonRecord';
 import { addPlay, playsAccountKey } from './playCounts';
 import type { LessonSave } from './SummaryPoints';
@@ -13,7 +13,7 @@ const startRecord = (lesson: Lesson) =>
 /**
  * The lesson's server record (SCRUM-117/202): the lesson ID at Start (or as soon as the account
  * is known), saving the finished lesson once (and retrying it), counting today's play. The
- * summary's state is `lessonSave`; the unlock offer of the answer goes to `onOffer`.
+ * summary's state is `lessonSave` (SCRUM-467: with the streak's warm-up, if any).
  */
 export function useLessonSave({
   account,
@@ -21,8 +21,6 @@ export function useLessonSave({
   finishedFirstTry,
   showProgress,
   playDayNow,
-  closeOffer,
-  onOffer,
   onFinished,
 }: {
   account: Account | null;
@@ -30,8 +28,6 @@ export function useLessonSave({
   finishedFirstTry: number | null;
   showProgress: (progress: Progress) => void;
   playDayNow: () => string;
-  closeOffer: () => void;
-  onOffer: (offer: { offer: Offer; points: number }) => void;
   /** A lesson finished (before its save starts): the summary appears now. */
   onFinished: () => void;
 }) {
@@ -46,7 +42,6 @@ export function useLessonSave({
     kind: LessonKindName = 'lesson',
   ) => {
     setLessonSave(null);
-    closeOffer();
     waitingStart.current = null;
     const fresh = newLesson(lessonSize, place, kind);
     if (account) fresh.id = startRecord(fresh).catch(() => null);
@@ -105,8 +100,6 @@ export function useLessonSave({
       showProgress(result);
       countPlay(current, playsKey);
       if (lesson.current !== current) return;
-      // The unlock offer comes after the summary scene (after the points animation).
-      if (result.offer) onOffer({ offer: result.offer, points: result.points });
       setLessonSave(savedView(result, current));
     } catch {
       if (sent) current.retried = true;
@@ -125,10 +118,9 @@ export function useLessonSave({
     void saveLesson(finishedFirstTry);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs when a lesson finishes
   }, [finishedFirstTry]);
-  /** Leaving the lesson or its summary: nothing more is saved or offered for it. */
+  /** Leaving the lesson or its summary: nothing more is saved for it. */
   const endLesson = () => {
     lesson.current = null;
-    closeOffer();
     waitingStart.current = null;
     setLessonSave(null);
   };

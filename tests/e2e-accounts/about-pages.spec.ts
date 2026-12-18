@@ -21,7 +21,7 @@ test('the About page opens from the real server and its screenshots are served',
     .evaluateAll((images) =>
       images.map((image) => (image as HTMLImageElement).getAttribute('src')!),
     );
-  expect(sources).toHaveLength(25); // SCRUM-444: game choice, race waiting room, race, frozen board, recap; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject screen, Matching pairs menu (replaces the Logic menu); SCRUM-418: Number trail; SCRUM-426: Pexeso-with-a-friend hub; SCRUM-434: waiting room, 4-player game, end ranking; SCRUM-453: a joiner's waiting room, the compact button and public games window shots gone
+  expect(sources).toHaveLength(26); // SCRUM-468: streak window; SCRUM-444: game choice, race waiting room, race, frozen board, recap; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: subject screen, Matching pairs menu (replaces the Logic menu); SCRUM-418: Number trail; SCRUM-426: Pexeso-with-a-friend hub; SCRUM-434: waiting room, 4-player game, end ranking; SCRUM-453: a joiner's waiting room, the compact button and public games window shots gone
   for (const source of sources) {
     const response = await page.request.get(source);
     expect(response.status(), source).toBe(200);

@@ -1,9 +1,9 @@
 // Browser side of the points and streak API (SCRUM-117/118). Only for signed-in players.
-import type { FinishReply, Leaderboard, Progress } from '../../shared/api-types';
+import type { FinishReply, Leaderboard, Progress, TestStreakBody } from '../../shared/api-types';
 import type { LessonKindName } from '../../shared/lessonSizes';
 import { call } from '../account/api';
 
-export type { LeaderboardRow, Offer, Progress, Streak } from '../../shared/api-types';
+export type { FinishReply, LeaderboardRow, Progress, Streak, WarmUp } from '../../shared/api-types';
 
 export const loadProgress = () => call<Progress>('/api/progress');
 /** SCRUM-373: `kind` 'duo' for a 2-player Pexeso game (sent only then; lessons as before). */
@@ -24,9 +24,19 @@ export const finishLesson = (
     ...(kind === 'duo' && { kind }),
     points,
   });
-/** Answer today's unlock offer; `cost` is the price the child agreed to. */
-export const answerStreak = (unlock: boolean, cost: number) =>
-  call<Progress>('/api/progress/streak', 'POST', { unlock, cost });
+
+/**
+ * SCRUM-467 (AC13): preview-only streak setter for Peter and QA (the server answers 404 on the
+ * live app). Its small form is in the streak window on previews (SCRUM-466).
+ */
+export const setTestStreak = (body: TestStreakBody) =>
+  call<Progress>('/api/test/streak', 'POST', body);
+/** SCRUM-466 (AC13): is the setter there (previews)? Live answers 404: false, so no test form. */
+export const testStreakAvailable = () =>
+  call<{ ok?: boolean }>('/api/test/streak').then(
+    (reply) => reply.ok === true,
+    () => false,
+  );
 
 /** SCRUM-148: leaderboard rows (only nickname, bear look, streak and points of other players). */
 export const loadLeaderboard = () => call<Leaderboard>('/api/leaderboard');

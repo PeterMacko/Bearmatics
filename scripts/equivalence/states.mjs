@@ -50,7 +50,15 @@ export async function mockApi(page, signedIn) {
       return json({ points: 40, streak: 3, frozen: false, today: false });
     if (path === '/api/progress/lessons') return json({ lessonId: 'lesson-1' });
     if (path === '/api/progress/lessons/finish')
-      return json({ points: 52, streak: 4, frozen: false, today: true, added: 12, offer: null });
+      return json({
+        points: 52,
+        streak: 4,
+        frozen: false,
+        today: true,
+        added: 12,
+        warmUp: null,
+        streakBefore: 3,
+      });
     if (path === '/api/leaderboard')
       return json({
         rows: [
@@ -1127,7 +1135,7 @@ Object.assign(STATES, {
   ),
   'in-window-delete': profileWindow('.profile-buttons .danger-button', 'delete'),
   // SCRUM-335 W3a (before the game hooks, W0-W2a follow-up 6): a patterns summary, the Pexeso
-  // help window and the streak unlock offer after a signed-in summary.
+  // help window and the streak warm-up full screen after a signed-in summary.
   'pattern3-summary': {
     async steps(page, lang) {
       await home(page, lang);
@@ -1151,31 +1159,39 @@ Object.assign(STATES, {
       await tick(page, 700);
     },
   },
-  'in-maths1-offer': {
+  'in-maths1-warm-up': {
     signedIn: true,
     async steps(page, lang) {
-      // A frozen streak: the finished lesson's answer carries an unlock offer (the later route
-      // wins over mockApi's).
+      // SCRUM-467: a frozen streak warms up by itself; the finished lesson's answer carries the
+      // warm-up (the later routes win over mockApi's).
+      await page.route('**/api/progress', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ points: 40, streak: 12, frozen: true, today: false }),
+        }),
+      );
       await page.route('**/api/progress/lessons/finish', (route) =>
         route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
-            points: 52,
+            points: 38,
             streak: 12,
-            frozen: true,
-            today: false,
+            frozen: false,
+            today: true,
             added: 12,
-            offer: { streak: 12, missed: 2, cost: 14 },
+            warmUp: { cost: 14, missed: 2 },
+            streakBefore: 12,
           }),
         }),
       );
       await signedInHome(page, lang);
       await startLesson(page, 'add-subtract', 0);
       await finishLesson(page);
-      // The offer opens once the points have filled the bar (timers after the save).
-      for (let i = 0; i < 20 && !(await page.locator('.streak-offer').count()); i++)
-        await tick(page, 1_000);
-      await page.locator('.streak-offer').waitFor();
+      // The warm-up's full screen opens once the points have filled the bar (timers after the
+      // save); reduced motion holds its final picture 2.2 s.
+      for (let i = 0; i < 20 && !(await page.locator('.honey-full').count()); i++)
+        await tick(page, 500);
+      await page.locator('.honey-full').waitFor();
       await tick(page, 700);
     },
   },

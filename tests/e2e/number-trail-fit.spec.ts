@@ -204,7 +204,7 @@ test.describe('summary at 568x320: no more scroll than the Maths summary (QA P5)
             progress: view,
             lessonId: 'a'.repeat(32),
             lessonStatus: 201,
-            finish: { ...view, points: 1244, added: 10, offer: null },
+            finish: { ...view, points: 1244, added: 10, warmUp: null, streakBefore: view.streak },
           });
         await skipTrailDemo(page);
         await page.setViewportSize({ width: 568, height: 320 });

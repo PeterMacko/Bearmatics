@@ -57,7 +57,7 @@ export function leaderboardRows(players: Player[], meId: string | null): Leaderb
 export const getLeaderboard: SessionHandler = async (_request, env, session) => {
   const today = slovakDay(now());
   const { results } = await env.DB.prepare(
-    `SELECT a.id, a.nickname, a.bear_fur, a.bear_bg, a.bear_head, a.bear_neck, a.bear_eyes, p.points, p.streak, p.last_day, p.offer_day
+    `SELECT a.id, a.nickname, a.bear_fur, a.bear_bg, a.bear_head, a.bear_neck, a.bear_eyes, p.points, p.streak, p.last_day
      FROM progress p JOIN accounts a ON a.id = p.account_id
      WHERE p.points >= 1 AND a.leaderboard = 1`,
   ).all<
@@ -67,7 +67,6 @@ export const getLeaderboard: SessionHandler = async (_request, env, session) => 
       points: number;
       streak: number;
       last_day: string | null;
-      offer_day: string | null;
     } & LookColumns
   >();
   const players: Player[] = results
@@ -78,11 +77,7 @@ export const getLeaderboard: SessionHandler = async (_request, env, session) => 
       nickname: row.nickname,
       look: lookOf(row),
       points: row.points,
-      ...streakView(
-        { streak: row.streak, lastDay: row.last_day, offerDay: row.offer_day },
-        today,
-        row.points,
-      ),
+      ...streakView({ streak: row.streak, lastDay: row.last_day }, today, row.points),
     }));
   return new Renewed(leaderboardRows(players, session.account.id));
 };

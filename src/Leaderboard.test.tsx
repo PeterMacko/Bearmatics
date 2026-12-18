@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App';
+import { animationNodes } from './testing/animationNodes';
 import { fakeServer, reply } from './testing/fakeServer';
 import { ACCOUNT as KID } from './testing/account';
 
@@ -73,6 +74,14 @@ test('badge opens the badge details; points + bar open the leaderboard with my r
   expect(within(me).getByText('Mia')).toBeInTheDocument();
   expect(within(me).getByLabelText('Place 14')).toBeInTheDocument();
   expect(within(me).getByLabelText('Streak 3 days, frozen')).toBeInTheDocument();
+  // SCRUM-466: still honey pictures, frozen = crystallized; nothing in the table moves.
+  expect(me.querySelector('.leaderboard-streak svg.honey-icon.frozen')).not.toBeNull();
+  expect(rows[1].querySelector('.leaderboard-streak svg.honey-icon.normal')).not.toBeNull();
+  expect(rows[1].querySelector('.leaderboard-streak svg.honey-icon')).toHaveAttribute(
+    'height',
+    '20',
+  );
+  expect(animationNodes(table)).toEqual([]);
   // Accessible names (narrow windows show "#" for Place, hidden from screen readers).
   // SCRUM-258: the Badge column sits between Player and Streak.
   expect(

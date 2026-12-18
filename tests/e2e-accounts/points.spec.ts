@@ -230,7 +230,7 @@ test('QA124-05/06: 320x568 bar stays one row with 4-digit points; summary has no
 const streak = (page: Page) =>
   page
     .getByRole('navigation', { name: 'Main controls' })
-    .getByRole('img', { name: /^(Streak|Séria|No streak)/ });
+    .getByRole('button', { name: /^(Streak|Séria|No streak)/ });
 
 test('streak: first finished lesson gives 1 day; bar fits at the defined devices (also frozen)', async ({
   page,
@@ -238,7 +238,7 @@ test('streak: first finished lesson gives 1 day; bar fits at the defined devices
   test.setTimeout(120_000); // 15 devices x 2 screens x 2 states
   await createAccount(page, 'Twelve chars');
   await expect(
-    page.getByRole('img', { name: 'No streak yet. Finish a lesson to start one' }),
+    page.getByRole('button', { name: 'No streak yet. Finish a lesson to start one' }),
   ).toBeVisible();
   await playMaths(page, 5);
   // Beside the check mark: 0 for a second, then 1 with a burning flame.
@@ -293,33 +293,6 @@ test('streak: first finished lesson gives 1 day; bar fits at the defined devices
       }
     }
   }
-});
-
-test('QA131-03: at 568x320 every offer and confirmation button is in view', async ({ page }) => {
-  await createAccount(page);
-  const state = { points: 135, streak: 12, frozen: true, today: false };
-  await page.route('**/api/progress', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(state) }),
-  );
-  await page.route('**/api/progress/lessons/finish', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ ...body, ...state, offer: { streak: 12, missed: 2, cost: 14 } }),
-    });
-  });
-  await page.setViewportSize({ width: 568, height: 320 });
-  await page.goto('/');
-  await playMaths(page, 5);
-  const dialog = page.getByRole('dialog', { name: 'Frozen streak' });
-  await expect(dialog).toBeVisible({ timeout: 8000 });
-  for (const name of ['Unlock', 'No thanks'])
-    await expect(dialog.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
-  await page.waitForTimeout(700);
-  await dialog.getByRole('button', { name: 'Unlock' }).click();
-  for (const name of ['Yes', 'Back'])
-    await expect(dialog.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
 });
 
 test('frozen streak text shows on tablets, ice only on phones', async ({ page }) => {

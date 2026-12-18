@@ -444,6 +444,15 @@ const STEPS = {
     await home(page, lang);
     await openTopic(page, 'add-subtract');
   },
+  // SCRUM-468: the streak window (a tap on the honey in the top bar): the demo player's jar,
+  // "5 days in a row. 1 more day to the next jar!". The mocked /api has no test setter, so the
+  // preview-only Test streak form is not there.
+  'streak-window': async (page, lang) => {
+    await home(page, lang);
+    await page.locator('.app-bar .streak-chip').click();
+    await page.locator('[role=dialog] .honey-scene').waitFor();
+    if (await page.locator('[role=dialog] form').count()) throw new Error('Test streak form shown');
+  },
   leaderboard: async (page, lang) => {
     await home(page, lang);
     await page.locator('.app-bar .bar-progress').click();
@@ -476,7 +485,8 @@ const STEPS = {
           ...demo.progress,
           points: demo.progress.points + 2,
           added: 2,
-          offer: null,
+          warmUp: null,
+          streakBefore: demo.progress.streak,
         }),
       }),
     );
@@ -508,7 +518,8 @@ const STEPS = {
           ...demo.progress,
           points: demo.progress.points + 2,
           added: 2,
-          offer: null,
+          warmUp: null,
+          streakBefore: demo.progress.streak,
         }),
       }),
     );

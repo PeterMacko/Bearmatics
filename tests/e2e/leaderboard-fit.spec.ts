@@ -66,31 +66,101 @@ const mock = (page: Page, points: number, streak: number, nickname = 'Brave Cub'
     leaderboard: { rows: ROWS, gapBefore: 10 },
   });
 
-test('QA154-03: 320x568 maths menu: Back and every bar item stay in one row', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  for (const [points, streak] of [
-    [40, 12],
-    [1234, 12],
-    [9999, 365],
-  ]) {
-    await page.unrouteAll();
-    await mock(page, points, streak);
-    await page.goto('/');
-    await openTopic(page, 'add-subtract');
-    await expect(page.locator('.streak-chip')).toBeVisible();
-    await nextFrames(page);
-    const m = await page.evaluate(() => {
-      const items = [
-        ...document.querySelectorAll('.app-bar > :not(.app-bar-end), .app-bar-end > *'),
-      ].map((e) => e.getBoundingClientRect());
-      return {
-        rows: Math.max(...items.map((r) => r.top)) - Math.min(...items.map((r) => r.top)),
-        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      };
-    });
-    expect(m.rows, `${points}/${streak}`).toBeLessThan(20);
-    expect(m.scroll, `${points}/${streak}`).toBeLessThanOrEqual(0);
-  }
+// SCRUM-466 (AC2): with the honey streak the bar still keeps one row at 320 px in EN and SK,
+// also with no streak, 3-digit days, 120+ (hive), frozen and 4-digit points; nothing in it moves.
+for (const language of ['English', 'Slovenčina'] as const)
+  test(`QA154-03: 320x568 maths menu: Back and every bar item stay in one row (${language})`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const [points, streak, frozen, today] of [
+      [40, 12, false, true],
+      [1234, 12, false, false],
+      [9999, 365, false, true],
+      [0, 0, false, false],
+      [135, 85, false, true],
+      [9999, 120, false, true],
+      [9999, 120, true, false],
+      [9999, 999, true, false],
+      [9999, 31, true, false],
+    ] as const) {
+      await page.unrouteAll();
+      await mockApi(page, {
+        nickname: 'Brave Cub',
+        points,
+        streak,
+        frozen,
+        today,
+        leaderboard: { rows: ROWS, gapBefore: 10 },
+      });
+      await page.goto('/');
+      if (language !== 'English') await setLanguage(page, language, { gear: 'name' });
+      await openTopic(page, 'add-subtract');
+      await expect(page.locator('.streak-chip .honey-icon')).toBeVisible();
+      await nextFrames(page);
+      const m = await page.evaluate(() => {
+        const items = [
+          ...document.querySelectorAll('.app-bar > :not(.app-bar-end), .app-bar-end > *'),
+        ].map((e) => e.getBoundingClientRect());
+        return {
+          rows: Math.max(...items.map((r) => r.top)) - Math.min(...items.map((r) => r.top)),
+          scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          icon: document.querySelector('.streak-chip .honey-icon')!.getBoundingClientRect().height,
+          moving: document
+            .getAnimations()
+            .filter((a) =>
+              ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest('.app-bar'),
+            ).length,
+        };
+      });
+      const where = `${points}/${streak}/${frozen}/${today}`;
+      expect(m.rows, where).toBeLessThan(20);
+      expect(m.scroll, where).toBeLessThanOrEqual(0);
+      expect(m.icon, where).toBe(20);
+      expect(m.moving, where).toBe(0);
+    }
+  });
+
+test('SCRUM-466: leaderboard rows show still honey (frozen crystallized), nothing moves', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await mockApi(page, {
+    nickname: 'Brave Cub',
+    points: 135,
+    streak: 31,
+    frozen: false,
+    today: true,
+    leaderboard: {
+      rows: [
+        ...ROWS.slice(0, 3),
+        { ...ROWS[3], streak: 130, frozen: false },
+        { ...ROWS[4], streak: 45, frozen: true },
+      ],
+      gapBefore: 10,
+    },
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Leaderboard,/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Leaderboard' });
+  await expect(dialog.getByRole('table')).toBeVisible();
+  await expect(dialog.locator('.leaderboard-streak .honey-icon.frozen')).toHaveCount(1);
+  await expect(dialog.locator('.leaderboard-streak .honey-icon .honey-hive')).toHaveCount(1);
+  const m = await page.evaluate(() => ({
+    moving: document
+      .getAnimations()
+      .filter((a) =>
+        ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(
+          '.app-bar, .leaderboard',
+        ),
+      ).length,
+    heights: [...document.querySelectorAll('.leaderboard-streak .honey-icon')].map(
+      (e) => e.getBoundingClientRect().height,
+    ),
+  }));
+  expect(m.moving).toBe(0);
+  expect(new Set(m.heights)).toEqual(new Set([20]));
 });
 
 for (const [width, height, language] of [

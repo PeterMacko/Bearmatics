@@ -126,8 +126,8 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
   // SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub; SCRUM-434: the waiting
   // room, a 4-player game, the end with a tie; SCRUM-444: the game choice and Trail race (waiting
   // room, race, frozen board, recap); SCRUM-453: a joiner's waiting room, the compact hub shots
-  // gone.
-  expect(boxes).toHaveLength(25);
+  // gone; SCRUM-468: the streak window.
+  expect(boxes).toHaveLength(26);
   for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(260);
     expect(box.width).toBeLessThanOrEqual(300);
@@ -139,7 +139,7 @@ async function expectReadableShots(page: Page, oneRow: boolean) {
 /** Scrolls every screenshot into view (they load lazily) and waits until each has loaded. */
 async function expectImagesLoaded(page: Page, lang: AboutLang) {
   const images = page.locator('main img');
-  await expect(images).toHaveCount(25);
+  await expect(images).toHaveCount(26);
   for (const image of await images.all()) {
     await image.scrollIntoViewIfNeeded();
     // SCRUM-453: every shot is a 390 x 844 phone (the 320 x 568 compact hub shots are gone).
@@ -224,7 +224,7 @@ for (const lang of LANGS)
     const links = await page
       .locator('a[href]')
       .evaluateAll((list) => list.map((a) => a.getAttribute('href')));
-    // Bearmatics, Slovenčina, English, play (bar), the 25 full-size screenshots (SCRUM-241: Word
+    // Bearmatics, Slovenčina, English, play (bar), the 26 full-size screenshots (SCRUM-241: Word
     // search; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the
     // Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub;
     // SCRUM-434: the waiting room, a 4-player game, the end with a tie; SCRUM-444: the game
@@ -253,6 +253,7 @@ for (const lang of LANGS)
       `/?lang=${lang}`,
       ...[
         ...shots,
+        'streak-window',
         'leaderboard',
         'friends-games',
         'duo-hub',
@@ -266,9 +267,9 @@ for (const lang of LANGS)
         'race-end',
       ].map((shot) => `/about/${lang}/${shot}.webp`),
       '#about-store',
-      links[30],
+      links[31],
     ]);
-    expect(links[30]).toMatch(/^mailto:/);
+    expect(links[31]).toMatch(/^mailto:/);
     const reached: (string | null)[] = [];
     // WebKit-style "Tab skips links" does not apply to Chromium/Firefox on Linux.
     for (let i = 0; i < links.length; i++) {

@@ -1,11 +1,10 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { copy } from './i18n';
 import SummaryView from './SummaryView';
 import LeaveDialog from './LeaveDialog';
 import FeedbackLine from './lesson/FeedbackLine';
 import SummaryPoints from './progress/SummaryPoints';
-import StreakOffer from './progress/StreakOffer';
 import LeaderboardDialog from './progress/LeaderboardDialog';
 import { staticFrame } from './progress/animation';
 
@@ -85,33 +84,6 @@ for (const language of ['en', 'sk'] as const) {
     const retry = screen.getByRole('button', { name: t.points.retry });
     expectIcon(retry, 'replay');
     expect(retry).toHaveClass('secondary');
-  });
-
-  test(`${language}: streak offer: Unlock, No thanks, then Yes and Back`, async () => {
-    vi.useFakeTimers();
-    render(
-      <StreakOffer
-        t={t.points}
-        offer={{ streak: 12, missed: 2, cost: 14 }}
-        points={135}
-        onAnswered={() => {}}
-        onClose={() => {}}
-        onWarm={() => {}}
-      />,
-    );
-    const dialog = screen.getByRole('dialog');
-    const unlock = within(dialog).getByRole('button', { name: t.points.unlock });
-    expectIcon(unlock, 'unlock');
-    const no = within(dialog).getByRole('button', { name: t.points.noThanks });
-    expectIcon(no, 'cross');
-    expect(no).toHaveClass('secondary');
-    act(() => vi.advanceTimersByTime(700));
-    fireEvent.click(unlock, { detail: 1 });
-    const yes = within(dialog).getByRole('button', { name: t.points.yes });
-    expectIcon(yes, 'tick');
-    const back = within(dialog).getByRole('button', { name: t.points.back });
-    expectIcon(back, 'back');
-    expect(back).toHaveClass('secondary');
   });
 
   test(`${language}: leaderboard failure: Try again`, async () => {

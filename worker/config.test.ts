@@ -1,5 +1,6 @@
 // Guards the Cloudflare configuration: previews must never use the live database,
 // the TOML copy must match the canonical JSONC, and only /api may reach the server script.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { unstable_readConfig } from 'wrangler';
@@ -42,6 +43,18 @@ describe('Cloudflare configuration', () => {
     expect(live.vars.GOOGLE_CLIENT_ID).toMatch(/\.apps\.googleusercontent\.com$/);
     expect(live.previews?.vars?.GOOGLE_CLIENT_ID).toBe(live.vars.GOOGLE_CLIENT_ID);
     expect(JSON.stringify(live)).not.toMatch(/GOOGLE_CLIENT_SECRET"?\s*[:=]/);
+  });
+
+  // SCRUM-467 (AC13): the streak setter exists only on previews (and local tests), never live.
+  it('turns the preview-only streak test tools on for previews only, never in live vars', () => {
+    for (const file of ['wrangler.jsonc', 'wrangler.toml']) {
+      const c = read(file);
+      expect(c.vars).not.toHaveProperty('STREAK_TEST_TOOLS');
+      expect(c.previews?.vars?.STREAK_TEST_TOOLS).toBe('1');
+    }
+    expect(readFileSync(join(root, 'scripts/accounts-server.sh'), 'utf8')).toContain(
+      '--var STREAK_TEST_TOOLS:1',
+    );
   });
 
   it('runs the server script first for every request, so http can go to https', () => {

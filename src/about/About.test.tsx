@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
 import App from '../App';
-import { copy } from '../i18n';
+import { copy, fill } from '../i18n';
 import { ALL_GAMES, MENU_TREE, SUBJECTS, TOPICS } from '../menuTree';
 import { multiplierFor } from '../progress/multipliers';
 import { openMathematics } from '../testing/openMathematics';
@@ -74,7 +74,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
     expect(screen.getByRole('main')).toHaveTextContent(a.intro);
   });
 
-  it('shows the twenty-five screenshots of its language (SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub; SCRUM-434: the waiting room, a 4-player game and the end with a tie; SCRUM-444: the game choice and Trail race: waiting room, race, frozen board, recap; SCRUM-453: a joiner’s waiting room, the compact hub shots gone), lazily, sized and with alt text', () => {
+  it('shows the twenty-six screenshots of its language (SCRUM-468: the streak window; SCRUM-241: Word search; SCRUM-299: Logic patterns; SCRUM-309: Bear picks a game; SCRUM-324: Pexeso; SCRUM-403: a subject screen, the Matching pairs menu; SCRUM-418: Number trail; SCRUM-426: the Pexeso-with-a-friend hub; SCRUM-434: the waiting room, a 4-player game and the end with a tie; SCRUM-444: the game choice and Trail race: waiting room, race, frozen board, recap; SCRUM-453: a joiner’s waiting room, the compact hub shots gone), lazily, sized and with alt text', () => {
     render(<AboutPage language={language} />);
     const images = screen.getAllByRole('img');
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
@@ -93,6 +93,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'bear-picks',
         'summary',
         'app-bar',
+        'streak-window',
         'leaderboard',
         'friends-games',
         'duo-hub',
@@ -106,7 +107,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
         'race-end',
       ].map((shot) => `/about/${language}/${shot}.webp`),
     );
-    expect(SHOTS).toHaveLength(25);
+    expect(SHOTS).toHaveLength(26);
     for (const [index, image] of images.entries()) {
       expect(image).toHaveAttribute('loading', 'lazy');
       // SCRUM-453: every shot is a 390 x 844 phone (the 320 x 568 compact hub shots are gone).
@@ -116,7 +117,7 @@ describe.each(['en', 'sk'] as const)('About page in %s', (language) => {
       expect(image).toHaveAccessibleName(a.shots[SHOTS[index]].alt);
       expect(a.shots[SHOTS[index]].alt.length).toBeGreaterThan(30);
     }
-    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(25);
+    expect(new Set(images.map((image) => image.getAttribute('alt'))).size).toBe(26);
   });
 
   it('every picture file has the size the page gives it (SCRUM-426: 320 x 568 shots; none since SCRUM-453)', () => {
@@ -446,6 +447,58 @@ test.each([
   render(<AboutPage language={language} />);
   expect(screen.getByText(sentence)).toBeInTheDocument();
 });
+
+// SCRUM-468 (AC11): the streak is honey and warms up by itself; no unlock offer wording left.
+test.each(['en', 'sk'] as const)(
+  'SCRUM-468: the %s About page explains the honey streak, the window, drops, milestones and the automatic warm-up',
+  (language) => {
+    const a = aboutCopy[language];
+    const t = copy[language].points;
+    const streak = a.signIn.join(' ');
+    const words =
+      language === 'en'
+        ? [
+            'honey',
+            'three jars',
+            'beehive',
+            'faded',
+            'streak window',
+            'drops',
+            'freeze',
+            'warms it up',
+            '−N points',
+            'keeps its number',
+          ]
+        : [
+            'med',
+            'poháre tri',
+            'úľ',
+            'bledší',
+            'okno série',
+            'kvapky',
+            'zmrazia',
+            'zohreje',
+            '−N bodov',
+            'nechá svoje číslo',
+          ];
+    for (const word of words) expect(streak).toContain(word);
+    // The milestone days and the full screen's own line.
+    expect(streak).toContain('6, 14, 30, 40, 60, 80');
+    expect(streak).toContain(fill(t.milestone, { days: language === 'en' ? '30 days' : '30 dní' }));
+    // No unlock offer anywhere on the page's own text.
+    const all = JSON.stringify(a);
+    expect(all).not.toMatch(language === 'en' ? /unlock/i : /odomkn/i);
+    // The new streak window shot sits between the top bar and the leaderboard.
+    expect(SHOTS.slice(SHOTS.indexOf('app-bar'), SHOTS.indexOf('app-bar') + 3)).toEqual([
+      'app-bar',
+      'streak-window',
+      'leaderboard',
+    ]);
+    render(<AboutPage language={language} />);
+    for (const line of a.signIn.filter((l) => /honey|\bmed\b/.test(l)))
+      expect(screen.getByText(line)).toBeInTheDocument();
+  },
+);
 
 test('SCRUM-258: the leaderboard sentence mentions the bear badge (EN and SK)', () => {
   expect(aboutCopy.en.signIn).toContain(

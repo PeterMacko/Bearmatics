@@ -22,7 +22,8 @@ export const SHOT_GROUPS = {
   ],
   // SCRUM-309: the next-game screen of "Bear picks a game" (in "How a lesson works").
   lesson: ['bear-picks', 'summary'],
-  signIn: ['app-bar', 'leaderboard'],
+  // SCRUM-468: the streak window (honey) between the top bar and the leaderboard.
+  signIn: ['app-bar', 'streak-window', 'leaderboard'],
   // SCRUM-426: the Pexeso-with-a-friend hub with the public games list (inline), the compact
   // Public games button of a small phone and its window; SCRUM-434: the waiting room with 4
   // bears, a 4-player game and the end screen with a tie at the top; SCRUM-444: the game choice
@@ -169,7 +170,10 @@ export const aboutCopy = {
       'In Matching pairs a game gives as many points as it has pairs. Memory counts, not luck: a miss costs a point only when the matching card of the first card turned had already been seen; the first 1, 2 or 3 such misses (the hearts) are free, and a game always gives at least 1 point.',
       // SCRUM-413
       'In Number trail a finished board gives 5 points on levels 1–2 and 10 points on levels 3–4; with Next step it gives 3 or 5 points.',
-      'Points grow your bear badge. Play every day to build a streak; missed days freeze it and points can unlock it.',
+      // SCRUM-468: the honey streak (SCRUM-461), automatic warm-up (SCRUM-467).
+      'Points grow your bear badge. Play every day to build a streak, shown as honey: every day with a finished lesson adds honey to the jar; from 30 days there are three jars, and at 120 days a whole beehive. Until today’s lesson the honey looks faded.',
+      'Tap the honey to open the streak window: it shows how many days are left to the next jar. On the summary of a new day, honey drops fall into the jar; on days 6, 14, 30, 40, 60, 80 and 120 the jars fill up on a full screen (“30 days in a row!”).',
+      'Missed days (up to 7) freeze the honey. The next finished lesson warms it up by itself for a few points (at most 10 for each missed day), shown as “−N points”, and the streak keeps its number. After more than 7 missed days the streak starts again at 1.',
       'A leaderboard shows nickname, bear, bear badge, streak and points of players; you can hide yourself in the profile.',
       'The profile is only a nickname and a bear your child dresses from parts (fur, background, something for the head, neck and eyes); the bear look is stored as five numbers, no photo or real name. The account can be deleted any time.',
       'Sign out and Delete account first ask a question for a grown-up, so a child cannot press them by mistake.',
@@ -250,15 +254,19 @@ export const aboutCopy = {
       },
       summary: {
         caption: 'Lesson summary',
-        alt: 'The end of a lesson: exercises right on the first try without hints, the lesson time, new points and the streak.',
+        alt: 'The end of a lesson: exercises right on the first try without hints, the lesson time, new points and the streak: a honey jar with 5 days.',
       },
       'app-bar': {
         caption: 'Bear badge, points and streak',
-        alt: 'The Add & subtract levels in Maths, each with its suggested age; at the top the bear badge with the points and the streak of a test player.',
+        alt: 'The Add & subtract levels in Maths, each with its suggested age; at the top the bear badge with the points and the honey jar of the streak of a test player.',
+      },
+      'streak-window': {
+        caption: 'Streak window',
+        alt: 'The streak window opened from the honey in the top bar: a jar with a little honey, “5 days in a row. 1 more day to the next jar!”',
       },
       leaderboard: {
         caption: 'Leaderboard',
-        alt: 'The leaderboard with made-up players and their bear badges: places 1 to 10, two players sharing place 3, then places 12 to 14 with the test player Demo Bear at place 13.',
+        alt: 'The leaderboard with made-up players, their bear badges and honey streaks (a beehive, three jars, a frozen jar): places 1 to 10, two players sharing place 3, then places 12 to 14 with the test player Demo Bear at place 13.',
       },
       'friends-games': {
         caption: 'Games with friends: choose a game',
@@ -390,7 +398,10 @@ export const aboutCopy = {
       'Ľahká úroveň zahraná v jeden deň znova dáva menej bodov: od 3. hry polovicu, od 5. hry štvrtinu (zaokrúhlené nahor). Prvá hra dňa na ťažšej úrovni dáva 1,5-násobok bodov: v Sčítaní a odčítaní úrovne 4–5, v Násobení a delení obe úrovne, v Malej matematike a v Slovíčkach úroveň 3 a v Menách Pokémonov úroveň 2. Pexeso a Číselná cestička sa tu počítajú ako ľahké úrovne; Cesta k medu, Čo príde ďalej? a Osemsmerovka dávajú vždy celé body. Malá značka v ponuke úrovní to ukazuje pre ďalšiu hru: ★, 1/2 alebo 1/4.',
       'V Pexese dáva hra toľko bodov, koľko má dvojíc. Počíta sa pamäť, nie šťastie: chyba stojí bod, len keď dieťa druhú kartu k prvej otočenej karte už predtým videlo; prvé 1, 2 alebo 3 také chyby (srdiečka) sú zadarmo a hra dá vždy aspoň 1 bod.',
       'V Číselnej cestičke dá dokončená tabuľa 5 bodov na úrovniach 1–2 a 10 bodov na úrovniach 3–4; s pomocou Ďalšieho kroku 3 alebo 5 bodov.',
-      'Body zväčšujú medvedí odznak. Hraj každý deň a buduj sériu; vynechané dni ju zmrazia a body ju môžu odomknúť.',
+      // SCRUM-468: medová séria (SCRUM-461), automatické zohriatie (SCRUM-467).
+      'Body zväčšujú medvedí odznak. Hraj každý deň a buduj sériu, ktorú ukazuje med: každý deň s dokončenou lekciou pridá med do pohára; od 30 dní sú poháre tri a po 120 dňoch celý úľ. Kým dnes nedokončíš lekciu, med je bledší.',
+      'Po ťuknutí na med sa otvorí okno série: ukáže, koľko dní chýba do ďalšieho pohára. Na konci lekcie v nový deň kvapnú do pohára kvapky medu; v dňoch 6, 14, 30, 40, 60, 80 a 120 sa poháre naplnia na celej obrazovke („30 dní za sebou!“).',
+      'Vynechané dni (najviac 7) med zmrazia. Ďalšia dokončená lekcia ho automaticky zohreje za pár bodov (najviac 10 za každý vynechaný deň), ukáže to „−N bodov“ a séria si nechá svoje číslo. Po viac ako 7 vynechaných dňoch sa séria začne znova od 1.',
       'Rebríček ukazuje prezývku, medveďa, medvedí odznak, sériu a body hráčov; v profile sa môžeš skryť.',
       'Profil je len prezývka a medvedík, ktorého si dieťa oblečie z dielikov (srsť, pozadie, niečo na hlavu, krk a oči); vzhľad medvedíka sa ukladá ako päť čísel, žiadna fotka ani skutočné meno. Účet sa dá kedykoľvek zmazať.',
       'Pri odhlásení a zmazaní účtu sa najprv objaví otázka pre dospelého, aby to dieťa neurobilo omylom.',
@@ -465,15 +476,19 @@ export const aboutCopy = {
       },
       summary: {
         caption: 'Koniec lekcie',
-        alt: 'Koniec lekcie: príklady správne na prvý pokus bez pomôcky, čas lekcie, nové body a séria.',
+        alt: 'Koniec lekcie: príklady správne na prvý pokus bez pomôcky, čas lekcie, nové body a séria: pohár medu s 5 dňami.',
       },
       'app-bar': {
         caption: 'Medvedí odznak, body a séria',
-        alt: 'Úrovne Sčítania a odčítania v Matematike, každá s odporúčaným vekom; hore medvedí odznak s bodmi a séria testovacieho hráča.',
+        alt: 'Úrovne Sčítania a odčítania v Matematike, každá s odporúčaným vekom; hore medvedí odznak s bodmi a pohár medu so sériou testovacieho hráča.',
+      },
+      'streak-window': {
+        caption: 'Okno série',
+        alt: 'Okno série otvorené ťuknutím na med hore: pohár s trochou medu, „5 dní za sebou. Ešte 1 deň do ďalšieho pohára!“',
       },
       leaderboard: {
         caption: 'Rebríček',
-        alt: 'Rebríček s vymyslenými hráčmi a ich medvedími odznakmi: miesta 1 až 10, dvaja hráči na spoločnom 3. mieste, potom miesta 12 až 14 s testovacím hráčom Demo Bear na 13. mieste.',
+        alt: 'Rebríček s vymyslenými hráčmi, ich medvedími odznakmi a medovými sériami (úľ, tri poháre, zamrznutý pohár): miesta 1 až 10, dvaja hráči na spoločnom 3. mieste, potom miesta 12 až 14 s testovacím hráčom Demo Bear na 13. mieste.',
       },
       'friends-games': {
         caption: 'Hry s kamarátmi: vyber si hru',
