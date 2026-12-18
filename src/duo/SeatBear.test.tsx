@@ -177,6 +177,27 @@ describe('SeatBear (the bear frame)', () => {
     expect(en.dataset.empty).toBe('true');
     expect(css).toMatch(/\.seat-bear-empty \{[^}]*border-style: dotted/);
   });
+  test('Peter (SCRUM-453 owner review): every frame is filled with its seat colour (no white ring); a free place stays dotted on the page; the badge stays a paper disc', () => {
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      return css.slice(at, css.indexOf('}', at));
+    };
+    // Every frame (not only my own): the padding between the border and the bear is the seat
+    // colour.
+    expect(rule('.seat-bear')).toMatch(/\n {2}background: var\(--seat\);/);
+    expect(rule('.seat-bear')).not.toContain('var(--paper)');
+    // My own frame keeps its own fill (seat 3 a darker yellow for the white "You").
+    expect(rule('.seat-place[data-mine] .seat-bear')).toMatch(/background: var\(--seat-own\);/);
+    // A free place: dotted grey, no fill (the page shows through).
+    expect(rule('.seat-bear-empty')).toMatch(/background: transparent;/);
+    expect(css.indexOf('\n.seat-bear-empty {')).toBeGreaterThan(css.indexOf('\n.seat-bear {'));
+    // The shape badge is a paper disc with an ink edge: >= 3:1 on every seat colour (the
+    // seat table test above), so it shows on the filled frame.
+    expect(rule('.seat-bear-badge')).toMatch(/background: var\(--paper\);/);
+    for (const s of SEAT_NUMBERS)
+      expect(contrast(SEATS_TABLE[s].hex, '#fffdf8')).toBeGreaterThanOrEqual(3);
+  });
   test('the name takes more words after the seat (SCRUM-439: pairs, on turn)', () => {
     expect(seatBearName(copy.en, { seat: 2, mine: false, extra: '3 pairs, on turn' })).toBe(
       'Blue player, 3 pairs, on turn',

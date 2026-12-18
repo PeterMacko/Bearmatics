@@ -792,7 +792,9 @@
 }
 
 /* SCRUM-434/438: a player's bear in its seat frame ([[bear] You] for my own). The frame keeps
-   its outer size on turn (a thicker border takes the padding's place). */
+   its outer size on turn (a thicker border takes the padding's place). Peter (SCRUM-453 owner
+   review): every frame is filled with its seat colour like my own (no white ring between the
+   border and the bear). */
 .seat-place {
   --seat: var(--seat-1);
   position: relative;
@@ -820,7 +822,7 @@
   padding: 3px;
   border: 3px solid var(--seat);
   border-radius: 14px;
-  background: var(--paper);
+  background: var(--seat);
 }
 .seat-bear-pic {
   position: relative;
