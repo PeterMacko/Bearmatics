@@ -149,6 +149,7 @@ export function RaceBearRow({
       className="race-bears"
       itemClassName="race-bear"
       lineClassName="race-bear-state"
+      widest={[t.duo.race.solving, t.duo.race.dnf, '✓ 12:34']}
       seats={seats.map((s) => ({
         seat: s.seat,
         look: s.look,

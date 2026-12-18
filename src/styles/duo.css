@@ -201,6 +201,30 @@
   width: var(--duo-bear) !important;
   height: var(--duo-bear) !important;
 }
+/* SCRUM-453 (owner review): a row that knows its widest lines (`data-widest`, Trail race):
+   every place is as wide as the widest of them (or its frame), and the frame and the line start
+   at the place's left, so a changing line ("solving…" -> "✓ 1:23") never moves a bear. The
+   widest lines are drawn hidden in the line's cell with no height; the line itself never widens
+   its place. */
+.duo-bear[data-widest] {
+  justify-items: start;
+}
+.duo-bear[data-widest] > .duo-bear-line,
+.duo-bear[data-widest]::after {
+  grid-row: 2;
+  grid-column: 1;
+}
+.duo-bear[data-widest] > .duo-bear-line {
+  width: 0;
+  min-width: 100%;
+}
+.duo-bear[data-widest]::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
 /* "left" sits on the bottom of the faded frame (the row keeps its height). */
 .duo-bear .seat-bear-note {
   position: absolute;
@@ -403,6 +427,13 @@
 /* Upright phones: the status starts under the bear (as single-player's one-row status does), so
    when it needs a second row (SK in Firefox at 320 px, 200% text) the row goes below, not up
    under the bear. The bear is 1.077 times as high as wide. */
+/* SCRUM-453 (owner review): on upright phones the bear row and the turn line start at the
+   left (a centred row moved whenever its width changed). */
+@media (orientation: portrait) {
+  .compact-practice .duo-practice .duo-status {
+    justify-content: flex-start;
+  }
+}
 @media (orientation: portrait) {
   /* Not on the narrowest board (320 px phone at 200% text, under 10em): there the board needs
      the room, and single-player's status overlaps the bear the same way. */
