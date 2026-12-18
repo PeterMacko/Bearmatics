@@ -33,7 +33,7 @@ test.describe.configure({ timeout: 480_000 });
 const NEGATIVE = process.env.SEATROW_NEGATIVE ?? '';
 const NEGATIVE_CSS: Record<string, string> = {
   // The rows at the left again (the first owner round).
-  left: '.race-side .race-bears { justify-content: flex-start !important; } .duo-practice .duo-status { align-items: flex-start !important; }',
+  left: '.race-side .race-bears { justify-content: flex-start !important; } .duo-practice .duo-status { align-items: flex-start !important; width: 100% !important; }',
   // Places as wide as their line again (the race row moves).
   jump: '.duo-bear[data-widest]::after { display: none !important; } .race-bear-state { width: auto !important; }',
   // A Pexeso pairs line wider than its frame and no widest pairs (the Pexeso row moves).
