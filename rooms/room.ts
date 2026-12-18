@@ -22,9 +22,14 @@
 //   can open the next waiting room, so the room is cancelled ROOM_CREATOR_GONE_MS after the end.
 // - A seat that has left cannot leave again (a left creator back to watch cancels nothing).
 //
+// Settings (protocol 7, SCRUM-456): ONE rule for every game (`setSettings`): seat 1, waiting
+// room only, valid for the room's game (`shared/roomSettings.ts`), not the current value, and
+// ROOM_SETTINGS_GAP_MS after the last accepted change; anything else changes nothing. Play
+// again keeps them; Start uses the current ones (the only per-game use: Pexeso deals the board
+// from size + set, Trail makes the puzzle and the time limit from the level).
+//
 // Trail race rooms (protocol 6, SCRUM-447; `kind: 'trail'`): the same seats, joins, waiting
 // room, leave/away/creator rules and Play again, plus:
-// - `level` (seat 1, waiting room only) sets the level of the next round.
 // - Start (same conditions) = `countdown`: goAt = now + TRAIL_COUNTDOWN_MS, no puzzle yet.
 // - At goAt (alarm, `tick`) the server generates the puzzle (crypto random), every seat not left
 //   gets `solving`, phase `playing`. The puzzle's solution never leaves the server.
@@ -37,22 +42,8 @@
 //   creator-gone rule applies (cancelled ROOM_CREATOR_GONE_MS after the end).
 import { pickLook, validLook, type BearLook } from '../shared/bearLook';
 import { cryptoRandom } from './guard';
-import {
-  generateTrail,
-  isSolved,
-  isTrailLevel,
-  type TrailLevel,
-  type TrailPuzzle,
-} from '../src/logic/numberTrail';
-import {
-  closeMiss,
-  isFinished,
-  isPexesoSet,
-  newGame,
-  tapCard,
-  type PexesoGame,
-  type PexesoSet,
-} from '../src/logic/pexeso';
+import { generateTrail, isSolved, type TrailPuzzle } from '../src/logic/numberTrail';
+import { closeMiss, isFinished, newGame, tapCard, type PexesoGame } from '../src/logic/pexeso';
 import {
   ROOM_ABANDONED_MS,
   ROOM_AWAY_MS,
@@ -66,7 +57,9 @@ import {
   TRAIL_COUNTDOWN_MS,
   TRAIL_LIMIT_MS,
   isRoomGame,
-  isRoomSize,
+  settingsCopy,
+  settingsEqual,
+  settingsValid,
   type CardView,
   type PexesoSnapshot,
   type RaceState,
@@ -74,8 +67,10 @@ import {
   type RoomGame,
   type RoomKind,
   type RoomPhase,
-  type RoomSize,
+  type PexesoSettings,
+  type RoomSettings,
   type RoomSnapshot,
+  type TrailSettings,
   type Seat,
   type SeatView,
   type TrailSnapshot,
@@ -83,16 +78,17 @@ import {
 } from '../shared/roomsProtocol';
 
 /**
- * Shape version of the stored state (a room stored by protocol 4 has none, protocol 5 has 5:
- * deleted on wake).
+ * Shape version of the stored state (a room stored by protocol 4 has none, protocol 5 has 5,
+ * protocol 6 has 6: deleted on wake).
  */
-export const ROOM_STATE_VERSION = 6;
+export const ROOM_STATE_VERSION = 7;
 
 /**
- * SCRUM-444 review #1: a `level` change less than this after the last accepted one is ignored
- * (no write, no Lobby call); a child tapping L9 -> L12 at a normal speed still gets every tap.
+ * SCRUM-444 review #1 / SCRUM-456: a settings change less than this after the last accepted one
+ * is ignored (no write, no Lobby call); a child tapping through the choices at a normal speed
+ * still gets every tap.
  */
-export const TRAIL_LEVEL_GAP_MS = 500;
+export const ROOM_SETTINGS_GAP_MS = 500;
 
 /**
  * SCRUM-444 review #2: a countdown whose go alarm never ran (every retry failed) is this late:
@@ -111,12 +107,11 @@ export type RaceRecord = Readonly<{
 
 /** A trail room's game data (stored with the room; deleted with it). */
 export type TrailRoom = Readonly<{
-  level: TrailLevel;
   /** Server ms of go for the current/last round; null in the waiting room. */
   goAt: number | null;
   /**
-   * The round's time limit (TRAIL_LIMIT_MS[level], fixed at Start; a local e2e server may set a
-   * shorter one, see `limitOverride`).
+   * The round's time limit (TRAIL_LIMIT_MS[settings.level], set at create, at a settings change
+   * and at Start; a local e2e server may set a shorter one, see `limitOverride`).
    */
   limitMs: number;
   /** Local no-limits e2e server only: every round's limit (never set on a deployed server). */
@@ -127,8 +122,6 @@ export type TrailRoom = Readonly<{
   races: readonly (RaceRecord | null)[];
   /** The last finished round (kept through the next waiting room until Start). */
   times: readonly TrailTime[] | null;
-  /** Server ms of the last accepted `level` change (review #1 throttle; never sent). */
-  levelAt?: number;
 }>;
 
 /** One taken seat, as stored (the tab id never leaves the server). */
@@ -150,8 +143,8 @@ export type SeatState = Readonly<{
 }>;
 
 /**
- * Everything a room keeps in Durable Object storage (key `s`): size, card set, public flag,
- * phase, 4 seat slots (tab id, bear look, presence, pairs, ready), board, turn, times. Deleted
+ * Everything a room keeps in Durable Object storage (key `s`): the game and its settings, public
+ * flag, phase, 4 seat slots (tab id, bear look, presence, pairs, ready), board, turn, times. Deleted
  * with the room. No names, accounts or addresses.
  */
 export type RoomState = Readonly<{
@@ -159,9 +152,13 @@ export type RoomState = Readonly<{
   /** What the room plays (fixed at create). */
   kind: RoomGame;
   code: string;
-  /** Pexeso rooms (a trail room keeps the unused defaults 6 / classic; never sent). */
-  size: RoomSize;
-  set: PexesoSet;
+  /**
+   * Protocol 7: the settings of `kind` (always valid for it): the creator's current choice in
+   * the waiting room; during and after a game the values it was started with.
+   */
+  settings: RoomSettings;
+  /** Server ms of the last accepted settings change (ROOM_SETTINGS_GAP_MS; never sent). */
+  settingsAt?: number;
   public: boolean;
   created: number;
   /** When the current waiting room opened (creation, or the creator's Play again). */
@@ -234,14 +231,10 @@ const withEmpty = (state: RoomState, now: number): RoomState => ({
   emptySince: anyPresent(state) ? null : (state.emptySince ?? now),
 });
 
-/** The room's card set (always valid in v5 state; Classic for safety). */
-export const roomSet = (state: RoomState): PexesoSet =>
-  isPexesoSet(state.set) ? state.set : 'classic';
-
 /** Seats taken now (1-4): the lobby row's `players`. */
 export const seatsTaken = (state: RoomState): number => taken(state).length;
 
-/** Is `x` a room stored by this protocol (else: a protocol 4/5 room from before the deploy)? */
+/** Is `x` a room stored by this protocol (else: a protocol 4/5/6 room from before the deploy)? */
 export function isRoomState(x: unknown): x is RoomState {
   if (typeof x !== 'object' || x === null) return false;
   const o = x as Record<string, unknown>;
@@ -249,28 +242,26 @@ export function isRoomState(x: unknown): x is RoomState {
     o.v !== ROOM_STATE_VERSION ||
     !isRoomGame(o.kind) ||
     typeof o.code !== 'string' ||
-    !isRoomSize(o.size) ||
+    !settingsValid(o.kind, o.settings) ||
     !Array.isArray(o.seats) ||
     o.seats.length !== ROOM_SEATS
   )
     return false;
-  if (o.kind === 'pexeso') return o.trail === null;
+  // A trail room keeps its race data (the only per-game part of the stored shape).
   const t = o.trail as Record<string, unknown> | null;
+  if (o.kind !== 'trail') return t === null;
   return (
-    typeof t === 'object' &&
-    t !== null &&
-    typeof t.level === 'number' &&
-    isTrailLevel(t.level) &&
-    Array.isArray(t.races) &&
-    t.races.length === ROOM_SEATS
+    typeof t === 'object' && t !== null && Array.isArray(t.races) && t.races.length === ROOM_SEATS
   );
 }
 
-/** What the room plays, as its lobby row shows it. */
+/** What the room plays, as its lobby row shows it: the game and its current settings. */
 export const kindOf = (state: RoomState): RoomKind =>
-  state.trail
-    ? { game: 'trail', level: state.trail.level }
-    : { game: 'pexeso', size: state.size, set: roomSet(state) };
+  ({ game: state.kind, settings: settingsCopy(state.kind, state.settings) }) as RoomKind;
+
+/** A trail room's time limit for its current level (or the local e2e override). */
+const trailLimit = (state: RoomState, t: TrailRoom): number =>
+  t.limitOverride ?? TRAIL_LIMIT_MS[(state.settings as TrailSettings).level];
 
 const newSeat = (tab: string, look: BearLook | null): SeatState => ({
   tab,
@@ -282,21 +273,26 @@ const newSeat = (tab: string, look: BearLook | null): SeatState => ({
   ready: true,
 });
 
+const NO_RACES: readonly (RaceRecord | null)[] = [null, null, null, null];
+
+/**
+ * A new room playing `kind` (game + its starting settings; seat 1 = creator, waiting).
+ * `limitOverride`: a local e2e server's short trail time limit (the Worker passes it only there).
+ */
 export function createRoom(
   code: string,
-  size: RoomSize,
-  set: PexesoSet,
+  kind: RoomKind,
   tab: string,
   now: number,
   isPublic = false,
   look: BearLook | null = null,
+  limitOverride?: number,
 ): RoomState {
-  return {
+  const s: RoomState = {
     v: ROOM_STATE_VERSION,
-    kind: 'pexeso',
+    kind: kind.game,
     code,
-    size,
-    set,
+    settings: settingsCopy(kind.game, kind.settings),
     public: isPublic,
     created: now,
     waitSince: now,
@@ -311,36 +307,17 @@ export function createRoom(
     emptySince: now,
     trail: null,
   };
-}
-
-const NO_RACES: readonly (RaceRecord | null)[] = [null, null, null, null];
-
-/**
- * A new Trail race room at `level` (seat 1 = creator, waiting). `limitOverride`: a local e2e
- * server's short time limit (the Worker passes it only there).
- */
-export function createTrailRoom(
-  code: string,
-  level: TrailLevel,
-  tab: string,
-  now: number,
-  isPublic = false,
-  look: BearLook | null = null,
-  limitOverride?: number,
-): RoomState {
-  return {
-    ...createRoom(code, 6, 'classic', tab, now, isPublic, look),
-    kind: 'trail',
-    trail: {
-      level,
-      goAt: null,
-      limitMs: limitOverride ?? TRAIL_LIMIT_MS[level],
-      ...(limitOverride !== undefined ? { limitOverride } : {}),
-      puzzle: null,
-      races: NO_RACES,
-      times: null,
-    },
+  if (kind.game !== 'trail') return s;
+  // Trail race data (gameplay; the level itself is in `settings`).
+  const trail: TrailRoom = {
+    goAt: null,
+    limitMs: 0,
+    ...(limitOverride !== undefined ? { limitOverride } : {}),
+    puzzle: null,
+    races: NO_RACES,
+    times: null,
   };
+  return { ...s, trail: { ...trail, limitMs: trailLimit(s, trail) } };
 }
 
 const withTrail = (state: RoomState, p: Partial<TrailRoom>): RoomState =>
@@ -529,39 +506,60 @@ export function start(state: RoomState, seat: Seat, rng: () => number, now = 0):
   if (ready.length < 2 || !ready.includes(1)) return same(state);
   let s = state;
   for (const t of taken(state)) if (!seatOf(state, t)!.ready) s = withSeat(s, t, null);
-  if (s.trail) {
-    // Trail: the countdown; the puzzle is made at go (tick), never before.
-    const t = s.trail;
-    s = {
-      ...s,
-      seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
-      phase: 'countdown',
-      played: state.played + 1,
-      closeAt: null,
-      result: null,
-      trail: {
-        ...t,
-        goAt: now + TRAIL_COUNTDOWN_MS,
-        limitMs: t.limitOverride ?? TRAIL_LIMIT_MS[t.level],
-        puzzle: null,
-        races: NO_RACES,
-        times: null,
-      },
-    };
-    return { state: s, changed: true, ev: { k: 'countdown' } };
+  // rv-server #3: one branch per game; a new game is a compile error here (never Pexeso's deal).
+  switch (s.kind) {
+    case 'trail':
+      // (isRoomState: a trail room always has its race data)
+      return s.trail ? startTrail(state, s, s.trail, now) : same(state);
+    case 'pexeso':
+      return startPexeso(state, s, rng);
+    default:
+      return unknownGame(s.kind);
   }
-  s = {
+}
+
+/** rv-server #3: exhaustive `switch` on the game kind (a missing case does not compile). */
+function unknownGame(kind: never): never {
+  throw new Error(`unknown game ${String(kind)}`);
+}
+
+/** Trail Start: the countdown; the puzzle is made at go (tick), never before. */
+function startTrail(state: RoomState, s: RoomState, t: TrailRoom, now: number): Step {
+  const next: RoomState = {
+    ...s,
+    seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
+    phase: 'countdown',
+    played: state.played + 1,
+    closeAt: null,
+    result: null,
+    trail: {
+      ...t,
+      goAt: now + TRAIL_COUNTDOWN_MS,
+      // Start uses the CURRENT settings (the level of this round).
+      limitMs: trailLimit(s, t),
+      puzzle: null,
+      races: NO_RACES,
+      times: null,
+    },
+  };
+  return { state: next, changed: true, ev: { k: 'countdown' } };
+}
+
+/** Pexeso Start: the board is dealt from the CURRENT settings (size + card set). */
+function startPexeso(state: RoomState, s: RoomState, rng: () => number): Step {
+  const { size, set } = state.settings as PexesoSettings;
+  const next: RoomState = {
     ...s,
     seats: s.seats.map((x) => (x ? { ...x, pairs: 0 } : x)),
     phase: 'playing',
     played: state.played + 1,
-    game: newGame(state.size, rng, roomSet(state)),
-    foundBy: Array.from({ length: state.size * 2 }, () => null),
+    game: newGame(size, rng, set),
+    foundBy: Array.from({ length: size * 2 }, () => null),
     turn: 1,
     closeAt: null,
     result: null,
   };
-  return { state: s, changed: true, ev: { k: 'start' } };
+  return { state: next, changed: true, ev: { k: 'start' } };
 }
 
 /**
@@ -638,7 +636,8 @@ export function playAgain(state: RoomState, seat: Seat, now: number): Step {
       },
       now,
     );
-    // Trail: level and the last times stay; the next round starts from nothing.
+    // The settings stay (protocol 7). Trail: the last times stay; the next round starts from
+    // nothing.
     s = withTrail(s, { goAt: null, puzzle: null, races: NO_RACES });
   }
   return { state: s, changed: true, ev: { k: 'again', seat } };
@@ -711,23 +710,27 @@ function endIfAllDone(step: Step, now: number): Step {
 }
 
 /**
- * `level` from `seat`: only seat 1 of a trail room in the waiting room, a valid level that is
- * not the current one, at least TRAIL_LEVEL_GAP_MS after the last accepted change (review #1:
- * spam costs Room and Lobby writes). Anything else is ignored (no change).
+ * SCRUM-456: THE settings rule of every game. `settings` from `seat` is accepted only from seat
+ * 1, in the waiting room, valid for the room's game (exact keys, allowed values), not equal to
+ * the current settings, and at least ROOM_SETTINGS_GAP_MS after the last accepted change
+ * (review #1: spam costs Room and Lobby writes). Anything else is ignored: no change (so no
+ * storage write, no broadcast, no reply). Accepted: the room's settings (event `settings`; the
+ * Worker then updates the lobby row). Seats' `ready` and every other waiting-room rule stay.
  */
-export function setLevel(state: RoomState, seat: Seat, level: number, now: number): Step {
-  const t = state.trail;
-  if (!t || state.phase !== 'waiting' || seat !== 1 || !isTrailLevel(level)) return same(state);
-  if (level === t.level) return same(state);
-  if (t.levelAt !== undefined && now < t.levelAt + TRAIL_LEVEL_GAP_MS) return same(state);
+export function setSettings(state: RoomState, seat: Seat, settings: unknown, now: number): Step {
+  if (state.phase !== 'waiting' || seat !== 1) return same(state);
+  if (!settingsValid(state.kind, settings)) return same(state);
+  if (settingsEqual(state.kind, state.settings, settings)) return same(state);
+  if (state.settingsAt !== undefined && now < state.settingsAt + ROOM_SETTINGS_GAP_MS)
+    return same(state);
+  const next = settingsCopy(state.kind, settings);
+  let s: RoomState = { ...state, settings: next, settingsAt: now };
+  // Trail: the waiting room's snapshot shows the limit of the chosen level (as v6).
+  if (s.trail) s = withTrail(s, { limitMs: trailLimit(s, s.trail) });
   return {
-    state: withTrail(state, {
-      level,
-      limitMs: t.limitOverride ?? TRAIL_LIMIT_MS[level],
-      levelAt: now,
-    }),
+    state: s,
     changed: true,
-    ev: { k: 'level', level },
+    ev: { k: 'settings', settings: settingsCopy(state.kind, next) },
   };
 }
 
@@ -744,7 +747,13 @@ function go(state: RoomState, now: number, rng: () => number): RoomState {
   return {
     ...state,
     phase: 'playing',
-    trail: { ...t, goAt: Math.max(t.goAt ?? now, now), puzzle: generateTrail(t.level, rng), races },
+    trail: {
+      ...t,
+      goAt: Math.max(t.goAt ?? now, now),
+      // Start: the puzzle of the room's level (settings cannot change outside `waiting`).
+      puzzle: generateTrail((state.settings as TrailSettings).level, rng),
+      races,
+    },
   };
 }
 
@@ -843,7 +852,16 @@ function raceView(state: RoomState, seat: Seat): SeatView['race'] {
  * line. Exact keys (AC9, SCRUM-444 AC11).
  */
 export function snapshot(state: RoomState, you: Seat): RoomSnapshot {
-  return state.trail ? trailSnapshot(state, state.trail, you) : pexesoSnapshot(state, you);
+  // rv-server #3: one branch per game (a new game is a compile error, never a Pexeso view).
+  switch (state.kind) {
+    case 'trail':
+      // (isRoomState: a trail room always has its race data)
+      return state.trail ? trailSnapshot(state, state.trail, you) : pexesoSnapshot(state, you);
+    case 'pexeso':
+      return pexesoSnapshot(state, you);
+    default:
+      return unknownGame(state.kind);
+  }
 }
 
 function seatViews(state: RoomState): SeatView[] {
@@ -873,7 +891,7 @@ function trailSnapshot(state: RoomState, t: TrailRoom, you: Seat): TrailSnapshot
     you,
     seats: seatViews(state),
     game: 'trail',
-    level: t.level,
+    settings: settingsCopy(state.kind, state.settings) as TrailSettings,
     goAt: state.phase === 'waiting' ? null : t.goAt,
     limitMs: t.limitMs,
     puzzle:
@@ -908,8 +926,7 @@ function pexesoSnapshot(state: RoomState, you: Seat): PexesoSnapshot {
     you,
     seats: seatViews(state),
     game: 'pexeso',
-    size: state.size,
-    set: roomSet(state),
+    settings: settingsCopy(state.kind, state.settings) as PexesoSettings,
     board,
     open: g ? [...g.open] : [],
     closing: g?.closing ?? false,

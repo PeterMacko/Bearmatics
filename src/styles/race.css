@@ -89,8 +89,14 @@
 .race-side > :is(.feedback, .race-my-time) {
   flex: 1 1 100%;
 }
+/* SCRUM-453 (owner review): under the board the bear row takes the whole width; each place is
+   as wide as the row's widest line (RaceBearRow's `widest`), so the bears stay put while the
+   lines change. Owner review 2: centred again (the fixed places keep it steady). */
 .race-side .race-bears {
+  flex: 1 1 100%;
   justify-content: center;
+  /* The badge's 10 px room split on both sides, so the frames themselves are centred. */
+  padding-inline: 5px;
 }
 @container trail (min-width: 520px) {
   .race-side {
@@ -104,12 +110,42 @@
 .race-bear {
   min-width: 52px;
 }
-.race-bear-state {
+/* The line and the row's widest lines (drawn hidden: they set each place's width). */
+.race-bear-state,
+.race-bear::after {
   font-size: 0.8rem;
   font-weight: 800;
   line-height: 1.15;
-  color: var(--blue-ink);
   white-space: nowrap;
+}
+.race-bear-state {
+  color: var(--blue-ink);
+}
+/* Narrow upright phones: 4 places in one row ("You" + 3 places as wide as "didn't finish"). */
+@media (max-width: 370px) {
+  .race-side .race-bears {
+    column-gap: 8px;
+  }
+  .race-bear-state,
+  .race-bear::after {
+    font-size: 0.75rem;
+  }
+}
+/* The narrowest (320 px): a place is as wide as the longest WORD of the lines; a longer line
+   ("didn't finish") takes two lines under its bear. */
+@media (max-width: 340px) {
+  .race-side .race-bears {
+    column-gap: 6px;
+  }
+  .race-bear-state,
+  .race-bear::after {
+    font-size: 0.7rem;
+    white-space: normal;
+  }
+  .race-bear[data-widest]::after {
+    width: min-content;
+    white-space: pre-line;
+  }
 }
 .race-bear[data-race='finished'] .race-bear-state {
   color: var(--good, #2a7d3c);
@@ -147,10 +183,18 @@
 /* Beside the board (two columns): the bears two by two. */
 @container trail (min-width: 520px) {
   .race-side .race-bears {
+    flex: none;
     display: grid;
     grid-template-columns: repeat(2, max-content);
     justify-content: center;
     gap: 4px 10px;
+  }
+  /* Two by two beside the board: the frame and its line centred in the (fixed) place. */
+  .race-side .race-bear {
+    justify-items: center;
+  }
+  .race-side .race-bear-state {
+    text-align: center;
   }
 }
 /* Short landscape phones: the clock under the bear in the narrow left column (its limit may
@@ -158,13 +202,18 @@
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
   .compact-practice .race-side .race-bears {
     gap: 2px 6px;
-    padding-right: 0;
+    padding-inline: 0;
   }
   .compact-practice .race-bear {
     min-width: 0;
+    justify-items: center;
+  }
+  .compact-practice .race-bear-state,
+  .compact-practice .race-bear::after {
+    font-size: 0.7rem;
   }
   .compact-practice .race-bear-state {
-    font-size: 0.7rem;
+    text-align: center;
   }
   .compact-practice .race-clock-button {
     padding-inline: 6px;
@@ -312,6 +361,15 @@
   .compact-practice .race-side .race-bears {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+  /* Its fixed tracks keep the bears in place: no widest lines here (a place as wide as "didn't
+     finish" would not fit), the line under its bear as before. */
+  .compact-practice .race-bear[data-widest]::after {
+    display: none;
+  }
+  .compact-practice .race-bear > .race-bear-state {
+    width: auto;
+    min-width: 0;
   }
 }
 

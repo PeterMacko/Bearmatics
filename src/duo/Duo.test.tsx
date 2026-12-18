@@ -9,9 +9,10 @@ import App from '../App';
 import { FeedbackAudio } from '../audio';
 import { copy } from '../i18n';
 import { CARD_SET_KEY } from '../logic/cardSet';
+import { PEXESO_SIZE_KEY, RACE_LEVEL_KEY } from './settings/rememberedSettings';
 import { PexesoBack } from '../logic/PexesoArt';
 import * as art from '../logic/PokemonArt';
-import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from '../logic/pexeso';
+import { PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES, type PexesoSet } from '../logic/pexeso';
 import { PLAYS_KEY } from '../progress/playCounts';
 import type { LobbyView } from '../rooms/lobbyClient';
 import type { RoomClientEvent } from '../rooms/roomClient';
@@ -83,19 +84,23 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number, set: string, isPublic: boolean, look: unknown) =>
+      // SCRUM-456 (protocol 7): one create for every game; logged as before ("create 10
+      // classic", "createTrail 9") so the existing expectations read the same.
+      create: (
+        game: string,
+        settings: { size?: number; set?: string; level?: number },
+        isPublic: boolean,
+        look: unknown,
+      ) =>
         fake.calls.push(
-          `create ${size} ${set}${isPublic ? ' public' : ''}${look ? ` look ${JSON.stringify(look)}` : ''}`,
+          `${game === 'trail' ? `createTrail ${settings.level}` : `create ${settings.size} ${settings.set}`}${isPublic ? ' public' : ''}${look ? ` look ${JSON.stringify(look)}` : ''}`,
         ),
       join: (code: string, o?: { listed?: boolean; look?: unknown }) =>
         fake.calls.push(
           `join ${code}${o?.listed ? ' listed' : ''}${o?.look ? ` look ${JSON.stringify(o.look)}` : ''}`,
         ),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
-      // SCRUM-448 (protocol v6): the race's calls.
-      createTrail: (level: number, isPublic: boolean) =>
-        fake.calls.push(`createTrail ${level}${isPublic ? ' public' : ''}`),
-      setLevel: (level: number) => fake.calls.push(`level ${level}`),
+      setSettings: (settings: object) => fake.calls.push(`settings ${JSON.stringify(settings)}`),
       sendLine: (line: readonly number[]) => fake.calls.push(`line ${line.join(',')}`),
       serverOffset: 0,
       serverNow: () => Date.now(),
@@ -117,19 +122,33 @@ vi.mock('../rooms/roomClient', () => ({
 }));
 
 const client = () => h.clients[h.clients.length - 1];
+/** SCRUM-457 rv-app #2: the read-only line is in parts (none breaks inside): match it whole. */
+const readLine = (text: string) => (_: string, el: Element | null) =>
+  !!el?.classList.contains('room-settings-line') && el.textContent === text;
 /**
  * A v5 snapshot written the 2-player way (SCRUM-434): `scores`, `again` and `friend` build the
  * two seats (seat 1 and seat 2); `result.winner` builds the result's pairs from the scores;
  * `seats` overrides them (3-4 players).
  */
-type Legacy = Omit<Partial<RoomSnapshot>, 'result'> & {
+type Legacy = Omit<Partial<PexesoSnapshot>, 'result'> & {
+  /** SCRUM-456: shorthand for `settings` (protocol 7). */
+  size?: 6 | 10 | 15;
+  set?: PexesoSet;
   scores?: readonly [number, number];
   again?: readonly [boolean, boolean];
   friend?: 'none' | 'here' | 'away' | 'left';
   result?: null | { winner: Seat | null } | RoomSnapshot['result'];
 };
 const snap = (o: Legacy = {}): RoomSnapshot => {
-  const { scores = [0, 0], again, friend = 'here', result = null, ...rest } = o;
+  const {
+    scores = [0, 0],
+    again,
+    friend = 'here',
+    result = null,
+    size = 6,
+    set = 'classic',
+    ...rest
+  } = o;
   const phase = rest.phase ?? 'playing';
   const ready = (i: 0 | 1) => (again ? again[i] : phase !== 'ended');
   const seat = (n: 1 | 2): SeatView => ({
@@ -154,8 +173,7 @@ const snap = (o: Legacy = {}): RoomSnapshot => {
   return {
     game: 'pexeso',
     code: '3061',
-    size: 6,
-    set: 'classic',
+    settings: { size, set },
     phase,
     you: 1,
     seats,
@@ -190,6 +208,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   localStorage.setItem('bearmatics-logic-demo-seen', '1');
+  localStorage.removeItem(PEXESO_SIZE_KEY);
+  localStorage.removeItem(RACE_LEVEL_KEY);
   fakeServer(() => reply({ error: 'not_signed_in' }, 401));
 });
 afterEach(() => {
@@ -202,11 +222,11 @@ afterEach(() => {
 const click = (el: Element) => fireEvent.click(el, { detail: 1 });
 /** Home → Games for two → Pexeso: the hub (with this picture count chosen). */
 function toHub(size: 6 | 10 | 15 = 6, lang: 'en' | 'sk' = 'en') {
+  if (size !== 6) localStorage.setItem(PEXESO_SIZE_KEY, String(size));
   openGamesForTwo(lang);
   wait(700);
   click(button(lang === 'sk' ? 'Pexeso' : 'Matching pairs'));
   wait(700);
-  if (size !== 6) click(screen.getByRole('radio', { name: new RegExp(`^${size} `) }));
 }
 const heading = () => screen.getByRole('heading', { level: 2 });
 const cards = () =>
@@ -268,7 +288,8 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
     click(button('Matching pairs'));
     expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
+    // SCRUM-457 (Q1): no Pictures or Cards on the hub.
+    expect(screen.queryAllByRole('radio')).toEqual([]);
     click(screen.getByRole('button', { name: 'Back' }));
     expect(heading()).toHaveTextContent('Choose a game');
     expect(heading()).toHaveFocus();
@@ -295,12 +316,10 @@ describe('Games for two on the home screen (SCRUM-368)', () => {
 });
 
 describe('menu and Start (AC 1, 2)', () => {
-  test('Pexeso: the hub, its heading focused, 6 pictures chosen; Start with another count', () => {
-    toHub();
+  test('Pexeso: the hub, its heading focused; Start with the remembered count (SCRUM-457)', () => {
+    toHub(10);
     expect(heading()).toHaveTextContent('Play with friends');
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole('radio', { name: /^6 pictures/ })).toBeChecked();
-    click(screen.getByRole('radio', { name: /^10 pictures/ }));
     click(button('Private'));
     expect(client().calls).toEqual(['create 10 classic']);
     expect(heading()).toHaveTextContent('Your game code');
@@ -435,7 +454,7 @@ describe('messages (AC 6, 9)', () => {
 });
 
 describe('the game (AC 3, 4, 7, 11)', () => {
-  const play = (o: Partial<RoomSnapshot> = {}) => {
+  const play = (o: Legacy = {}) => {
     toHub();
     click(button('Private'));
     send(snap(o), { k: 'joined' });
@@ -662,61 +681,29 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     window.history.replaceState(null, '', '/');
   };
   const SECOND = PEXESO_SETS[1];
-  const setName = (lang: 'en' | 'sk', set: (typeof PEXESO_SETS)[number]) =>
-    copy[lang].pexeso.setNames[set];
   const stored = () => localStorage.getItem(CARD_SET_KEY);
   /** The face/back wrappers of the board's cards. */
   const faces = () => [...document.querySelectorAll<HTMLElement>('.pexeso-card .pexeso-face')];
 
   test.each(['en', 'sk'] as const)(
-    '%s: the Cards choice beside the picture count, both sets named, Classic chosen on a fresh device',
+    '%s: SCRUM-457 (Q1): the hub has no Pictures or Cards; opening it writes nothing',
     (lang) => {
       toHub(6, lang);
-      const group = screen.getByRole('group', { name: lang === 'sk' ? 'Karty' : 'Cards' });
-      const radios = within(group).getAllByRole('radio');
-      expect(radios.map((r) => r.getAttribute('value'))).toEqual([...PEXESO_SETS]);
-      for (const set of PEXESO_SETS)
-        expect(within(group).getByRole('radio', { name: setName(lang, set) })).toHaveAttribute(
-          'name',
-          'duo-cards',
-        );
-      expect(within(group).getByRole('radio', { name: setName(lang, 'classic') })).toBeChecked();
-      // after the picture count, before Start / Join (DOM = visual = keyboard order)
-      const sizes = screen.getByRole('group', { name: copy[lang].duo.pictures });
-      const start = button(copy[lang].duo.startPrivate);
-      expect(sizes.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(group.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(stored()).toBeNull(); // opening the hub writes nothing
+      expect(screen.queryByRole('group', { name: lang === 'sk' ? 'Karty' : 'Cards' })).toBeNull();
+      expect(screen.queryByRole('group', { name: copy[lang].duo.pictures })).toBeNull();
+      expect(screen.queryAllByRole('radio')).toEqual([]);
+      expect(stored()).toBeNull();
     },
   );
 
-  test('the hub opens with the set this device remembered; Start sends it', () => {
+  test('a new room starts with the set this device remembered (SCRUM-457: Q2)', () => {
     localStorage.setItem(CARD_SET_KEY, JSON.stringify(SECOND));
     toHub(10);
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     click(button('Private'));
     expect(client().calls).toEqual([`create 10 ${SECOND}`]);
   });
 
-  test('changing the choice remembers it on this device and Start sends the new one', () => {
-    toHub();
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    expect(stored()).toBe(JSON.stringify(SECOND));
-    click(screen.getByRole('radio', { name: setName('en', 'classic') }));
-    expect(stored()).toBe(JSON.stringify('classic'));
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
-    // Back from the code to the hub keeps the choice; a later Start sends it again
-    click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
-    wait(700);
-    click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
-  });
-
-  test('blocked storage: the hub still works (Classic), choosing and Start too', () => {
+  test('blocked storage: the hub still works, Start creates 6 pictures, Classic', () => {
     // localStorage only (the room code and tab id live in sessionStorage)
     const blocked = () => {
       throw new Error('blocked');
@@ -730,11 +717,8 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
       length: 0,
     });
     toHub();
-    expect(screen.getByRole('radio', { name: setName('en', 'classic') })).toBeChecked();
-    click(screen.getByRole('radio', { name: setName('en', SECOND) }));
-    expect(screen.getByRole('radio', { name: setName('en', SECOND) })).toBeChecked();
     click(button('Private'));
-    expect(client().calls).toEqual([`create 6 ${SECOND}`]);
+    expect(client().calls).toEqual(['create 6 classic']);
   });
 
   test("the joiner's board shows the room's set; the joiner's own remembered set never changes", () => {
@@ -744,7 +728,6 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     ] as const) {
       localStorage.setItem(CARD_SET_KEY, JSON.stringify(mine));
       toHub();
-      expect(screen.getByRole('radio', { name: setName('en', mine) })).toBeChecked();
       click(button('Join private game'));
       wait(700);
       for (const d of '3061') fireEvent.keyDown(window, { key: d });
@@ -835,8 +818,11 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
   test('a snapshot without a known set is dropped (the screen stays as it was)', () => {
     toHub();
     click(button('Private'));
-    send({ ...snap({ phase: 'waiting', board: [] }), set: 'Classic' as never });
-    send({ ...snap({ phase: 'waiting', board: [] }), set: undefined as never });
+    send({
+      ...snap({ phase: 'waiting', board: [] }),
+      settings: { size: 6, set: 'Classic' as never },
+    });
+    send({ ...snap({ phase: 'waiting', board: [] }), settings: { size: 6 } as never });
     expect(screen.queryByRole('list', { name: /^Game code/ })).toBeNull();
     send(snap({ phase: 'waiting', board: [] }));
     expect(screen.getByRole('list', { name: /^Game code/ })).toBeInTheDocument();
@@ -870,6 +856,178 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     send(snap({ code: '4172', set: 'classic', board: up('apple'), open: [0] }), flip);
     expect(faces()[0].dataset.picture).toBe('apple');
     expect(new Set(faces().map((f) => f.dataset.set))).toEqual(new Set(['classic']));
+  });
+});
+
+describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => {
+  const sizeRadio = (n: number) => screen.getByRole('radio', { name: `${n} pictures` });
+  const setRadio = (name: string) => screen.getByRole('radio', { name });
+  const waiting = (o: Legacy = {}) => snap({ phase: 'waiting', board: [], friend: 'none', ...o });
+
+  test('the creator changes pictures and cards; the block shows only the server values; seat 1 remembers them', () => {
+    toHub();
+    click(button('Private'));
+    send(waiting());
+    expect(sizeRadio(6)).toBeChecked();
+    expect(setRadio('Classic')).toBeChecked();
+    expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBeNull();
+    // The tap that opened the room: nothing; a deliberate tap later sends the whole settings.
+    click(sizeRadio(10));
+    expect(client().calls).toEqual(['create 6 classic']);
+    wait(700);
+    click(sizeRadio(10));
+    expect(client().calls.at(-1)).toBe('settings {"size":10,"set":"classic"}');
+    // Not checked until the server says so.
+    expect(sizeRadio(6)).toBeChecked();
+    send(waiting({ size: 10 }), { k: 'settings', settings: { size: 10, set: 'classic' } });
+    expect(sizeRadio(10)).toBeChecked();
+    expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBe('10');
+    wait(600);
+    click(setRadio('Pokémon'));
+    expect(client().calls.at(-1)).toBe('settings {"size":10,"set":"pokemon"}');
+    // The server ignored it (e.g. too soon): its next snapshot still says Classic: snaps back.
+    send(waiting({ size: 10, seats: [...waiting().seats] }));
+    expect(setRadio('Classic')).toBeChecked();
+    expect(localStorage.getItem(CARD_SET_KEY)).not.toBe('"pokemon"');
+    // The same value again is not sent.
+    wait(600);
+    const n = client().calls.length;
+    click(sizeRadio(10));
+    expect(client().calls).toHaveLength(n);
+    // The server takes Pokémon: remembered (shared with one-player Pexeso).
+    send(waiting({ size: 10, set: 'pokemon' }), {
+      k: 'settings',
+      settings: { size: 10, set: 'pokemon' },
+    });
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"pokemon"');
+    // The next new room starts with them.
+    click(screen.getByRole('button', { name: 'Back' }));
+    wait(700);
+    click(button('Public'));
+    expect(client().calls).toEqual(['create 10 pokemon public']);
+  });
+
+  test('Start deals the current settings; Play again keeps them, a change is used by the next Start', () => {
+    toHub();
+    click(button('Private'));
+    send(waiting({ friend: 'here' }));
+    wait(700);
+    click(sizeRadio(15));
+    send(waiting({ friend: 'here', size: 15 }), {
+      k: 'settings',
+      settings: { size: 15, set: 'classic' },
+    });
+    send(snap({ size: 15, board: Array.from({ length: 30 }, () => null) }), { k: 'start' });
+    expect(cards()).toHaveLength(30);
+    // The end, then Play again: the waiting room keeps 15 and the creator can change it.
+    const found = SET_PICTURES.classic
+      .slice(0, 15)
+      .flatMap((p) => [p, p])
+      .map((p) => ({ p, found: true, by: 1 }) as const);
+    send(snap({ size: 15, phase: 'ended', board: found, scores: [15, 0], result: { winner: 1 } }), {
+      k: 'end',
+    });
+    send(waiting({ friend: 'here', size: 15, again: [true, true] }), { k: 'again', seat: 1 });
+    expect(heading()).toHaveTextContent('Your game code');
+    expect(sizeRadio(15)).toBeChecked();
+    wait(700);
+    click(sizeRadio(10));
+    expect(client().calls.at(-1)).toBe('settings {"size":10,"set":"classic"}');
+    // SCRUM-457 rv-app #5: one-player Pexeso (another tab) chose Pokémon meanwhile: the room's
+    // size change writes the size only, never the room's old set over it.
+    localStorage.setItem(CARD_SET_KEY, JSON.stringify('pokemon'));
+    send(waiting({ friend: 'here', size: 10 }), {
+      k: 'settings',
+      settings: { size: 10, set: 'classic' },
+    });
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"pokemon"');
+    send(snap({ size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'start' });
+    expect(cards()).toHaveLength(20);
+    expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBe('10');
+  });
+
+  test('a joiner sees one read-only line with the card back, hears each change, and never saves', () => {
+    localStorage.setItem(CARD_SET_KEY, JSON.stringify('classic'));
+    toHub();
+    click(button('Join private game'));
+    wait(700);
+    for (const d of '3061') fireEvent.keyDown(window, { key: d });
+    send(waiting({ you: 2, friend: 'here', size: 6 }), { k: 'joined' });
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(screen.getByText(readLine('6 pictures · Classic cards'))).toBeInTheDocument();
+    const news = () => document.querySelector('.room-settings-news');
+    expect(news()).toHaveTextContent('');
+    expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'classic');
+    send(waiting({ you: 2, friend: 'here', size: 15, set: 'pokemon' }), {
+      k: 'settings',
+      settings: { size: 15, set: 'pokemon' },
+    });
+    expect(screen.getByText(readLine('15 pictures · Pokémon cards'))).toBeInTheDocument();
+    expect(news()).toHaveTextContent('15 pictures, Pokémon cards chosen');
+    expect(document.querySelector('.room-settings-back')).toHaveAttribute('data-set', 'pokemon');
+    // The joiner's device keeps its own values.
+    expect(localStorage.getItem(CARD_SET_KEY)).toBe('"classic"');
+    expect(localStorage.getItem(PEXESO_SIZE_KEY)).toBeNull();
+    expect(client().calls.filter((c) => c.startsWith('settings'))).toEqual([]);
+  });
+
+  // SCRUM-457 rv-app #1: a ready device (Play again on `ended`) that misses the waiting room (a
+  // short blip) must follow the next game with the creator's new settings: only snapshots of one
+  // running round (both `playing`) with other settings are a server fault.
+  test('a ready joiner that missed the waiting room follows the next game with new settings', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ you: 2 }), { k: 'joined' });
+    wait(700);
+    const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+    const end = {
+      you: 2,
+      phase: 'ended',
+      board: found,
+      scores: [4, 2],
+      result: { winner: 1 },
+    } as const;
+    send(snap(end), { k: 'end' });
+    wait(700);
+    click(button('Play again'));
+    // Ready while the room is still `ended`; the link drops; meanwhile the creator opened the
+    // waiting room, chose 10 pictures and started.
+    send(snap({ ...end, again: [false, true] }), { k: 'again', seat: 2 });
+    act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+    send(snap({ you: 2, size: 10, board: Array.from({ length: 20 }, () => null) }));
+    expect(cards()).toHaveLength(20);
+  });
+
+  test('StrictMode: one client, one settings message per change, nothing left after leaving', () => {
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    fireEvent.click(button('Games with friends'), { detail: 0 });
+    fireEvent.click(button('Matching pairs'), { detail: 0 });
+    fireEvent.click(button('Private'), { detail: 0 });
+    expect(h.clients).toHaveLength(1);
+    send(waiting());
+    fireEvent.click(sizeRadio(10), { detail: 0 });
+    expect(client().calls.filter((c) => c.startsWith('settings'))).toHaveLength(1);
+    expect(client().listeners.size).toBe(1);
+    click(screen.getByRole('button', { name: 'Back' }));
+    expect(client().listeners.size).toBe(0);
+  });
+
+  test.each([
+    ['remembered', '12', 'createTrail 12'],
+    ['junk', '"x"', 'createTrail 9'],
+    ['none', null, 'createTrail 9'],
+  ] as const)('Trail race: a new room starts with the %s level', (_, stored, call) => {
+    if (stored) localStorage.setItem(RACE_LEVEL_KEY, stored);
+    openGamesForTwo();
+    wait(700);
+    click(button('Trail race'));
+    wait(700);
+    click(button('Private'));
+    expect(client().calls).toEqual([call]);
   });
 });
 
@@ -929,9 +1087,9 @@ describe('points (AC 13)', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
     // Keyboard activation (detail 0): the screens' settle guards do not apply.
+    localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
     fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
     send(snap({ you, size: 10, board: Array.from({ length: 20 }, () => null) }), { k: 'joined' });
     await waitFor(() =>
@@ -986,9 +1144,9 @@ describe('points (AC 13)', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible(),
       );
+      localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
       fireEvent.click(button('Games with friends'), { detail: 0 });
       fireEvent.click(button('Matching pairs'), { detail: 0 });
-      fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
       fireEvent.click(button('Private'), { detail: 0 });
       const seats = pairs.map(
         (p) =>
@@ -1076,9 +1234,9 @@ describe('points (AC 13)', () => {
     const finishes = () => calls.filter((c) => c.path === '/api/progress/lessons/finish');
     render(<App />);
     await waitFor(() => expect(screen.getByRole('button', { name: /Leaderboard/ })).toBeVisible());
+    localStorage.setItem(PEXESO_SIZE_KEY, '10'); // SCRUM-457: the remembered size (no hub Pictures)
     fireEvent.click(button('Games with friends'), { detail: 0 });
     fireEvent.click(button('Matching pairs'), { detail: 0 });
-    fireEvent.click(screen.getByRole('radio', { name: /^10 pictures/ }));
     fireEvent.click(button('Private'), { detail: 0 });
     const three = [1, 2, 3].map(
       (seat) =>
@@ -1185,7 +1343,7 @@ describe('points (AC 13)', () => {
 
 // SCRUM-368 code review (app findings A1-A5 and the Lows): each test failed before its fix.
 describe('code review fixes (SCRUM-373)', () => {
-  const play = (o: Partial<RoomSnapshot> = {}) => {
+  const play = (o: Legacy = {}) => {
     toHub();
     click(button('Private'));
     send(snap(o), { k: 'joined' });
@@ -1464,8 +1622,7 @@ describe('SCRUM-430: public games on the hub (lobby, Private/Public, listed join
   const G = (code: string, size: 6 | 10 | 15 = 10) => ({
     code,
     game: 'pexeso' as const,
-    size,
-    set: 'classic' as const,
+    settings: { size, set: 'classic' as const },
     players: 1 as const,
   });
   const row = (code: string) =>

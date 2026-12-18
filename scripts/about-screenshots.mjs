@@ -9,12 +9,16 @@
 // with a tie at the top, with a faked rooms socket; the Demo Bear is the creator, seat 1;
 // SCRUM-444: rooms protocol 6, the game choice of Games with friends and Trail race: the waiting
 // room with the level choice, a race with one bear finished, my frozen board and the recap with a
-// tie at the top, +2 points; the race clock is paused, so its times are the same every run).
+// tie at the top, +2 points; the race clock is paused, so its times are the same every run;
+// SCRUM-453: rooms protocol 7 (`settings`); the hub without Pictures and Cards, the creator's
+// Pexeso waiting room with 3 bears and Pictures + Cards, a joiner's waiting room with the
+// read-only line and the card back; the small-phone compact hub shots are gone: since the hub lost
+// Pictures and Cards, small phones show the list on the page, and only phones held sideways get
+// the Public games button).
 // Take them from a build WITHOUT the owner's Pokémon card files (README, equivalence check).
 // Usage: npm run about:shots  (builds, then runs this script), or
 //        node scripts/about-screenshots.mjs [--dist dist] [--langs en,sk] [--shots course,leaderboard]
-// Renders the built app (dist/) in Chromium at 390 x 844 (phone, portrait, touch; the compact hub
-// and its window at 320 x 568, SMALL_SHOTS) with /api mocked
+// Renders the built app (dist/) in Chromium at 390 x 844 (phone, portrait, touch) with /api mocked
 // by made-up demo data (scripts/about-demo.json: player "Demo Bear" and a 14-player leaderboard;
 // no real children, no server or database needed), a seeded Math.random (same exercises every
 // run), a fixed clock and reduced motion. Writes public/about/<lang>/<name>.webp (WebP encoded by
@@ -51,12 +55,11 @@ const { values: args } = parseArgs({
 });
 const VIEWPORT = { width: 390, height: 844 };
 /**
- * SCRUM-426: the compact public games button and its window only exist on small phones: these
- * shots are 320 x 568 (the same list as SMALL_SHOTS in src/about/aboutCopy.ts; About.test reads
- * every file's size).
+ * SCRUM-426: shots taken on a small phone (320 x 568; the same list as SMALL_SHOTS in
+ * src/about/aboutCopy.ts; About.test reads every file's size). None since SCRUM-453.
  */
 const SMALL_VIEWPORT = { width: 320, height: 568 };
-const SMALL_SHOTS = ['duo-compact', 'duo-public-games'];
+const SMALL_SHOTS = [];
 const MAX_BYTES = 60 * 1024;
 const CLOCK = new Date('2026-06-15T09:00:00+02:00');
 /** Demo lesson time on the summary shot (SCRUM-211). */
@@ -455,16 +458,18 @@ const STEPS = {
     await page.locator('.app-bar .bar-progress').click();
     await page.locator('.leaderboard-table').waitFor();
   },
-  // SCRUM-426: the hub with Private / Public, the public games list with two Classic games
+  // SCRUM-426: the hub with Private / Public, the public games list with two waiting games
   // inline (390 x 844) and Join private game; the lobby is faked (LOBBY_GAMES in states.mjs).
+  // SCRUM-453: no Pictures and Cards on the hub any more.
   'duo-hub': (page, lang) => duoHub(page, lang, 'inline'),
-  // SCRUM-426: the same hub on a small phone (320 x 568): the compact Public games button, 2.
-  'duo-compact': (page, lang) => duoHub(page, lang, 'compact'),
-  // SCRUM-426: the public games window opened from that button (320 x 568).
-  'duo-public-games': (page, lang) => duoHub(page, lang, 'window'),
-  // SCRUM-434: the waiting room of the creator (the Demo Bear, seat 1) with 3 friends joined
-  // (two dressed bears, one plain guest bear) and Start.
-  'duo-waiting': (page, lang) => duoRoom(page, lang, 'waiting', { mine: demo.account.look }),
+  // SCRUM-434: the waiting room of the creator (the Demo Bear, seat 1); SCRUM-453: 2 friends
+  // joined (a dressed bear and a plain guest bear), Pictures (6 chosen) and Cards (Classic
+  // chosen), and Start.
+  'duo-waiting': (page, lang) =>
+    duoRoom(page, lang, 'waiting', { mine: demo.account.look, players: 3 }),
+  // SCRUM-453: the same waiting room seen by a friend who joined (seat 2): the read-only line
+  // "6 pictures · Classic cards" with the card back, and Waiting for the creator to start.
+  'duo-waiting-joiner': (page, lang) => duoRoom(page, lang, 'waiting', { you: 2, players: 3 }),
   // SCRUM-434: a 4-player game: the blue player's turn (glowing frame, one card open), the
   // green player away (his turns are skipped), found cards in the finders' colours and shapes.
   'duo-game': (page, lang) => duoRoom(page, lang, 'game', { mine: demo.account.look }),

@@ -135,6 +135,9 @@ export const duoCopy = {
       publicPlayers: ['{n} of 4 players', '{n} of 4 players', '{n} of 4 players'],
       sizeUnits: ['picture', 'pictures', 'pictures'],
       listCards: { classic: 'Classic cards', pokemon: 'Pokémon cards' },
+      /** SCRUM-457: the waiting room's read-only line (not the creator) and its polite news. */
+      settingsLine: '{size} · {cards}',
+      settingsChosen: '{size}, {cards} chosen',
       publicNone: 'No public games are waiting. Start one!',
       gameUnits: ['game', 'games', 'games'],
       /** "2 games waiting": one, 2-4, 5+ (Slovak's verb changes with the number). */
@@ -311,6 +314,8 @@ export const duoCopy = {
       publicPlayers: ['{n} zo 4 hráčov', '{n} zo 4 hráčov', '{n} zo 4 hráčov'],
       sizeUnits: ['obrázok', 'obrázky', 'obrázkov'],
       listCards: { classic: 'klasické karty', pokemon: 'karty Pokémon' },
+      settingsLine: '{size} · {cards}',
+      settingsChosen: 'Zvolené: {size}, {cards}',
       publicNone: 'Žiadna verejná hra nečaká. Začni ju!',
       gameUnits: ['hra', 'hry', 'hier'],
       publicWaiting: ['Čaká {games}', 'Čakajú {games}', 'Čaká {games}'],

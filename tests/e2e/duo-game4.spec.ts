@@ -6,6 +6,7 @@ import {
   MOCK_ROOMS,
   mockBoard,
   mockRooms,
+  mockSnap,
   names,
   openHub,
   playToEnd,
@@ -595,6 +596,9 @@ async function gamePage(
   await page.locator('.duo-start').click();
   await expect(page.locator('.seat-places')).toBeVisible();
   const show = async (n: number, size: number, o: object = {}) => {
+    // SCRUM-456: a room's settings change only in its waiting room (the app drops a snapshot
+    // whose settings changed during a round as a server fault): another size goes through one.
+    rooms.state(mockSnap(size, { phase: 'waiting', board: [], open: [], scores: [0, 0] }));
     rooms.state(gameState(n, size, o), { k: 'turn', seat: 2 });
     await expect(
       page.locator(`.duo-practice[data-pairs="${size}"][data-players="${n}"]`),

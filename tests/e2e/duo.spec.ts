@@ -49,10 +49,8 @@ test('Start shows 4 code tiles; Join by pictures and by number: the same board o
 }) => {
   const a = await duoPage(browser);
   const b = await duoPage(browser);
-  await openHub(a, { size: 10 });
-  // The starter picks the picture count (6 is preselected).
-  await expect(a.getByRole('radio', { name: /^10 pictures/ })).toBeChecked();
-  await a.locator('.duo-sizes label').first().click();
+  // SCRUM-457: no picture count on the hub; a new room starts with 6 on a fresh device.
+  await openHub(a);
   const code = await startGame(a);
   expect(code).toMatch(/^\d{4}$/);
   await expect(a.locator('.duo-tile')).toHaveCount(4);

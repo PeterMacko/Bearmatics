@@ -5,6 +5,7 @@ import {
   ROOMS_PROTOCOL_VERSION,
   TRAIL_LIMIT_MS,
   type PexesoSnapshot,
+  type RoomGame,
   type TrailSnapshot,
 } from '../../shared/roomsProtocol';
 import { PEXESO_SETS } from '../logic/pexeso';
@@ -69,8 +70,7 @@ const TWO: PexesoSnapshot['seats'] = [
 const snap = (over: Partial<PexesoSnapshot> = {}): PexesoSnapshot => ({
   code: '0042',
   game: 'pexeso',
-  size: 6,
-  set: 'classic',
+  settings: { size: 6, set: 'classic' },
   phase: 'waiting',
   you: 1,
   board: [],
@@ -87,7 +87,7 @@ const tsnap = (over: Partial<TrailSnapshot> = {}): TrailSnapshot => ({
   you: 1,
   seats: [{ seat: 1, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
   game: 'trail',
-  level: 9,
+  settings: { level: 9 },
   goAt: null,
   limitMs: TRAIL_LIMIT_MS[9],
   puzzle: null,
@@ -125,7 +125,7 @@ afterEach(() => vi.useRealTimers());
 describe('room client: create, join, messages', () => {
   it('creates a room, then reconnects with the code it got (same tab id)', () => {
     const { client, sockets, events, last } = setup();
-    client.create(10, 'classic', false, null);
+    client.create('pexeso', { size: 10, set: 'classic' }, false, null);
     expect(last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=10&set=classic&public=0`,
     );
@@ -142,17 +142,22 @@ describe('room client: create, join, messages', () => {
   it('SCRUM-391: create sends the card set; a state without a known set is dropped', () => {
     for (const set of PEXESO_SETS) {
       const { client, last, events } = setup();
-      client.create(15, set, true, null);
+      client.create('pexeso', { size: 15, set }, true, null);
       expect(last().url).toBe(
         `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=15&set=${set}&public=1`,
       );
       last().accept();
-      last().receive({ v, t: 'state', s: snap({ set: 'Classic' as never }), now: 1 });
-      last().receive({ v, t: 'state', s: { ...snap(), set: undefined }, now: 1 });
+      last().receive({
+        v,
+        t: 'state',
+        s: snap({ settings: { size: 15, set: 'Classic' as never } }),
+        now: 1,
+      });
+      last().receive({ v, t: 'state', s: { ...snap(), settings: undefined }, now: 1 });
       expect(events.filter((e) => e.type === 'state')).toEqual([]);
       expect(client.state).toBeNull();
-      last().receive({ v, t: 'state', s: snap({ size: 15, set }), now: 1 });
-      expect(client.state?.game === 'pexeso' && client.state.set).toBe(set);
+      last().receive({ v, t: 'state', s: snap({ settings: { size: 15, set } }), now: 1 });
+      expect(client.state?.game === 'pexeso' && client.state.settings.set).toBe(set);
       // reconnects join by code: no set in the address
       last().drop();
       vi.advanceTimersByTime(250);
@@ -223,7 +228,7 @@ describe('room client: create, join, messages', () => {
 
   it('SCRUM-437: start() sends {t:"start"}; a start before open is dropped', () => {
     const { client, last } = setup();
-    client.create(6, 'classic', true, null);
+    client.create('pexeso', { size: 6, set: 'classic' }, true, null);
     client.start();
     last().accept();
     client.start();
@@ -232,7 +237,7 @@ describe('room client: create, join, messages', () => {
 
   it('SCRUM-437: the bear look goes into the address as look=fur.background.head.neck.eyes', () => {
     const t = setup();
-    t.client.create(6, 'classic', false, LOOK);
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, LOOK);
     expect(t.last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0&look=7.0.5.1.3`,
     );
@@ -257,13 +262,13 @@ describe('room client: create, join, messages', () => {
     // a look out of range is never sent (the server would refuse the whole address)
     t.client.join('0042', { look: { ...LOOK, eyes: 4 } });
     expect(t.last().url).toBe(`wss://rooms.test/ws?v=${v}&op=join&tab=${TAB}&code=0042`);
-    t.client.create(6, 'classic', false, { ...LOOK, fur: -1 });
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, { ...LOOK, fur: -1 });
     expect(t.last().url).not.toContain('look');
   });
 
   it('SCRUM-437 review #1/#2: again-slow-down is NOT terminal: an event, the socket stays open, play again can be sent later', () => {
     const { client, sockets, last, events } = setup();
-    client.create(6, 'classic', true, null);
+    client.create('pexeso', { size: 6, set: 'classic' }, true, null);
     last().accept();
     last().receive({ v, t: 'state', s: snap({ phase: 'ended', seats: TWO }), now: 1 });
     client.playAgain();
@@ -354,16 +359,16 @@ describe('room client: trail race (protocol 6)', () => {
   const PUZZLE = { size: 4 as const, clues: [0, 5, 10, 15], walls: [[1, 2] as const] };
   const LINE = [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12];
 
-  it('createTrail builds game=trail&level (no size/set); reconnects join by code', () => {
+  it('create(trail) builds game=trail&level (no size/set); reconnects join by code', () => {
     for (const level of [9, 10, 11, 12] as const) {
       const { client, last } = setup();
-      client.createTrail(level, true, LOOK);
+      client.create('trail', { level }, true, LOOK);
       expect(last().url).toBe(
         `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=${level}&public=1&look=7.0.5.1.3`,
       );
       last().accept();
-      last().receive({ v, t: 'state', s: tsnap({ level }), now: 1 });
-      expect(client.state).toEqual(tsnap({ level }));
+      last().receive({ v, t: 'state', s: tsnap({ settings: { level } }), now: 1 });
+      expect(client.state).toEqual(tsnap({ settings: { level } }));
       last().drop();
       vi.advanceTimersByTime(250);
       expect(last().url).toBe(
@@ -372,7 +377,7 @@ describe('room client: trail race (protocol 6)', () => {
       client.close();
     }
     const t = setup();
-    t.client.createTrail(9, false, null);
+    t.client.create('trail', { level: 9 }, false, null);
     expect(t.last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=0`,
     );
@@ -380,24 +385,85 @@ describe('room client: trail race (protocol 6)', () => {
 
   it('create (Pexeso) now says game=pexeso', () => {
     const { client, last } = setup();
-    client.create(6, 'pokemon', false, null);
+    client.create('pexeso', { size: 6, set: 'pokemon' }, false, null);
     expect(last().url).toBe(
       `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=pokemon&public=0`,
     );
   });
 
-  it('setLevel and sendLine send exact messages (only on an open socket)', () => {
+  it('rv-server #2: a game/settings mismatch the types let through creates with the game defaults', () => {
+    const { client, last } = setup();
+    client.create('pexeso' as RoomGame, { level: 10 }, false, null);
+    expect(last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0`,
+    );
+    client.close();
+    const t = setup();
+    t.client.create('trail' as RoomGame, { size: 15, set: 'classic' }, true, null);
+    expect(t.last().url).toBe(
+      `wss://rooms.test/ws?v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=1`,
+    );
+    expect(t.last().url).not.toContain('undefined');
+  });
+
+  it('protocol 7: setSettings sends the full Pexeso settings object as given', () => {
+    const { client, last } = setup();
+    client.create('pexeso', { size: 10, set: 'pokemon' }, true, null);
+    last().accept();
+    client.setSettings({ size: 15, set: 'classic' });
+    expect(last().sent).toEqual([
+      `{"v":${v},"t":"settings","settings":{"size":15,"set":"classic"}}`,
+    ]);
+  });
+
+  it('protocol 7: a snapshot whose settings fail the game definition is dropped', () => {
+    const { client, last, events } = setup();
+    client.join('0042');
+    last().accept();
+    const bad: unknown[] = [
+      tsnap({ settings: { level: 13 as never } }),
+      tsnap({ settings: { level: '9' as never } }),
+      tsnap({ settings: { level: 9, size: 6 } as never }),
+      tsnap({ settings: {} as never }),
+      tsnap({ settings: { size: 6, set: 'classic' } as never }),
+      { ...tsnap(), settings: null },
+      { ...tsnap(), level: 9 },
+      snap({ settings: { size: 6 } as never }),
+      snap({ settings: { size: 7, set: 'classic' } as never }),
+      snap({ settings: { level: 9 } as never }),
+      { ...snap(), size: 6, set: 'classic' },
+    ];
+    for (const s of bad) last().receive({ v, t: 'state', s, now: 1 });
+    expect(events.filter((e) => e.type === 'state')).toEqual([]);
+    expect(client.state).toBeNull();
+    last().receive({ v, t: 'state', s: tsnap({ settings: { level: 11 } }), now: 1 });
+    expect(client.state?.settings).toEqual({ level: 11 });
+    last().receive({
+      v,
+      t: 'state',
+      s: snap({ settings: { size: 15, set: 'pokemon' } }),
+      ev: { k: 'settings', settings: { size: 15, set: 'pokemon' } },
+      now: 2,
+    });
+    expect(events.at(-1)).toEqual({
+      type: 'state',
+      state: snap({ settings: { size: 15, set: 'pokemon' } }),
+      ev: { k: 'settings', settings: { size: 15, set: 'pokemon' } },
+    });
+  });
+
+  it('setSettings and sendLine send exact messages (only on an open socket)', () => {
     const { client, last } = setup();
     client.join('0042');
-    client.setLevel(11); // not open: dropped
+    client.setSettings({ level: 11 }); // not open: dropped
     last().accept();
-    client.setLevel(12);
+    client.setSettings({ level: 12 });
     client.sendLine(LINE);
     expect(last().sent.map((s) => JSON.parse(s))).toEqual([
-      { v, t: 'level', level: 12 },
+      { v, t: 'settings', settings: { level: 12 } },
       { v, t: 'line', line: LINE },
     ]);
-    expect(last().sent[0]).toBe(`{"v":${v},"t":"level","level":12}`);
+    expect(last().sent[0]).toBe(`{"v":${v},"t":"settings","settings":{"level":12}}`);
   });
 
   it('parses trail snapshots as is; a snapshot with a solution (or any extra key) is dropped', () => {
@@ -618,7 +684,7 @@ describe('room client: reconnect rules from the spike', () => {
   it('SCRUM-371: never sends create again when no state arrived (no orphan rooms)', () => {
     // (1) opened, then dropped before the first state
     let t = setup();
-    t.client.create(6, 'classic', false, null);
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, null);
     t.last().accept();
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
@@ -627,20 +693,20 @@ describe('room client: reconnect rules from the spike', () => {
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (2) refused before it opened
     t = setup();
-    t.client.create(6, 'classic', false, null);
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, null);
     t.last().drop(1006);
     vi.advanceTimersByTime(30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (3) connect timeout
     t = setup();
-    t.client.create(6, 'classic', false, null);
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, null);
     vi.advanceTimersByTime(CONNECT_TIMEOUT_MS + 30_000);
     expect(t.sockets).toHaveLength(1);
     expect(t.events.at(-1)).toEqual({ type: 'ended', reason: 'unreachable' });
     // (4) open but silent (heartbeat gives up): no second create either
     t = setup();
-    t.client.create(6, 'classic', false, null);
+    t.client.create('pexeso', { size: 6, set: 'classic' }, false, null);
     t.last().accept();
     vi.advanceTimersByTime(SILENCE_MS + HEARTBEAT_MS * 2);
     expect(t.sockets).toHaveLength(1);

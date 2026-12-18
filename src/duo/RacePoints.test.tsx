@@ -45,10 +45,19 @@ vi.mock('../rooms/roomClient', () => ({
     h.clients.push(fake);
     const log = (s: string) => () => void fake.calls.push(s);
     return {
-      create: (size: number, set: string) => fake.calls.push(`create ${size} ${set}`),
-      createTrail: (level: number) => fake.calls.push(`createTrail ${level}`),
+      // SCRUM-456 (protocol 7): one create and one settings call for every game (logged as before).
+      create: (
+        game: string,
+        s: { size?: number; set?: string; level?: number },
+        isPublic: boolean,
+      ) =>
+        fake.calls.push(
+          game === 'trail'
+            ? `createTrail ${s.level}${isPublic ? ' public' : ''}`
+            : `create ${s.size} ${s.set}`,
+        ),
       join: (code: string) => fake.calls.push(`join ${code}`),
-      setLevel: (level: number) => fake.calls.push(`level ${level}`),
+      setSettings: (s: object) => fake.calls.push(`settings ${JSON.stringify(s)}`),
       sendLine: (line: readonly number[]) => fake.calls.push(`line ${line.join(',')}`),
       flip: (i: number) => fake.calls.push(`flip ${i}`),
       playAgain: log('again'),
@@ -87,7 +96,7 @@ const race = (o: Partial<TrailSnapshot> = {}): TrailSnapshot => ({
   phase: 'waiting',
   you: 1,
   seats: [seat(1), seat(2), seat(3)],
-  level: 9,
+  settings: { level: 9 },
   goAt: null,
   limitMs: 180_000,
   puzzle: null,
@@ -148,6 +157,7 @@ const finishes = (calls: Call[]) => calls.filter((c) => c.path === '/api/progres
 const settle = () => act(() => new Promise((r) => setTimeout(r, 60)));
 
 beforeEach(() => {
+  localStorage.removeItem('bearmatics-race-level'); // SCRUM-456: remembered level
   h.clients.length = 0;
   sessionStorage.clear();
   localStorage.setItem('bearmatics-logic-demo-seen', '1');

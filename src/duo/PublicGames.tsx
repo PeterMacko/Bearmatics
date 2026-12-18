@@ -14,12 +14,11 @@ import BearIcon from '../account/BearIcon';
 import HintDialog from '../HintDialog';
 import Icon from '../Icon';
 import { fill, pointsText, type Copy } from '../i18n';
-import { PexesoBack } from '../logic/PexesoArt';
 import { ignoreRepeatClick, SCREEN_SETTLE_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { CodeArt } from './CodeArt';
 import { CODE_PICTURES } from './codePictures';
-import { isRaceRow, type ListedGame, type LobbyView } from './lobbyView';
-import RaceGameIcon from './RaceGameIcon';
+import type { ListedGame, LobbyView } from './lobbyView';
+import { settingsUi, type AnySettings } from './settings/roomSettingsUi';
 
 /** "Loading public games…" waits this long (a quick answer shows no flash). */
 export const LOBBY_LOADING_DELAY_MS = 400;
@@ -42,14 +41,10 @@ const playersOf = (game: ListedGame): number | null =>
  * 4 players".
  */
 export function gameName(t: Copy, game: ListedGame): string {
-  // SCRUM-448: a race says its game and level instead of pictures and cards.
-  const name = isRaceRow(game)
-    ? fill(t.duo.race.publicRow, { code: spokenDigits(t, game.code), n: game.level - 8 })
-    : fill(t.duo.publicRow, {
-        code: spokenDigits(t, game.code),
-        size: pointsText(t.duo.sizeUnits, game.size),
-        cards: t.duo.listCards[game.set],
-      });
+  // SCRUM-456: the row's words come from its game's settings definition (a race says its game
+  // and level, Pexeso its pictures and cards).
+  const ui = settingsUi(game.game);
+  const name = ui.rowName(t, spokenDigits(t, game.code), game.settings as AnySettings);
   const n = playersOf(game);
   return n === null ? name : `${name}, ${fill(t.duo.publicPlayers[form(n)], { n })}`;
 }
@@ -113,13 +108,15 @@ function GameRow({
   game: ListedGame;
   onTap: (event: MouseEvent, code: string) => void;
 }) {
+  const ui = settingsUi(game.game);
+  const rowSettings = game.settings as AnySettings;
   return (
     <li>
       <button
         type="button"
         className="duo-public-row"
         data-code={game.code}
-        data-game={isRaceRow(game) ? 'trail' : 'pexeso'}
+        data-game={game.game}
         aria-label={gameName(t, game)}
         onClick={(event) => onTap(event, game.code)}
       >
@@ -134,9 +131,7 @@ function GameRow({
           ))}
         </span>
         <span className="duo-public-size" aria-hidden="true">
-          {isRaceRow(game)
-            ? fill(t.duo.race.publicLevel, { n: game.level - 8 })
-            : pointsText(t.duo.sizeUnits, game.size)}
+          {ui.rowShort(t, rowSettings)}
         </span>
         {playersOf(game) !== null && (
           // SCRUM-434: the players as a small bear and "2/4" (pre-readers see the number).
@@ -145,23 +140,7 @@ function GameRow({
             <span>{playersOf(game)}/4</span>
           </span>
         )}
-        {isRaceRow(game) ? (
-          // SCRUM-448: a race shows its picture where a Pexeso row shows its card back.
-          <span className="duo-public-back duo-public-race" aria-hidden="true">
-            <RaceGameIcon />
-          </span>
-        ) : (
-          <span
-            className="pexeso-card duo-public-back"
-            data-state="down"
-            data-set={game.set}
-            aria-hidden="true"
-          >
-            <span className="pexeso-face">
-              <PexesoBack set={game.set} />
-            </span>
-          </span>
-        )}
+        {ui.rowArt(rowSettings)}
       </button>
     </li>
   );

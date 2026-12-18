@@ -48,8 +48,9 @@ installFakeRuntime();
 
 type W = Awaited<ReturnType<typeof load>>;
 const T0 = 1_800_000_000_000;
-/** A Pexeso room's row kind (protocol 6). */
-const PX = { game: 'pexeso', size: 6, set: 'classic' } as const;
+/** A Pexeso room's row kind (protocol 7: game + settings). */
+const PX = { game: 'pexeso', settings: { size: 6, set: 'classic' } } as const;
+const TR12 = { game: 'trail', settings: { level: 12 } } as const;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -89,7 +90,7 @@ async function joinAndStart(w: W, code: string) {
   expect((room as unknown as { state: { phase: string } }).state.phase).toBe('playing');
 }
 
-describe('AC8/AC9: the lobby message carries only code, size, set, players and order', () => {
+describe('AC8/AC9: the lobby message carries only code, game, settings, players and order', () => {
   it('exact JSON on connect and on a change', async () => {
     const w = await load();
     const hub = await w.hub();
@@ -99,14 +100,14 @@ describe('AC8/AC9: the lobby message carries only code, size, set, players and o
     const code = codeOf(a);
     expect(raw(hub)).toEqual([
       `{"v":${v},"t":"lobby","games":[]}`,
-      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","size":10,"set":"pokemon","players":1}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","settings":{"size":10,"set":"pokemon"},"players":1}]}`,
     ]);
     // a hub that connects later gets the same list at once
     const late = await w.hub();
     expect(raw(late)).toEqual([raw(hub)[1]]);
   });
 
-  it('stores per public room only code, size, set, waiting since, players and listed; nothing about clients', async () => {
+  it('stores per public room only code, game + settings, waiting since, players and listed; nothing about clients', async () => {
     const w = await load();
     const a = await create(w, true, '198.51.100.20');
     expect(Object.keys(stored(w)[0]).sort()).toEqual(
@@ -459,9 +460,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
     ).toBe(101);
   });
 
-  it('a protocol 3, 4 or 5 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
+  it('a protocol 3, 4, 5 or 6 app gets version on /lobby and /ws; a bad query gets bad; no Lobby touched', async () => {
     const w = await load();
-    for (const q of ['v=3', 'v=4', 'v=5', '', 'v=7']) {
+    for (const q of ['v=3', 'v=4', 'v=5', 'v=6', '', 'v=8']) {
       const r = await w.hub(q);
       expect(r.webSocket!.got).toEqual([{ v, t: 'version' }]);
       expect(r.webSocket!.peer!.closedWith).toBe(CLOSE.version);
@@ -478,6 +479,9 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
       `v=4&op=join&code=1234&tab=${tab()}&from=list`,
       `v=5&op=create&size=6&set=classic&public=1&tab=${tab()}`,
       `v=5&op=join&code=1234&tab=${tab()}`,
+      `v=6&op=create&game=pexeso&size=6&set=classic&public=1&tab=${tab()}`,
+      `v=6&op=create&game=trail&level=9&public=1&tab=${tab()}`,
+      `v=6&op=join&code=1234&tab=${tab()}`,
     ]) {
       const r = (await w.mod.default.fetch(
         new Request(`https://rooms.test/ws?${query}`, {
@@ -501,12 +505,25 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
   });
 
   it('the hub socket is accepted with hibernation, tagged by a hash (never the address)', async () => {
+    // rv-server #4: a salt whose tag happens to contain the hex digits "198" (about 1 in 140
+    // random salts did, and a `not.toContain('198')` check failed then).
+    vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce(
+      <T extends ArrayBufferView | null>(a: T) => {
+        const b = a as unknown as Uint8Array;
+        b.fill(0);
+        b[0] = 68;
+        return a;
+      },
+    );
     const w = await load();
     await w.hub(`v=${v}`, '198.51.100.44');
     const [ws] = w.lobby.ctx.sockets;
     expect(ws.tags).toHaveLength(1);
     expect(ws.tags[0]).toMatch(/^c:[0-9a-f]{32}$/);
-    expect(ws.tags[0]).not.toContain('198');
+    // the address is not in it (a hex hash may contain the digits "198" by chance; the
+    // regex above already rules out the dotted address)
+    expect(ws.tags[0]).not.toContain('198.51');
+    expect(ws.tags[0]).toContain('198'); // this salt's tag (the old check failed on it)
   });
 
   it('review #7: the tag is SHA-256 of a random stored salt + the address; stable across Lobby restarts', async () => {
@@ -591,12 +608,21 @@ describe('lobby socket: origin, version, bad, caps, messages', () => {
   });
 
   it('every hub gets each change at once (no batching)', async () => {
+    // rv-server #4: the parallel hubs' address hashes (real crypto.subtle) may finish in any
+    // order, so the Lobby may accept hub 2's socket first: make that happen every time.
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let calls = 0;
+    vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (alg, data) => {
+      if (calls++ === 0) for (let k = 0; k < 20; k++) await tick();
+      return digest(alg, data);
+    });
     const w = await load();
     const hubs = await Promise.all([w.hub(), w.hub(`v=${v}`, '198.51.100.2'), w.hub()]);
     const code = codeOf(await create(w, true));
     for (const h of hubs) expect(codes(h)).toEqual([code]);
-    // a closed hub is skipped without breaking the others
-    w.lobby.ctx.sockets[0].readyState = 3;
+    // a closed hub is skipped without breaking the others (close hub 1's own server socket,
+    // not the first accepted one: the accept order follows the hashes, see above)
+    hubs[0].webSocket!.peer!.readyState = 3;
     await disconnectCreator(w, code);
     expect(codes(hubs[1])).toEqual([]);
     expect(codes(hubs[0])).toEqual([code]);
@@ -961,21 +987,29 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     const w = await load();
     const hub = await w.hub();
     const code = codeOf(await create(w, true));
-    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 1 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 1 },
+    ]);
     const tabs = [tab(), tab(), tab()];
     await w.call(`op=join&code=${code}&tab=${tabs[0]}`, '192.0.2.5');
-    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 2 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 2 },
+    ]);
     expect(raw(hub).at(-1)).toBe(
-      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","size":6,"set":"classic","players":2}]}`,
+      `{"v":${v},"t":"lobby","games":[{"code":"${code}","game":"pexeso","settings":{"size":6,"set":"classic"},"players":2}]}`,
     );
     await w.call(`op=join&code=${code}&tab=${tabs[1]}`, '192.0.2.6');
-    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 3 },
+    ]);
     await w.call(`op=join&code=${code}&tab=${tabs[2]}`, '192.0.2.7');
     expect(rowsOf(hub)).toEqual([]);
     expect(row(w, code)).toMatchObject({ listed: false, players: 4 }); // still counts in the 30
     // seat 3 leaves the waiting room: a seat is free, listed again with 3
     await send(w, code, 3, { t: 'leave' });
-    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 3 },
+    ]);
     // Start: gone from the list and from the total
     await send(w, code, 1, { t: 'start' });
     expect(rowsOf(hub)).toEqual([]);
@@ -1006,7 +1040,9 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(rowsOf(hub)).toEqual([]);
     expect(row(w, code)).toMatchObject({ listed: false, players: 3 });
     await w.call(`op=join&code=${code}&tab=${creator}`);
-    expect(rowsOf(hub)).toEqual([{ code, game: 'pexeso', size: 6, set: 'classic', players: 3 }]);
+    expect(rowsOf(hub)).toEqual([
+      { code, game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 3 },
+    ]);
     await send(w, code, 1, { t: 'leave' });
     for (const p of [p2, p3]) {
       expect(p.webSocket!.got.at(-1)).toEqual({ v, t: 'cancelled' });
@@ -1038,8 +1074,7 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(rowsOf(hub).find((g) => g.code === code)).toEqual({
       code,
       game: 'pexeso',
-      size: 6,
-      set: 'classic',
+      settings: { size: 6, set: 'classic' },
       players: 2,
     });
     expect(row(w, code)).toMatchObject({ since, listed: true, players: 2 });
@@ -1058,22 +1093,59 @@ describe('SCRUM-437: 2-4 seats in the public list (players, listing on/off)', ()
     expect(w.lobbyCalls.filter((c) => c !== 'fetch')).toEqual([]);
   });
 
-  it('rows stored by protocol 4 (no players) or 5 (no kind) are dropped when the Lobby starts (no crash, not shown)', async () => {
+  it('rows stored by protocol 4 (no players), 5 (no kind) or 6 (no settings) are dropped when the Lobby starts (no crash, not shown)', async () => {
     const w = await load();
     w.lobby.ctx.storage.data.set('g', [
       { code: '4444', size: 6, set: 'classic', created: T0, listed: true },
       { code: '5555', size: 6, set: 'classic', since: T0, players: 2, listed: true },
       { code: '6666', kind: PX, since: T0, players: 2, listed: true },
-      { code: '7777', kind: { game: 'trail', level: 12 }, since: T0 + 1, players: 1, listed: true },
-      { code: '8888', kind: { game: 'trail', level: 13 }, since: T0, players: 1, listed: true },
-      { code: '9999', kind: { game: 'trail', size: 6 }, since: T0, players: 1, listed: true },
+      { code: '7777', kind: TR12, since: T0 + 1, players: 1, listed: true },
+      // protocol 6 rows (settings at the top of the kind)
+      {
+        code: '1616',
+        kind: { game: 'pexeso', size: 6, set: 'classic' },
+        since: T0,
+        players: 1,
+        listed: true,
+      },
+      { code: '1717', kind: { game: 'trail', level: 12 }, since: T0, players: 1, listed: true },
+      // junk settings
+      {
+        code: '8888',
+        kind: { game: 'trail', settings: { level: 13 } },
+        since: T0,
+        players: 1,
+        listed: true,
+      },
+      {
+        code: '9999',
+        kind: { game: 'trail', settings: { size: 6 } },
+        since: T0,
+        players: 1,
+        listed: true,
+      },
+      {
+        code: '9998',
+        kind: { game: 'trail', settings: { level: 9, x: 1 } },
+        since: T0,
+        players: 1,
+        listed: true,
+      },
+      {
+        code: '9997',
+        kind: { game: 'pexeso', settings: { level: 9 } },
+        since: T0,
+        players: 1,
+        listed: true,
+      },
+      { code: '9996', kind: { game: 'chess', settings: {} }, since: T0, players: 1, listed: true },
       null,
     ]);
     await w.restartLobby(true);
     const hub = await w.hub();
     expect(rowsOf(hub)).toEqual([
-      { code: '6666', game: 'pexeso', size: 6, set: 'classic', players: 2 },
-      { code: '7777', game: 'trail', level: 12, players: 1 },
+      { code: '6666', game: 'pexeso', settings: { size: 6, set: 'classic' }, players: 2 },
+      { code: '7777', game: 'trail', settings: { level: 12 }, players: 1 },
     ]);
   });
 });

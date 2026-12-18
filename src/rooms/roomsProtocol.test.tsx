@@ -1,6 +1,6 @@
 // SCRUM-437: protocol 5 pieces shared by the app and the rooms Worker (look query, start,
 // cancelled, snapshot shape check). SCRUM-447: protocol 6 (game kind, trail race messages and
-// snapshots).
+// snapshots). SCRUM-456: protocol 7 (settings in create, message, event, snapshot, lobby row).
 import { describe, expect, it } from 'vitest';
 import { PART_COUNTS } from '../../shared/bearLook';
 import {
@@ -18,7 +18,10 @@ import {
   TRAIL_COUNTDOWN_MS,
   TRAIL_LIMIT_MS,
   ROOM_GAMES,
+  ROOM_SETTINGS,
   SNAPSHOT_KEYS,
+  type ConnectParams,
+  type RoomGame,
   type RoomSnapshot,
   type TrailSnapshot,
 } from '../../shared/roomsProtocol';
@@ -32,8 +35,7 @@ const snap = (over: Record<string, unknown> = {}): RoomSnapshot =>
   ({
     code: '0042',
     game: 'pexeso',
-    size: 6,
-    set: 'classic',
+    settings: { size: 6, set: 'classic' },
     phase: 'playing',
     you: 2,
     seats: [
@@ -50,8 +52,8 @@ const snap = (over: Record<string, unknown> = {}): RoomSnapshot =>
   }) as RoomSnapshot;
 
 describe('protocol 5 basics', () => {
-  it('version 6, 4 seats, cancelled close code and terminal message', () => {
-    expect(v).toBe(6);
+  it('version 7, 4 seats, cancelled close code and terminal message', () => {
+    expect(v).toBe(7);
     expect(ROOM_SEATS).toBe(4);
     expect(SEATS).toEqual([1, 2, 3, 4]);
     expect(CLOSE.cancelled).toBe(4008);
@@ -118,8 +120,7 @@ describe('look in the connect query', () => {
     expect(parseConnectQuery(q(`${create}&look=7.0.5.1.3`))).toEqual({
       op: 'create',
       game: 'pexeso',
-      size: 6,
-      set: 'classic',
+      settings: { size: 6, set: 'classic' },
       public: true,
       tab: TAB,
       look: LOOK,
@@ -151,8 +152,7 @@ describe('look in the connect query', () => {
       const c = connectQuery({
         op: 'create',
         game: 'pexeso',
-        size: 10,
-        set: 'pokemon',
+        settings: { size: 10, set: 'pokemon' },
         public: false,
         tab: TAB,
         look,
@@ -160,8 +160,7 @@ describe('look in the connect query', () => {
       expect(parseConnectQuery(q(c))).toEqual({
         op: 'create',
         game: 'pexeso',
-        size: 10,
-        set: 'pokemon',
+        settings: { size: 10, set: 'pokemon' },
         public: false,
         tab: TAB,
         look,
@@ -172,6 +171,33 @@ describe('look in the connect query', () => {
     expect(connectQuery({ op: 'join', code: '0007', tab: TAB, look: { ...LOOK, head: 6 } })).toBe(
       `v=${v}&op=join&tab=${TAB}&code=0007`,
     );
+  });
+
+  it('rv-server #2: connectQuery with settings of another game (or junk) sends the game defaults, never undefined', () => {
+    const mismatched = (game: RoomGame, settings: unknown) =>
+      connectQuery({
+        op: 'create',
+        game,
+        settings,
+        public: false,
+        tab: TAB,
+        look: null,
+      } as ConnectParams);
+    expect(mismatched('pexeso' as RoomGame, { level: 10 })).toBe(
+      `v=${v}&op=create&tab=${TAB}&game=pexeso&size=6&set=classic&public=0`,
+    );
+    expect(mismatched('trail', { size: 15, set: 'classic' })).toBe(
+      `v=${v}&op=create&tab=${TAB}&game=trail&level=9&public=0`,
+    );
+    for (const junk of [{}, null, { size: 7, set: 'classic' }, { level: 13 }])
+      for (const game of ROOM_GAMES) {
+        const c = mismatched(game, junk);
+        expect(c).not.toContain('undefined');
+        expect(parseConnectQuery(q(c))).toMatchObject({
+          game,
+          settings: ROOM_SETTINGS[game].defaults,
+        });
+      }
   });
 });
 
@@ -198,8 +224,13 @@ describe('parseServerMessage on pexeso snapshots', () => {
     const base = snap();
     const junk: unknown[] = [
       { ...base, seats: undefined, scores: [0, 0], again: [false, false], friend: 'none' },
-      { ...base, set: 'Classic' },
-      { ...base, size: 8 },
+      { ...base, settings: { size: 6, set: 'Classic' } },
+      { ...base, settings: { size: 8, set: 'classic' } },
+      { ...base, settings: { size: 6 } },
+      { ...base, settings: { size: 6, set: 'classic', level: 9 } },
+      { ...base, settings: { level: 9 } },
+      { ...base, settings: null },
+      { ...base, settings: undefined, size: 6, set: 'classic' }, // a v6 shape
       { ...base, you: 5 },
       { ...base, turn: 0 },
       { ...base, phase: 'lobby' },
@@ -272,7 +303,7 @@ const tsnap = (over: Record<string, unknown> = {}): TrailSnapshot =>
       },
     ],
     game: 'trail',
-    level: 10,
+    settings: { level: 10 },
     goAt: 1_700_000_000_000,
     limitMs: TRAIL_LIMIT_MS[10],
     puzzle: PUZZLE,
@@ -299,7 +330,7 @@ describe('protocol 6 connect query', () => {
       expect(p).toEqual({
         op: 'create',
         game: 'trail',
-        level,
+        settings: { level },
         public: false,
         tab: TAB,
         look: null,
@@ -307,7 +338,7 @@ describe('protocol 6 connect query', () => {
       const c = connectQuery({
         op: 'create',
         game: 'trail',
-        level,
+        settings: { level },
         public: true,
         tab: TAB,
         look: LOOK,
@@ -318,7 +349,7 @@ describe('protocol 6 connect query', () => {
       expect(parseConnectQuery(q(c))).toEqual({
         op: 'create',
         game: 'trail',
-        level,
+        settings: { level },
         public: true,
         tab: TAB,
         look: LOOK,
@@ -330,8 +361,7 @@ describe('protocol 6 connect query', () => {
     const c = connectQuery({
       op: 'create',
       game: 'pexeso',
-      size: 6,
-      set: 'classic',
+      settings: { size: 6, set: 'classic' },
       public: false,
       tab: TAB,
       look: null,
@@ -376,13 +406,47 @@ describe('protocol 6 connect query', () => {
 describe('protocol 6 client messages', () => {
   const parse = (m: unknown) => parseClientMessage(JSON.stringify(m));
 
-  it('level: exactly {v,t,level} with 9..12', () => {
-    for (const level of [9, 10, 11, 12])
-      expect(parse({ v, t: 'level', level })).toEqual({ v, t: 'level', level });
-    for (const bad of [8, 13, '9', 9.5, null, undefined])
-      expect(parse({ v, t: 'level', level: bad }), String(bad)).toBeNull();
-    expect(parse({ v, t: 'level', level: 9, x: 1 })).toBeNull();
-    expect(parse({ v: 5, t: 'level', level: 9 })).toBe('version');
+  it('protocol 7: level is gone; settings = exactly {v,t,settings}, a plain object of 1..4 string/number values', () => {
+    expect(parse({ v, t: 'level', level: 9 })).toBeNull();
+    for (const settings of [
+      { level: 12 },
+      { size: 15, set: 'classic' },
+      // shape only: the ROOM checks values/keys against its own game
+      { level: 13 },
+      { size: 6, set: 'classic', level: 9 },
+      { a: 1, b: 2, c: 'x', d: 4 },
+    ])
+      expect(parse({ v, t: 'settings', settings })).toEqual({ v, t: 'settings', settings });
+    for (const bad of [
+      {},
+      { a: 1, b: 2, c: 3, d: 4, e: 5 },
+      { level: null },
+      { level: true },
+      { level: [9] },
+      { level: { n: 9 } },
+      [9],
+      null,
+      9,
+      'level',
+      undefined,
+    ])
+      expect(parse({ v, t: 'settings', settings: bad }), JSON.stringify(bad)).toBeNull();
+    expect(parse({ v, t: 'settings', settings: { level: 9 }, x: 1 })).toBeNull();
+    expect(parse({ v, t: 'settings', settings: { level: 9 }, level: 9 })).toBeNull();
+    expect(parse({ v: 6, t: 'settings', settings: { level: 9 } })).toBe('version');
+    expect(parse({ v: 6, t: 'level', level: 9 })).toBe('version');
+    // a __proto__ key stays a plain own key (no prototype change)
+    const proto = parseClientMessage(`{"v":${v},"t":"settings","settings":{"__proto__":{"x":1}}}`);
+    expect(proto).toBeNull();
+    const p2 = parseClientMessage(`{"v":${v},"t":"settings","settings":{"__proto__":9}}`);
+    expect(p2 && p2 !== 'version' && p2.t === 'settings' && Object.keys(p2.settings)).toEqual([
+      '__proto__',
+    ]);
+    expect(Object.getPrototypeOf((p2 as { settings: object }).settings)).toBe(Object.prototype);
+    // over the raw cap = junk
+    expect(
+      parseClientMessage(`{"v":${v},"t":"settings","settings":{"level":9${' '.repeat(200)}}}`),
+    ).toBeNull();
   });
 
   it('line: exactly {v,t,line}, 1..36 distinct integers 0..35; the longest fits the cap', () => {
@@ -445,6 +509,21 @@ describe('parseServerMessage on trail snapshots', () => {
     for (const s of ok) {
       expect(parseServerMessage(state(s)), s.phase).toEqual({ v, t: 'state', s, now: 1 });
     }
+    const sev = { k: 'settings', settings: { level: 11 } };
+    expect(
+      parseServerMessage(
+        state(
+          tsnap({
+            phase: 'waiting',
+            goAt: null,
+            puzzle: null,
+            seats: [{ seat: 2, look: null, presence: 'here', pairs: 0, ready: true, race: null }],
+            settings: { level: 11 },
+          }),
+          sev,
+        ),
+      ),
+    ).toMatchObject({ ev: sev });
     const ev = { k: 'finished', seat: 1, ms: 12345 };
     expect(parseServerMessage(state(tsnap(), ev))).toEqual({
       v,
@@ -464,8 +543,13 @@ describe('parseServerMessage on trail snapshots', () => {
       { ...base, puzzle: { ...PUZZLE, level: 10 } },
       { ...base, lines: { 1: LINE } },
       { ...base, size: 4 },
-      { ...base, level: 13 },
-      { ...base, level: undefined },
+      { ...base, level: 10 }, // a v6 key next to settings
+      { ...base, settings: undefined, level: 10 }, // a v6 shape
+      { ...base, settings: { level: 13 } },
+      { ...base, settings: { level: '10' } },
+      { ...base, settings: { level: 10, size: 6 } },
+      { ...base, settings: { size: 6, set: 'classic' } },
+      { ...base, settings: {} },
       { ...base, goAt: -1 },
       { ...base, goAt: '1' },
       { ...base, limitMs: 0 },

@@ -7,6 +7,7 @@ import { releaseStrayTaps } from '../useShadeClose';
 import DuoScreens from './DuoScreens';
 import type { LobbyGame, LobbyView } from './lobbyView';
 import { compactName, gameName, LOBBY_LOADING_DELAY_MS, statusText } from './PublicGames';
+import type { RoomSettings } from './settings/types';
 
 // SCRUM-430: the hub's Private / Public start, the public games list (inline and in the compact
 // button's window) and Join private game. The lobby view comes from a fake usePublicGames (its
@@ -43,12 +44,11 @@ afterEach(() => {
 const G = (
   code: string,
   size: 6 | 10 | 15 = 10,
-  set: Extract<LobbyGame, { game: 'pexeso' }>['set'] = 'classic',
+  set: 'classic' | 'pokemon' = 'classic',
 ): LobbyGame => ({
   code,
   game: 'pexeso',
-  size,
-  set,
+  settings: { size, set },
   players: 1,
 });
 const open = (...games: LobbyGame[]): LobbyView => ({ status: 'open', games });
@@ -59,8 +59,6 @@ function props(lang: 'en' | 'sk', over: Over = {}) {
     t: copy[lang],
     screen: { kind: 'hub' } as const,
     shownAt: 1,
-    size: 6 as const,
-    cardSet: 'classic' as const,
     code: null,
     seats: null,
     you: null,
@@ -71,10 +69,8 @@ function props(lang: 'en' | 'sk', over: Over = {}) {
     onPexeso: vi.fn(),
     game: 'pexeso' as const,
     onRace: vi.fn(),
-    level: 9 as const,
-    onLevel: vi.fn(),
-    onSize: vi.fn(),
-    onCardSet: vi.fn(),
+    settings: { size: 6, set: 'classic' } as RoomSettings,
+    onSettings: vi.fn(),
     onCreate: vi.fn(),
     onJoin: vi.fn(),
     onDigit: vi.fn(),
@@ -128,7 +124,7 @@ describe('hub order and names (AC 1)', () => {
       'Pripojiť sa k súkromnej hre',
     ],
   ] as const)(
-    '%s: Pictures, Cards, Start a game [Private | Public], Public games, Join private game',
+    '%s: Start a game [Private | Public], Public games, Join private game (SCRUM-457: no Pictures or Cards)',
     (lang, pics, cards, start, priv, pub, list, join) => {
       const { p } = hub(lang, { signedIn: true });
       const group = screen.getByRole('group', { name: start });
@@ -152,9 +148,10 @@ describe('hub order and names (AC 1)', () => {
       expect(joinBtn.querySelector('svg')).toHaveAttribute('data-icon', 'lock');
       for (const svg of document.querySelectorAll('.duo-hub button svg'))
         expect(svg).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('group', { name: pics })).toBeNull();
+      expect(screen.queryByRole('group', { name: cards })).toBeNull();
+      expect(screen.queryAllByRole('radio')).toEqual([]);
       const order = [
-        screen.getByRole('group', { name: pics }),
-        screen.getByRole('group', { name: cards }),
         group,
         screen.getByRole('region', { name: list }),
         joinBtn,
@@ -499,7 +496,12 @@ describe('SCRUM-448: game choice, race create screen and race rows', () => {
     expect(screen.getByRole('button', { name: 'Preteky na cestičke' })).toBeInTheDocument();
   });
   test('race create screen: Private/Public, Join and the one public list, no pictures or cards', () => {
-    const race = { code: '1234', game: 'trail' as const, level: 12 as const, players: 1 as const };
+    const race = {
+      code: '1234',
+      game: 'trail' as const,
+      settings: { level: 12 as const },
+      players: 1 as const,
+    };
     const { p } = hub('en', {
       game: 'trail',
       lobby: { status: 'open', games: [G('5678'), race] },

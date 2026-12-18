@@ -6,8 +6,9 @@
 // uses the same tab id, so the server gives back the same seat and a full snapshot.
 // Protocol 5 (SCRUM-437): 2-4 seats; who joined/left/is away arrives as `state` events (`ev`)
 // on the seats list; the creator starts the game with `start()`; `cancelled` is terminal.
-// Protocol 6 (SCRUM-447): a room plays Pexeso (`create`) or a Trail race (`createTrail`,
-// `setLevel`, `sendLine`). The race clock runs on SERVER time: `serverNow()` = this device's
+// Protocol 6 (SCRUM-447): a room plays Pexeso or a Trail race (`sendLine`).
+// Protocol 7 (SCRUM-456): ONE `create(game, settings, ...)` for every game and ONE
+// `setSettings(settings)` (creator, waiting room) instead of `createTrail` / `setLevel`. The race clock runs on SERVER time: `serverNow()` = this device's
 // clock + the offset learned from the server's `now` (best = lowest round-trip ping sample).
 import type { BearLook } from '../../shared/bearLook';
 import {
@@ -16,16 +17,17 @@ import {
   ROOM_AWAY_MS,
   encode,
   parseServerMessage,
+  settingsOrDefaults,
   TERMINAL_MESSAGES,
   type ClientMessageBody,
   type ConnectParams,
   type RoomEvent,
-  type RoomSize,
+  type RoomGame,
+  type RoomSettings,
   type RoomSnapshot,
+  type SettingsOf,
   type TerminalReason,
-  type TrailLevel,
 } from '../../shared/roomsProtocol';
-import type { PexesoSet } from '../logic/pexeso';
 
 export const HEARTBEAT_MS = 4000;
 export const SILENCE_MS = 9000;
@@ -98,13 +100,17 @@ export type RoomClientOptions = Readonly<{
 
 export type RoomClient = {
   /**
-   * Start a new room with 6/10/15 pictures of the card set `set`, public (listed in the public
+   * Start a new room of `game` with its starting `settings` (Pexeso `{size, set}`, Trail race
+   * `{level}`; the creator may change them in the waiting room), public (listed in the public
    * games list while it waits) or private; the code arrives in the first `state`.
+   * `look`: the signed-in player's bear (sent as `look=`), null for a guest.
    */
-  /** `look`: the signed-in player's bear (sent as `look=`), null for a guest. */
-  create(size: RoomSize, set: PexesoSet, isPublic: boolean, look: BearLook | null): void;
-  /** Start a new Trail race room at `level` (the creator may change it in the waiting room). */
-  createTrail(level: TrailLevel, isPublic: boolean, look: BearLook | null): void;
+  create<G extends RoomGame>(
+    game: G,
+    settings: SettingsOf<G>,
+    isPublic: boolean,
+    look: BearLook | null,
+  ): void;
   /**
    * Join a friend's room (or come back to one's own seat after a reload). `listed`: the code was
    * tapped in the public games list (sent once as `from=list`; reconnects never send it).
@@ -112,8 +118,12 @@ export type RoomClient = {
    */
   join(code: string, opts?: Readonly<{ listed?: boolean; look?: BearLook | null }>): void;
   flip(index: number): void;
-  /** Trail room, seat 1, waiting room: the level of the next round (ignored by the server otherwise). */
-  setLevel(level: TrailLevel): void;
+  /**
+   * Seat 1, waiting room: the full settings of the room's game for the next Start (the server
+   * ignores it from anyone else, outside the waiting room, when invalid, unchanged or sooner
+   * than 0.5 s after the last accepted change; the snapshot always holds the room's value).
+   */
+  setSettings(settings: RoomSettings): void;
   /** Trail room, playing: the full drawn line (square indices); the server checks it. */
   sendLine(line: readonly number[]): void;
   /** Seat 1 in the waiting room: start the game (the server ignores it from anyone else). */
@@ -437,10 +447,16 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
   }
 
   return {
-    create: (size, set, isPublic, look) =>
-      start({ op: 'create', game: 'pexeso', size, set, public: isPublic, tab: opts.tab, look }),
-    createTrail: (level, isPublic, look) =>
-      start({ op: 'create', game: 'trail', level, public: isPublic, tab: opts.tab, look }),
+    create: (game, settings, isPublic, look) =>
+      start({
+        op: 'create',
+        game,
+        // rv-server #2: settings of another game (past the types) = the game's defaults
+        settings: settingsOrDefaults(game, settings),
+        public: isPublic,
+        tab: opts.tab,
+        look,
+      } as ConnectParams),
     join: (code, o) =>
       start(
         o?.listed
@@ -448,7 +464,7 @@ export function createRoomClient(opts: RoomClientOptions): RoomClient {
           : { op: 'join', code, tab: opts.tab, look: o?.look ?? null },
       ),
     flip: (i) => send({ t: 'flip', i }),
-    setLevel: (level) => send({ t: 'level', level }),
+    setSettings: (settings) => send({ t: 'settings', settings }),
     sendLine: (line) => send({ t: 'line', line: [...line] }),
     start: () => send({ t: 'start' }),
     playAgain: () => send({ t: 'again' }),

@@ -24,39 +24,69 @@ export async function duoPage(
   return page;
 }
 
+/** SCRUM-456/457: the remembered room settings on this device (a new room starts with them). */
+export const PEXESO_SIZE_KEY = 'bearmatics-pexeso-size';
+export const CARD_SET_KEY = 'bearmatics-pexeso-cards';
+export const RACE_LEVEL_KEY = 'bearmatics-race-level';
+
+/** Sets this device's remembered Pexeso size / card set (what the next new room starts with). */
+export async function rememberPexeso(page: Page, { size, set }: { size?: number; set?: string }) {
+  await page.evaluate(
+    ([k1, v1, k2, v2]) => {
+      if (v1) localStorage.setItem(k1, v1);
+      if (v2) localStorage.setItem(k2, v2);
+    },
+    [PEXESO_SIZE_KEY, size ? String(size) : '', CARD_SET_KEY, set ? JSON.stringify(set) : ''],
+  );
+}
+
 /**
- * SCRUM-368: home → Games for two (the game list) → Pexeso: the hub, then the picture count
- * (6 is the default).
+ * SCRUM-368: home → Games for two (the game list) → Pexeso: the hub. SCRUM-457: the hub has no
+ * Pictures or Cards (Q1): `size` / `set` are stored as this device's remembered values, which a
+ * new room starts with (the creator can change them in the waiting room: `chooseSettings`).
  */
 export async function openHub(
   page: Page,
-  { size = 6, sk = false, rooms = ROOMS, goto = true, set }: OpenHub = {},
+  { size, sk = false, rooms = ROOMS, goto = true, set }: OpenHub = {},
 ) {
   if (goto) await page.goto(`/?rooms=${encodeURIComponent(rooms)}${sk ? '&lang=sk' : ''}`);
+  if (size || set) await rememberPexeso(page, { size, set });
   await openGames(page, { sk });
   await page.locator('.duo-game-pexeso').click();
   await expect(page.locator('.duo-hub h2')).toBeFocused();
-  await expect(page.locator('.duo-sizes input').first()).toBeChecked();
   await page.waitForTimeout(SETTLE_WAIT_MS);
-  if (size !== 6) {
-    const i = size === 10 ? 1 : 2;
-    await page.locator('.duo-sizes label').nth(i).click();
-    await expect(page.locator('.duo-sizes input').nth(i)).toBeChecked();
-  }
-  // SCRUM-391: the Cards choice (tap the visible tile, never the hidden radio).
-  if (set) {
-    await page.locator(`.duo-card-sets .card-set[data-set="${set}"]`).click();
-    await expect(page.locator(`.duo-card-sets input[value="${set}"]`)).toBeChecked();
-  }
 }
 type OpenHub = {
+  /** SCRUM-457: stored as the remembered size (else the device's remembered one, 6 if none). */
   size?: 6 | 10 | 15;
   sk?: boolean;
   rooms?: string;
   goto?: boolean;
-  /** SCRUM-391: a card set to choose on the hub (else the remembered one stays). */
+  /** SCRUM-457: stored as the remembered card set (else the device's remembered one). */
   set?: string;
 };
+
+/**
+ * SCRUM-457: the creator taps a picture count and/or a card set in the waiting room (the
+ * visible option or tile, never the hidden radio) and waits until the server's value is checked.
+ * The options ignore taps in the room's first 600 ms and within 500 ms of the last change.
+ */
+export async function chooseSettings(
+  creator: Page,
+  { size, set }: { size?: 6 | 10 | 15; set?: string },
+) {
+  if (size) {
+    await creator.waitForTimeout(SETTLE_WAIT_MS);
+    const i = size === 6 ? 0 : size === 10 ? 1 : 2;
+    await creator.locator('.room-settings .duo-sizes label').nth(i).click();
+    await expect(creator.locator('.room-settings .duo-sizes input').nth(i)).toBeChecked();
+  }
+  if (set) {
+    await creator.waitForTimeout(SETTLE_WAIT_MS);
+    await creator.locator(`.room-settings .card-set[data-set="${set}"]`).click();
+    await expect(creator.locator(`.room-settings input[value="${set}"]`)).toBeChecked();
+  }
+}
 
 /** Home → the "Games for two" card: the game list, its heading focused. */
 export async function openGames(page: Page, { sk = false } = {}) {
@@ -304,7 +334,15 @@ export function v5(o: Legacy): Record<string, unknown> {
           ],
         }
       : result;
-  return { game: 'pexeso', ...rest, seats, result: res };
+  // SCRUM-456 (protocol 7): `size` / `set` shorthand → the snapshot's `settings`.
+  const { size, set, settings, ...other } = rest as Record<string, unknown>;
+  return {
+    game: 'pexeso',
+    ...other,
+    settings: settings ?? { size: size ?? 6, set: set ?? 'classic' },
+    seats,
+    result: res,
+  };
 }
 
 /** A room snapshot (protocol 5: seats; the room's card set) for the mocked rooms server. */

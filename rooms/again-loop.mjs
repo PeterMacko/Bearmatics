@@ -5,6 +5,7 @@
 // both seats are ready.
 // Usage: node rooms/again-loop.mjs <rooms base url> <games> [size] [paceMs] [out.json]
 //   paceMs: pause before each flip (0 = as fast as the echo allows, like probe.mjs)
+// Protocol 7 (SCRUM-456): create(game, settings); the snapshot's `settings` holds size + set.
 // Protocol 3 (SCRUM-391): every create sends a card set; the games take the sets in turn
 // (ROOM_SET=<set> plays only that one) and a game fails when a seat sees another set (after the
 // join and after Play again).
@@ -154,12 +155,12 @@ for (let g = 0; g < GAMES; g++) {
   const r = { g, stage: 'create', set: setOf(g) };
   /** Both seats show the game's card set. */
   const sameSet = (when) => {
-    const seen = [A.c.state?.set, B.c.state?.set];
+    const seen = [A.c.state?.settings.set, B.c.state?.settings.set];
     if (seen[0] !== r.set || seen[1] !== r.set)
       throw new Error(`set ${when}: A ${seen[0]}, B ${seen[1]}, wanted ${r.set}`);
   };
   try {
-    A.c.create(SIZE, r.set, false, null);
+    A.c.create('pexeso', { size: SIZE, set: r.set }, false, null);
     const w = await A.waitFor((e) => isState(e) && e.phase === 'waiting', 10000);
     void w;
     r.code = A.c.state.code;

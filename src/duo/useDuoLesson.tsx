@@ -37,7 +37,7 @@ export function useDuoLesson(
 
   // Every new board on this device (first deal, Play again, a reload mid-game) is a new run:
   // fresh sounds, the clock and (signed in) the points record of a game with friends.
-  const pairs = room?.game === 'pexeso' ? room.size : null;
+  const pairs = room?.game === 'pexeso' ? room.settings.size : null;
   useEffect(() => {
     if (!boardRun) return;
     // SCRUM-448/449: a race round: fresh sounds; its times are the race's own (no lesson clock);

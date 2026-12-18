@@ -5,7 +5,6 @@ import { copy } from '../i18n';
 import type { TrailPuzzle } from '../logic/numberTrail';
 import { format, parse, title } from '../routing/route';
 import { gameName } from './PublicGames';
-import RaceLevelChoice, { levelLine } from './RaceLevelChoice';
 import { RaceBearRow, RaceClock, RaceCountdown, clockName, raceNote } from './RaceParts';
 import RaceView, { finishNews, type RaceViewProps } from './RaceView';
 import { clockText, countdownAt, offsetFromPong, raceElapsed, type RaceSeat } from './raceTime';
@@ -59,99 +58,7 @@ describe('names (EN/SK, never "Zip")', () => {
   });
 });
 
-describe('level block (waiting room)', () => {
-  test('creator: a radio group of L1-L4 with the one-player names, L1 chosen, arrows move it', () => {
-    const onLevel = vi.fn();
-    render(<RaceLevelChoice t={en} level={9} creator onLevel={onLevel} />);
-    const group = screen.getByRole('group', { name: 'Level' });
-    const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([
-      'Level 1 · 4×4',
-      'Level 2 · 4×4 with walls',
-      'Level 3 · 6×6',
-      'Level 4 · 6×6 with walls',
-    ]);
-    expect(radios[0]).toBeChecked();
-    // One radio group (same name): the browser moves the choice with the arrow keys.
-    expect(new Set(radios.map((r) => (r as HTMLInputElement).name)).size).toBe(1);
-    fireEvent.click(radios[2]);
-    expect(onLevel).toHaveBeenCalledWith(11);
-  });
-  test('SK names', () => {
-    render(<RaceLevelChoice t={sk} level={12} creator onLevel={() => {}} />);
-    expect(screen.getByRole('radio', { name: 'Úroveň 4 · 6×6 so stenami' })).toBeChecked();
-  });
-  test('the others: one read-only line (no radios) and a polite "Level 3 chosen" on change', () => {
-    const { rerender } = render(
-      <RaceLevelChoice t={en} level={9} creator={false} onLevel={() => {}} />,
-    );
-    expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect(screen.getByText('Level 1 · 4×4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('');
-    rerender(<RaceLevelChoice t={en} level={11} creator={false} onLevel={() => {}} />);
-    expect(screen.getByText('Level 3 · 6×6')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Level 3 chosen');
-    rerender(<RaceLevelChoice t={sk} level={10} creator={false} onLevel={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Zvolená úroveň 2');
-    expect(levelLine(sk, 10)).toBe('Úroveň 2 · 4×4 so stenami');
-  });
-  describe('SCRUM-449: taps and quick choices', () => {
-    let now = 1000;
-    beforeEach(() => {
-      now = 1000;
-      vi.spyOn(performance, 'now').mockImplementation(() => now);
-    });
-    const settle = () => {
-      now += 700;
-    };
-    test('rv-app #3: the double tap that opened the waiting room does not choose a level; keyboard passes', () => {
-      const onLevel = vi.fn();
-      render(<RaceLevelChoice t={en} level={9} creator onLevel={onLevel} shownAt={1} />);
-      const radios = screen.getAllByRole('radio');
-      // The second click of a double tap (Chromium: on the radio itself, detail 2) ...
-      fireEvent.click(radios[2], { detail: 2 });
-      // ... and Firefox touch: a second detail-1 click right after the screen appeared.
-      fireEvent.click(radios[2].closest('label')!, { detail: 1 });
-      fireEvent.click(radios[1], { detail: 1 });
-      expect(onLevel).not.toHaveBeenCalled();
-      // Keyboard (detail 0) is never held back.
-      fireEvent.click(radios[1], { detail: 0 });
-      expect(onLevel).toHaveBeenCalledWith(10);
-      // After the settle time a deliberate tap chooses; a double tap's second click does not.
-      settle();
-      fireEvent.click(radios[3], { detail: 1 });
-      fireEvent.click(radios[2], { detail: 2 });
-      expect(onLevel.mock.calls).toEqual([[10], [12]]);
-    });
-    test('rv-app #7: a new choice within 500 ms of the last is ignored; focus stays with the level that will be checked', () => {
-      const onLevel = vi.fn();
-      const { rerender } = render(<RaceLevelChoice t={en} level={9} creator onLevel={onLevel} />);
-      settle();
-      const radios = screen.getAllByRole('radio');
-      // Arrow down twice quickly (keyboard: the browser moves focus, then clicks with detail 0).
-      radios[1].focus();
-      fireEvent.click(radios[1], { detail: 0 });
-      now += 100;
-      radios[2].focus();
-      fireEvent.click(radios[2], { detail: 0 });
-      expect(onLevel.mock.calls).toEqual([[10]]);
-      expect(radios[1]).toHaveFocus();
-      // The server's level 10 arrives: checked and focus together on L2.
-      rerender(<RaceLevelChoice t={en} level={10} creator onLevel={onLevel} />);
-      expect(radios[1]).toBeChecked();
-      expect(radios[1]).toHaveFocus();
-      // 500 ms later the next choice goes.
-      now += 400;
-      radios[2].focus();
-      fireEvent.click(radios[2], { detail: 0 });
-      expect(onLevel.mock.calls).toEqual([[10], [11]]);
-      // A server level that is not the focused one (e.g. it ignored that choice): focus follows.
-      rerender(<RaceLevelChoice t={en} level={12} creator onLevel={onLevel} />);
-      expect(radios[3]).toHaveFocus();
-      expect(radios[3]).toBeChecked();
-    });
-  });
-});
+// SCRUM-456: the level block's tests moved to settings/RoomSettingsBlock.test.tsx (generic block).
 
 describe('countdown and clock', () => {
   test('3, 2, 1, go from the server go time and the offset', () => {
@@ -361,7 +268,12 @@ describe('race screen', () => {
 
 describe('public list row of a race', () => {
   test('the race name and level in the spoken name, "L3" shown instead of size/cards', () => {
-    const game = { code: '3701', game: 'trail' as const, level: 11 as const, players: 2 as const };
+    const game = {
+      code: '3701',
+      game: 'trail' as const,
+      settings: { level: 11 as const },
+      players: 2 as const,
+    };
     expect(gameName(en, game)).toBe(
       'Join game 3 frog, 7 owl, 0 cat, 1 dog. Trail race, level 3, 2 of 4 players',
     );

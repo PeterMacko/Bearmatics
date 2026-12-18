@@ -3,7 +3,7 @@
 // line under them (why Play again is gone, or that the others already wait in the waiting room).
 import type { PexesoSnapshot, RoomSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, pointsText, type Copy } from '../i18n';
-import SeatBear from './SeatBear';
+import { SeatRankItem } from './SeatBearRow';
 import { PairGlyph } from './DuoGameView';
 import { seatName } from './seats';
 import { mySeat, type DuoGone } from './useDuoState';
@@ -114,51 +114,47 @@ export default function DuoEndLines({
               fill(d.rankLine, { place: d.placeNames[r.place - 1] ?? '', who, pairs }) +
               (v?.presence === 'left' ? `, ${d.seatLeft}` : '');
             return (
-              <li
+              <SeatRankItem
                 key={r.seat}
-                className="duo-rank"
-                data-seat={r.seat}
-                data-place={r.place}
-                data-mine={mine || undefined}
-              >
-                <span className="duo-rank-row" aria-hidden="true">
-                  <span className="duo-rank-place">{r.place}.</span>
-                  <SeatBear
-                    t={t}
-                    seat={r.seat}
-                    look={v?.look ?? null}
-                    mine={mine}
-                    size={40}
-                    presence={v?.presence === 'left' ? 'left' : 'here'}
-                  />
+                t={t}
+                seat={r.seat}
+                look={v?.look ?? null}
+                mine={mine}
+                left={v?.presence === 'left'}
+                place={r.place}
+                data={{ 'data-place': r.place, 'data-mine': mine || undefined }}
+                after={
                   <span className="duo-bear-pairs">
                     {r.pairs}
                     <PairGlyph />
                   </span>
-                </span>
-                <span className="sr-only">{sentence}</span>
-              </li>
+                }
+                sentence={sentence}
+              />
             );
           })}
         </ol>
         {left.length > 0 && (
           <ul className="duo-ranking duo-leavers">
             {left.map((v) => (
-              <li key={v.seat} className="duo-rank" data-seat={v.seat} data-left="true">
-                <span className="duo-rank-row" aria-hidden="true">
-                  <SeatBear t={t} seat={v.seat} look={v.look} size={40} presence="left" />
+              <SeatRankItem
+                key={v.seat}
+                t={t}
+                seat={v.seat}
+                look={v.look}
+                left
+                data={{ 'data-left': 'true' }}
+                after={
                   <span className="duo-bear-pairs">
                     {v.pairs}
                     <PairGlyph />
                   </span>
-                </span>
-                <span className="sr-only">
-                  {fill(d.leftLine, {
-                    who: seatName(d.seatNames, v.seat, true),
-                    pairs: pointsText(d.pairUnits, v.pairs),
-                  })}
-                </span>
-              </li>
+                }
+                sentence={fill(d.leftLine, {
+                  who: seatName(d.seatNames, v.seat, true),
+                  pairs: pointsText(d.pairUnits, v.pairs),
+                })}
+              />
             ))}
           </ul>
         )}
