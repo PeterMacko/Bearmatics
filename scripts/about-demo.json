@@ -33,7 +33,8 @@
       "frozen": false,
       "today": true,
       "added": 5,
-      "offer": null
+      "warmUp": null,
+      "streakBefore": 4
     }
   },
   "meId": "demo",

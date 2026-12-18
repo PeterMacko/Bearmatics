@@ -471,7 +471,8 @@ const STEPS = {
           ...demo.progress,
           points: demo.progress.points + 2,
           added: 2,
-          offer: null,
+          warmUp: null,
+          streakBefore: demo.progress.streak,
         }),
       }),
     );
@@ -503,7 +504,8 @@ const STEPS = {
           ...demo.progress,
           points: demo.progress.points + 2,
           added: 2,
-          offer: null,
+          warmUp: null,
+          streakBefore: demo.progress.streak,
         }),
       }),
     );
