@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { fill, type Copy } from '../i18n';
 import { prefersReducedMotion } from '../motion';
-import SeatBear from './SeatBear';
+import SeatBearRow from './SeatBearRow';
 import { clockText, countdownAt, raceElapsed, serverNow, type RaceSeat } from './raceTime';
 
 /** The server clock (Date.now() + offset), re-read every `every` ms while `active`. */
@@ -127,7 +127,8 @@ export function raceSpoken(t: Copy, s: RaceSeat): string | undefined {
 /**
  * SCRUM-448: the race bear row in seat order: each player's bear in its seat frame (mine with
  * "You"), its race state under it (solving…, ✓ + time, didn't finish; left and away ⏳ come from
- * SeatBear). No turn glow: a race has no turns. Reusable on the recap (helper 3).
+ * SeatBear). No turn glow: a race has no turns. SCRUM-453 (owner review): the shared
+ * SeatBearRow (the same row as Pexeso's); the race gives only its line and spoken words.
  */
 export function RaceBearRow({
   t,
@@ -141,34 +142,24 @@ export function RaceBearRow({
   size?: number;
 }) {
   return (
-    <ul className="duo-bears race-bears" aria-label={t.duo.places}>
-      {seats.map((s) => {
-        const note = raceNote(t, s);
-        return (
-          <li
-            key={s.seat}
-            className="duo-bear race-bear"
-            data-seat={s.seat}
-            data-race={s.presence === 'left' ? 'left' : (s.race?.state ?? undefined)}
-            data-ms={s.race?.ms ?? undefined}
-          >
-            <SeatBear
-              t={t}
-              seat={s.seat}
-              look={s.look}
-              mine={s.seat === you}
-              size={size}
-              presence={s.presence}
-              extra={raceSpoken(t, s)}
-            />
-            {note && (
-              <span className="race-bear-state" aria-hidden="true">
-                {note}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <SeatBearRow
+      t={t}
+      you={you}
+      size={size}
+      className="race-bears"
+      itemClassName="race-bear"
+      lineClassName="race-bear-state"
+      seats={seats.map((s) => ({
+        seat: s.seat,
+        look: s.look,
+        presence: s.presence,
+        extra: raceSpoken(t, s),
+        line: raceNote(t, s),
+        data: {
+          'data-race': s.presence === 'left' ? 'left' : (s.race?.state ?? undefined),
+          'data-ms': s.race?.ms ?? undefined,
+        },
+      }))}
+    />
   );
 }

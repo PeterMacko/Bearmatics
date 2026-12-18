@@ -7,7 +7,8 @@ import type { PexesoPicture } from '../logic/pexeso';
 import usePexesoFit from '../logic/usePexesoFit';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
-import SeatBear, { SeatShapeIcon } from './SeatBear';
+import { SeatShapeIcon } from './SeatBear';
+import SeatBearRow from './SeatBearRow';
 import { seatName, SEATS_TABLE } from './seats';
 import type { DuoNews } from './useDuoState';
 
@@ -91,34 +92,34 @@ export function newsText(t: Copy, room: PexesoSnapshot, news: DuoNews | null): s
  * SCRUM-439: the bear row above the board, in seat order (taken seats only): each player's bear
  * in its seat frame (mine with the word "You"), the pairs found under it. The player on turn
  * glows (thicker frame; animated only without reduced motion), on every device. Away: greyed
- * with ⏳; left: faded with "left". Every frame says it all in one spoken name.
+ * with ⏳; left: faded with "left". Every frame says it all in one spoken name. SCRUM-453 (owner
+ * review): the shared SeatBearRow (the same row as Trail race's); Pexeso gives only its line
+ * (the pairs) and spoken words.
  */
 export function DuoBearRow({ t, room }: { t: Copy; room: PexesoSnapshot }) {
   const playing = room.phase === 'playing';
   return (
-    <ul className="duo-bears" aria-label={t.duo.places}>
-      {room.seats.map((v: SeatView) => {
+    <SeatBearRow
+      t={t}
+      you={room.you}
+      lineClassName="duo-bear-pairs"
+      seats={room.seats.map((v: SeatView) => {
         const onTurn = playing && room.turn === v.seat;
-        return (
-          <li key={v.seat} className="duo-bear" data-seat={v.seat}>
-            <SeatBear
-              t={t}
-              seat={v.seat}
-              look={v.look}
-              mine={v.seat === room.you}
-              size={40}
-              presence={v.presence}
-              onTurn={onTurn}
-              extra={bearExtra(t, v.pairs, onTurn)}
-            />
-            <span className="duo-bear-pairs" aria-hidden="true">
+        return {
+          seat: v.seat,
+          look: v.look,
+          presence: v.presence,
+          onTurn,
+          extra: bearExtra(t, v.pairs, onTurn),
+          line: (
+            <>
               {v.pairs}
               <PairGlyph />
-            </span>
-          </li>
-        );
+            </>
+          ),
+        };
       })}
-    </ul>
+    />
   );
 }
 
