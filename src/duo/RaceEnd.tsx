@@ -10,7 +10,7 @@ import { fill, type Copy } from '../i18n';
 import { endNote } from './DuoEnd';
 import { rankRace, type RaceRankRow } from './raceRank';
 import { clockText } from './raceTime';
-import SeatBear from './SeatBear';
+import { SeatRankItem } from './SeatBearRow';
 import { seatName } from './seats';
 import type { DuoGone } from './useDuoState';
 
@@ -108,37 +108,32 @@ export default function RaceEndLines({
             const mine = row.seat === shown.you;
             const leftNow = v?.presence === 'left' || row.state === 'left';
             return (
-              <li
+              <SeatRankItem
                 key={row.seat}
-                className="duo-rank race-end-row"
-                data-seat={row.seat}
-                data-state={row.state}
-                data-place={row.place ?? undefined}
-                data-fastest={row.fastest || undefined}
-                data-mine={mine || undefined}
-              >
-                <span className="duo-rank-row" aria-hidden="true">
-                  {row.fastest && <RaceCup />}
-                  {row.place !== null && <span className="duo-rank-place">{row.place}.</span>}
-                  <SeatBear
-                    t={t}
-                    seat={row.seat}
-                    look={v?.look ?? null}
-                    mine={mine}
-                    size={40}
-                    presence={leftNow ? 'left' : 'here'}
-                  />
-                  {/* A left player's frame says "left" itself (as in Pexeso): no second word. */}
-                  {row.state !== 'left' && (
+                t={t}
+                seat={row.seat}
+                look={v?.look ?? null}
+                mine={mine}
+                left={leftNow}
+                place={row.place}
+                className="race-end-row"
+                data={{
+                  'data-state': row.state,
+                  'data-place': row.place ?? undefined,
+                  'data-fastest': row.fastest || undefined,
+                  'data-mine': mine || undefined,
+                }}
+                before={row.fastest && <RaceCup />}
+                after={
+                  // A left player's frame says "left" itself (as in Pexeso): no second word.
+                  row.state !== 'left' && (
                     <span className="race-end-time">
                       {row.place !== null ? clockText(row.ms ?? 0) : r.dnf}
                     </span>
-                  )}
-                </span>
-                <span className="sr-only">
-                  {raceRowSentence(t, row, shown.you, v?.presence === 'left')}
-                </span>
-              </li>
+                  )
+                }
+                sentence={raceRowSentence(t, row, shown.you, v?.presence === 'left')}
+              />
             );
           })}
         </ol>

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { copy } from '../i18n';
 import { DuoBearRow } from './DuoGameView';
 import { RaceBearRow } from './RaceParts';
-import SeatBearRow from './SeatBearRow';
+import SeatBearRow, { SeatRankItem } from './SeatBearRow';
 
 // SCRUM-453 (owner review): ONE bear row for both games with friends (Pexeso's pairs, Trail
 // race's "solving…" / "✓ 1:23" / "didn't finish"): the same list, places, frames and line.
@@ -146,5 +146,53 @@ describe('both games use the one row', () => {
       'solving…',
       '✓ 1:23',
     ]);
+  });
+});
+
+describe('SeatRankItem (both end screens)', () => {
+  test('[cup] place. [frame] value, read as one sentence; left: the faded frame', () => {
+    render(
+      <ol>
+        <SeatRankItem
+          t={copy.en}
+          seat={2}
+          mine
+          place={1}
+          className="x-row"
+          data={{ 'data-place': 1, 'data-mine': true }}
+          before={<i>cup</i>}
+          after={<b>3</b>}
+          sentence="1st place, you, blue player, 3 pairs"
+        />
+        <SeatRankItem t={copy.en} seat={4} left sentence="Green player left" />
+      </ol>,
+    );
+    const [a, b] = screen.getAllByRole('listitem');
+    expect([a.className, a.dataset.seat, a.dataset.place, a.dataset.mine]).toEqual([
+      'duo-rank x-row',
+      '2',
+      '1',
+      'true',
+    ]);
+    const row = a.querySelector('.duo-rank-row')!;
+    expect(row.getAttribute('aria-hidden')).toBe('true');
+    expect([...row.children].map((e) => e.className || e.tagName)).toEqual([
+      'I',
+      'duo-rank-place',
+      'seat-place',
+      'B',
+    ]);
+    expect(row.querySelector('.duo-rank-place')?.textContent).toBe('1.');
+    expect(a.querySelector('.sr-only')?.textContent).toBe('1st place, you, blue player, 3 pairs');
+    expect(b.querySelector('.duo-rank-place')).toBeNull();
+    expect(b.querySelector('.seat-place')?.getAttribute('data-presence')).toBe('left');
+  });
+  test('Pexeso and Trail race draw their ranking places with SeatRankItem', () => {
+    for (const file of ['DuoEnd.tsx', 'RaceEnd.tsx']) {
+      const code = source(file);
+      expect(code, file).toMatch(/import \{ SeatRankItem \} from '\.\/SeatBearRow';/);
+      expect(code, file).not.toContain('className="duo-rank-row"');
+      expect(code, file).not.toMatch(/<SeatBear\b/);
+    }
   });
 });

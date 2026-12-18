@@ -84,3 +84,60 @@ export default function SeatBearRow({
     </ul>
   );
 }
+
+export type SeatRankItemProps = {
+  t: Copy;
+  seat: SeatNumber;
+  look?: BearLook | null;
+  mine?: boolean;
+  /** The player left: the faded frame with "left". */
+  left?: boolean;
+  /** The ranking place ("1."); none: no place (a leaver, a race's "didn't finish"). */
+  place?: number | null;
+  /** Before the place (the race's fastest cup). */
+  before?: ReactNode;
+  /** After the frame (the pairs, the race time). */
+  after?: ReactNode;
+  /** The whole line in words (the visible row is decorative). */
+  sentence: ReactNode;
+  className?: string;
+  /** More data attributes on the item (`data-place`, `data-mine`, `data-state`). */
+  data?: Record<`data-${string}`, string | number | boolean | undefined>;
+};
+
+/**
+ * SCRUM-453 (owner review): one place of an end screen's ranking, shared by Pexeso (DuoEnd) and
+ * Trail race (RaceEnd): [cup] place. [frame] pairs/time, read as one sentence.
+ */
+export function SeatRankItem({
+  t,
+  seat,
+  look = null,
+  mine = false,
+  left = false,
+  place = null,
+  before,
+  after,
+  sentence,
+  className,
+  data,
+}: SeatRankItemProps) {
+  return (
+    <li className={cls('duo-rank', className)} data-seat={seat} {...data}>
+      <span className="duo-rank-row" aria-hidden="true">
+        {before}
+        {place !== null && <span className="duo-rank-place">{place}.</span>}
+        <SeatBear
+          t={t}
+          seat={seat}
+          look={look}
+          mine={mine}
+          size={40}
+          presence={left ? 'left' : 'here'}
+        />
+        {after}
+      </span>
+      <span className="sr-only">{sentence}</span>
+    </li>
+  );
+}
