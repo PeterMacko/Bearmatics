@@ -33,7 +33,7 @@ export function honeyMoment(save: LessonSave | null, streak: Streak | null): Hon
 export type HoneyPhase = 'wait' | 'drops' | 'full' | 'shrink' | 'done';
 
 /**
- * The summary's honey order (the POC summary mock): the points fill the bar first; then drops
+ * The summary's honey order (as Peter approved it in SCRUM-465): the points fill the bar first; then drops
  * right after the fill, or a full screen HONEY_PAUSE_MS after it (warm-up: then the bar shrinks
  * by the cost). Leaving the summary (`shown` false, or another lesson) cancels whatever has not
  * happened yet: no full screen over the next screen.

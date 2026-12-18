@@ -5,7 +5,7 @@ import { prefersReducedMotion } from '../../motion';
 import { honeyTier, type HoneyTier } from './tier';
 
 /**
- * Still pictures only: asked by the caller (`reduced`, e.g. the POC side by side) or by the
+ * Still pictures only: asked by the caller (`reduced`, e.g. a test rendering both looks) or by the
  * player's system setting, which always wins (AC9).
  */
 export function useReducedMotion(reduced?: boolean) {
