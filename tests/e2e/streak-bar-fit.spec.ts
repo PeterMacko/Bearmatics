@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setLanguage } from './support/language';
 import { nextFrames, bigText } from './support/layout';
-import { mockApi } from './support/mockApi';
+import { finishLesson, startMaths } from './support/lessonButtons';
+import { mockAccount, mockApi, mockLessonApi } from './support/mockApi';
 
 // QA131-05: the frozen streak's warm-up text never pushes the bar into the page content or a
 // second row (200% text, long nickname, 4-digit points). Server answers are mocked.
@@ -68,3 +69,51 @@ for (const [width, height, language] of [
     expect(m.eyebrow).toBeFalsy();
   });
 }
+
+// SCRUM-461 h6: the 44 px streak button pushed Back's bar into a second row (60 -> 116 px) on
+// the lesson summary and the 2-player end screens at 320x568 signed in (12-character nickname,
+// 4-digit points): Back and every item in one row, the bar as high as on main (60 px).
+test('320x568 summary with Back, 1234 points, 12-character nickname, EN/SK: one bar row, 60 px high', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const [sk, streak] of [
+    [false, 3],
+    [true, 365],
+  ] as const) {
+    await page.unrouteAll();
+    await mockLessonApi(page, {
+      account: mockAccount('Medvedik1234', { leaderboard: false }),
+      progress: { points: 1234, streak, frozen: false, today: true },
+      lessonId: 'd'.repeat(32),
+      finish: (body) => ({
+        points: 1234 + body.points,
+        streak,
+        frozen: false,
+        today: true,
+        added: body.points,
+        warmUp: null,
+        streakBefore: streak,
+      }),
+    });
+    await page.goto(sk ? '/?lang=sk' : '/');
+    await expect(page.locator('.streak-chip')).toBeVisible();
+    await startMaths(page, sk ? 'sk' : 'en');
+    await finishLesson(page);
+    await expect(page.locator('.app-bar .back-button')).toBeVisible();
+    await expect(page.locator('.summary-streak')).toBeVisible();
+    await nextFrames(page);
+    const m = await page.evaluate(() => {
+      const tops = [
+        ...document.querySelectorAll('.app-bar > :not(.app-bar-end), .app-bar-end > *'),
+      ].map((e) => e.getBoundingClientRect().top);
+      return {
+        rows: Math.max(...tops) - Math.min(...tops),
+        bar: document.querySelector('.app-bar')!.getBoundingClientRect().height,
+      };
+    });
+    expect(m.rows, `${sk ? 'sk' : 'en'} ${streak}`).toBeLessThan(20);
+    expect(m.bar, `${sk ? 'sk' : 'en'} ${streak}`).toBeLessThanOrEqual(60);
+  }
+});

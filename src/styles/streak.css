@@ -127,12 +127,21 @@
   .app-bar .bar-progress .progress-track {
     width: 20px;
   }
+  /* SCRUM-461 h6: the streak button (44 px, was a 29 px picture on main) wrapped the bar into a
+     second row next to Back on the summaries and 2-player end screens at 320 px (4-digit
+     points: 6 px too wide). No 8 px minimum between Back and the rest (Back's own 48 px box
+     keeps the arrow apart; with room to spare the rest stays at the right edge as before). */
+  .app-shell:not(.menu-shell) .app-bar {
+    column-gap: 0;
+  }
   .app-bar .streak-chip {
     padding-inline: 0;
     /* SCRUM-466: 4 px narrower so Back and the bar keep one row at 320 px (Firefox); the
-       2 px gaps on both sides still answer a tap (48 px target). */
+       2 px gaps on both sides still answer a tap (48 px target). h6: 2 px further left (over
+       the gap), so its left tap edge covers only the points button's 2 px empty padding. */
     position: relative;
     min-width: 44px;
+    margin-inline-start: -2px;
   }
   .app-bar .streak-chip::before {
     content: '';
