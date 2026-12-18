@@ -274,6 +274,58 @@ describe('useLessonPoints', () => {
     expect(result.current.honey.phase).toBe('done');
   });
 
+  // SCRUM-467 review (fails on dc5fed3: "New badge!" and the chime for badge 1 although the
+  // warm-up's payment took the player back to 29 points, badge 0).
+  for (const motion of [true, false])
+    it(`SCRUM-467 review: a warm-up whose cost falls back below the badge shows no new badge and no chime (${motion ? 'motion' : 'reduced motion'})`, async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', () => ({ matches: !motion }));
+      // 27 + 5 = 32 crosses badge 1 (30 points); the warm-up pays 3 -> 29 (no badge).
+      api.loadProgress.mockResolvedValue(progress(27));
+      api.finishLesson.mockResolvedValue(finished(29, 5, { cost: 3, missed: 1 }));
+      const { result, rerender, playBadge } = setup({
+        account: KID,
+        accountKnown: true,
+        finishedFirstTry: null,
+      });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      act(() => result.current.beginLesson(10));
+      rerender({ account: KID, accountKnown: true, finishedFirstTry: 5 });
+      const badges = new Set<number>();
+      for (let t = 0; t < 6000; t += 50) {
+        await act(() => vi.advanceTimersByTimeAsync(50));
+        badges.add(result.current.newBadge);
+        if (result.current.honey.fullOpen) act(() => result.current.honey.onFullDone());
+      }
+      expect(result.current.shownFrame?.points).toBe(29);
+      expect(result.current.honey.phase).toBe('done');
+      expect([...badges]).toEqual([0]);
+      expect(playBadge).not.toHaveBeenCalled();
+    });
+
+  it('SCRUM-467 review: a warm-up that keeps the new badge still shows it and chimes once', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    // 27 + 5 = 32, the warm-up pays 1 -> 31: badge 1 stays.
+    api.loadProgress.mockResolvedValue(progress(27));
+    api.finishLesson.mockResolvedValue(finished(31, 5, { cost: 1, missed: 1 }));
+    const { result, rerender, playBadge } = setup({
+      account: KID,
+      accountKnown: true,
+      finishedFirstTry: null,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => result.current.beginLesson(10));
+    rerender({ account: KID, accountKnown: true, finishedFirstTry: 5 });
+    for (let t = 0; t < 6000; t += 50) {
+      await act(() => vi.advanceTimersByTimeAsync(50));
+      if (result.current.honey.fullOpen) act(() => result.current.honey.onFullDone());
+    }
+    expect(result.current.shownFrame?.points).toBe(31);
+    expect(result.current.newBadge).toBe(1);
+    expect(playBadge).toHaveBeenCalledTimes(1);
+  });
+
   it('SCRUM-417 review M1: saved before the summary shows, the fill waits for it', async () => {
     vi.useFakeTimers();
     api.finishLesson.mockResolvedValue(finished(47, 7));

@@ -123,6 +123,56 @@ test('SCRUM-467: a lesson on a frozen streak warms it up without a question: ful
   await expect.poll(() => barPoints(page)).toBe(200 + added - cost + second);
 });
 
+// SCRUM-467 review (fails on dc5fed3: the summary said "New badge!" for badge 6 although the
+// payment took the bar back to badge 5): the fill crosses badge 6 (205 points), the cost takes
+// it back below; the summary never claims the lost badge.
+test('SCRUM-467 review: a warm-up whose cost falls back below a badge reached by the fill shows no "New badge!"', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await createAccount(page, uniqueName('lost'));
+  // 204 points, one below badge 6; 2 missed days: cost = min(20, 10% of the total) = 20.
+  const set = await setStreak(page, { streak: 10, missed: 2, points: 204 });
+  expect(set.body).toMatchObject({ points: 204, frozen: true });
+  await page.goto('/');
+  await expect(badge(page)).toHaveAccessibleName('Bear badge 5, 204 points');
+  const finishes: { added: number; warmUp: { cost: number } | null }[] = [];
+  page.on('response', async (response) => {
+    if (response.url().endsWith('/api/progress/lessons/finish'))
+      finishes.push(await response.json());
+  });
+  // Records every "New badge" item that ever shows (the summary is rebuilt during the lesson).
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { newBadges: string[] }).newBadges = seen;
+    new MutationObserver(() => {
+      for (const item of document.querySelectorAll('.new-badge'))
+        seen.push(item.getAttribute('aria-label') ?? '');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await playFive(page);
+  await expect.poll(() => finishes.length).toBe(1);
+  const { added, warmUp } = finishes[0];
+  // The fill crosses 205 and the payment takes the total back below it.
+  expect(added).toBeGreaterThan(0);
+  expect(added).toBeLessThan(21);
+  expect(warmUp).toEqual({ cost: 20, missed: 2 });
+  const full = page.getByRole('dialog', { name: 'Honey warmed up! −20 points' });
+  await expect(full).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('.app-bar .bar-progress-points')).toHaveText(String(204 + added));
+  await expect(full).toHaveCount(0, { timeout: 6000 });
+  await expect.poll(() => barPoints(page)).toBe(184 + added);
+  await expect(badge(page)).toHaveAccessibleName(`Bear badge 5, ${184 + added} points`);
+  // The fanfare + chime moment (~2.2 s) and the end of the shrink are over.
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.new-badge')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { newBadges: string[] }).newBadges),
+  ).toEqual([]);
+});
+
 test('SCRUM-467: the old unlock answer route is gone (404) and changes nothing', async ({
   page,
 }) => {
