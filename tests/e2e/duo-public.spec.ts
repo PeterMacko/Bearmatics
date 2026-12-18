@@ -645,10 +645,18 @@ test('negative control: the no-scroll and one-row checks catch a taller compact 
   expect(await pageScroll(page)).toBe(0);
   const top = (sel: string) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
   expect(await top('.duo-start-private')).toBe(await top('.duo-start-public'));
+  // The public list adapts to the room it gets (useCompactList re-measures on a resize: the
+  // inline list scrolls inside, or the compact button shows), so a wrapped start row alone can be
+  // absorbed by the time the page is read (seen on a loaded runner). Taller start buttons too: no
+  // list size can make up for them; read after the layout settled.
   await page.addStyleTag({
     content:
-      '.duo-public .duo-public-open{min-height:120px !important} .duo-start-row{grid-template-columns:1fr !important}',
+      '.duo-public .duo-public-open{min-height:120px !important} .duo-start-row{grid-template-columns:1fr !important} .duo-start-row > button{min-height:200px !important}',
   });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await page.waitForTimeout(300);
   expect(await pageScroll(page)).toBeGreaterThan(0);
   expect(await top('.duo-start-private')).not.toBe(await top('.duo-start-public'));
 });

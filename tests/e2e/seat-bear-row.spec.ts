@@ -267,10 +267,11 @@ for (const d of DEVICES)
       }
     });
 
-test('every other defined device, EN and SK, both games: no frame moves while the lines change', async ({
-  browser,
-}, info) => {
-  for (const d of ALL_DEVICES.filter((x) => !DEVICES.includes(x)))
+// One test per device (all 11 in one test hit the 480 s limit in Firefox on a loaded runner).
+for (const d of ALL_DEVICES.filter((x) => !DEVICES.includes(x)))
+  test(`every other defined device: ${d.name} ${d.width}x${d.height}, EN and SK, both games: no frame moves while the lines change`, async ({
+    browser,
+  }, info) => {
     for (const sk of [false, true])
       for (const game of ['race', 'pexeso'] as const) {
         const page = await newPage(browser, d, sk);
@@ -297,7 +298,7 @@ test('every other defined device, EN and SK, both games: no frame moves while th
         }
         await page.context().close();
       }
-});
+  });
 
 // 2. Pexeso turn changes (owner review 2).
 const TURN_DEVICES: Device[] = [
