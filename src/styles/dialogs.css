@@ -37,7 +37,7 @@
   color: var(--blue-ink);
   font: inherit;
 }
-/* SCRUM-172: secondary buttons in dialogs (leaderboard Try again, streak offer No thanks and Back)
+/* SCRUM-172: secondary buttons in dialogs (leaderboard Try again)
    keep the shared transparent, 2 px dark-border look; the rule above is more specific. */
 .hint-dialog button.secondary {
   padding: 4px 18px;

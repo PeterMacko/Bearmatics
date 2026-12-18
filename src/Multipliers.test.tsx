@@ -21,7 +21,15 @@ function server(signedIn = true) {
     if (path === '/api/progress/lessons/finish') {
       const added = (body as { points: number }).points;
       total += added;
-      return reply({ points: total, streak: 1, frozen: false, today: true, added, offer: null });
+      return reply({
+        points: total,
+        streak: 1,
+        frozen: false,
+        today: true,
+        added,
+        warmUp: null,
+        streakBefore: 1,
+      });
     }
     return reply({ error: 'not_found' }, 404);
   });

@@ -4,8 +4,18 @@
 .streak-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   min-height: var(--target);
+  /* SCRUM-466: a button (opens the streak window) with a 48 px target. */
+  min-width: var(--target);
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
   padding-inline: 2px;
   color: #b2611a;
   font-weight: 800;
@@ -16,6 +26,63 @@
 .streak-chip.frozen {
   color: #2f6f9a;
 }
+.streak-chip:hover .honey-icon {
+  transform: scale(1.06);
+}
+.streak-slot {
+  display: inline-flex;
+}
+/* The streak window: the honey picture shrinks with the window's height (200% text: em). */
+.streak-window {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.streak-window p {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.test-streak {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8em, 1fr));
+  gap: 6px 10px;
+  align-items: end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--muted);
+  font-size: 0.9rem;
+  text-align: start;
+}
+.test-streak .test-streak-title,
+.test-streak .test-streak-state {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 700;
+}
+.test-streak label {
+  display: grid;
+  gap: 2px;
+}
+.test-streak .test-streak-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+}
+.test-streak input[type='number'] {
+  min-height: var(--target);
+  font: inherit;
+}
+.test-streak input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}
+.streak-window .honey-scene {
+  /* The height is fitted to the window (StreakWindow); the width follows the picture. */
+  width: auto;
+}
 .streak-warm-up {
   margin-inline-start: 6px;
   max-width: 190px;
@@ -24,23 +91,7 @@
   font-weight: 700;
   line-height: 1.15;
 }
-.streak-chip.warming .streak-icon {
-  animation: streak-warm 1.2s ease-out;
-}
-@keyframes streak-warm {
-  0% {
-    transform: scale(0.5);
-    opacity: 0.3;
-  }
-  55% {
-    transform: scale(1.2);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-/* Phones and short windows: frozen = the ice icon only (text stays in the accessible name). */
+/* Phones and short windows: frozen = the frozen honey only (text stays in the accessible name). */
 @media (max-width: 620px), (max-height: 500px) {
   .streak-chip .streak-warm-up {
     display: none;
@@ -49,9 +100,13 @@
     display: none;
   }
 }
+/* SCRUM-466: the honey picture's height (its width follows the picture: one jar is narrower). */
+.streak-chip .honey-icon {
+  width: auto;
+  height: 28px;
+}
 @media (max-width: 420px) {
-  .streak-chip .streak-icon {
-    width: 22px;
+  .streak-chip .honey-icon {
     height: 22px;
   }
 }
@@ -59,60 +114,9 @@
 @media (max-height: 500px) and (max-width: 950px) and (orientation: landscape) {
   .app-bar .streak-chip {
     flex-direction: column;
-    min-height: 0;
     width: var(--target);
     justify-content: center;
     font-size: 0.85rem;
-  }
-}
-.streak-offer {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-}
-.streak-offer p {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-}
-.streak-offer-art {
-  display: grid;
-  place-items: center;
-  width: 104px;
-  height: 104px;
-  border-radius: 50%;
-  background: #e8f5fd;
-}
-.streak-offer-art.warm {
-  background: #fff1dc;
-}
-.streak-offer-art.warm .streak-icon {
-  animation: streak-warm 1.2s ease-out;
-}
-.streak-offer-actions {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-}
-.streak-offer-actions button.primary {
-  width: 100%;
-  border: 0;
-  background: var(--blue-offer);
-  color: var(--paper);
-  font-weight: 800;
-  box-shadow: 0 3px 0 var(--blue-offer-shadow);
-}
-.streak-offer-actions button.secondary {
-  width: 100%;
-}
-.streak-offer-error {
-  color: #a12d2d;
-}
-@media (prefers-reduced-motion: reduce) {
-  .streak-chip.warming .streak-icon,
-  .streak-offer-art.warm .streak-icon {
-    animation: none;
   }
 }
 /* Smallest phones: badge, streak, profile and settings still fit next to Back in one row. */
@@ -123,8 +127,26 @@
   .app-bar .bar-progress .progress-track {
     width: 20px;
   }
+  /* SCRUM-461 h6: the streak button (44 px, was a 29 px picture on main) wrapped the bar into a
+     second row next to Back on the summaries and 2-player end screens at 320 px (4-digit
+     points: 6 px too wide). No 8 px minimum between Back and the rest (Back's own 48 px box
+     keeps the arrow apart; with room to spare the rest stays at the right edge as before). */
+  .app-shell:not(.menu-shell) .app-bar {
+    column-gap: 0;
+  }
   .app-bar .streak-chip {
     padding-inline: 0;
+    /* SCRUM-466: 4 px narrower so Back and the bar keep one row at 320 px (Firefox); the
+       2 px gaps on both sides still answer a tap (48 px target). h6: 2 px further left (over
+       the gap), so its left tap edge covers only the points button's 2 px empty padding. */
+    position: relative;
+    min-width: 44px;
+    margin-inline-start: -2px;
+  }
+  .app-bar .streak-chip::before {
+    content: '';
+    position: absolute;
+    inset: 0 -2px;
   }
   .app-bar .badge-medal svg {
     width: 32px;
@@ -141,14 +163,13 @@
     font-size: 0.8rem;
     letter-spacing: -0.02em;
   }
-  .app-bar .streak-chip .streak-icon {
-    width: 20px;
+  .app-bar .streak-chip .honey-icon {
     height: 20px;
   }
 }
 
-/* Peter's review (SCRUM-118): shadow flame until today's lesson, burning flame on the summary. */
-.streak-chip.shadow {
+/* Peter's review (SCRUM-118, SCRUM-466): faded honey and grey number until today's lesson. */
+.streak-chip.faded {
   color: #8d8079;
 }
 .completion-row {
@@ -169,10 +190,10 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.summary-streak.ice {
+.summary-streak.frozen {
   color: #2f6f9a;
 }
-.summary-streak.shadow {
+.summary-streak.faded {
   color: #8d8079;
 }
 .summary-streak-days.switched {
@@ -191,41 +212,6 @@
     transform: none;
   }
 }
-.streak-icon.flicker {
-  overflow: visible;
-}
-.streak-icon.flicker .flame-outer {
-  transform-origin: 50% 90%;
-  animation: flame-flicker 0.9s ease-in-out infinite alternate;
-}
-.streak-icon.flicker .flame-inner {
-  transform-origin: 50% 90%;
-  animation: flame-flicker-inner 0.6s ease-in-out infinite alternate;
-}
-@keyframes flame-flicker {
-  0% {
-    transform: scale(1, 1) skewX(0deg);
-  }
-  35% {
-    transform: scale(0.96, 1.06) skewX(-3deg);
-  }
-  70% {
-    transform: scale(1.03, 0.97) skewX(2deg);
-  }
-  100% {
-    transform: scale(0.98, 1.08) skewX(-1deg);
-  }
-}
-@keyframes flame-flicker-inner {
-  0% {
-    transform: scale(1, 1);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(0.85, 1.15);
-    opacity: 0.85;
-  }
-}
 @media (max-height: 760px) {
   .summary .completion-row {
     margin: 8px 0;
@@ -233,14 +219,13 @@
   .summary-streak {
     font-size: 1.3rem;
   }
-  .summary-streak .streak-icon {
-    width: 34px;
+  .summary-streak .honey-icon,
+  .summary-streak .honey-drops {
+    width: auto;
     height: 34px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .streak-icon.flicker .flame-outer,
-  .streak-icon.flicker .flame-inner,
   .summary-streak-days.switched {
     animation: none;
   }
@@ -263,12 +248,6 @@
    the streak under the exercise header; it is back on the summary and the menus. */
 @media (max-height: 420px) and (orientation: landscape) {
   .compact-practice .app-bar .streak-chip {
-    display: none;
-  }
-}
-/* QA131-03: short landscape phones keep all dialog buttons in view (no art). */
-@media (max-height: 420px) {
-  .streak-offer-art {
     display: none;
   }
 }

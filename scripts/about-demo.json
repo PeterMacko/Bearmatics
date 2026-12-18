@@ -33,7 +33,8 @@
       "frozen": false,
       "today": true,
       "added": 5,
-      "offer": null
+      "warmUp": null,
+      "streakBefore": 4
     }
   },
   "meId": "demo",
@@ -49,7 +50,7 @@
         "eyes": 0
       },
       "points": 412,
-      "streak": 12,
+      "streak": 124,
       "frozen": false
     },
     {
@@ -63,7 +64,7 @@
         "eyes": 0
       },
       "points": 388,
-      "streak": 7,
+      "streak": 45,
       "frozen": false
     },
     {
@@ -119,7 +120,7 @@
         "eyes": 0
       },
       "points": 276,
-      "streak": 15,
+      "streak": 33,
       "frozen": false
     },
     {
@@ -134,7 +135,7 @@
       },
       "points": 240,
       "streak": 2,
-      "frozen": false
+      "frozen": true
     },
     {
       "id": "zebra-zoe",
@@ -248,7 +249,7 @@
           "eyes": 0
         },
         "points": 412,
-        "streak": 12,
+        "streak": 124,
         "frozen": false,
         "me": false
       },
@@ -263,7 +264,7 @@
           "eyes": 0
         },
         "points": 388,
-        "streak": 7,
+        "streak": 45,
         "frozen": false,
         "me": false
       },
@@ -323,7 +324,7 @@
           "eyes": 0
         },
         "points": 276,
-        "streak": 15,
+        "streak": 33,
         "frozen": false,
         "me": false
       },
@@ -339,7 +340,7 @@
         },
         "points": 240,
         "streak": 2,
-        "frozen": false,
+        "frozen": true,
         "me": false
       },
       {

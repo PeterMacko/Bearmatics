@@ -6,7 +6,7 @@ import { fill, pointsText, type Copy } from '../i18n';
 import { loadLeaderboard, type LeaderboardRow } from './api';
 import BadgeIcon from './BadgeIcon';
 import { badgeFor } from './badges';
-import StreakIcon from './StreakIcon';
+import HoneyIcon from './honey/HoneyIcon';
 
 type State =
   | { kind: 'loading' }
@@ -152,7 +152,11 @@ export default function LeaderboardDialog({
                             days: pointsText(t.dayUnits, row.streak),
                           })}
                         >
-                          <StreakIcon look={row.frozen ? 'ice' : 'flame'} size={20} />
+                          <HoneyIcon
+                            days={row.streak}
+                            look={row.frozen ? 'frozen' : 'normal'}
+                            size={20}
+                          />
                           <span aria-hidden="true">{row.streak}</span>
                         </span>
                       ) : (

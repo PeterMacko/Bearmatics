@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account } from '../account/api';
-import type { Offer, Progress } from './api';
+import type { FinishReply, Progress, WarmUp } from './api';
 import type { LessonPlace } from './lessonRecord';
 import { useLessonPoints } from './useLessonPoints';
 
-type Finished = Progress & { added: number; offer: Offer | null };
+type Finished = FinishReply;
 const api = vi.hoisted(() => ({
   loadProgress: vi.fn<() => Promise<Progress>>(),
   startLesson: vi.fn<(size: number) => Promise<string>>(),
@@ -27,10 +27,11 @@ const progress = (points: number): Progress => ({
   frozen: false,
   today: true,
 });
-const finished = (points: number, added: number, offer: Offer | null = null): Finished => ({
+const finished = (points: number, added: number, warmUp: WarmUp | null = null): Finished => ({
   ...progress(points),
   added,
-  offer,
+  warmUp,
+  streakBefore: 3,
 });
 
 type Props = {
@@ -92,6 +93,7 @@ describe('useLessonPoints', () => {
     expect(api.finishLesson).toHaveBeenCalledWith('lesson-1', 5, 5);
     expect(result.current.lessonSave).toEqual({
       state: 'saved',
+      streakBefore: 3,
       added: 7,
       before: 40,
       after: 47,
@@ -175,6 +177,7 @@ describe('useLessonPoints', () => {
     await act(() => result.current.saveLesson(6));
     expect(result.current.lessonSave).toEqual({
       state: 'saved',
+      streakBefore: 3,
       added: 6,
       before: 40,
       after: 46,
@@ -196,39 +199,136 @@ describe('useLessonPoints', () => {
     await waitFor(() => expect(api.finishLesson).toHaveBeenCalled());
     act(() => result.current.endLesson());
     expect(result.current.lessonSave).toBeNull();
-    await act(async () => answer(finished(50, 10, { streak: 4, missed: 1, cost: 5 })));
+    await act(async () => answer(finished(50, 10, { cost: 5, missed: 1 })));
     expect(result.current.points).toBe(50);
     expect(result.current.lessonSave).toBeNull();
-    expect(result.current.offer).toBeNull();
   });
 
-  it('opens the unlock offer 900 ms after saving with reduced motion', async () => {
+  // SCRUM-467 (fails on e316132: there the warm-up was ignored and the fill started at 35).
+  it('SCRUM-467: a warm-up lesson fills from the total before the lesson, holds it during the full screen, then shows the paid total', async () => {
     vi.useFakeTimers();
-    const offer = { streak: 4, missed: 1, cost: 5 };
-    api.finishLesson.mockResolvedValue(finished(47, 7, offer));
+    // 40 points + 7 = 47, the warm-up pays 5 -> 42.
+    api.finishLesson.mockResolvedValue(finished(42, 7, { cost: 5, missed: 1 }));
     const { result, rerender } = setup({
       account: KID,
       accountKnown: true,
       finishedFirstTry: null,
     });
+    await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => result.current.beginLesson(10));
     rerender({ account: KID, accountKnown: true, finishedFirstTry: 7 });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(result.current.lessonSave?.state).toBe('saved');
-    expect(result.current.offer).toEqual({ offer, points: 47 });
-    await act(() => vi.advanceTimersByTimeAsync(899));
-    expect(result.current.offerOpen).toBe(false);
-    await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(result.current.offerOpen).toBe(true);
-    act(() => result.current.closeOffer());
-    expect(result.current.offerOpen).toBe(false);
-    expect(result.current.offer).toBeNull();
+    expect(result.current.lessonSave).toMatchObject({
+      state: 'saved',
+      added: 7,
+      before: 40,
+      after: 47,
+      warmUp: { cost: 5, missed: 1 },
+      streakBefore: 3,
+    });
+    expect(result.current.points).toBe(42);
+    // Reduced motion (matchMedia matches): filled at once; SCRUM-467: the bar holds the lesson's
+    // total while the warm-up's full screen shows, then drops by the cost (at once here).
+    expect(result.current.shownFrame?.points).toBe(47);
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(result.current.honey.fullOpen).toBe(true);
+    expect(result.current.shownFrame?.points).toBe(47);
+    act(() => result.current.honey.onFullDone());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.shownFrame?.points).toBe(42);
+    expect(result.current).not.toHaveProperty('offer');
+    expect(result.current).not.toHaveProperty('offerOpen');
   });
 
-  it('SCRUM-417 review M1: saved before the summary shows, the fill and the offer wait for it', async () => {
+  it('SCRUM-467: with motion the bar fills by the lesson points, holds during the full screen, then shrinks by the cost', async () => {
     vi.useFakeTimers();
-    const offer = { streak: 4, missed: 1, cost: 5 };
-    api.finishLesson.mockResolvedValue(finished(47, 7, offer));
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    api.finishLesson.mockResolvedValue(finished(42, 7, { cost: 5, missed: 1 }));
+    const { result, rerender } = setup({
+      account: KID,
+      accountKnown: true,
+      finishedFirstTry: null,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => result.current.beginLesson(10));
+    rerender({ account: KID, accountKnown: true, finishedFirstTry: 7 });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.shownFrame?.points).toBe(40);
+    const seen: number[] = [];
+    const watch = async (ms: number) => {
+      for (let t = 0; t < ms; t += 50) {
+        await act(() => vi.advanceTimersByTimeAsync(50));
+        if (seen.at(-1) !== result.current.shownFrame!.points)
+          seen.push(result.current.shownFrame!.points);
+      }
+    };
+    // The fill (0.7 s + about 1.5 s) and the 900 ms pause: the full screen is up, bar at 47.
+    await watch(4000);
+    expect(result.current.honey.fullOpen).toBe(true);
+    expect(seen).toEqual([40, 41, 42, 43, 44, 45, 46, 47]);
+    // SCRUM-467: when it closes, the bar shrinks point by point to the paid total in ~600 ms.
+    act(() => result.current.honey.onFullDone());
+    await watch(700);
+    expect(seen.slice(8)).toEqual([46, 45, 44, 43, 42]);
+    expect(result.current.shownFrame?.points).toBe(42);
+    expect(result.current.honey.phase).toBe('done');
+  });
+
+  // SCRUM-467 review (fails on dc5fed3: "New badge!" and the chime for badge 1 although the
+  // warm-up's payment took the player back to 29 points, badge 0).
+  for (const motion of [true, false])
+    it(`SCRUM-467 review: a warm-up whose cost falls back below the badge shows no new badge and no chime (${motion ? 'motion' : 'reduced motion'})`, async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', () => ({ matches: !motion }));
+      // 27 + 5 = 32 crosses badge 1 (30 points); the warm-up pays 3 -> 29 (no badge).
+      api.loadProgress.mockResolvedValue(progress(27));
+      api.finishLesson.mockResolvedValue(finished(29, 5, { cost: 3, missed: 1 }));
+      const { result, rerender, playBadge } = setup({
+        account: KID,
+        accountKnown: true,
+        finishedFirstTry: null,
+      });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      act(() => result.current.beginLesson(10));
+      rerender({ account: KID, accountKnown: true, finishedFirstTry: 5 });
+      const badges = new Set<number>();
+      for (let t = 0; t < 6000; t += 50) {
+        await act(() => vi.advanceTimersByTimeAsync(50));
+        badges.add(result.current.newBadge);
+        if (result.current.honey.fullOpen) act(() => result.current.honey.onFullDone());
+      }
+      expect(result.current.shownFrame?.points).toBe(29);
+      expect(result.current.honey.phase).toBe('done');
+      expect([...badges]).toEqual([0]);
+      expect(playBadge).not.toHaveBeenCalled();
+    });
+
+  it('SCRUM-467 review: a warm-up that keeps the new badge still shows it and chimes once', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    // 27 + 5 = 32, the warm-up pays 1 -> 31: badge 1 stays.
+    api.loadProgress.mockResolvedValue(progress(27));
+    api.finishLesson.mockResolvedValue(finished(31, 5, { cost: 1, missed: 1 }));
+    const { result, rerender, playBadge } = setup({
+      account: KID,
+      accountKnown: true,
+      finishedFirstTry: null,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => result.current.beginLesson(10));
+    rerender({ account: KID, accountKnown: true, finishedFirstTry: 5 });
+    for (let t = 0; t < 6000; t += 50) {
+      await act(() => vi.advanceTimersByTimeAsync(50));
+      if (result.current.honey.fullOpen) act(() => result.current.honey.onFullDone());
+    }
+    expect(result.current.shownFrame?.points).toBe(31);
+    expect(result.current.newBadge).toBe(1);
+    expect(playBadge).toHaveBeenCalledTimes(1);
+  });
+
+  it('SCRUM-417 review M1: saved before the summary shows, the fill waits for it', async () => {
+    vi.useFakeTimers();
+    api.finishLesson.mockResolvedValue(finished(47, 7));
     const { result, rerender } = setup({
       account: KID,
       accountKnown: true,
@@ -242,27 +342,12 @@ describe('useLessonPoints', () => {
     expect(api.finishLesson).toHaveBeenCalledTimes(1);
     expect(result.current.lessonSave?.state).toBe('saved');
     await act(() => vi.advanceTimersByTimeAsync(1600));
-    // The bar still shows the total from before (no jump to 47), no offer over the board.
+    // The bar still shows the total from before (no jump to 47).
     expect(result.current.shownFrame?.points).toBe(40);
-    expect(result.current.offerOpen).toBe(false);
     rerender({ account: KID, accountKnown: true, finishedFirstTry: 7, summaryShown: true });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(result.current.shownFrame?.points).toBe(47);
-    await act(() => vi.advanceTimersByTimeAsync(899));
-    expect(result.current.offerOpen).toBe(false);
-    await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(result.current.offerOpen).toBe(true);
     expect(api.finishLesson).toHaveBeenCalledTimes(1);
-  });
-
-  it('warming ends after 1.6 s', () => {
-    vi.useFakeTimers();
-    const { result } = setup({ account: null, accountKnown: true, finishedFirstTry: null });
-    act(() => result.current.setWarming(true));
-    act(() => vi.advanceTimersByTime(1599));
-    expect(result.current.warming).toBe(true);
-    act(() => vi.advanceTimersByTime(1));
-    expect(result.current.warming).toBe(false);
   });
 });
 
@@ -481,6 +566,7 @@ describe('daily multipliers (SCRUM-202)', () => {
     await waitFor(() => expect(hook.result.current.lessonSave?.state).toBe('saved'));
     expect(hook.result.current.lessonSave).toEqual({
       state: 'saved',
+      streakBefore: 3,
       added: 7, // 9 x 1/2 x 1.5 = 6.75 -> 7
       before: 40,
       after: 47,

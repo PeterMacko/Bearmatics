@@ -1,42 +1,48 @@
-import { useEffect, useState } from 'react';
 import type { Copy } from '../i18n';
 import type { Streak } from './api';
-import { streakLook } from './StreakChip';
-import StreakIcon from './StreakIcon';
-import { STREAK_SWITCH_MS } from './timing';
+import HoneyDrops from './honey/HoneyDrops';
+import HoneyIcon from './honey/HoneyIcon';
+import { streakLook } from './streakLook';
 
 /**
- * Streak beside the summary check mark (Peter's review of SCRUM-118): the streak from before
- * the lesson stays 1 second, then switches to the new number with a pop; the flame burns.
- * The accessible name always says the current streak.
+ * Streak beside the summary check mark (SCRUM-118; SCRUM-466 honey): the honey picture and the
+ * number of `shown` days. On a new streak day the summary first shows the old number; when the
+ * points have filled the bar the honey drops fall into the jar (`drops`) and the number
+ * switches to the new day with a pop. A warm-up shows the frozen picture until its full screen
+ * closed (`frozen`). The accessible name always says the current streak.
  */
 export default function SummaryStreak({
   t,
-  before,
   streak,
+  shown = streak.streak,
+  frozen = false,
+  drops = false,
+  switched = false,
+  onDropsDone,
 }: {
   t: Copy['points'];
-  /** The streak shown before this lesson was saved; null = no change to show. */
-  before: number | null;
   streak: Streak;
+  /** The number on show (the old one until the drops or the full screen). */
+  shown?: number;
+  /** Still the frozen picture (a warm-up before its full screen closed). */
+  frozen?: boolean;
+  /** The drops fall in now. */
+  drops?: boolean;
+  /** The number has just switched to the new day (it pops). */
+  switched?: boolean;
+  onDropsDone?: () => void;
 }) {
-  // No streak before (0): show the new number at once; a lit flame with 0 looked wrong (QA131-07).
-  const changes = before !== null && before > 0 && before !== streak.streak;
-  // The new number this summary has already switched to (after the 1 second).
-  const [switchedTo, setSwitchedTo] = useState<number | null>(null);
-  useEffect(() => {
-    if (!changes) return;
-    const timer = window.setTimeout(() => setSwitchedTo(streak.streak), STREAK_SWITCH_MS);
-    return () => window.clearTimeout(timer);
-  }, [changes, streak.streak]);
-  const switched = !changes || switchedTo === streak.streak;
-  const shown = switched ? streak.streak : (before ?? streak.streak);
   const { look, label } = streakLook(t, streak);
+  const shownLook = frozen ? 'frozen' : look;
   return (
-    <span className={`summary-streak ${look}`} role="img" aria-label={label}>
-      <StreakIcon look={look} size={44} flicker={look === 'flame'} />
+    <span className={`summary-streak ${shownLook}`} role="img" aria-label={label}>
+      {drops ? (
+        <HoneyDrops days={shown} size={44} onDone={onDropsDone} />
+      ) : (
+        <HoneyIcon days={shown} look={shownLook} size={44} />
+      )}
       <span
-        className={`summary-streak-days${switched && changes ? ' switched' : ''}`}
+        className={`summary-streak-days${switched ? ' switched' : ''}`}
         key={shown}
         aria-hidden="true"
       >
