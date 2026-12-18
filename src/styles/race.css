@@ -89,12 +89,14 @@
 .race-side > :is(.feedback, .race-my-time) {
   flex: 1 1 100%;
 }
-/* SCRUM-453 (owner review): under the board the bear row takes the whole width and starts at
-   its left; each place is as wide as the row's widest line (RaceBearRow's `widest`), so the
-   bears stay put while the lines change. */
+/* SCRUM-453 (owner review): under the board the bear row takes the whole width; each place is
+   as wide as the row's widest line (RaceBearRow's `widest`), so the bears stay put while the
+   lines change. Owner review 2: centred again (the fixed places keep it steady). */
 .race-side .race-bears {
   flex: 1 1 100%;
-  justify-content: flex-start;
+  justify-content: center;
+  /* The badge's 10 px room split on both sides, so the frames themselves are centred. */
+  padding-inline: 5px;
 }
 @container trail (min-width: 520px) {
   .race-side {
@@ -200,7 +202,7 @@
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
   .compact-practice .race-side .race-bears {
     gap: 2px 6px;
-    padding-right: 0;
+    padding-inline: 0;
   }
   .compact-practice .race-bear {
     min-width: 0;

@@ -1,4 +1,12 @@
-import { useRef, type CSSProperties, type MouseEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import type { PexesoSnapshot, Seat, SeatView } from '../../shared/roomsProtocol';
 import { fill, pointsText, type Copy } from '../i18n';
 import PracticeHeader from '../lesson/PracticeHeader';
@@ -8,7 +16,7 @@ import usePexesoFit from '../logic/usePexesoFit';
 import type { ConnectionStatus } from '../rooms/roomClient';
 import { ignoreRepeatClick, TAP_GAP_MS, tooSoonAfter, useAppearedAt } from '../tapGuard';
 import { SeatShapeIcon } from './SeatBear';
-import SeatBearRow from './SeatBearRow';
+import SeatBearRow, { TURN_SLIDE_MS } from './SeatBearRow';
 import { seatName, SEATS_TABLE } from './seats';
 import type { DuoNews } from './useDuoState';
 
@@ -96,13 +104,27 @@ export function newsText(t: Copy, room: PexesoSnapshot, news: DuoNews | null): s
  * review): the shared SeatBearRow (the same row as Trail race's); Pexeso gives only its line
  * (the pairs) and spoken words.
  */
-export function DuoBearRow({ t, room }: { t: Copy; room: PexesoSnapshot }) {
+export function DuoBearRow({
+  t,
+  room,
+  turnLive,
+  onTurnPass,
+}: {
+  t: Copy;
+  room: PexesoSnapshot;
+  turnLive?: number;
+  onTurnPass?: () => void;
+}) {
   const playing = room.phase === 'playing';
   return (
     <SeatBearRow
       t={t}
       you={room.you}
       lineClassName="duo-bear-pairs"
+      // SCRUM-453 (owner review 2): each place as wide as the most pairs one player can have.
+      widest={[String(room.settings.size)]}
+      turnLive={turnLive}
+      onTurnPass={onTurnPass}
       seats={room.seats.map((v: SeatView) => {
         const onTurn = playing && room.turn === v.seat;
         return {
@@ -121,6 +143,39 @@ export function DuoBearRow({ t, room }: { t: Copy; room: PexesoSnapshot }) {
       })}
     />
   );
+}
+
+/** The live events that can pass the turn (a reconnect's snapshot brings none). */
+const PASSES_TURN = new Set(['turn', 'left', 'away']);
+
+/**
+ * SCRUM-453 (owner review 2): the turn line fades from the old words to the new ones when the
+ * turn passes live (the bear row's marker slides at the same time). The old words are drawn by
+ * CSS from `data-was` (no text of the line) for the slide's time.
+ */
+function useTurnLineFade(text: string, mine: boolean) {
+  const lineRef = useRef<HTMLSpanElement>(null);
+  const shown = useRef({ text, mine });
+  const timer = useRef<number | undefined>(undefined);
+  // After the row's effect (children first): `shown` still holds the old words there.
+  useLayoutEffect(() => {
+    shown.current = { text, mine };
+  }, [text, mine]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const onTurnPass = useCallback(() => {
+    const el = lineRef.current;
+    if (!el) return;
+    window.clearTimeout(timer.current);
+    el.removeAttribute('data-was');
+    void el.offsetWidth; // restart the fade when the turn passes again meanwhile
+    el.setAttribute('data-was', shown.current.text);
+    el.toggleAttribute('data-was-mine', shown.current.mine);
+    timer.current = window.setTimeout(() => {
+      el.removeAttribute('data-was');
+      el.removeAttribute('data-was-mine');
+    }, TURN_SLIDE_MS + 50);
+  }, []);
+  return { lineRef, onTurnPass };
 }
 
 /**
@@ -153,6 +208,10 @@ export default function DuoGameView({
   const waiting = conn !== 'open' ? d.reconnecting : null;
   const myTurn = room.phase === 'playing' && room.turn === room.you && !room.closing && !waiting;
   const sectionRef = usePexesoFit(room.settings.size, t, myTurn, !!waiting, room.seats.length);
+  const turnLine = turnText(t, room);
+  const { lineRef, onTurnPass } = useTurnLineFade(turnLine, room.turn === room.you);
+  // A reconnect's snapshot keeps the old news (same seq): no slide for a turn missed meanwhile.
+  const turnLive = news && PASSES_TURN.has(news.ev.k) ? news.seq : undefined;
   const tap = (event: MouseEvent<HTMLButtonElement>, index: number) => {
     const now = performance.now();
     const tooSoon =
@@ -174,9 +233,10 @@ export default function DuoGameView({
       {/* No level pill: the game with friends is not a Logic level (SCRUM-368 review). */}
       <PracticeHeader t={t}>
         <div className="exercise-position pexeso-status duo-status">
-          <DuoBearRow t={t} room={room} />
-          <span className="duo-turn" data-mine={room.turn === room.you || undefined}>
-            {turnText(t, room)}
+          <DuoBearRow t={t} room={room} turnLive={turnLive} onTurnPass={onTurnPass} />
+          {/* SCRUM-453 (owner review 2): always on its own line under the row, both centred. */}
+          <span ref={lineRef} className="duo-turn" data-mine={room.turn === room.you || undefined}>
+            {turnLine}
           </span>
         </div>
       </PracticeHeader>

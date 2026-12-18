@@ -1,6 +1,9 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { PexesoSnapshot, RoomEvent, Seat, SeatView } from '../../shared/roomsProtocol';
 
 type RoomSnapshot = PexesoSnapshot;
@@ -12,7 +15,10 @@ import type { DuoNews } from './useDuoState';
 // pairs and the turn glow, the spoken names, the turn line, the colour-name messages and the
 // found cards' names; no "friend"/"two" wording left.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const en = copy.en;
 const sk = copy.sk;
@@ -40,12 +46,17 @@ const room = (o: Partial<RoomSnapshot> = {}): RoomSnapshot => ({
   result: null,
   ...o,
 });
-const view = (t: Copy, r: RoomSnapshot, news: DuoNews | null = null) => (
+const view = (
+  t: Copy,
+  r: RoomSnapshot,
+  news: DuoNews | null = null,
+  conn: 'open' | 'reconnecting' = 'open',
+) => (
   <DuoGameView
     t={t}
     room={r}
     news={news}
-    conn="open"
+    conn={conn}
     headingRef={createRef<HTMLHeadingElement>()}
     onFlip={() => {}}
   />
@@ -156,6 +167,92 @@ describe('the turn line', () => {
     expect(turnText(sk, room({ turn: 3 }))).toBe('Hrá žltý hráč');
     render(view(en, room({ turn: 3 })));
     expect(document.querySelector('.duo-turn')).toHaveTextContent('Yellow player is playing');
+  });
+});
+
+// SCRUM-453 (owner review 2, Peter): "move the 'who is playing' text to the next line and centre
+// both. Can we have some animation when the turn passes?"
+describe('the turn line on its own line, the turn marker and the fade', () => {
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../styles/duo.css'),
+    'utf8',
+  );
+  const reduced = (on: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: on && query.includes('reduce'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  const line = () => document.querySelector<HTMLElement>('.duo-turn')!;
+  const marker = () => document.querySelector<HTMLElement>('.duo-turn-marker');
+  const ev = (seq: number, e: Record<string, unknown>): DuoNews => ({ seq, ev: e as RoomEvent });
+
+  test('the turn line is its own element right after the bear row (not inside it); the status is a centred column', () => {
+    render(view(en, room({ turn: 2 })));
+    const row = document.querySelector('.duo-bears')!;
+    expect(row.nextElementSibling).toBe(line());
+    expect(row.contains(line())).toBe(false);
+    const status = css.match(/\n\.duo-status \{[^}]*\}/)?.[0] ?? '';
+    expect(status).toMatch(/flex-direction: column/);
+    expect(status).toMatch(/align-items: center/);
+    // The left alignment of the first owner round is gone.
+    expect(css).not.toMatch(/\.duo-status \{\s*justify-content: flex-start/);
+  });
+  test('Pexeso places are as wide as the widest pairs (the room size), so the pairs never move a bear', () => {
+    render(view(en, room({ turn: 2, settings: { size: 10, set: 'classic' } })));
+    const places = [...document.querySelectorAll<HTMLElement>('.duo-bears > li')];
+    expect(places.map((p) => p.dataset.widest)).toEqual(['10', '10', '10', '10']);
+  });
+  test('a live turn pass ("turn" news): the marker slides to the new frame and the turn line fades from the old words (data-was)', () => {
+    reduced(false);
+    const r = room({ turn: 2 });
+    const { rerender } = render(view(en, r, ev(1, { k: 'flip', i: 0, seat: 2 })));
+    expect(marker()?.closest<HTMLElement>('.duo-bear')?.dataset.seat).toBe('2');
+    expect(marker()?.hasAttribute('data-slide')).toBe(false);
+    expect(line().hasAttribute('data-was')).toBe(false);
+    rerender(view(en, { ...r, turn: 1 }, ev(2, { k: 'turn', seat: 1 })));
+    expect(marker()?.closest<HTMLElement>('.duo-bear')?.dataset.seat).toBe('1');
+    expect(marker()?.hasAttribute('data-slide')).toBe(true);
+    expect(line()).toHaveTextContent('Your turn');
+    expect(line().dataset.was).toBe('Blue player is playing');
+    // The old words are no text of the line (screen readers and tests read the new ones).
+    expect(line().textContent).toBe('Your turn');
+  });
+  test('a player leaving passes the turn live too ("left" news)', () => {
+    reduced(false);
+    const r = room({ turn: 2 });
+    const { rerender } = render(view(en, r, ev(1, { k: 'flip', i: 0, seat: 2 })));
+    rerender(view(en, { ...r, turn: 3 }, ev(2, { k: 'left', seat: 2 })));
+    expect(marker()?.hasAttribute('data-slide')).toBe(true);
+  });
+  test('no slide or fade: the first render, a reconnect (new turn, no new event), a language change, reduced motion', () => {
+    reduced(false);
+    const r = room({ turn: 2 });
+    const turn = ev(5, { k: 'turn', seat: 2 });
+    const { rerender } = render(view(en, r, turn));
+    expect(marker()?.hasAttribute('data-slide')).toBe(false);
+    expect(line().hasAttribute('data-was')).toBe(false);
+    // Reconnecting, then the reconnect snapshot with another turn and the same old news.
+    rerender(view(en, r, turn, 'reconnecting'));
+    rerender(view(en, { ...r, turn: 3 }, turn, 'open'));
+    expect(marker()?.closest<HTMLElement>('.duo-bear')?.dataset.seat).toBe('3');
+    expect(marker()?.hasAttribute('data-slide')).toBe(false);
+    expect(line().hasAttribute('data-was')).toBe(false);
+    // Language change.
+    rerender(view(sk, { ...r, turn: 3 }, turn));
+    expect(marker()?.hasAttribute('data-slide')).toBe(false);
+    expect(line().hasAttribute('data-was')).toBe(false);
+    cleanup();
+    reduced(true);
+    const again = render(view(en, r, ev(1, { k: 'flip', i: 0, seat: 2 })));
+    again.rerender(view(en, { ...r, turn: 1 }, ev(2, { k: 'turn', seat: 1 })));
+    expect(marker()?.closest<HTMLElement>('.duo-bear')?.dataset.seat).toBe('1');
+    expect(marker()?.hasAttribute('data-slide')).toBe(false);
+    expect(line().hasAttribute('data-was')).toBe(false);
+  });
+  test('reduced motion in CSS too: no fade of the turn line', () => {
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^@]*\.duo-turn\[data-was\]/);
   });
 });
 

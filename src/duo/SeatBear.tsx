@@ -3,6 +3,7 @@
 // the seat's shape badge on its corner, so two equal bears stay apart; my own frame also holds
 // the word "You"/"Ty" right of the bear: [[bear] You]. The picture is decorative: the frame has
 // one spoken name ("You, red player", "Blue player, away").
+import type { ReactNode } from 'react';
 import type { BearLook } from '../../shared/bearLook';
 import BearIcon from '../account/BearIcon';
 import type { Copy } from '../i18n';
@@ -86,6 +87,8 @@ export type SeatBearProps = {
   empty?: boolean;
   /** More of the spoken name after the seat (SCRUM-439: pairs, "on turn"). */
   extra?: string;
+  /** SCRUM-453 (owner review 2): drawn on the place (positioned on the frame): the turn marker. */
+  marker?: ReactNode;
 };
 
 export const SEAT_BEAR_MIN = 40;
@@ -101,6 +104,7 @@ export default function SeatBear({
   onTurn = false,
   empty = false,
   extra,
+  marker,
 }: SeatBearProps) {
   const bear = Math.max(SEAT_BEAR_MIN, size);
   if (empty)
@@ -151,6 +155,7 @@ export default function SeatBear({
         </span>
       </span>
       {note && <span className="seat-bear-note">{note}</span>}
+      {marker}
     </span>
   );
 }

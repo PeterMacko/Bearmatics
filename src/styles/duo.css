@@ -201,13 +201,14 @@
   width: var(--duo-bear) !important;
   height: var(--duo-bear) !important;
 }
-/* SCRUM-453 (owner review): a row that knows its widest lines (`data-widest`, Trail race):
-   every place is as wide as the widest of them (or its frame), and the frame and the line start
-   at the place's left, so a changing line ("solving…" -> "✓ 1:23") never moves a bear. The
-   widest lines are drawn hidden in the line's cell with no height; the line itself never widens
-   its place. */
+/* SCRUM-453 (owner review): a row that knows its widest lines (`data-widest`: Trail race's
+   states, Pexeso's most pairs): every place is as wide as the widest of them (or its frame), so a
+   changing line ("solving…" -> "✓ 1:23", 9 -> 10 pairs) never moves a bear. The widest lines are
+   drawn hidden in the line's cell with no height; the line itself never widens its place.
+   Owner review 2: the frame and the line centred in their place again (the row is centred). */
 .duo-bear[data-widest] {
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
 }
 .duo-bear[data-widest] > .duo-bear-line,
 .duo-bear[data-widest]::after {
@@ -243,10 +244,35 @@
 .duo-bear-pairs {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   font-weight: 800;
   line-height: 1.15;
   color: var(--blue-ink);
+}
+/* Pexeso's widest pairs: the number and the pairs sign. */
+.duo-practice .duo-bear[data-widest]::after {
+  padding-inline-end: calc(0.95em + 2px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+/* SCRUM-453 (owner review 2): the turn marker, a small bar in the seat colour on the on-turn
+   frame (in the row's room above the frames; the ink edge shows it on the glow). When the turn
+   passes live it slides from the old frame (SeatBearRow, Web Animations: a transform only, no
+   layout size; none with reduced motion). */
+.duo-turn-marker {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  width: 22px;
+  height: 6px;
+  margin-inline: auto;
+  box-sizing: border-box;
+  border: 1.5px solid #34334f;
+  border-radius: 3px;
+  background: var(--seat);
+  pointer-events: none;
 }
 .duo-pair-glyph {
   width: 0.95em;
@@ -255,15 +281,70 @@
   stroke: currentColor;
   stroke-width: 1.6;
 }
+/* SCRUM-453 (owner review 2, Peter): the bear row on its own line and the turn line ("Blue
+   player is playing" / "Your turn") always on the next one, both centred, so a changing turn line
+   never moves the bears. (The short landscape side column keeps its left column below.) */
 .duo-status {
+  flex-direction: column;
+  align-items: center;
   row-gap: 2px;
 }
+.duo-practice .duo-status {
+  flex-direction: column;
+  align-items: center;
+  justify-self: stretch;
+}
 .duo-turn {
+  position: relative;
   font-weight: 800;
   color: var(--blue-ink);
   /* SCRUM-439: "Yellow player is playing" wraps at 200% text on a 320 px phone. */
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.duo-practice .duo-status > .duo-turn {
+  align-self: stretch;
+  text-align: center;
+}
+/* The badge's 10 px room split on both sides, so the frames themselves are centred. */
+.duo-practice .duo-status .duo-bears {
+  padding-inline: 5px;
+}
+/* The turn passed live: the old words (data-was, drawn here, no text of the line) fade out over
+   the new ones fading in, for the marker's slide time. */
+@media (prefers-reduced-motion: no-preference) {
+  .duo-turn[data-was] {
+    animation: duo-turn-in 0.3s ease;
+  }
+  .duo-turn[data-was]::before {
+    content: attr(data-was) / '';
+    position: absolute;
+    inset: 0;
+    color: var(--blue-ink);
+    pointer-events: none;
+    animation: duo-turn-out 0.3s ease forwards;
+  }
+  .duo-turn[data-was-mine]::before {
+    color: #8f2f12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duo-turn[data-was] {
+    animation: none;
+  }
+  .duo-turn[data-was]::before {
+    content: none;
+  }
+}
+@keyframes duo-turn-in {
+  from {
+    color: transparent;
+  }
+}
+@keyframes duo-turn-out {
+  to {
+    opacity: 0;
+  }
 }
 /* Connecting again: a calm note over the board (the board is inert meanwhile). */
 .duo-practice .pexeso-stage {
@@ -427,13 +508,6 @@
 /* Upright phones: the status starts under the bear (as single-player's one-row status does), so
    when it needs a second row (SK in Firefox at 320 px, 200% text) the row goes below, not up
    under the bear. The bear is 1.077 times as high as wide. */
-/* SCRUM-453 (owner review): on upright phones the bear row and the turn line start at the
-   left (a centred row moved whenever its width changed). */
-@media (orientation: portrait) {
-  .compact-practice .duo-practice .duo-status {
-    justify-content: flex-start;
-  }
-}
 @media (orientation: portrait) {
   /* Not on the narrowest board (320 px phone at 200% text, under 10em): there the board needs
      the room, and single-player's status overlaps the bear the same way. */
@@ -471,7 +545,8 @@
     .compact-practice .duo-practice .duo-bears {
       padding-top: 8px;
     }
-    .compact-practice .duo-practice .duo-bear-pairs {
+    .compact-practice .duo-practice .duo-bear-pairs,
+    .compact-practice .duo-practice .duo-bear[data-widest]::after {
       font-size: 0.8rem;
       line-height: 1.05;
     }
@@ -1131,12 +1206,32 @@
     flex-direction: column;
     align-items: start;
     row-gap: 8px;
-    padding-right: 0;
+    padding-inline: 0;
   }
   .compact-practice .duo-practice .duo-bear {
     grid-template-columns: auto auto;
     align-items: center;
     column-gap: 6px;
+  }
+  /* SCRUM-453 (owner review 2): this column keeps its layout (left, pairs beside the frame: a
+     bear never moves here); no widest pairs needed. */
+  .compact-practice .duo-practice .duo-status {
+    align-items: flex-start;
+  }
+  .compact-practice .duo-practice .duo-status > .duo-turn {
+    text-align: start;
+  }
+  .compact-practice .duo-practice .duo-bear[data-widest] {
+    justify-items: start;
+  }
+  .compact-practice .duo-practice .duo-bear[data-widest]::after {
+    display: none;
+  }
+  .compact-practice .duo-practice .duo-bear[data-widest] > .duo-bear-pairs {
+    grid-row: auto;
+    grid-column: auto;
+    width: auto;
+    min-width: 0;
   }
 }
 /* The narrowest phones (320 px): the 4 columns closer, so they keep one row. */

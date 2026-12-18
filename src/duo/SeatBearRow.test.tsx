@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
-import { copy } from '../i18n';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { copy, type Copy } from '../i18n';
 import { DuoBearRow } from './DuoGameView';
 import { RaceBearRow } from './RaceParts';
 import SeatBearRow, { SeatRankItem } from './SeatBearRow';
@@ -11,7 +11,10 @@ import SeatBearRow, { SeatRankItem } from './SeatBearRow';
 // SCRUM-453 (owner review): ONE bear row for both games with friends (Pexeso's pairs, Trail
 // race's "solving…" / "✓ 1:23" / "didn't finish"): the same list, places, frames and line.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const source = (file: string) => readFileSync(join(dir, file), 'utf8');
@@ -82,7 +85,7 @@ describe('both games use the one row', () => {
   test('Pexeso and Trail race draw their bear row with SeatBearRow (no own list markup)', () => {
     for (const file of ['DuoGameView.tsx', 'RaceParts.tsx']) {
       const code = source(file);
-      expect(code, file).toMatch(/import SeatBearRow from '\.\/SeatBearRow';/);
+      expect(code, file).toMatch(/import SeatBearRow(, \{[^}]*\})? from '\.\/SeatBearRow';/);
       expect(code, file).toContain('<SeatBearRow');
       expect(code, file).not.toMatch(/<ul className="duo-bears/);
       expect(code, file).not.toMatch(/<li[\s\S]{0,80}className="duo-bear/);
@@ -97,6 +100,7 @@ describe('both games use the one row', () => {
             phase: 'playing',
             turn: 2,
             you: 1,
+            settings: { size: 15, set: 'classic' },
             seats: [
               { seat: 1, look: null, presence: 'here', pairs: 9, ready: true, race: null },
               { seat: 2, look: null, presence: 'here', pairs: 10, ready: true, race: null },
@@ -194,5 +198,86 @@ describe('SeatRankItem (both end screens)', () => {
       expect(code, file).not.toContain('className="duo-rank-row"');
       expect(code, file).not.toMatch(/<SeatBear\b/);
     }
+  });
+});
+
+// SCRUM-453 (owner review 2, Peter): "Can we have some animation when the turn passes from one
+// player to another?" A seat-coloured marker on the on-turn frame; when the turn passes live it
+// slides from the old frame to the new one (data-slide while it runs). Not on the first render,
+// a reconnect's snapshot (no live event), a language change, or with reduced motion.
+describe('the turn marker', () => {
+  const row = (
+    t: Copy = copy.en,
+    turn: number | null = 2,
+    live?: number,
+    onTurnPass?: () => void,
+  ) => (
+    <SeatBearRow
+      t={t}
+      you={1}
+      turnLive={live}
+      onTurnPass={onTurnPass}
+      seats={([1, 2, 3, 4] as const).map((seat) => ({ seat, onTurn: seat === turn, line: '0' }))}
+    />
+  );
+  const markers = () => [...document.querySelectorAll<HTMLElement>('.duo-turn-marker')];
+  const markedSeat = () => markers().map((m) => m.closest<HTMLElement>('.duo-bear')?.dataset.seat);
+  const reduced = (on: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: on && query.includes('reduce'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  test('one marker, on the on-turn frame (inside its place: the frame centres it), decorative; it follows the turn; none without a turn', () => {
+    reduced(false);
+    const { rerender } = render(row(copy.en, 2));
+    expect(markedSeat()).toEqual(['2']);
+    expect(markers()[0].parentElement?.classList.contains('seat-place')).toBe(true);
+    expect(markers()[0].getAttribute('aria-hidden')).toBe('true');
+    rerender(row(copy.en, 4));
+    expect(markedSeat()).toEqual(['4']);
+    rerender(row(copy.en, null));
+    expect(markers()).toEqual([]);
+  });
+  test('a live turn pass slides it (data-slide) and calls onTurnPass(from, to) once; first render, a reconnect snapshot and a language change do not', () => {
+    reduced(false);
+    const pass = vi.fn();
+    const { rerender } = render(row(copy.en, 2, 1, pass));
+    // First render: no slide.
+    expect(markers()[0].hasAttribute('data-slide')).toBe(false);
+    // The turn passes with a new live event: the marker slides.
+    rerender(row(copy.en, 3, 2, pass));
+    expect(markedSeat()).toEqual(['3']);
+    expect(markers()[0].hasAttribute('data-slide')).toBe(true);
+    expect(pass).toHaveBeenCalledTimes(1);
+    expect(pass).toHaveBeenCalledWith(2, 3);
+    // A reconnect: the turn changed but no new live event came with it: no slide.
+    rerender(row(copy.en, 4, 2, pass));
+    expect(markedSeat()).toEqual(['4']);
+    expect(markers()[0].hasAttribute('data-slide')).toBe(false);
+    // No live event at all (undefined): no slide.
+    rerender(row(copy.en, 1, undefined, pass));
+    expect(markers()[0].hasAttribute('data-slide')).toBe(false);
+    // A language change (same turn, same event): no slide.
+    rerender(row(copy.sk, 1, undefined, pass));
+    expect(markers()[0].hasAttribute('data-slide')).toBe(false);
+    expect(pass).toHaveBeenCalledTimes(1);
+  });
+  test('reduced motion: the marker moves at once (no slide, no onTurnPass)', () => {
+    reduced(true);
+    const pass = vi.fn();
+    const { rerender } = render(row(copy.en, 2, 1, pass));
+    rerender(row(copy.en, 3, 2, pass));
+    expect(markedSeat()).toEqual(['3']);
+    expect(markers()[0].hasAttribute('data-slide')).toBe(false);
+    expect(pass).not.toHaveBeenCalled();
+  });
+  test('the slide is CSS-free motion (Web Animations) only; the marker is absolutely placed (no layout size)', () => {
+    const css = readFileSync(join(dir, '../styles/duo.css'), 'utf8');
+    const rule = css.match(/\.duo-turn-marker \{[^}]*\}/)?.[0] ?? '';
+    expect(rule).toMatch(/position: absolute/);
+    expect(source('SeatBearRow.tsx')).toMatch(/prefersReducedMotion\(\)/);
   });
 });
