@@ -17,6 +17,7 @@ import {
   type Session,
 } from '../session';
 import type { NameLevel } from './levels';
+import type { NameGroup } from './nameGroups';
 import PokemonNamesView from './PokemonNamesView';
 import { checkName, generateNameSession, type NameQuestion } from './pokemonNames';
 import { pokemonNameUrl, type WordSound } from './wordPlayer';
@@ -25,33 +26,32 @@ import { pokemonNameUrl, type WordSound } from './wordPlayer';
 export function useNamesState() {
   const [session, setSession] = useState<Session<NameQuestion> | null>(null);
   const [choice, setChoice] = useState('');
+  // SCRUM-472: the character group of the lesson on screen (fixed for it and its Play again).
+  const [group, setGroup] = useState<NameGroup>('favourites');
   const running: RunningLesson | null = session && { progress: session };
   /** Leaving the lesson: no session, nothing chosen. */
   const end = () => {
     setSession(null);
     setChoice('');
   };
-  return { running, end, session, setSession, choice, setChoice };
+  return { running, end, session, setSession, choice, setChoice, group, setGroup };
 }
 
 export type NamesState = ReturnType<typeof useNamesState>;
 
 export function useNamesLesson(
-  { session, setSession, choice, setChoice }: NamesState,
+  { session, setSession, choice, setChoice, group, setGroup }: NamesState,
   {
     t,
     words,
     nextRef,
     lessonRun,
-    onAgain,
   }: {
     t: Copy;
     /** App's shared word sound: a tapped name stops any word or name playing. */
     words: WordSound;
     nextRef: RefObject<HTMLButtonElement | null>;
     lessonRun: LessonRun;
-    /** Play again: the English course's start. */
-    onAgain: () => void;
   },
 ) {
   const { activateSound, freshRun, beginRun } = lessonRun;
@@ -75,12 +75,13 @@ export function useNamesLesson(
    * A new lesson. Nothing plays: the child hears a name only by tapping it. Every picture of the
    * lesson starts loading now, so a Next never waits for its picture on a slow connection.
    */
-  const start = (level: NameLevel, size: number, bearPicks: boolean) => {
+  const start = (level: NameLevel, size: number, bearPicks: boolean, characters: NameGroup) => {
     beginRun(size, { course: 'english', level }, bearPicks);
     freshRun();
     words.stop();
     setChoice('');
-    const questions = generateNameSession(level, size);
+    setGroup(characters);
+    const questions = generateNameSession(level, size, characters);
     preloadSetArt(
       'pokemon',
       questions.map((q) => q.target),
@@ -115,7 +116,8 @@ export function useNamesLesson(
         progress: session,
         hasWork: !!choice,
         finishedLabel: t.namesFinished,
-        onAgain,
+        // Play again: the same level, count and group, whatever is remembered meanwhile.
+        onAgain: () => start(session.exercises[0].level, session.exercises.length, false, group),
         practice: () =>
           question && (
             <PokemonNamesView

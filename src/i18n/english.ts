@@ -34,6 +34,13 @@ export const englishCopy = {
     namesPicture: 'Which Pokémon is this?',
     namesGroup: 'Names',
     chooseName: 'Choose a name first.',
+    // SCRUM-472: the character groups of the names menu (the choice's group name and the tiles).
+    nameGroups: 'Characters',
+    nameGroupNames: {
+      favourites: 'Favourites',
+      jungle: 'Secrets of the Jungle',
+      mewtwo: 'Mewtwo Strikes Back',
+    },
     // Peter (2026-12-12): the names lesson counts names, not words.
     namesUnit: 'Name',
     namesNext: 'Next name',
@@ -74,6 +81,12 @@ export const englishCopy = {
     namesPicture: 'Ktorý Pokémon je to?',
     namesGroup: 'Mená',
     chooseName: 'Najprv vyber meno.',
+    nameGroups: 'Postavičky',
+    nameGroupNames: {
+      favourites: 'Obľúbené',
+      jungle: 'Tajomstvá džungle',
+      mewtwo: 'Mewtwo vracia úder',
+    },
     namesUnit: 'Meno',
     namesNext: 'Ďalšie meno',
     namesReviewTitle: 'Vypočujme si tieto mená ešte raz',

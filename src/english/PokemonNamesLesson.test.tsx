@@ -1,5 +1,6 @@
 // SCRUM-399: English levels 4-5 "Pokémon names" through the whole app (menu, lesson, review,
 // summary). jsdom plays no audio, so play() is mocked here (the files: pokemonAudio.test).
+import { readdirSync } from 'node:fs';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App';
@@ -299,19 +300,25 @@ test('review M1: every picture of the lesson starts loading at Start (no card ba
   const preload = vi.spyOn(art, 'preloadSetArt');
   const artId = (url: string) => /\/([a-z]+)\.(?:svg|png|webp)/.exec(url)?.[1];
   await startNames(5);
-  const atStart = preload.mock.results.flatMap((r) => r.value as string[]).map(artId);
+  const asked = preload.mock.calls.flatMap(([, pictures]) => [...pictures]);
+  const loading = preload.mock.results.flatMap((r) => r.value as string[]).map(artId);
   const shown: string[] = [];
   for (let i = 1; i <= 5; i++) {
     shown.push(target());
-    const old = picture().querySelector('img');
+    // An image, or the numbered placeholder of a missing file.
+    const old = picture().firstElementChild;
     expect(old).not.toBeNull();
     await answer(target());
     await act(async () => fireEvent.click(button(/Next name|See how you did/)));
     // The previous Pokémon's image is gone: a still-loading picture never shows the old one.
-    if (i < 5) expect(picture().querySelector('img')).not.toBe(old);
+    if (i < 5) expect(picture().firstElementChild).not.toBe(old);
   }
   expect(preload).toHaveBeenCalledTimes(1);
-  expect([...atStart].sort()).toEqual([...shown].sort());
+  expect(asked).toEqual(shown);
+  expect(preload.mock.calls[0][4]).toEqual({ back: false });
+  // Whichever files are there (none, some or all): those of this lesson, nothing else.
+  const files = readdirSync('src/logic/pokemon-cards').map((file) => file.split('.')[0]);
+  expect(loading).toEqual(shown.filter((id) => files.includes(id)));
 });
 
 test('review I4: after Start the name preloads are exactly the current and the next question’s /audio/pokemon files', async () => {

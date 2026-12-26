@@ -185,7 +185,7 @@ export function gameFromCards(cards: readonly PexesoPicture[]): PexesoGame {
 }
 
 /**
- * A new board: `pairs` of the set's 15 pictures chosen at random, each twice, in random order.
+ * A new board: `pairs` of the set's pictures (15 or 60) chosen at random, each twice, in random order.
  * The rng is used the same way for every set, so a Classic board is the same as before sets.
  */
 export function newGame(
