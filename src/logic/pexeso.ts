@@ -42,7 +42,10 @@ export const PEXESO_PICTURES = [
   'butterfly',
 ] as const;
 
-/** SCRUM-386: the 15 Pokémon card pictures (art in PokemonArt.tsx, names in i18n). */
+/**
+ * SCRUM-386, SCRUM-472: the 60 Pokémon card pictures (art in PokemonArt.tsx, names in i18n): the
+ * first 15, then the new ones of the movie groups. The order gives the placeholder numbers.
+ */
 export const POKEMON_PICTURES = [
   'pikachu',
   'charmander',
@@ -59,6 +62,51 @@ export const POKEMON_PICTURES = [
   'oddish',
   'caterpie',
   'diglett',
+  'zarude',
+  'celebi',
+  'cramorant',
+  'flapple',
+  'hoothoot',
+  'flygon',
+  'pangoro',
+  'drednaw',
+  'falinks',
+  'skwovet',
+  'ariados',
+  'wobbuffet',
+  'meowth',
+  'rillaboom',
+  'inteleon',
+  'gossifleur',
+  'eldegoss',
+  'arrokuda',
+  'psyduck',
+  'dedenne',
+  'morpeko',
+  'wooloo',
+  'growlithe',
+  'mewtwo',
+  'mew',
+  'venusaur',
+  'blastoise',
+  'charizard',
+  'golduck',
+  'vulpix',
+  'ninetales',
+  'gyarados',
+  'seadra',
+  'nidoqueen',
+  'tentacruel',
+  'vaporeon',
+  'pidgeot',
+  'scyther',
+  'hitmonlee',
+  'sandslash',
+  'rhyhorn',
+  'dewgong',
+  'wigglytuff',
+  'vileplume',
+  'rapidash',
 ] as const;
 
 export type ClassicPicture = (typeof PEXESO_PICTURES)[number];
