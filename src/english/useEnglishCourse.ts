@@ -5,7 +5,7 @@
 import { useCallback, useState } from 'react';
 import { FIRST_SIZE, menuState } from '../courseMenus';
 import type { PickStart } from '../lesson/types';
-import type { EnglishLevel } from './levels';
+import { isNameLevel, type EnglishLevel } from './levels';
 import { readNameGroup, writeNameGroup } from './nameGroup';
 import type { NameGroup } from './nameGroups';
 import { useListenLesson, type ListenState } from './useListenLesson';
@@ -35,7 +35,7 @@ export function useEnglishCourse(
     const lessonSize = pick ? pick.size : size;
     if (lessonLevel === 3) write.start(lessonSize, !!pick);
     // Bear picks has no Characters choice: its names lesson plays the remembered group.
-    else if (lessonLevel === 4 || lessonLevel === 5)
+    else if (isNameLevel(lessonLevel))
       names.start(lessonLevel, lessonSize, !!pick, pick ? readNameGroup() : group);
     else listen.start(lessonLevel, lessonSize, !!pick);
   };

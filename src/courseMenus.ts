@@ -1,5 +1,6 @@
 import { MATH_LEVELS, menuLevels, SMALL_MATH_LEVELS, type Course, type MenuLevel } from './courses';
-import { ENGLISH_LEVELS, type EnglishLevel } from './english/levels';
+import { ENGLISH_LEVELS, isNameLevel, type EnglishLevel } from './english/levels';
+import type { NameGroup } from './english/nameGroups';
 import type { Copy } from './i18n';
 import { isOneGameLevel, LOGIC_MENU_LEVELS, type LogicMenuLevel } from './logic/levels';
 import { isPexesoLevel, type PexesoSet } from './logic/pexeso';
@@ -32,6 +33,11 @@ export type CourseMenu<L extends number> = {
    * trail has neither). A method for the reason `withoutSize` is one.
    */
   withCards?(level: L): boolean;
+  /**
+   * SCRUM-472: levels that show the Characters choice above the exercise count (Pokémon names).
+   * A method for the reason `withoutSize` is one.
+   */
+  withGroups?(level: L): boolean;
 };
 
 /**
@@ -50,13 +56,15 @@ export type MenuState<L extends number> = {
    * Cards choice in the count's place; `onClose` runs when the menu closes (it forgets the
    * in-menu choice, so the next opening shows the remembered set from its first render).
    */
-  cardSets?: CardSetsState;
+  cardSets?: MenuChoice<PexesoSet>;
+  /** SCRUM-472: the character group of the Pokémon names (English only), as `cardSets`. */
+  nameGroups?: MenuChoice<NameGroup>;
 };
 
-/** The Cards choice of a level menu: the shown set, a change, and the menu closing. */
-export type CardSetsState = {
-  value: PexesoSet;
-  onChange: (set: PexesoSet) => void;
+/** A remembered choice of a level menu: the shown value, a change, and the menu closing. */
+export type MenuChoice<T> = {
+  value: T;
+  onChange: (value: T) => void;
   onClose: () => void;
 };
 
@@ -112,6 +120,7 @@ export const COURSE_MENU = {
     sizeName: 'english-size',
     startLabel: t.englishStart,
     startType: 'button',
+    withGroups: isNameLevel,
   }),
   wordsearch: (t: Copy): CourseMenu<SearchLevel> => ({
     className: 'selection wordsearch-home',

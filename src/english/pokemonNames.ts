@@ -5,7 +5,7 @@ import { pokemonNames } from '../i18n/logic';
 import type { PokemonPicture } from '../logic/pexeso';
 import { shuffled } from '../../shared/random';
 import { isSessionSize } from '../../shared/lessonSizes';
-import type { NameLevel } from './levels';
+import { isNameLevel, type NameLevel } from './levels';
 import { familyOf, GROUP_CHARACTERS, type NameGroup } from './nameGroups';
 
 /** Name buttons per question: level 4 = the right name + 1 other, level 5 = + 3 others. */
@@ -20,9 +20,6 @@ export type NameQuestion = Readonly<{
 
 /** The official name of a Pokémon, the same in both languages (shown on its button). */
 export const pokemonName = (id: PokemonPicture): string => pokemonNames[id];
-
-/** Whether `level` is one of the Pokémon names levels. */
-const isNameLevel = (level: unknown): level is NameLevel => level === 4 || level === 5;
 
 /**
  * The Pokémon of a session: the first ones of a shuffle of the group, without repeats while the
