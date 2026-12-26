@@ -15,14 +15,12 @@ that size.
 ## Replacing a file
 
 Only the owner supplies files here. To replace one, put the new licensed file in this folder
-under the same id (`pikachu.webp`, `back.webp`, ...) and remove the old file if the new one has
-another type (otherwise `svg` wins over `png`, and `png` over `webp`), then build. No code change
-is needed.
+under the same name (`pikachu.webp`, `back.webp`, ...), then build. No code change is needed.
 
 ## File names
 
-One file per character, named after its id in `POKEMON_PICTURES` (`../pexeso.ts`): `<id>.webp`
-(`svg` and `png` also work):
+One file per character, named after its id in `POKEMON_PICTURES` (`../pexeso.ts`): `<id>.webp`.
+Character pictures must be WebP (`../pokemonCardFiles.test.tsx` fails on any other type):
 
 | No. | Id | No. | Id | No. | Id |
 | --- | --- | --- | --- | --- | --- |
@@ -47,7 +45,8 @@ One file per character, named after its id in `POKEMON_PICTURES` (`../pexeso.ts`
 | 19 | `flapple` | 39 | `mewtwo` | 59 | `vileplume` |
 | 20 | `hoothoot` | 40 | `mew` | 60 | `rapidash` |
 
-The card back is `back.<ext>`. The number is the one the placeholder shows.
+The card back is `back.webp` (only the back may also be `svg` or `png`). The number is the one the
+placeholder shows.
 
 ## Adding a character
 
@@ -57,13 +56,22 @@ The card back is `back.<ext>`. The number is the one the placeholder shows.
 3. **Family:** in `FAMILIES` in `../../english/nameGroups.ts`, only when it looks like another
    character (their names are then never offered together).
 4. **Group:** its id in at least one list of `GROUP_CHARACTERS` in `../../english/nameGroups.ts`.
-5. **Picture:** the owner puts `<id>.webp` into this folder (format above).
+5. **Picture:** the owner puts `<id>.webp` into this folder (WebP only, format above).
 6. **Name audio:** `public/audio/pokemon/<id>.mp3`, made with `scripts/build_pokemon_names.py`; the
    owner listens to it before the release.
-7. **Tests, README, About:** the counts and lists in `../../english/nameGroups.test.tsx`,
-   `../pexeso.test.tsx` and `../../../rooms/room.test.ts`, the table above, and "60" in the main
-   README and in `../../about/aboutCopy.ts`.
-8. **Release:** also deploy the rooms Worker (`npm run rooms:deploy`) right after the app: it deals
+7. **README, About:** the table above, and "60" in the main README and in
+   `../../about/aboutCopy.ts` (Slovak and English).
+8. **Tests** that hold the number of characters or their list:
+   - `../../english/nameGroups.test.tsx` (the groups' lists, the total, the families, "60" in the
+     About text) and `../../english/pokemonNames.test.tsx`,
+   - `../pexeso.test.tsx`, `../PexesoArt.test.tsx` and `../PokemonArt.test.tsx` (also the highest
+     placeholder number),
+   - `../PexesoCardSets.test.tsx` (the About sentence about the card sets, word for word),
+   - `../../../rooms/room.test.ts` (run with `npm run test:rooms`).
+
+   `../pokemonCardFiles.test.tsx` and `../../english/pokemonAudio.test.tsx` read the list
+   themselves: they pass once the picture and the audio file are there.
+9. **Release:** also deploy the rooms Worker (`npm run rooms:deploy`) right after the app: it deals
    the cards of Pexeso with friends from the same list. An app from before the change cannot show
    the new character's card.
 
@@ -78,8 +86,11 @@ The card back is `back.<ext>`. The number is the one the placeholder shows.
 5. **Layout:** the menu has room for three tiles in a row; a fourth needs a new layout
    (`.name-groups` in `../../styles/english.css`; checked per device in
    `tests/e2e/english-pokemon.spec.ts`).
-6. **Tests, README, About:** the list in `../../english/nameGroups.test.tsx`, the main README and
-   `../../about/aboutCopy.ts`.
+6. **README, About:** the main README and `../../about/aboutCopy.ts` (Slovak and English).
+7. **Tests** that hold the number of groups or their list:
+   - `../../english/nameGroups.test.tsx` (the lists, the names, the About text),
+   - `../../english/nameGroupsMenu.test.tsx` (three tiles, their pictures and the keyboard order),
+   - `tests/e2e/english-pokemon.spec.ts` (three tiles in the layout checks).
 
 A group alone needs no rooms deploy: only Pokémon names uses the groups.
 
@@ -87,7 +98,8 @@ A group alone needs no rooms deploy: only Pokémon names uses the groups.
 
 - `../PokemonArt.tsx` finds the files at build time (`import.meta.glob`), and Vite bundles them
   with the app. They are never loaded from another site.
-- If two files share an id, `svg` wins over `png`, and `png` wins over `webp`.
+- If two files share an id, `svg` wins over `png`, and `png` wins over `webp` (a test allows one
+  file per id).
 - A face is shown inside the open card (the same box as the Classic pictures), scaled to fit
   without cropping (`object-fit: contain`), on the board and in the help window, as the
   picture of a Pokémon names question and on the group tiles. Square art with a light or
