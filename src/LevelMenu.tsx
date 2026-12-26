@@ -40,6 +40,7 @@ export default function LevelMenu<L extends number>({
   withGroups,
   nameGroups,
   settleSince = null,
+  settleStart = true,
 }: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
@@ -54,11 +55,14 @@ export default function LevelMenu<L extends number>({
      */
     nextMultiplier?: (game: TopicGame) => Multiplier | null;
     /**
-     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu. Taps within the
-     * settle time are that tap's rest (a double tap must not choose the level row or press Start
-     * now under the finger). Keyboard activation (detail 0) always works.
+     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu, or (SCRUM-472) a
+     * lesson was left to it. Taps within the settle time are that tap's rest (a double tap must
+     * not choose the level row or character group, or press Start, now under the finger).
+     * Keyboard activation (detail 0) always works.
      */
     settleSince?: number | null;
+    /** Start waits for the settle time too (after a lesson it does not). */
+    settleStart?: boolean;
   }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
@@ -191,7 +195,7 @@ export default function LevelMenu<L extends number>({
           type={startType}
           className="primary start-button"
           onClick={(e) => {
-            if (tooSoon(e)) {
+            if (settleStart && tooSoon(e)) {
               e.preventDefault();
               return;
             }

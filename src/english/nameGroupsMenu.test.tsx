@@ -202,15 +202,16 @@ describe('the remembered group', () => {
     render(<App />);
     openTopic('pokemon-names', 'en');
     fireEvent.click(tile('jungle'));
-    fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+    // Not 5: the count is the lesson's own too (code review L2).
+    fireEvent.click(screen.getByRole('radio', { name: '20 exercises' }));
     await start();
     await playThrough();
     localStorage.setItem(NAME_GROUP_KEY, '"mewtwo"');
     now += 700;
     await act(async () => fireEvent.click(button('Play again'), { detail: 1 }));
     expect(deal.mock.calls).toEqual([
-      [4, 5, 'jungle'],
-      [4, 5, 'jungle'],
+      [4, 20, 'jungle'],
+      [4, 20, 'jungle'],
     ]);
   });
 
@@ -255,3 +256,66 @@ it('the rest of a double tap that opened the menu does not change the group; a l
   expect(chosen()).toBe('mewtwo');
   expect(stored()).toBe('"mewtwo"');
 });
+
+// Code review M1: the menu appears under the finger on the way out of a lesson too.
+describe.each(['summary', 'leave question'] as const)(
+  'a double tap out of a lesson: %s',
+  (exit) => {
+    const row = (n: number) => screen.getByRole('radio', { name: new RegExp(`^Level ${n} `) });
+    /** Plays Mewtwo on level 1 and leaves with a tap; the names menu shows. */
+    const leave = async () => {
+      render(<App />);
+      openTopic('pokemon-names', 'en');
+      fireEvent.click(tile('mewtwo'));
+      fireEvent.click(screen.getByRole('radio', { name: '5 exercises' }));
+      await start();
+      if (exit === 'summary') await playThrough();
+      else {
+        await act(async () => fireEvent.click(buttons()[0]));
+        fireEvent.click(button('Choose level'));
+      }
+      now += 5000;
+      // The button in the page (the bar's Back has the summary button's name).
+      const out = exit === 'summary' ? 'Choose level' : 'Choose a new trail';
+      fireEvent.click(screen.getByText(out, { selector: '.secondary' }), { detail: 1 });
+      expect(chosen()).toBe('mewtwo');
+      expect(row(1)).toBeChecked();
+    };
+
+    it('its second tap changes neither the group nor the level; a tap after the settle time does', async () => {
+      await leave();
+      const label = tile('jungle').closest('label')!;
+      const second = row(2).closest('label')!;
+      now += 80;
+      fireEvent.click(label, { detail: 2 });
+      fireEvent.click(tile('jungle'), { detail: 2 }); // Chromium: straight to the radio
+      fireEvent.click(second, { detail: 2 });
+      now += 170; // a fresh tap, 250 ms after the exit
+      fireEvent.click(label, { detail: 1 });
+      fireEvent.click(second, { detail: 1 });
+      now += 340; // 590 ms after the exit
+      fireEvent.click(label, { detail: 1 });
+      expect(chosen()).toBe('mewtwo');
+      expect(stored()).toBe('"mewtwo"');
+      expect(row(1)).toBeChecked();
+      now += 20;
+      fireEvent.click(label, { detail: 1 });
+      expect(chosen()).toBe('jungle');
+      expect(stored()).toBe('"jungle"');
+      fireEvent.click(second, { detail: 1 });
+      expect(row(2)).toBeChecked();
+    });
+
+    it('the keyboard is never held back; the count and Start work at once, as before', async () => {
+      await leave();
+      fireEvent.click(tile('jungle'), { detail: 0 });
+      expect(chosen()).toBe('jungle');
+      fireEvent.click(row(2), { detail: 0 });
+      expect(row(2)).toBeChecked();
+      fireEvent.click(screen.getByRole('radio', { name: '10 exercises' }), { detail: 1 });
+      expect(screen.getByRole('radio', { name: '10 exercises' })).toBeChecked();
+      await start();
+      expect(document.querySelector('.names-picture')).not.toBeNull();
+    });
+  },
+);

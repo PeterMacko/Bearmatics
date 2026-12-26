@@ -822,6 +822,82 @@ test.describe('SCRUM-472 character groups', () => {
     });
 });
 
+// Code review M1: the way out of a lesson shows the names menu under the finger. The second tap
+// goes exactly to the Jungle tile (not to the old button's place, so a moved layout cannot hide
+// the defect): the rest of a double click after ~80 ms, or a fresh tap after ~250 ms.
+test.describe('SCRUM-472 code review M1: a double tap out of a lesson keeps the group', () => {
+  for (const exit of ['summary', 'leave question'] as const)
+    for (const [second, ms, detail] of [
+      ['a double click', 80, 2],
+      ['a fresh tap', 250, 1],
+    ] as const)
+      test(`${exit}, second tap as ${second} after ${ms} ms (360x640)`, async ({ browser }) => {
+        const { page } = await lessonPage(browser, DEVICE.phone360);
+        await page.addInitScript(() => {
+          const w = window as unknown as { taps: { at: number; detail: number; on: string }[] };
+          w.taps = [];
+          // The presses (their click has the same `detail`); a label's own click on its radio is none.
+          document.addEventListener(
+            'mousedown',
+            (event) => {
+              const el = event.target as Element;
+              const on = el.closest<HTMLElement>('.name-group')?.dataset.group;
+              w.taps.push({
+                at: performance.now(),
+                detail: event.detail,
+                on: on ?? el.closest('button')?.className ?? '',
+              });
+            },
+            true,
+          );
+        });
+        await page.goto('/en/memory/pokemon-names');
+        await settle(page);
+        const jungle = (await page.locator('.name-group[data-group="jungle"]').boundingBox())!;
+        await tapTile(page, 'mewtwo');
+        await page.locator('.session-options label').first().click();
+        await expect(page.locator('.session-options input').first()).toBeChecked();
+        await page.getByRole('button', { name: COPY.en.start }).click();
+        for (let i = 0; i < (exit === 'summary' ? 5 : 1); i++) {
+          await expect(page.locator('.exercise-position')).toHaveText(`Name ${i + 1} of 5`);
+          await page.locator(`.word-option[data-name="${await target(page)}"]`).click();
+          if (exit !== 'summary') break;
+          await page.locator('.answer-button').click();
+          await page.locator('.answer-button').click(); // Next / See how you did
+        }
+        if (exit === 'leave question')
+          await page.locator('.app-bar').getByRole('button', { name: 'Choose level' }).click();
+        const out = page.locator(
+          exit === 'summary' ? '.summary button.secondary' : '.leave-dialog button.secondary',
+        );
+        await page.waitForTimeout(700);
+        const from = (await out.boundingBox())!;
+        await page.mouse.click(from.x + from.width / 2, from.y + from.height / 2);
+        await page.waitForTimeout(ms);
+        await page.mouse.move(jungle.x + jungle.width / 2, jungle.y + jungle.height / 2);
+        await page.mouse.down({ clickCount: detail });
+        await page.mouse.up({ clickCount: detail });
+        // Both taps landed where they should, inside the settle time.
+        const [first, repeat] = await page.evaluate(() =>
+          (window as unknown as { taps: { at: number; detail: number; on: string }[] }).taps.slice(
+            -2,
+          ),
+        );
+        expect(first).toMatchObject({ detail: 1, on: 'secondary' });
+        expect(repeat).toMatchObject({ detail, on: 'jungle' });
+        expect(repeat.at - first.at).toBeLessThan(600);
+        await expect(tile(page, 'mewtwo')).toBeChecked();
+        expect(await storedGroup(page)).toBe('"mewtwo"');
+        // A deliberate tap after the settle time chooses.
+        await page.waitForTimeout(700);
+        await expect(tile(page, 'mewtwo')).toBeChecked();
+        await tapTile(page, 'jungle');
+        await expect(tile(page, 'jungle')).toBeChecked();
+        expect(await storedGroup(page)).toBe('"jungle"');
+        await page.context().close();
+      });
+});
+
 /** Layout numbers of the names menu (SCRUM-472). */
 function measureMenu(page: Page) {
   return page.evaluate(() => {

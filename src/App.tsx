@@ -92,8 +92,12 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
   // A Home card tap opened the subject screen: its double tap must not open a topic card.
   const [subjectSettle, setSubjectSettle] = useState<number | null>(null);
   // SCRUM-408 (code review L2): a topic card tap opened the level menu: its double tap must not
-  // choose a level or start.
-  const [topicSettle, setTopicSettle] = useState<number | null>(null);
+  // choose a level or start. SCRUM-472 (code review M1): nor may the double tap that leaves a
+  // lesson choose a level or a character group; Start (like the count) works at once there, as
+  // before.
+  const [topicSettle, setTopicSettle] = useState<{ at: number; from: 'card' | 'lesson' } | null>(
+    null,
+  );
   // SCRUM-408 (code review L1): each topic's level and count, kept while the app runs (nothing
   // stored), so sibling topics of one course (Add & subtract / Multiply & divide) keep their own.
   const topicMemory = useRef<Partial<Record<Topic, { value: number; size: number }>>>({});
@@ -273,6 +277,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
     hideDemo();
     // SCRUM-309: leaving a lesson or its summary ends "Bear picks a game".
     picks.end();
+    // SCRUM-472 (code review M1): the level menu may appear under the finger now.
+    setTopicSettle({ at: performance.now(), from: 'lesson' });
   };
   useEffect(() => {
     document.documentElement.lang = language;
@@ -692,7 +698,8 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             {...topicMenu(t, topic)}
             headingRef={menuHeadingRef}
             nextMultiplier={nextMultiplier}
-            settleSince={topicSettle}
+            settleSince={topicSettle?.at}
+            settleStart={topicSettle?.from === 'card'}
             {...menus[course]}
           />
         ) : subject ? (
@@ -704,7 +711,7 @@ export default function App({ startRoute }: { startRoute?: Route } = {}) {
             onChoose={(next, pointer) => {
               screenFocus.focusNext(true);
               openTopic(next);
-              if (pointer) setTopicSettle(performance.now());
+              if (pointer) setTopicSettle({ at: performance.now(), from: 'card' });
             }}
           />
         ) : (
