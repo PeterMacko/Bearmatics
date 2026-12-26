@@ -6,6 +6,7 @@ mono 24 kHz 64 kbps MP3. Synthesized speech only: no clips or sounds from the ga
 The ids come from POKEMON_PICTURES in src/logic/pexeso.ts (one source of truth). Every take is
 cleaned the same way: Kokoro's short voiced lead-in before a lone word ("a-Togepi") is cut at the
 consonant gap, then the onset-hiss rule of fix_onset.py and, for s-names, the lead-in rule of fix_s.py.
+Names after the first 15 use clean_start and clean_end, which also work when a later syllable is stressed.
 
 Usage (Kokoro model files next to build_words.py, as for the words; runs offline):
   python scripts/build_pokemon_names.py [--only id,id | --all]
@@ -158,11 +159,14 @@ SPELLINGS: dict[str, str] = {
 ONSET = {"jigglypuff": "stop"}
 # Names whose first letter is not their first sound, spelled by sound for the onset rules.
 SOUNDS = {"celebi": "selebi", "psyduck": "syduck"}
-# Names whose first syllable is not the (only) loudest one: cut_lead_in would take that short, weaker
-# syllable for Kokoro's lead-in and cut it off, so it never touches them.
-LATE_STRESS = {
-    "zarude", "meowth", "inteleon", "arrokuda", "dedenne", "morpeko", "vaporeon", "hitmonlee",
+# The first 15 names (SCRUM-398): approved by ear, so they keep their first clean-up rules and a rerun
+# still gives the same bytes. Every later name gets clean_start and clean_end instead.
+FIRST_SET = {
+    "pikachu", "charmander", "squirtle", "bulbasaur", "jigglypuff", "gengar", "snorlax", "eevee",
+    "dragonite", "togepi", "magikarp", "poliwag", "oddish", "caterpie", "diglett",
 }
+# clean_start: how many ms before the first full vowel the name may start, by its first sound.
+BEFORE_VOWEL_MS = {"v": 70, "z": 100, "h": 70, "w": 70, "r": 80, "f": 90, **dict.fromkeys("aeiou", 10)}
 
 bw = None  # build_words, imported in main(): it loads Kokoro and Whisper small.en
 
@@ -206,7 +210,7 @@ def validate(ids: list[str], names: dict[str, str] | None = None) -> None:
     not an id (a stale or mistyped key would silently give the plain, mispronounced take), or when
     the spoken text (the capitalised id) differs from the display name the buttons show."""
     stale = sorted((set(SPELLINGS) | set(RESPELLINGS) | set(PHONEMES) | set(ONSET)
-                    | set(SOUNDS) | set(LATE_STRESS) | set(MISREAD)) - set(ids))
+                    | set(SOUNDS) | set(FIRST_SET) | set(MISREAD)) - set(ids))
     if stale:
         sys.exit(f"build_pokemon_names: override keys that are not ids: {stale}")
     shown = read_display_names() if names is None else names
@@ -263,11 +267,10 @@ def cut_lead_in(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     """Kokoro's short voiced lead-in before a lone name (heard by Whisper as "A togepi", "The
     Poliwag", "It's Charmander"): a voiced hump of at most 80 ms in the first 250 ms, then a
     consonant gap of 20-160 ms (closure or burst/frication), then the stressed vowel (80 ms above
-    -25 dB) at least 3 dB louder than the hump. These names are stressed on their first syllable
-    (LATE_STRESS names are skipped), so a short weaker hump before it is not part of the name.
-    Cut at the quietest frame of the gap.
+    -25 dB) at least 3 dB louder than the hump. Every FIRST_SET name is stressed on its first
+    syllable, so a short weaker hump before it is not part of the name. Cut at the quietest frame of the gap.
     s-names are left to fix_s's rule; a vowel start (Eevee, Oddish) has no gap to cut at."""
-    if pid in LATE_STRESS or sound(pid).startswith(("s", "a", "e", "i", "o", "u")):
+    if pid.startswith(("s", "a", "e", "i", "o", "u")):
         return audio, 0
     db, hi, lo = fix_s.classes(audio)
     n = len(db)
@@ -289,6 +292,53 @@ def cut_lead_in(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     return bw.fade_in(audio[cut * hiss.FRAME:], 0.005), cut * 10
 
 
+def first_vowel(db: np.ndarray, hi: np.ndarray, lo: np.ndarray) -> int:
+    """The first full vowel: 4 of 5 voiced frames within 6.5 dB of the loudest one. Kokoro's lead-in and
+    voiced consonants are weaker, but an unstressed first syllable (Dedenne, Vaporeon) is not."""
+    full = (db > -6.5) & (lo > 0.5) & (hi < 0.4)
+    return next((i for i in range(len(db) - 5) if full[i] and full[i:i + 5].sum() >= 4), 0)
+
+
+def clean_start(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
+    """Start a later name at its own first consonant, measured back from its first full vowel, so the
+    stress of the name does not matter. Stops and ch: the closure after the lead-in (quietest frame of
+    the last 160 ms).
+    m, n: where the hum begins. v z h w r f: at most BEFORE_VOWEL_MS. Vowels: just before the vowel
+    (drops creaky pulses). s is left to fix_s's rule."""
+    first = sound(pid)[0]
+    if first == "s":
+        return audio, 0
+    db, hi, lo = fix_s.classes(audio)
+    vowel = first_vowel(db, hi, lo)
+    if not 2 <= vowel <= 35:
+        sys.exit(f"build_pokemon_names: no first vowel found in {pid}")
+    if first in BEFORE_VOWEL_MS:
+        cut = vowel - BEFORE_VOWEL_MS[first] // 10
+    elif first in "mn":
+        cut = next((i + 1 for i in range(vowel - 1, -1, -1) if db[i] < -20), 0)
+    else:
+        voiced = [i for i in range(vowel) if db[i] > -20 and lo[i] > 0.5]  # the lead-in, if there is one
+        gap = range(max(voiced[0], vowel - 16), vowel - 1) if voiced else []
+        quietest = min(gap, key=lambda i: db[i], default=0)
+        cut = quietest if db[quietest] < -18 else 0
+    cut = max(cut, int(np.argmax(db > -40)))
+    return bw.fade_in(audio[cut * hiss.FRAME:], 0.008), cut * 10
+
+
+def clean_end(audio: np.ndarray, phonemes: str) -> tuple[np.ndarray, int]:
+    """Drop the breath or click Kokoro adds after a name that ends in a vowel, l, m, n or ng: fade out
+    over the 50 ms after the last voiced frame."""
+    if phonemes.rstrip(" .!?ˈˌː")[-1:] in set("ptkbdɡszʃfθ"):
+        return audio, 0
+    db, hi, lo = fix_s.classes(audio)
+    last = max(i for i in range(len(db)) if db[i] > -20 and lo[i] > 0.5 and hi[i] < 0.4)
+    end = min(len(audio), (last + 6) * hiss.FRAME)
+    out = audio[:end].copy()
+    fade = 5 * hiss.FRAME
+    out[-fade:] *= np.linspace(1, 0, fade)
+    return out, (len(audio) - end) * 1000 // hiss.RATE
+
+
 def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
     """Synthesize one input and clean its start, the same way for candidates and app files."""
     is_ph = text.startswith(PH)
@@ -296,12 +346,18 @@ def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
                                      is_phonemes=is_ph)
     assert rate == bw.RATE
     audio = bw.trim_silence(np.asarray(samples, np.float32))
-    audio, lead_ms = cut_lead_in(audio, pid)
-    audio, onset_ms = trim_onset(audio, pid)
+    end_ms = onset_ms = 0
+    if pid in FIRST_SET:
+        audio, lead_ms = cut_lead_in(audio, pid)
+        audio, onset_ms = trim_onset(audio, pid)
+    else:
+        audio, end_ms = clean_end(audio, phonemes_of(text))
+        audio, lead_ms = clean_start(audio, pid)
     s_ms = 0
     if sound(pid).startswith("s"):
         audio, s_ms = trim_s_lead(audio)
-    return audio, {"lead_in_cut_ms": lead_ms, "onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms}
+    return audio, {"lead_in_cut_ms": lead_ms, "onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms,
+                   "end_cut_ms": end_ms}
 
 
 def lufs(path: Path) -> float:
