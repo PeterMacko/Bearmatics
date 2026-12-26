@@ -109,6 +109,46 @@ test('the creator picks the second set: both boards show its backs and faces, Pl
   expect(await stored(a)).toBe(JSON.stringify(SECOND));
 });
 
+test('SCRUM-472: a room of the second set deals from all 60 characters: a new one shows on both boards', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  await openHub(a, { size: 15, set: SECOND });
+  const code = await startGame(a);
+  await openHub(b);
+  await joinGame(b, code);
+  await pressStart(a, 2, [a, b]);
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  // Until SCRUM-472 the set had only the first 15 pictures. 15 of 60 are dealt, so nearly every
+  // card shows a newer one (all 15 old ones: 1 in 5 x 10^13 boards).
+  const older = SET_PICTURES[SECOND].slice(0, 15);
+  let found: PexesoPicture | null = null;
+  for (let i = 0; i < 29 && !found; i += 2) {
+    const p = (await onTurn([a, b]))!;
+    const other = p === a ? b : a;
+    for (const card of [i, i + 1]) {
+      await tap(p, card);
+      await expect(other.locator('.pexeso-card').nth(card)).not.toHaveAttribute(
+        'data-state',
+        'down',
+      );
+      const [mine, theirs] = [(await faces(p))[card], (await faces(other))[card]];
+      expect(theirs).toEqual(mine);
+      const picture = mine.picture as PexesoPicture;
+      expect(SET_PICTURES[SECOND]).toContain(picture);
+      if (older.includes(picture)) continue;
+      found = picture;
+      await expect(other.locator('.pexeso-card').nth(card)).toHaveAccessibleName(
+        new RegExp(copy.en.pexeso.names[picture]),
+      );
+      break;
+    }
+    if (!found) await p.waitForTimeout(1700);
+  }
+  expect(found, 'a character that is not one of the first 15').not.toBeNull();
+});
+
 test('a Classic room: both boards show the Classic back and pictures; Start sends the set in the address', async ({
   browser,
 }) => {

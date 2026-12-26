@@ -1,11 +1,22 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { POKEMON_PICTURES } from '../../src/logic/pexeso';
+import {
+  familyOf,
+  GROUP_CHARACTERS,
+  GROUP_PICTURE,
+  NAME_GROUPS,
+  type NameGroup,
+} from '../../src/english/nameGroups';
+import { copy } from '../../src/i18n';
+import { POKEMON_PICTURES, type PokemonPicture } from '../../src/logic/pexeso';
 import { pokemonNames } from '../../src/i18n/logic';
 import { DEVICE, type Device } from './support/devices';
 import { mockApi } from './support/mockApi';
 
 // SCRUM-399: English levels 4-5 "Pokémon names" (AC1-AC3, AC6). The real name files are played
-// (review I4); a route only aborts them where a failed play is the point.
+// (review I4); a route only aborts them where a failed play is the point. SCRUM-472: a name whose
+// file is not in the repo yet is answered with a word's file (the asked URL is still checked).
+// The lesson is only measured, never photographed (the owner's character pictures).
 
 type Lang = 'en' | 'sk';
 const COPY = {
@@ -30,6 +41,7 @@ const TITLES = {
 } as const;
 const ADDRESS = { 1: 'english/words', 4: 'memory/pokemon-names', 5: 'memory/pokemon-names' };
 const SHOWN = { 1: 1, 4: 1, 5: 2 } as const;
+const WORD_FILE = readFileSync('public/audio/words/apple.mp3');
 const NAMES = POKEMON_PICTURES.map((id) => pokemonNames[id]);
 
 /** Every defined device (Peter's test scope, SCRUM-71) plus the foldable with browser bars. */
@@ -77,9 +89,13 @@ async function lessonPage(browser: Browser, device: Device, signedIn = false) {
       today: true,
     });
   const state = { fail: false };
-  await page.route('**/audio/**/*.mp3', (route) =>
-    state.fail && route.request().resourceType() === 'media' ? route.abort() : route.continue(),
-  );
+  await page.route('**/audio/**/*.mp3', (route) => {
+    if (state.fail && route.request().resourceType() === 'media') return route.abort();
+    const path = new URL(route.request().url()).pathname;
+    if (path.startsWith('/audio/pokemon/') && !existsSync(`public${path}`))
+      return route.fulfill({ contentType: 'audio/mpeg', body: WORD_FILE });
+    return route.continue();
+  });
   const statuses = new Map<string, number[]>();
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname;
@@ -461,14 +477,17 @@ test.describe('AC6 picture and layout', () => {
     });
 
   /**
-   * Review I1: every name into the buttons (the longest first, then all 15 in groups), refit, and
+   * Review I1: every name into the buttons (the longest first, then all 60 in groups), refit, and
    * which ones break onto two lines or out of their square (deterministic, like the 111-word check
    * on levels 1-2). `css` injects a defect first (negative control).
    */
   async function brokenNames(page: Page, level: 4 | 5, css?: string) {
     if (css) await page.addStyleTag({ content: css });
     const count = level === 4 ? 2 : 4;
-    const groups = [['Jigglypuff', 'Charmander', 'Bulbasaur', 'Dragonite'].slice(0, count)];
+    const groups = [
+      ['Jigglypuff', 'Charmander', 'Bulbasaur', 'Dragonite'].slice(0, count),
+      ['Wigglytuff', 'Nidoqueen', 'Tentacruel', 'Wobbuffet'].slice(0, count),
+    ];
     for (let i = 0; i < NAMES.length; i += count) groups.push(NAMES.slice(i, i + count));
     const broken: string[] = [];
     for (const group of groups)
@@ -491,7 +510,7 @@ test.describe('AC6 picture and layout', () => {
   }
 
   for (const device of DEVICES)
-    test(`review I1: all 15 names stay on one line at ${device.name} ${device.width}x${device.height} (L4/L5, EN/SK)`, async ({
+    test(`review I1: all 60 names stay on one line at ${device.name} ${device.width}x${device.height} (L4/L5, EN/SK)`, async ({
       browser,
     }) => {
       test.setTimeout(120_000);
@@ -641,24 +660,30 @@ test.describe('code review fixes', () => {
       await route.continue();
     });
     await start(page, 'en', 4);
-    const image = page.locator('.names-picture img');
+    // The file's image, or the numbered placeholder when the repo has no file (then nothing loads).
+    const image = page.locator('.names-picture > *');
+    const source = () =>
+      image.evaluate((el) => (el instanceof HTMLImageElement ? el.currentSrc : ''));
     await expect
-      .poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), {
-        timeout: 10_000,
-      })
+      .poll(
+        () =>
+          image.evaluate(
+            (el) => !(el instanceof HTMLImageElement) || (el.complete && el.naturalWidth > 0),
+          ),
+        { timeout: 10_000 },
+      )
       .toBe(true);
     const first = (await target(page))!;
-    const before = await page.locator('.names-picture').screenshot();
+    await image.evaluate((el) => el.setAttribute('data-question', '1'));
     await page.locator(`.word-option[data-name="${first}"]`).click();
     await page.locator('.answer-button').click();
     await page.locator('.answer-button').click(); // Next name
     await expect(page.locator('.names-picture')).not.toHaveAttribute('data-picture', first);
-    // What the picture paints right after Next (within the 3 s delay): never the old file.
-    const after = await page.locator('.names-picture').screenshot();
-    expect(after.equals(before), 'the picture right after Next looks like question 1').toBe(false);
+    // Question 1's element is gone (a reused image keeps painting the old file while the new one
+    // loads), and within the 3 s delay the new one never points at the old file.
+    await expect(page.locator('.names-picture [data-question]')).toHaveCount(0);
     for (let i = 0; i < 5; i++) {
-      const painted = await image.evaluate((el: HTMLImageElement) => el.currentSrc);
-      expect(painted, `sample ${i}`).not.toMatch(new RegExp(`/${first}-`));
+      expect(await source(), `sample ${i}`).not.toMatch(new RegExp(`/${first}-`));
       await page.waitForTimeout(200);
     }
     await page.context().close();
@@ -680,6 +705,283 @@ test.describe('code review fixes', () => {
       await settle(page);
     }
     expect((await measure(page)).picture).toBeGreaterThanOrEqual(120);
+    await page.context().close();
+  });
+});
+
+/** The Characters tiles of the names menu (SCRUM-472), by their whole accessible name. */
+const tile = (page: Page, group: NameGroup, lang: Lang = 'en') =>
+  page
+    .getByRole('group', { name: copy[lang].nameGroups, exact: true })
+    .getByRole('radio', { name: copy[lang].nameGroupNames[group], exact: true });
+const tapTile = (page: Page, group: NameGroup) =>
+  page.locator(`.name-group[data-group="${group}"]`).click();
+const GROUP_KEY = 'bearmatics-names-group';
+const storedGroup = (page: Page) => page.evaluate((key) => localStorage.getItem(key), GROUP_KEY);
+
+test.describe('SCRUM-472 character groups', () => {
+  for (const lang of ['en', 'sk'] as const)
+    test(`three tiles, Favourites first; a choice is remembered after a reload; a broken value is Favourites (${lang})`, async ({
+      browser,
+    }) => {
+      const { page } = await lessonPage(browser, DEVICE.phone);
+      await page.goto(`/${lang}/memory/pokemon-names`);
+      await expect(tile(page, 'favourites', lang)).toBeChecked();
+      expect(
+        await page
+          .locator('.name-group-picture > *')
+          .evaluateAll((els) => els.map((e) => e.getAttribute('src') ?? e.textContent)),
+      ).toEqual(
+        // The group's character: its file, or the placeholder with its number.
+        NAME_GROUPS.map((group) => {
+          const id = GROUP_PICTURE[group];
+          return existsSync(`src/logic/pokemon-cards/${id}.webp`)
+            ? expect.stringMatching(new RegExp(`/${id}-[^/]*\\.webp$|^data:`))
+            : String(POKEMON_PICTURES.indexOf(id) + 1);
+        }),
+      );
+      for (const group of ['jungle', 'mewtwo'] as const) {
+        await tapTile(page, group);
+        await expect(tile(page, group, lang)).toBeChecked();
+        expect(await storedGroup(page)).toBe(`"${group}"`);
+        await page.reload();
+        await expect(tile(page, group, lang)).toBeChecked();
+      }
+      for (const broken of ['"legendary"', '{']) {
+        await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [GROUP_KEY, broken]);
+        await page.reload();
+        await expect(tile(page, 'favourites', lang), broken).toBeChecked();
+      }
+      expect(await played(page), 'a tile makes no sound').toEqual([]);
+      await page.context().close();
+    });
+
+  test('keyboard: Tab reaches the chosen tile after the levels, arrows choose, Tab goes on to the count', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.desktop);
+    await page.goto('/en/memory/pokemon-names');
+    await page.getByRole('radio', { name: /^Level 1 ·/ }).focus();
+    await page.keyboard.press('Tab');
+    await expect(tile(page, 'favourites')).toBeFocused();
+    // The focus ring is drawn on the tile.
+    expect(
+      await page
+        .locator('.name-group[data-group="favourites"]')
+        .evaluate((el) => parseFloat(getComputedStyle(el).outlineWidth)),
+    ).toBeGreaterThanOrEqual(3);
+    await page.keyboard.press('ArrowRight');
+    await expect(tile(page, 'jungle')).toBeFocused();
+    await expect(tile(page, 'jungle')).toBeChecked();
+    await page.keyboard.press('ArrowRight');
+    await expect(tile(page, 'mewtwo')).toBeChecked();
+    expect(await storedGroup(page)).toBe('"mewtwo"');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('radio', { name: '10 exercises' })).toBeFocused();
+    await page.context().close();
+  });
+
+  for (const group of ['jungle', 'mewtwo'] as const)
+    test(`a 20-question lesson from ${group}: no repeats, every name of the group, no wrong name of the shown one’s family, each file asked`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      const { page, statuses } = await lessonPage(browser, DEVICE.phone);
+      await page.goto('/en/memory/pokemon-names/2');
+      await tapTile(page, group);
+      await page.locator('.session-options label').nth(2).click();
+      await expect(page.locator('.session-options input').nth(2)).toBeChecked();
+      await page.getByRole('button', { name: COPY.en.start }).click();
+      const shown: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        await expect(page.locator('.exercise-position')).toHaveText(`Name ${i + 1} of 20`);
+        const id = (await target(page)) as PokemonPicture;
+        const options = (await ids(page)) as PokemonPicture[];
+        expect(options).toContain(id);
+        expect(new Set(options).size).toBe(4);
+        for (const option of options) {
+          expect(GROUP_CHARACTERS[group]).toContain(option);
+          if (option !== id)
+            expect(familyOf(option), `${option} with ${id}`).not.toBe(familyOf(id));
+        }
+        shown.push(id);
+        await page.locator(`.word-option[data-name="${id}"]`).click();
+        await page.locator('.answer-button').click();
+        await page.locator('.answer-button').click(); // Next / See how you did
+      }
+      await expect(page.locator('.summary')).toBeVisible();
+      expect(new Set(shown).size).toBe(20);
+      expect(await played(page)).toEqual(shown.map((id) => `/audio/pokemon/${id}.mp3`));
+      await expectServed(statuses, [`/audio/pokemon/${shown[0]}.mp3`]);
+      // Play again: the same group.
+      await page.waitForTimeout(700);
+      await page.getByRole('button', { name: 'Play again' }).click();
+      await expect(page.locator('.exercise-position')).toHaveText('Name 1 of 20');
+      expect(GROUP_CHARACTERS[group]).toContain(await target(page));
+      await page.context().close();
+    });
+});
+
+/** Layout numbers of the names menu (SCRUM-472). */
+function measureMenu(page: Page) {
+  return page.evaluate(() => {
+    const de = document.documentElement;
+    const rows = (range: Range) =>
+      new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    const box = (el: Element) => el.getBoundingClientRect();
+    const tiles = [...document.querySelectorAll('.name-group')].map((el) => {
+      const name = el.querySelector('.name-group-name')!;
+      const text = name.firstChild as Text;
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const t = box(el);
+      const n = range.getBoundingClientRect();
+      const p = box(el.querySelector('.name-group-picture')!);
+      const words = [...text.data.matchAll(/\S+/g)].map((m) => {
+        const word = document.createRange();
+        word.setStart(text, m.index);
+        word.setEnd(text, m.index + m[0].length);
+        return rows(word);
+      });
+      const inside = (r: DOMRect) =>
+        r.left >= t.left - 0.5 &&
+        r.right <= t.right + 0.5 &&
+        r.top >= t.top - 0.5 &&
+        r.bottom <= t.bottom + 0.5;
+      return {
+        height: t.height,
+        picture: Math.min(p.width, p.height),
+        lines: rows(range),
+        brokenWord: words.some((n) => n > 1),
+        inside: inside(n) && inside(p),
+        apart: n.top >= p.bottom - 3 || n.left >= p.right - 0.5, // name under or beside the picture
+      };
+    });
+    // The menu's parts, top to bottom: none may cover the next one.
+    const parts = [
+      '.menu-heading',
+      '.level-options',
+      '.name-groups',
+      '.session-options',
+      '.start-button',
+    ];
+    const boxes = parts.map((selector) => box(document.querySelector(selector)!));
+    const covered: string[] = [];
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+        )
+          covered.push(`${parts[i]} ${parts[j]}`);
+      }
+    const card = box(document.querySelector('.level-option:has(input:checked)')!);
+    const list = box(document.querySelector('.level-options')!);
+    return {
+      mode: document.querySelector<HTMLElement>('.workspace')!.dataset.menuMode,
+      scroll: de.scrollHeight - de.clientHeight,
+      sideScroll: de.scrollWidth - de.clientWidth,
+      startInView: box(document.querySelector('.start-button')!).bottom <= de.clientHeight + 0.5,
+      levelInView: card.top >= list.top - 1 && card.bottom <= list.bottom + 1,
+      tiles,
+      covered,
+    };
+  });
+}
+
+/** What is wrong with the names menu; `flow`: page scroll is accepted (enlarged text only). */
+function menuProblems(m: Awaited<ReturnType<typeof measureMenu>>, flow = false) {
+  const out: string[] = [];
+  if (m.tiles.length !== 3) out.push(`${m.tiles.length} tiles`);
+  for (const [i, tile] of m.tiles.entries()) {
+    if (tile.height < 48) out.push(`tile ${i} ${tile.height} px high`);
+    if (tile.picture < 40) out.push(`picture ${i} ${tile.picture} px`);
+    if (tile.lines > 2) out.push(`name ${i} on ${tile.lines} lines`);
+    if (tile.brokenWord) out.push(`name ${i} broken inside a word`);
+    if (!tile.inside) out.push(`tile ${i} cut`);
+    if (!tile.apart) out.push(`name ${i} over its picture`);
+  }
+  if (m.covered.length) out.push(`covered: ${m.covered.join(', ')}`);
+  if (m.sideScroll > 0) out.push(`side scroll ${m.sideScroll}`);
+  if (!m.levelInView) out.push('chosen level not whole');
+  if (m.mode !== 'contained' && !flow) out.push(`mode ${m.mode}`);
+  if (m.mode === 'contained') {
+    if (m.scroll > 0) out.push(`page scroll ${m.scroll}`);
+    if (!m.startInView) out.push('Start below the fold');
+  }
+  return out;
+}
+
+test.describe('SCRUM-472 names menu fit', () => {
+  for (const device of DEVICES)
+    test(`the Characters tiles and Start fit ${device.name} ${device.width}x${device.height} (EN/SK, signed out/in)`, async ({
+      browser,
+    }) => {
+      test.setTimeout(60_000);
+      for (const signedIn of [false, true]) {
+        const { page } = await lessonPage(browser, device, signedIn);
+        for (const lang of ['en', 'sk'] as const) {
+          await page.goto(`/${lang}/memory/pokemon-names`);
+          if (signedIn) await expect(page.locator('.app-bar')).toContainText('Abcdefghijkl');
+          await settle(page);
+          expect(menuProblems(await measureMenu(page)), `${lang} ${signedIn}`).toEqual([]);
+        }
+        await page.context().close();
+      }
+    });
+
+  for (const device of [DEVICE.smallPhone, DEVICE.phone, DEVICE.wideShort])
+    test(`200% text at ${device.name}: whole tiles, nothing covered or cut (EN/SK)`, async ({
+      browser,
+    }) => {
+      const { page } = await lessonPage(browser, device);
+      for (const lang of ['en', 'sk'] as const) {
+        await page.goto(`/${lang}/memory/pokemon-names`);
+        await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+        await settle(page);
+        // The upright phone still shows everything without page scroll, as before the tiles.
+        expect(menuProblems(await measureMenu(page), device !== DEVICE.phone), lang).toEqual([]);
+      }
+      await page.context().close();
+    });
+
+  // Negative controls: each check above fails on an injected defect (CSS with !important).
+  test('the menu checks catch low tiles, small pictures, long or cut names, a covered count and page scroll', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.smallPhone);
+    const cases: [string, RegExp][] = [
+      [
+        '.name-group { min-height: 0 !important; height: 40px !important; overflow: hidden !important; }',
+        /tile 0 40 px high.*tile 1 cut/,
+      ],
+      [
+        '.name-group-picture { width: 30px !important; height: 30px !important; }',
+        /picture 0 30 px/,
+      ],
+      ['.name-group-name { font-size: 18px !important; }', /name \d on 3 lines|tile \d cut/],
+      [
+        '.name-group-name { font-size: 20px !important; overflow-wrap: anywhere !important; min-width: 0 !important; width: 60px !important; }',
+        /broken inside a word/,
+      ],
+      ['.name-group-name { margin-top: -20px !important; }', /name 0 over its picture/],
+      [
+        '.name-groups { margin-bottom: -30px !important; }',
+        /covered: \.name-groups \.session-options/,
+      ],
+      ['.name-groups { margin-top: 420px !important; }', /mode flow/],
+      ['.workspace { margin-bottom: 40px !important; }', /page scroll/],
+      ['.name-groups { width: 400px !important; }', /side scroll|tile \d cut/],
+    ];
+    for (const [css, expected] of cases) {
+      await page.goto('/en/memory/pokemon-names');
+      await settle(page);
+      expect(menuProblems(await measureMenu(page)), `clean before ${css}`).toEqual([]);
+      await page.addStyleTag({ content: css });
+      await settle(page);
+      expect(menuProblems(await measureMenu(page)).join(' | '), css).toMatch(expected);
+    }
     await page.context().close();
   });
 });
