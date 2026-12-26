@@ -73,8 +73,7 @@ describe('webpSize', () => {
 
 const missing = POKEMON_PICTURES.filter((id) => !existsSync(`${DIR}/${id}.webp`));
 
-// Skipped only until the owner has uploaded all 60 files (then remove the skipIf: strict).
-test.skipIf(missing.length > 0)('all 60 pictures are there as 475x475 WebP files', () => {
+test('all 60 pictures are there as 475x475 WebP files', () => {
   expect(missing).toEqual([]);
   for (const id of POKEMON_PICTURES)
     expect(webpSize(header(`${DIR}/${id}.webp`)), id).toEqual([475, 475]);
