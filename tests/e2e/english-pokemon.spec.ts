@@ -883,6 +883,10 @@ function measureMenu(page: Page) {
       scroll: de.scrollHeight - de.clientHeight,
       sideScroll: de.scrollWidth - de.clientWidth,
       startInView: box(document.querySelector('.start-button')!).bottom <= de.clientHeight + 0.5,
+      /** Landscape phones: both levels whole in the list (side by side). */
+      levelsInView: [...document.querySelectorAll('.level-option')].every(
+        (el) => box(el).top >= list.top - 1 && box(el).bottom <= list.bottom + 1,
+      ),
       levelInView: card.top >= list.top - 1 && card.bottom <= list.bottom + 1,
       tiles,
       covered,
@@ -925,7 +929,9 @@ test.describe('SCRUM-472 names menu fit', () => {
           await page.goto(`/${lang}/memory/pokemon-names`);
           if (signedIn) await expect(page.locator('.app-bar')).toContainText('Abcdefghijkl');
           await settle(page);
-          expect(menuProblems(await measureMenu(page)), `${lang} ${signedIn}`).toEqual([]);
+          const menu = await measureMenu(page);
+          expect(menuProblems(menu), `${lang} ${signedIn}`).toEqual([]);
+          expect(menu.levelsInView, `both levels in view ${lang} ${signedIn}`).toBe(true);
         }
         await page.context().close();
       }
@@ -945,6 +951,21 @@ test.describe('SCRUM-472 names menu fit', () => {
       }
       await page.context().close();
     });
+
+  test('the check for both levels catches levels under each other on a landscape phone', async ({
+    browser,
+  }) => {
+    const { page } = await lessonPage(browser, DEVICE.phoneLandscape);
+    await page.goto('/en/memory/pokemon-names');
+    await settle(page);
+    expect((await measureMenu(page)).levelsInView).toBe(true);
+    await page.addStyleTag({
+      content: '.level-options { grid-template-columns: minmax(0, 1fr) !important; }',
+    });
+    await settle(page);
+    expect((await measureMenu(page)).levelsInView).toBe(false);
+    await page.context().close();
+  });
 
   // Negative controls: each check above fails on an injected defect (CSS with !important).
   test('the menu checks catch low tiles, small pictures, long or cut names, a covered count and page scroll', async ({
