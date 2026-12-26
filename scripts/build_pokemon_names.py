@@ -153,7 +153,25 @@ SPELLINGS: dict[str, str] = {
     "togepi": PH + PHONEMES["togepi"],
     "oddish": "Oddish.",
     "caterpie": "Caterpee",
+    # SCRUM-477: the target phonemes for every misread name; "!" or "." where that take is cleaner or
+    # closer to -16 LUFS.
     **{pid: PH + PHONEMES[pid] for pid in sorted(MISREAD)},
+    "hoothoot": PH + PHONEMES["hoothoot"] + "!",
+    "ariados": PH + PHONEMES["ariados"] + ".",
+    "wobbuffet": PH + PHONEMES["wobbuffet"] + "!",
+    "morpeko": PH + PHONEMES["morpeko"] + "!",
+    "wooloo": PH + PHONEMES["wooloo"] + "!",
+    "mewtwo": PH + PHONEMES["mewtwo"] + "!",
+    "venusaur": PH + PHONEMES["venusaur"] + ".",
+    "eldegoss": PH + PHONEMES["eldegoss"],
+    "falinks": "Falinks.",
+    "gossifleur": "Gossifleur.",
+    "psyduck": "Psyduck!",
+    "mew": "Mew!",
+    "golduck": "Golduck!",
+    "vulpix": "Vulpix!",
+    "sandslash": "Sandslash!",
+    "rapidash": "Rapidash!",
 }
 # Onset class overrides for fix_onset's rule (j is an affricate: keep its short burst).
 ONSET = {"jigglypuff": "stop"}
@@ -303,7 +321,7 @@ def clean_start(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     """Start a later name at its own first consonant, measured back from its first full vowel, so the
     stress of the name does not matter. Stops and ch: the closure after the lead-in (quietest frame of
     the last 160 ms).
-    m, n: where the hum begins. v z h w r f: at most BEFORE_VOWEL_MS. Vowels: just before the vowel
+    m, n: the last 70 ms of the hum. v z h w r f: at most BEFORE_VOWEL_MS. Vowels: just before the vowel
     (drops creaky pulses). s is left to fix_s's rule."""
     first = sound(pid)[0]
     if first == "s":
@@ -315,26 +333,32 @@ def clean_start(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     if first in BEFORE_VOWEL_MS:
         cut = vowel - BEFORE_VOWEL_MS[first] // 10
     elif first in "mn":
-        cut = next((i + 1 for i in range(vowel - 1, -1, -1) if db[i] < -20), 0)
+        hum = next((i + 1 for i in range(vowel - 1, -1, -1) if db[i] < -20), 0)
+        # The mouth opens (3.5-4.9 kHz jumps up) where the hum ends; a longer hum starts with a lead-in.
+        f = hiss.frames(audio) * np.hanning(hiss.FRAME)
+        freqs = np.fft.rfftfreq(hiss.FRAME, 1 / hiss.RATE)
+        upper = 10 * np.log10((np.abs(np.fft.rfft(f)) ** 2)[:, (freqs >= 3500) & (freqs < 4900)].sum(1) + 1e-9)
+        opening = max(range(hum + 3, hum + 16), key=lambda i: upper[i:i + 3].mean() - upper[i - 3:i].mean())
+        cut = max(hum, opening - 7)
     else:
         voiced = [i for i in range(vowel) if db[i] > -20 and lo[i] > 0.5]  # the lead-in, if there is one
         gap = range(max(voiced[0], vowel - 16), vowel - 1) if voiced else []
         quietest = min(gap, key=lambda i: db[i], default=0)
         cut = quietest if db[quietest] < -18 else 0
     cut = max(cut, int(np.argmax(db > -40)))
-    return bw.fade_in(audio[cut * hiss.FRAME:], 0.008), cut * 10
+    return bw.fade_in(audio[cut * hiss.FRAME:], 0.03 if first in "mn" else 0.008), cut * 10
 
 
 def clean_end(audio: np.ndarray, phonemes: str) -> tuple[np.ndarray, int]:
     """Drop the breath or click Kokoro adds after a name that ends in a vowel, l, m, n or ng: fade out
-    over the 50 ms after the last voiced frame."""
+    over 60 ms, up to 30 ms after the last voiced frame."""
     if phonemes.rstrip(" .!?ˈˌː")[-1:] in set("ptkbdɡszʃfθ"):
         return audio, 0
     db, hi, lo = fix_s.classes(audio)
     last = max(i for i in range(len(db)) if db[i] > -20 and lo[i] > 0.5 and hi[i] < 0.4)
-    end = min(len(audio), (last + 6) * hiss.FRAME)
+    end = min(len(audio), (last + 4) * hiss.FRAME)
     out = audio[:end].copy()
-    fade = 5 * hiss.FRAME
+    fade = 6 * hiss.FRAME
     out[-fade:] *= np.linspace(1, 0, fade)
     return out, (len(audio) - end) * 1000 // hiss.RATE
 
