@@ -608,6 +608,25 @@ describe('SCRUM-391: the card set of the room', () => {
   });
 });
 
+describe('SCRUM-472: the 60 characters in a room', () => {
+  it('seeded deals use only the 60, each twice, and all 60 turn up on 15-pair boards', () => {
+    const dealt = new Set<string>();
+    for (let seed = 1; seed <= 300; seed++) {
+      const { cards } = started(2, 15, seed * 31, 'pokemon').game!;
+      expect(cards).toHaveLength(30);
+      const kinds = new Set(cards);
+      expect(kinds.size).toBe(15);
+      for (const p of kinds) {
+        expect(SET_PICTURES.pokemon).toContain(p);
+        expect(cards.filter((c) => c === p)).toHaveLength(2);
+        dealt.add(p);
+      }
+    }
+    expect(SET_PICTURES.pokemon).toHaveLength(60);
+    expect([...dealt].sort()).toEqual([...SET_PICTURES.pokemon].sort());
+  });
+});
+
 describe('room: presence, expiry, storage', () => {
   it('reconcile marks seats without a socket as away (after a restart)', () => {
     const s = reconcile(started(3), new Set<Seat>([1, 3]), T0 + 10);

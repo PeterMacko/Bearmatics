@@ -24,10 +24,10 @@ import {
   type RoomGame,
   type RoomSettings,
 } from './settings/types';
-import { SET_PICTURES, type PexesoLevel } from '../logic/pexeso';
+import type { PexesoLevel } from '../logic/pexeso';
 import { isSolved, type TrailPuzzle } from '../logic/numberTrail';
 import type { Line } from '../logic/trailBoard';
-import { preloadSetArt } from '../logic/PokemonArt';
+import { preloadRoomArt } from '../logic/PokemonArt';
 import {
   createRoomClient,
   type ConnectionStatus,
@@ -312,6 +312,8 @@ export function useDuoState() {
   const off = useRef<(() => void) | null>(null);
   const giveUp = useRef(0);
   const last = useRef<RoomSnapshot | null>(null);
+  /** SCRUM-472: the rooms' card sets (`code:set`) whose pictures were loaded already. */
+  const loadedArt = useRef(new Set<string>());
   const seq = useRef(0);
   /** Changes every time the screen changes (the screens' focus and tap guards key on it). */
   const [shownAt, setShownAt] = useState(0);
@@ -582,9 +584,13 @@ export function useDuoState() {
       if (s.you === 1 && before?.code === s.code && !sameRoomSettings(before, s))
         remember(s.game, s.settings, before.settings);
       if (s.game === 'pexeso') {
-        // The room's set: its card pictures start loading when the board first shows it.
-        if (before?.game !== 'pexeso' || s.settings.set !== before.settings.set)
-          preloadSetArt(s.settings.set, SET_PICTURES[s.settings.set]);
+        // The room's set starts loading in the background when the room first shows it, once per
+        // room and set (the creator may change the set back and forth in the waiting room).
+        const art = `${s.code}:${s.settings.set}`;
+        if (!loadedArt.current.has(art)) {
+          loadedArt.current.add(art);
+          preloadRoomArt(s.settings.set);
+        }
       } else raceSnapshot(s);
       if (e.ev) {
         let picture: string | undefined;

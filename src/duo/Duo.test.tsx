@@ -789,15 +789,19 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     }
   });
 
-  test('the room set starts loading its card pictures once, when the board first shows that set', () => {
-    const preload = vi.spyOn(art, 'preloadSetArt');
+  test('the room set starts loading in the background once per room and set, when the room first shows it', () => {
+    const preload = vi.spyOn(art, 'preloadRoomArt');
     toHub();
     click(button('Private'));
     send(snap({ set: SECOND, phase: 'waiting', board: [] }));
     expect(preload).toHaveBeenCalledTimes(1);
-    expect(preload).toHaveBeenLastCalledWith(SECOND, SET_PICTURES[SECOND]);
+    expect(preload).toHaveBeenLastCalledWith(SECOND);
     send(snap({ set: SECOND }), { k: 'joined' });
     expect(preload).toHaveBeenCalledTimes(1); // same set: no second preload
+    // The creator changes the set and back in the waiting room: nothing loads again.
+    send(snap({ set: 'classic', phase: 'waiting', board: [] }));
+    send(snap({ set: SECOND, phase: 'waiting', board: [] }));
+    expect(preload.mock.calls.filter(([set]) => set === SECOND)).toHaveLength(1);
     act(() => client().emit({ type: 'ended', reason: 'expired' }));
     preload.mockRestore();
   });
