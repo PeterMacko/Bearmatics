@@ -2,6 +2,7 @@
 // from the ticket, not from the code).
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { aboutCopy } from '../about/aboutCopy';
 import { copy } from '../i18n';
 import { pokemonNames } from '../i18n/logic';
 import { POKEMON_PICTURES, type PokemonPicture } from '../logic/pexeso';
@@ -81,4 +82,20 @@ test('the rooms Worker’s own code never imports the groups (only the names gam
   );
   expect(files).toContain('src/logic/pexeso.ts');
   for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/nameGroups?'/);
+});
+
+test('About and What we store name the three groups, the 60 characters and what is remembered (EN, SK)', () => {
+  for (const [language, characters, remembered] of [
+    ['en', '60', 'For Pokémon names the app remembers on this device only which group'],
+    ['sk', '60', 'Pre Mená Pokémonov si aplikácia pamätá len na tomto zariadení, ktorá skupina'],
+  ] as const) {
+    const about = aboutCopy[language];
+    expect(about.topicLeads['pokemon-names']).toContain(characters);
+    const line = about.lesson.filter((l) => l.includes(copy[language].nameGroups));
+    expect(line, language).toHaveLength(1);
+    for (const group of NAME_GROUPS)
+      expect(line[0]).toContain(copy[language].nameGroupNames[group]);
+    const { privacy } = copy[language].account;
+    expect(privacy.filter((l) => l.startsWith(remembered))).toHaveLength(1);
+  }
 });
