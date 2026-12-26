@@ -45,6 +45,8 @@ const loadImage = (url: string, low = false) => {
   image.src = url;
   preloading.push(image);
 };
+/** The addresses of the images held now: only the latest preload's (for tests). */
+export const heldArt = () => preloading.map((image) => image.src);
 
 /**
  * SCRUM-390: a new board starts loading its art files at once (each dealt picture once, then the

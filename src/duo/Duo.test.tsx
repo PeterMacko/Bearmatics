@@ -806,6 +806,62 @@ describe('SCRUM-391: the card set (Cards) on the hub and on both boards', () => 
     preload.mockRestore();
   });
 
+  // Code review (part A, 1 and 2): what was loaded is remembered per room, until it is left.
+  describe('the room set loads again for another room and after the room was left', () => {
+    const waiting = { set: SECOND, phase: 'waiting', board: [] } as const;
+    const joinCode = (code: string) => {
+      click(button('Join private game'));
+      wait(700);
+      for (const d of code) fireEvent.keyDown(window, { key: d });
+      expect(client().calls).toEqual([`join ${code}`]);
+      send(snap({ ...waiting, code, you: 2 }), { k: 'joined' });
+    };
+    const loads = () => vi.mocked(art.preloadRoomArt).mock.calls.length;
+    beforeEach(() => void vi.spyOn(art, 'preloadRoomArt'));
+
+    test('a second room (another code) preloads, also on the same connection', () => {
+      toHub();
+      click(button('Private'));
+      send(snap(waiting));
+      expect(loads()).toBe(1);
+      send(snap({ ...waiting, code: '4172' }));
+      expect(loads()).toBe(2);
+      expect(art.preloadRoomArt).toHaveBeenLastCalledWith(SECOND);
+    });
+
+    test('left with Back, then the same code again: preloads again', () => {
+      toHub();
+      joinCode('3061');
+      expect(loads()).toBe(1);
+      click(button('Back'));
+      expect(client().calls).toContain('leave');
+      wait(700);
+      joinCode('3061');
+      expect(loads()).toBe(2);
+    });
+
+    test('the room ended for this tab (a message), then the same code again: preloads again', () => {
+      toHub();
+      joinCode('3061');
+      expect(loads()).toBe(1);
+      act(() => client().emit({ type: 'ended', reason: 'expired' }));
+      wait(700);
+      click(button('Back'));
+      wait(700);
+      joinCode('3061');
+      expect(loads()).toBe(2);
+    });
+
+    test('a lost connection that comes back is the same visit: nothing loads again', () => {
+      toHub();
+      joinCode('3061');
+      act(() => client().emit({ type: 'status', status: 'reconnecting' }));
+      act(() => client().emit({ type: 'status', status: 'open' }));
+      send(snap({ ...waiting, you: 2 }));
+      expect(loads()).toBe(1);
+    });
+  });
+
   test('Classic and the second set have different backs on the board', () => {
     const backOf = (set: (typeof PEXESO_SETS)[number]) => {
       toHub();

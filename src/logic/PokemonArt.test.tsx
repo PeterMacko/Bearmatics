@@ -15,7 +15,9 @@ import {
   PokemonBack,
   PokemonFace,
   cardArtUrl,
+  heldArt,
   preloadRoomArt,
+  preloadSetArt,
   type CardArtFiles,
 } from './PokemonArt';
 
@@ -142,6 +144,26 @@ describe('background preload of a room’s set (SCRUM-472, Pexeso with friends)'
     });
     vi.unstubAllGlobals();
     expect(asked).toEqual(['auto /b.webp', 'low /p.webp']);
+  });
+  it('each preload lets the images of the one before go (they do not pile up)', () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+      },
+    );
+    const only = (...ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [`./pokemon-cards/${id}.webp`, `/${id}.webp`]));
+    preloadRoomArt('pokemon', only('back', 'mew'));
+    expect(heldArt()).toEqual(['/back.webp', '/mew.webp']);
+    preloadSetArt('pokemon', ['pikachu'], only('pikachu', 'back'));
+    expect(heldArt()).toEqual(['/pikachu.webp', '/back.webp']);
+    preloadRoomArt('pokemon', only('eevee'));
+    expect(heldArt()).toEqual(['/eevee.webp']);
+    // A set without files (the creator tries Classic) loads nothing and lets nothing go.
+    preloadRoomArt('classic', only('mew'));
+    expect(heldArt()).toEqual(['/eevee.webp']);
+    vi.unstubAllGlobals();
   });
 });
 

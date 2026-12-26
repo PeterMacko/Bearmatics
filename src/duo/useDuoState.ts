@@ -312,7 +312,7 @@ export function useDuoState() {
   const off = useRef<(() => void) | null>(null);
   const giveUp = useRef(0);
   const last = useRef<RoomSnapshot | null>(null);
-  /** SCRUM-472: the rooms' card sets (`code:set`) whose pictures were loaded already. */
+  /** SCRUM-472: the room's card sets (`code:set`) whose pictures were loaded, until it is left. */
   const loadedArt = useRef(new Set<string>());
   const seq = useRef(0);
   /** Changes every time the screen changes (the screens' focus and tap guards key on it). */
@@ -377,8 +377,12 @@ export function useDuoState() {
       setChecking(false);
       sentLine.current = null;
       resentOnOpen.current = false;
-      // Leaving forgets this tab's line; a close (reconnect, unmount, reload) keeps it.
-      if (how === 'leave') clearRaceLine();
+      // Leaving forgets this tab's line and which pictures the room loaded (SCRUM-472 review: a
+      // rejoin loads them again); a close (reconnect, unmount, reload) keeps them.
+      if (how === 'leave') {
+        clearRaceLine();
+        loadedArt.current.clear();
+      }
     },
     [release],
   );
@@ -389,6 +393,7 @@ export function useDuoState() {
       drop('close');
       storeCode(null);
       clearRaceLine();
+      loadedArt.current.clear();
       setScreen(message ? { kind: 'message', message } : { kind: 'games' });
     },
     [drop, setScreen],
