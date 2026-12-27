@@ -20,6 +20,7 @@ import {
   v5,
   states,
   tap,
+  turnedUp,
 } from './support/duo';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './support/timing';
 import { ROOMS_PROTOCOL_VERSION } from '../../shared/roomsProtocol';
@@ -508,7 +509,8 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
       partner ?? free.find((j) => j !== first && !known.has(j)) ?? free.find((j) => j !== first)!;
     useSpace = !useSpace;
     await keyTap(p, second, useSpace ? ' ' : 'Enter');
-    await p.waitForTimeout(250);
+    // SCRUM-489: wait for the server's answer (a late one made a pair look like a miss here).
+    await turnedUp(p, second);
     if (await p.locator('.summary').count()) break;
     const n2 = (await names(p))[second];
     if (n2) known.set(second, pic(n2));
