@@ -58,6 +58,7 @@
   padding: 0;
   overflow: hidden;
   border: 3px solid var(--type);
+  container: character-dialog / inline-size;
 }
 .character-dialog .hint-dialog-header {
   flex-wrap: nowrap;
@@ -71,7 +72,8 @@
   align-self: center;
 }
 .character-dialog .hint-dialog-header h2 {
-  font-size: min(1.5rem, 11cqw);
+  /* The longest names stay on one line on the narrowest phone. */
+  font-size: min(1.5rem, 7.6cqw);
 }
 .character-picture {
   flex: none;
@@ -211,9 +213,9 @@
   justify-items: center;
   gap: 2px;
 }
-/* Enlarged text: as large as fits beside a 120 px figure on the narrowest phone. */
+/* Enlarged text: as large as fits beside the figures on the narrowest phone. */
 .size-label {
-  font-size: min(0.95rem, 5.4cqw);
+  font-size: min(0.95rem, 5.1cqw);
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
@@ -247,8 +249,16 @@
   color: var(--muted);
   font-size: 0.85rem;
 }
-/* The narrowest phone: the longest strength name (Rýchlosť) stays beside its paws. */
+/* The narrowest phone: the longest name (Charmander) stays on one line, and the longest strength
+   (Rýchlosť) beside its paws. */
 @media (max-width: 340px) {
+  .character-dialog .hint-dialog-header {
+    gap: 8px;
+  }
+  .character-picture {
+    width: 64px;
+    height: 64px;
+  }
   .character-stat {
     column-gap: 6px;
   }
@@ -269,5 +279,30 @@
     width: 60px;
     height: 60px;
     border-radius: 12px;
+  }
+}
+/* Enlarged text on phones: a smaller picture, and the types get a row of their own under it. */
+@container character-dialog (max-width: 13em) {
+  .character-dialog .hint-dialog-header {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .character-dialog .hint-dialog-title {
+    display: contents;
+  }
+  .character-dialog .hint-dialog-header h2 {
+    flex: 1;
+    font-size: 8.5cqw;
+  }
+  .character-dialog .character-types {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+  .character-picture {
+    width: 48px;
+    height: 48px;
+    padding: 2px;
+    border-radius: 10px;
   }
 }

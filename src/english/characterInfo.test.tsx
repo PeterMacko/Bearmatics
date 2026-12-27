@@ -104,13 +104,13 @@ describe('weight next to a child of 25 kg', () => {
 
 describe('How big?: drawn heights', () => {
   test.each([
-    // Diglett, Dedenne: 20 px to scale, drawn 24.
+    // Diglett, Dedenne: 17 px to scale, drawn 24.
     [20, { character: SMALLEST_FIGURE_PX, child: DRAWING_PX }],
-    [40, { character: 40, child: DRAWING_PX }],
+    [40, { character: 35, child: DRAWING_PX }],
     [CHILD_CM, { character: DRAWING_PX, child: DRAWING_PX }],
-    [210, { character: DRAWING_PX, child: 69 }],
-    [300, { character: DRAWING_PX, child: 48 }],
-    // Gyarados: the child would be 22 px, drawn 24.
+    [210, { character: DRAWING_PX, child: 59 }],
+    [300, { character: DRAWING_PX, child: 42 }],
+    // Gyarados: the child would be 19 px, drawn 24.
     [650, { character: DRAWING_PX, child: SMALLEST_FIGURE_PX }],
   ])('%i cm', (cm, expected) => expect(drawnHeights(cm)).toEqual(expected));
 

@@ -24,8 +24,8 @@ export function weightInChildren(kg: number): 'lighter' | 'same' | number {
   return children === 1 ? 'same' : children;
 }
 
-/** The taller figure of the "How big?" drawing, and the least height of the smaller one (px). */
-export const DRAWING_PX = 120;
+/** The taller figure of the "How big?" drawing (both as tall still fit side by side at 320 px), and the least height of the smaller one (px). */
+export const DRAWING_PX = 104;
 export const SMALLEST_FIGURE_PX = 24;
 
 /** Drawn heights (px): the taller of the two fills the drawing, the other is to scale. */
