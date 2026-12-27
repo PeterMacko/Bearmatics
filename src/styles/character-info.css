@@ -3,7 +3,15 @@
 
 /* ---------- The i button: over the lesson, so nothing moves when it appears ---------- */
 .names-info {
+  /* Any window without a rule of its own below (small landscape ones, e.g. 600x550): right of the
+     picture's top, out of the flow, so no window size lets it push the lesson (review L3). It has
+     no top or left, so it stands where the form's first row starts, centred; the margin moves it
+     beside the picture. */
+  position: absolute;
   z-index: 1;
+  align-self: start;
+  justify-self: center;
+  margin: 0 0 0 calc(var(--names-picture, 150px) + var(--target) + 8px);
   display: grid;
   place-items: center;
   width: var(--target);
@@ -29,26 +37,27 @@
 /* Upright phones: left of the picture (the small bear stands right of it). */
 @media (orientation: portrait) {
   .compact-practice .names-info {
-    position: absolute;
     top: 0;
     right: calc(50% + var(--names-picture) / 2 + 4px);
+    margin: 0;
   }
 }
 /* Short landscape phones: the top right corner of the picture's column. */
 @media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
   .compact-practice .names-info {
+    position: static;
     grid-column: 1;
     grid-row: 1;
-    align-self: start;
     justify-self: end;
+    margin: 0;
   }
 }
 /* Wide screens: at the picture's top right corner. */
 @media (min-width: 621px) {
   .app-shell:not(.compact-practice) .names-info {
-    position: absolute;
     top: calc(50% - var(--names-picture) / 2 - 12px);
     left: calc(var(--names-left) + var(--names-picture) - 36px);
+    margin: 0;
   }
 }
 

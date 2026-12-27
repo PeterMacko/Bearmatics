@@ -420,6 +420,27 @@ test.describe('fit', () => {
         }
     });
 
+  // Small landscape windows that no media query for the button covers (review L3): its default
+  // place must take no room either.
+  for (const [width, height] of [
+    [600, 550],
+    [470, 400],
+  ])
+    test(`small window ${width}x${height}: nothing moves for the i button, the window fits (EN/SK)`, async ({
+      browser,
+    }) => {
+      const device = { name: 'small window', width, height, touch: false };
+      for (const lang of ['en', 'sk'] as const) {
+        const page = await lesson(browser, device, { lang });
+        await solve(page);
+        await settle(page);
+        expect(await buttonProblems(page), `button ${lang}`).toEqual([]);
+        await openInfo(page);
+        expect(await windowProblems(page), `window ${lang}`).toEqual([]);
+        await page.context().close();
+      }
+    });
+
   for (const device of [DEVICE.smallPhone, DEVICE.phone, DEVICE.wideShort])
     test(`200% text at ${device.name}: the window scrolls inside itself, × stays (EN/SK, signed out/in)`, async ({
       browser,
