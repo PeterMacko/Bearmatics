@@ -348,7 +348,7 @@ def main():
     if args.save_csv:
         texts[args.save_csv] = csv_file(rows)
     write_all(texts)
-    print(f"{len(data)} characters, prices of {month}: {INFO.name}, {PRICES.name}")
+    print(f"{len(data)} characters, prices of {month}: {', '.join(path.name for path in texts)}")
 
 
 if __name__ == "__main__":
