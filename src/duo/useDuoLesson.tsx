@@ -160,7 +160,10 @@ export function useDuoLesson(
           backLabel: noAgain ? d.backToMenu : d.gamesChoose,
           practice: () => (
             <DuoGameView
-              key={presentation}
+              // SCRUM-490: one board per game. Not `presentation`: the new run's effect raises it
+              // right after the board appeared, which drew the board again (its 600 ms tap guard
+              // started again too).
+              key={boardRun}
               t={t}
               room={pexeso}
               news={news}
