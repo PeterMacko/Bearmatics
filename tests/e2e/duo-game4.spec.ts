@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import {
+  boardSettled,
   duoPage,
   groupUp,
   MOCK_ROOMS,
@@ -94,6 +95,7 @@ async function move(p: Page, known: Map<number, string>, { pair = false } = {}) 
   const knownPair = free.find((i) => known.has(i) && partnerOf(i) !== undefined);
   const first =
     pair && knownPair !== undefined ? knownPair : (free.find((i) => !known.has(i)) ?? free[0]);
+  await boardSettled(p);
   await p.waitForTimeout(TURN_WAIT_MS);
   await p.locator('.pexeso-card').nth(first).click();
   await expect(p.locator('.pexeso-card').nth(first)).not.toHaveAttribute('data-state', 'down');

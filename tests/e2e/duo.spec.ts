@@ -20,6 +20,7 @@ import {
   v5,
   states,
   tap,
+  turnedUp,
 } from './support/duo';
 import { SETTLE_WAIT_MS, TURN_WAIT_MS } from './support/timing';
 import { ROOMS_PROTOCOL_VERSION } from '../../shared/roomsProtocol';
@@ -131,6 +132,40 @@ test('a reload keeps the seat and the state; a 3rd device gets "already full"', 
   await openHub(c);
   await joinGame(c, code);
   await expect(c.getByRole('heading', { level: 2 })).toHaveText('This game is already full');
+});
+
+test('SCRUM-490: a new board is drawn once: at Start on both devices and after a reload', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  for (const p of [a, b])
+    await p.addInitScript(() => {
+      const w = window as unknown as { boards: Element[] };
+      w.boards = [];
+      new MutationObserver(() => {
+        const board = document.querySelector('.duo-practice');
+        if (board && !w.boards.includes(board)) w.boards.push(board);
+      }).observe(document, { childList: true, subtree: true });
+    });
+  const boards = (p: Page) =>
+    p.evaluate(() => (window as unknown as { boards: Element[] }).boards.length);
+  await openHub(a);
+  const code = await startGame(a);
+  await openHub(b);
+  await joinGame(b, code);
+  await pressStart(a, 2, [a, b]);
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  for (const p of [a, b]) {
+    expect(await boards(p)).toBe(1);
+    await expect(p.locator('.pexeso-title')).toBeFocused();
+  }
+  await a.locator('.pexeso-card').first().click();
+  await expect(a.locator('.pexeso-card').first()).not.toHaveAttribute('data-state', 'down');
+  await b.reload();
+  await expect(b.locator('.pexeso-card')).toHaveCount(12);
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  expect(await boards(b)).toBe(1);
 });
 
 test('a wrong code: "No game with this code"; type again', async ({ browser }) => {
@@ -508,7 +543,8 @@ test('keyboard only: Start/Join by Tab and Enter, the code by number keys, a who
       partner ?? free.find((j) => j !== first && !known.has(j)) ?? free.find((j) => j !== first)!;
     useSpace = !useSpace;
     await keyTap(p, second, useSpace ? ' ' : 'Enter');
-    await p.waitForTimeout(250);
+    // SCRUM-489: wait for the server's answer (a late one made a pair look like a miss here).
+    await turnedUp(p, second);
     if (await p.locator('.summary').count()) break;
     const n2 = (await names(p))[second];
     if (n2) known.set(second, pic(n2));

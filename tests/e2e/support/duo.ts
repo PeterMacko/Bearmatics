@@ -206,8 +206,30 @@ export async function onTurn(pages: Page[]): Promise<Page | null> {
   throw new Error('nobody got the turn');
 }
 
+/**
+ * SCRUM-489: a board ignores pointer taps for its first 600 ms (the rest of the tap that opened
+ * it), so the first tap on every new board waits for that. The time runs from when this helper
+ * first saw the board (never before the board appeared); a new board (next game, reload) starts
+ * it again, later taps on the same board do not wait. After the wait it looks again whether the
+ * board is still the same one (a replaced board has its own 600 ms).
+ */
+export async function boardSettled(p: Page) {
+  await expect(p.locator('.duo-practice')).toBeVisible();
+  await p.evaluate(async (ms) => {
+    for (;;) {
+      const board = document.querySelector<HTMLElement & { seenAt?: number }>('.duo-practice');
+      if (!board) return; // the game ended or the screen changed: the tap itself reports it
+      board.seenAt ??= performance.now();
+      const left = board.seenAt + ms - performance.now();
+      if (left <= 0) return;
+      await new Promise((done) => setTimeout(done, left));
+    }
+  }, SETTLE_WAIT_MS);
+}
+
 /** Taps card i on page p and waits until it is face up there. */
 export async function tap(p: Page, i: number) {
+  await boardSettled(p);
   await p.waitForTimeout(TURN_WAIT_MS);
   await p.locator('.pexeso-card').nth(i).click();
   await expect(p.locator('.pexeso-card').nth(i)).not.toHaveAttribute('data-state', 'down');
