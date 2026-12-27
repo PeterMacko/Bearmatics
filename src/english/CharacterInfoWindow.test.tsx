@@ -118,6 +118,47 @@ describe('the i button in a lesson', () => {
     await tap(info()!, 0);
     expect(dialog()).not.toBeNull();
   });
+
+  /** A solved question with its window open. */
+  async function openInLesson() {
+    await startNames();
+    const shown = target();
+    await answer(shown);
+    settle();
+    await tap(info()!);
+    expect(dialog()).toHaveAccessibleName(pokemonName(shown));
+    return shown;
+  }
+
+  test('Next while it is open: no window and no i button on the next question; it opens again there', async () => {
+    const shown = await openInLesson();
+    await act(async () => void fireEvent.submit(picture().closest('form')!));
+    expect(screen.getByText('Name 2 of 5')).toBeInTheDocument();
+    expect(target()).not.toBe(shown);
+    expect(dialog()).toBeNull();
+    expect(info()).toBeNull();
+    // The next right answer starts with its window closed.
+    await answer(target());
+    expect(info()).not.toBeNull();
+    expect(dialog()).toBeNull();
+    settle();
+    await tap(info()!);
+    expect(dialog()).toHaveAccessibleName(pokemonName(target()));
+  });
+
+  test('leaving the lesson while it is open: no window stays on the menu', async () => {
+    await openInLesson();
+    await act(async () => void fireEvent.click(button('Choose level')));
+    const leave = document.querySelector<HTMLElement>('.leave-dialog')!;
+    await act(
+      async () =>
+        void fireEvent.click(within(leave).getByRole('button', { name: 'Choose a new trail' })),
+    );
+    expect(picture()).toBeNull();
+    expect(button(/Let’s listen/)).toBeInTheDocument();
+    expect(dialog()).toBeNull();
+    expect(info()).toBeNull();
+  });
 });
 
 describe('closing', () => {
@@ -162,16 +203,6 @@ describe('closing', () => {
     await shadeTap();
     expect(dialog()).toBeNull();
     expect(button('About Pikachu')).toHaveFocus();
-  });
-
-  test('Next while it is open (the button goes): no window stays; the same character starts closed', async () => {
-    const { rerender } = render(<CharacterInfoButton key="1" t={copy.en} character="pikachu" />);
-    settle();
-    await tap(button('About Pikachu'));
-    rerender(<p>next question</p>);
-    expect(dialog()).toBeNull();
-    rerender(<CharacterInfoButton key="1" t={copy.en} character="pikachu" />);
-    expect(dialog()).toBeNull();
   });
 
   test('a language change turns the open window to the new language', async () => {
