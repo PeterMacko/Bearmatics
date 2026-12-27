@@ -153,6 +153,9 @@ export const aboutCopy = {
       'In Pokémon names, your child sees a Pokémon picture and taps its name: 2 names to choose from on level 1, 4 on level 2. A name is spoken when it is tapped; nothing plays by itself.',
       // SCRUM-472
       'Under “Characters” in the Pokémon names menu your child picks one of three groups: Favourites, Secrets of the Jungle or Mewtwo Strikes Back. All the pictures and names of the lesson come from that group, and this device remembers the choice.',
+      // SCRUM-481; the price credit goes with the prices (README).
+      'After the right answer in Pokémon names, the “i” button beside the picture opens a small window about the character: its type, its strengths, and how big and heavy it is compared with a child.',
+      'Card prices: Cardmarket, via TCGdex (CC BY-SA 4.0), December 2026.',
       'In Word search, your child taps the first and then the last letter of a word. Each grid hides 5 words; a lesson of 5, 10 or 20 words has 1, 2 or 4 new grids. A word counts on the first try when no wrong pair was tapped before it.',
       // SCRUM-413
       'In Number trail, your child draws one line with a finger or the mouse through every square of the board, passing the numbers in order: 1, 2, 3 … On levels 2 and 4 walls block the way. Every board is new.',
@@ -385,6 +388,8 @@ export const aboutCopy = {
       'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá. Sada Pokémon má 60 postavičiek; na každú hru sa z nich náhodne vyberie 6, 10 alebo 15.',
       'V Menách Pokémonov dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 1 vyberá z 2 mien, na úrovni 2 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
       'V ponuke Mien Pokémonov si dieťa pod „Postavičky“ vyberie jednu z troch skupín: Obľúbené, Tajomstvá džungle alebo Mewtwo vracia úder. Všetky obrázky a mená v lekcii sú z tejto skupiny a toto zariadenie si výber zapamätá.',
+      'Po správnej odpovedi v Menách Pokémonov otvorí tlačidlo „i“ vedľa obrázka malé okno o postavičke: aký má typ, aké má sily a aká je veľká a ťažká v porovnaní s dieťaťom.',
+      'Ceny kariet: Cardmarket, cez TCGdex (CC BY-SA 4.0), december 2026.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
       'V Číselnej cestičke dieťa prstom alebo myšou nakreslí jednu čiaru cez všetky políčka tabule a prejde pritom čísla po poradí: 1, 2, 3 … Na úrovniach 2 a 4 stoja v ceste steny. Každá tabuľa je nová.',
       'Keď dieťa ťahá späť po čiare, čiara sa skracuje; ťuknutie na čiaru ju skráti po toto políčko a ťuknutie na políčko vedľa jej konca ho pridá; Začať znova čiaru zmaže. Na klávesnici kreslia šípky a Backspace vráti posledný krok.',

@@ -1,6 +1,7 @@
 // SCRUM-484: the card prices of the character info window (goes with CharacterPrice.tsx when the
 // prices are left out, README).
 import { describe, expect, test } from 'vitest';
+import { aboutCopy } from '../about/aboutCopy';
 import { copy } from '../i18n';
 import { POKEMON_PICTURES } from '../logic/pexeso';
 import { CHARACTER_PRICES, PRICE_MONTH } from './characterPrices';
@@ -95,4 +96,13 @@ describe('the lines', () => {
     expect(priceMonth('sk-SK', '2027-01')).toBe('január 2027');
     expect(priceLines(copy.en, CHARACTER_PRICES.mew).source).toContain(priceMonth('en-GB'));
   });
+});
+
+test('the About page credits the source with the month of the data file', () => {
+  expect(aboutCopy.en.lesson).toContain(
+    `Card prices: Cardmarket, via TCGdex (CC BY-SA 4.0), ${priceMonth('en-GB')}.`,
+  );
+  expect(aboutCopy.sk.lesson).toContain(
+    `Ceny kariet: Cardmarket, cez TCGdex (CC BY-SA 4.0), ${priceMonth('sk-SK')}.`,
+  );
 });
