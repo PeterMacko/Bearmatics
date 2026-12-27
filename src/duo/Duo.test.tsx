@@ -1091,6 +1091,79 @@ describe('SCRUM-456/457: room settings in the waiting room (protocol 7)', () => 
   });
 });
 
+describe('SCRUM-490: a new board is drawn once', () => {
+  /** Counts the board elements that came or went from now on (a board drawn twice = 2). */
+  const countBoards = () => {
+    const seen = new Set<Node>();
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      for (const r of observer.takeRecords())
+        for (const node of [...r.addedNodes, ...r.removedNodes])
+          if (node instanceof Element) {
+            const board = node.matches('.duo-practice')
+              ? node
+              : node.querySelector('.duo-practice');
+            if (board) seen.add(board);
+          }
+      observer.disconnect();
+      return seen.size;
+    };
+  };
+  const board = () => document.querySelector('.duo-practice');
+  const found = Array.from({ length: 12 }, () => ({ p: 'ball', found: true, by: 1 }) as const);
+  const end = { phase: 'ended', board: found, scores: [4, 2], result: { winner: 1 } } as const;
+
+  test('the first game and the game after Play again; its heading has the focus', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ phase: 'waiting', board: [] }), { k: 'joined' });
+    let boards = countBoards();
+    send(snap(), { k: 'start' });
+    expect(boards()).toBe(1);
+    expect(heading()).toHaveFocus();
+    send(snap(end), { k: 'end' });
+    wait(700);
+    click(button('Play again'));
+    send(snap({ phase: 'waiting', board: [] }), { k: 'again', seat: 1 });
+    boards = countBoards();
+    send(snap(), { k: 'start' });
+    expect(boards()).toBe(1);
+    expect(heading()).toHaveFocus();
+  });
+  test('a reload in the middle of a game', () => {
+    sessionStorage.setItem(DUO_ROOM_KEY, '3061');
+    render(<App />);
+    const boards = countBoards();
+    send(snap());
+    expect(boards()).toBe(1);
+    expect(heading()).toHaveFocus();
+  });
+  test('moves keep the board; the next game is a new one, also when the waiting room was missed', () => {
+    toHub();
+    click(button('Private'));
+    send(snap({ you: 2 }), { k: 'joined' });
+    const first = board();
+    send(snap({ you: 2, turn: 2 }), { k: 'turn', seat: 2 });
+    expect(board()).toBe(first);
+    send(snap({ ...end, you: 2 }), { k: 'end' });
+    send(snap({ you: 2 }));
+    expect(board()).not.toBeNull();
+    expect(board()).not.toBe(first);
+  });
+  test('the first tap counts 600 ms after the board appeared, not before', () => {
+    toHub();
+    click(button('Private'));
+    send(snap(), { k: 'joined' });
+    wait(599);
+    click(cards()[0]);
+    expect(client().calls).toEqual(['create 6 classic']);
+    wait(1);
+    click(cards()[0]);
+    expect(client().calls).toEqual(['create 6 classic', 'flip 0']);
+  });
+});
+
 describe('reload (AC 5)', () => {
   test('a stored room code joins again on load (same tab id = same seat)', () => {
     sessionStorage.setItem(DUO_ROOM_KEY, '0042');

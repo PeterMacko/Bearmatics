@@ -134,6 +134,40 @@ test('a reload keeps the seat and the state; a 3rd device gets "already full"', 
   await expect(c.getByRole('heading', { level: 2 })).toHaveText('This game is already full');
 });
 
+test('SCRUM-490: a new board is drawn once: at Start on both devices and after a reload', async ({
+  browser,
+}) => {
+  const a = await duoPage(browser);
+  const b = await duoPage(browser);
+  for (const p of [a, b])
+    await p.addInitScript(() => {
+      const w = window as unknown as { boards: Element[] };
+      w.boards = [];
+      new MutationObserver(() => {
+        const board = document.querySelector('.duo-practice');
+        if (board && !w.boards.includes(board)) w.boards.push(board);
+      }).observe(document, { childList: true, subtree: true });
+    });
+  const boards = (p: Page) =>
+    p.evaluate(() => (window as unknown as { boards: Element[] }).boards.length);
+  await openHub(a);
+  const code = await startGame(a);
+  await openHub(b);
+  await joinGame(b, code);
+  await pressStart(a, 2, [a, b]);
+  await a.waitForTimeout(SETTLE_WAIT_MS);
+  for (const p of [a, b]) {
+    expect(await boards(p)).toBe(1);
+    await expect(p.locator('.pexeso-title')).toBeFocused();
+  }
+  await a.locator('.pexeso-card').first().click();
+  await expect(a.locator('.pexeso-card').first()).not.toHaveAttribute('data-state', 'down');
+  await b.reload();
+  await expect(b.locator('.pexeso-card')).toHaveCount(12);
+  await b.waitForTimeout(SETTLE_WAIT_MS);
+  expect(await boards(b)).toBe(1);
+});
+
 test('a wrong code: "No game with this code"; type again', async ({ browser }) => {
   const page = await duoPage(browser);
   await openHub(page, { sk: true });

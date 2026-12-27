@@ -210,9 +210,8 @@ export async function onTurn(pages: Page[]): Promise<Page | null> {
  * SCRUM-489: a board ignores pointer taps for its first 600 ms (the rest of the tap that opened
  * it), so the first tap on every new board waits for that. The time runs from when this helper
  * first saw the board (never before the board appeared); a new board (next game, reload) starts
- * it again, later taps on the same board do not wait. The app draws a new game's board twice (the
- * second one replaces the first a moment later and has its own 600 ms), so after the wait it
- * looks again whether the board is still the same one.
+ * it again, later taps on the same board do not wait. After the wait it looks again whether the
+ * board is still the same one (a replaced board has its own 600 ms).
  */
 export async function boardSettled(p: Page) {
   await expect(p.locator('.duo-practice')).toBeVisible();
