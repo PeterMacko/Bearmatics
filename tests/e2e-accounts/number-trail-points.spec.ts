@@ -29,6 +29,7 @@ async function backToLevels(page: Page) {
   await page.waitForTimeout(SETTLE_WAIT_MS);
   await page.locator('.summary .secondary').click();
   await expect(page.locator('.level-options')).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS); // the menu ignores the rest of the tap that left
 }
 
 test.beforeEach(async ({ page }) => {

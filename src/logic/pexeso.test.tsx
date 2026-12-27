@@ -225,8 +225,8 @@ describe('pexeso points (AC 6)', () => {
   });
 });
 
-// SCRUM-386: card sets. Classic = the SCRUM-324 pictures, unchanged; Pokémon = 15 pictures from
-// the owner's licensed image files (`pokemon-cards/`).
+// SCRUM-386: card sets. Classic = the SCRUM-324 pictures, unchanged; Pokémon = 60 pictures
+// (SCRUM-472) from the owner's licensed image files (`pokemon-cards/`).
 describe('card sets (SCRUM-386)', () => {
   const CLASSIC = [
     'bear',
@@ -245,7 +245,8 @@ describe('card sets (SCRUM-386)', () => {
     'umbrella',
     'butterfly',
   ];
-  const POKEMON = [
+  /** The first 15 keep their places (the placeholder numbers); the 45 new ones follow. */
+  const FIRST_POKEMON = [
     'pikachu',
     'charmander',
     'squirtle',
@@ -263,14 +264,15 @@ describe('card sets (SCRUM-386)', () => {
     'diglett',
   ];
 
-  it('two sets, 15 different pictures each, no picture in both; Classic keeps its order', () => {
+  it('two sets, 15 Classic and 60 Pokémon pictures, no picture in both; Classic keeps its order', () => {
     expect(PEXESO_SETS).toEqual(['classic', 'pokemon']);
     expect(SET_PICTURES.classic).toEqual(CLASSIC);
     expect(SET_PICTURES.classic).toBe(PEXESO_PICTURES);
-    expect(SET_PICTURES.pokemon).toEqual(POKEMON);
+    expect(SET_PICTURES.pokemon.slice(0, 15)).toEqual(FIRST_POKEMON);
     expect(SET_PICTURES.pokemon).toBe(POKEMON_PICTURES);
-    for (const set of PEXESO_SETS) expect(new Set(SET_PICTURES[set]).size, set).toBe(15);
-    expect(new Set([...SET_PICTURES.classic, ...SET_PICTURES.pokemon]).size).toBe(30);
+    expect(SET_PICTURES.classic).toHaveLength(15);
+    expect(SET_PICTURES.pokemon).toHaveLength(60);
+    expect(new Set([...SET_PICTURES.classic, ...SET_PICTURES.pokemon]).size).toBe(75);
   });
 
   it('isPexesoSet accepts only the two set ids', () => {
@@ -318,15 +320,22 @@ describe('card sets (SCRUM-386)', () => {
     expect(newGame(6, seeded(386), 'gold' as PexesoSet).cards).toEqual(MAIN[6]);
   });
 
-  it('the same rng lays out both sets the same way (picture n of one set = picture n of the other)', () => {
-    for (const seed of [3, 4, 5]) {
-      for (const pairs of [6, 10, 15] as const) {
-        const classic = newGame(pairs, seeded(seed), 'classic').cards;
-        const pokemon = newGame(pairs, seeded(seed), 'pokemon').cards;
-        const asPokemon = classic.map((c) => POKEMON_PICTURES[PEXESO_PICTURES.indexOf(c as never)]);
-        expect(pokemon).toEqual(asPokemon);
+  it('SCRUM-472: Pokémon boards deal only the 60, each twice, and every one of them turns up on 15-pair boards about equally often', () => {
+    const BOARDS = 4000;
+    const dealt = new Map<string, number>();
+    for (let seed = 1; seed <= BOARDS; seed++) {
+      const { cards } = newGame(15, seeded(seed * 97), 'pokemon');
+      const kinds = new Set(cards);
+      if (cards.length !== 30 || kinds.size !== 15) throw new Error(`seed ${seed}: ${cards}`);
+      for (const p of kinds) {
+        if (cards.filter((c) => c === p).length !== 2) throw new Error(`seed ${seed}: ${p}`);
+        dealt.set(p, (dealt.get(p) ?? 0) + 1);
       }
     }
+    expect([...dealt.keys()].sort()).toEqual([...POKEMON_PICTURES].sort());
+    // Each picture is on 15 of 60 = a quarter of the boards.
+    for (const [picture, n] of dealt)
+      expect(Math.abs(n / BOARDS - 0.25), `${picture}: ${n}`).toBeLessThan(0.04);
   });
 
   it('points are the same for both sets on the same seeded play (AC 8)', () => {
@@ -382,7 +391,11 @@ describe('card sets (SCRUM-386)', () => {
     for (const seed of [11, 12, 13, 14, 15]) {
       for (const pairs of [6, 10, 15] as const) {
         const classic = newGame(pairs, seeded(seed), 'classic');
-        const pokemon = newGame(pairs, seeded(seed), 'pokemon');
+        // The same layout with Pokémon pictures (the sets differ in size, so a seed deals them
+        // differently).
+        const pokemon = gameFromCards(
+          classic.cards.map((c) => POKEMON_PICTURES[PEXESO_PICTURES.indexOf(c as never)]),
+        );
         const steps = play(classic, seeded(seed * 1000 + pairs));
         const a = replay(classic, steps);
         const b = replay(pokemon, steps);

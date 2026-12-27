@@ -613,10 +613,10 @@ describe('privacy and About copy', () => {
     expect(
       aboutCopy.en.lesson.filter((l) => l.startsWith('Matching pairs has two card sets')),
     ).toEqual([
-      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice.',
+      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice. The Pokémon set has 60 characters; every board deals 6, 10 or 15 of them at random.',
     ]);
     expect(aboutCopy.sk.lesson.filter((l) => l.startsWith('Pexeso má dve sady kariet'))).toEqual([
-      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
+      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá. Sada Pokémon má 60 postavičiek; na každú hru sa z nich náhodne vyberie 6, 10 alebo 15.',
     ]);
     expect(aboutCopy.en.lesson.length).toBe(aboutCopy.sk.lesson.length);
   });

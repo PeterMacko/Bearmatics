@@ -2,8 +2,8 @@
 // can be removed quickly. The pictures and the card back are ONLY the official licensed image
 // files that Peter supplied (committed in `pokemon-cards/`, see its README); nothing here draws,
 // traces or approximates a Pokémon or the Poké Ball. If a file were missing, its card would show a
-// neutral placeholder: a number 1-15 on its own colour (numbers differ in shape, so colour-blind
-// children can still match them), and a purple card back with dots and a star.
+// neutral placeholder: a number 1-60 on a colour (the number tells the cards apart; the 15
+// colours repeat), and a purple card back with dots and a star.
 import {
   isPokemonPicture,
   POKEMON_PICTURES,
@@ -39,11 +39,14 @@ export function cardArtUrl(files: CardArtFiles, id: PokemonArtId): string | null
 
 // The images being preloaded for the board on screen (held so they are not dropped mid-load).
 let preloading: HTMLImageElement[] = [];
-const loadImage = (url: string) => {
+const loadImage = (url: string, low = false) => {
   const image = new Image();
+  if (low) image.fetchPriority = 'low';
   image.src = url;
   preloading.push(image);
 };
+/** The addresses of the images held now: only the latest preload's (for tests). */
+export const heldArt = () => preloading.map((image) => image.src);
 
 /**
  * SCRUM-390: a new board starts loading its art files at once (each dealt picture once, then the
@@ -67,6 +70,25 @@ export function preloadSetArt(
   return urls;
 }
 
+/**
+ * SCRUM-472: Pexeso with friends. The server hides which cards were dealt, so the room's set is
+ * loaded whole in the background: the card back first (every card shows it), then all faces at
+ * low priority, so they never hold up the game. Returns the URLs it loads.
+ */
+export function preloadRoomArt(
+  set: PexesoSet,
+  files: CardArtFiles = CARD_FILES,
+  load: (url: string, low?: boolean) => void = loadImage,
+): string[] {
+  if (set !== 'pokemon') return [];
+  const back = cardArtUrl(files, 'back');
+  const faces = POKEMON_PICTURES.map((id) => cardArtUrl(files, id)).filter((url) => url !== null);
+  preloading = [];
+  if (back) load(back);
+  for (const url of faces) load(url, true);
+  return back ? [back, ...faces] : faces;
+}
+
 const svgProps = {
   viewBox: '0 0 64 64',
   'aria-hidden': true,
@@ -80,7 +102,10 @@ const svgProps = {
 
 const INK = '#34334f';
 
-/** The placeholder colour of pictures 1-15 (light enough for the dark number). */
+/**
+ * The placeholder colours, light enough for the dark number. Pictures 16-60 use them again in the
+ * same order (SCRUM-472): the number is the identity, not the colour.
+ */
 export const PLACEHOLDER_COLOURS = [
   '#ffd23f',
   '#ffab5e',
@@ -99,12 +124,17 @@ export const PLACEHOLDER_COLOURS = [
   '#f2c6a8',
 ] as const;
 
-/** A missing picture: a white card with its number (1-15) on the number's own colour. */
+/** A missing picture: a white card with its number (1-60) on the number's colour. */
 function PlaceholderFace({ number }: { number: number }) {
   return (
     <svg {...svgProps} data-placeholder={number}>
       <rect x="2" y="2" width="60" height="60" rx="9" fill="#ffffff" stroke="none" />
-      <circle cx="32" cy="32" r="26" fill={PLACEHOLDER_COLOURS[number - 1]} />
+      <circle
+        cx="32"
+        cy="32"
+        r="26"
+        fill={PLACEHOLDER_COLOURS[(number - 1) % PLACEHOLDER_COLOURS.length]}
+      />
       <text
         x="32"
         y="33"

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import NameGroupChoice from './english/NameGroupChoice';
 import { fill, type Copy } from './i18n';
 import LevelAgePopup from './LevelAgePopup';
 import CardSetChoice from './logic/CardSetChoice';
@@ -36,7 +37,10 @@ export default function LevelMenu<L extends number>({
   withoutSize,
   withCards,
   cardSets,
+  withGroups,
+  nameGroups,
   settleSince = null,
+  settleStart = true,
 }: CourseMenu<L> &
   MenuState<L> & {
     t: Copy;
@@ -51,11 +55,14 @@ export default function LevelMenu<L extends number>({
      */
     nextMultiplier?: (game: TopicGame) => Multiplier | null;
     /**
-     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu. Taps within the
-     * settle time are that tap's rest (a double tap must not choose the level row or press Start
-     * now under the finger). Keyboard activation (detail 0) always works.
+     * SCRUM-408 (code review L2): when a tap on a topic card opened this menu, or (SCRUM-472) a
+     * lesson was left to it. Taps within the settle time are that tap's rest (a double tap must
+     * not choose the level row or character group, or press Start, now under the finger).
+     * Keyboard activation (detail 0) always works.
      */
     settleSince?: number | null;
+    /** Start waits for the settle time too (after a lesson it does not). */
+    settleStart?: boolean;
   }) {
   // SCRUM-308 round 2: the open age popup (one at a time): its badge, text and opening time.
   const [popup, setPopup] = useState<{ anchor: HTMLElement; text: string; at: number } | null>(
@@ -63,8 +70,15 @@ export default function LevelMenu<L extends number>({
   );
   const tooSoon = (event: { detail: number }) =>
     event.detail > 0 && settleSince != null && tooSoonAfter(settleSince);
-  // The click a level row ignored (its radio's change and its age badge come from that click).
+  // The click a level row or a Characters tile ignored (its radio's change and the row's age
+  // badge come from that click).
   const ignoredClick = useRef<Event | null>(null);
+  // Before the radio's change and the badge (both come from this click; Chromium sends the second
+  // click of a double click to the radio itself).
+  const guardClick = (e: MouseEvent) => {
+    ignoredClick.current = tooSoon(e) ? e.nativeEvent : null;
+    if (ignoredClick.current) e.preventDefault();
+  };
   const withoutCount = !!withoutSize?.(level);
   // SCRUM-390: Pexeso levels show the Cards choice where the count would be (same box);
   // SCRUM-413: Number trail levels have neither.
@@ -75,6 +89,10 @@ export default function LevelMenu<L extends number>({
   // the course forget the in-menu choice. `onClose` is stable.
   const closeCardSets = cardSets?.onClose;
   useEffect(() => closeCardSets, [closeCardSets]);
+  // SCRUM-472: the same for the character group; its choice stands above the count.
+  const groupChoice = !!withGroups?.(level) && nameGroups;
+  const closeNameGroups = nameGroups?.onClose;
+  useEffect(() => closeNameGroups, [closeNameGroups]);
   return (
     <section className={className}>
       <MenuHeading {...heading} headingRef={headingRef} />
@@ -89,12 +107,7 @@ export default function LevelMenu<L extends number>({
             <label
               className={`level-option level-${shown}`}
               key={value}
-              onClickCapture={(e) => {
-                // Before the radio's change and the badge (both come from this click; Chromium
-                // sends the second click of a double click to the radio itself).
-                ignoredClick.current = tooSoon(e) ? e.nativeEvent : null;
-                if (ignoredClick.current) e.preventDefault();
-              }}
+              onClickCapture={guardClick}
             >
               <input
                 type="radio"
@@ -150,6 +163,15 @@ export default function LevelMenu<L extends number>({
         })}
       </fieldset>
       <div className="menu-controls" ref={controlsRef}>
+        {groupChoice && (
+          <NameGroupChoice
+            t={t}
+            name="name-group"
+            value={groupChoice.value}
+            onChange={groupChoice.onChange}
+            guard={{ capture: guardClick, ignored: (e) => e === ignoredClick.current }}
+          />
+        )}
         {/* SCRUM-324: levels without a count (Pexeso) keep the fieldset's room, invisible and
             out of reach, so the menu does not reflow and Start does not move when a level is
             chosen. SCRUM-390: the Cards choice is laid over that room. */}
@@ -173,7 +195,7 @@ export default function LevelMenu<L extends number>({
           type={startType}
           className="primary start-button"
           onClick={(e) => {
-            if (tooSoon(e)) {
+            if (settleStart && tooSoon(e)) {
               e.preventDefault();
               return;
             }

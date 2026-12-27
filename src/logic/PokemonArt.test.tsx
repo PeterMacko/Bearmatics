@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { copy } from '../i18n';
 import { PexesoBack, PexesoFace } from './PexesoArt';
 import { POKEMON_PICTURES, PEXESO_PICTURES, PEXESO_SETS, SET_PICTURES } from './pexeso';
@@ -15,6 +15,9 @@ import {
   PokemonBack,
   PokemonFace,
   cardArtUrl,
+  heldArt,
+  preloadRoomArt,
+  preloadSetArt,
   type CardArtFiles,
 } from './PokemonArt';
 
@@ -61,13 +64,15 @@ describe('art files (SCRUM-386)', () => {
     expect(CARD_ART_EXTENSIONS).toEqual(['svg', 'png', 'webp']);
   });
 
-  it('the folder holds only the README and correctly named art files', () => {
+  it('the folder holds only the README and files of known ids, at most one per id', () => {
     const allowed = new Set(
       [...POKEMON_PICTURES, 'back'].flatMap((id) => CARD_ART_EXTENSIONS.map((e) => `${id}.${e}`)),
     );
     const files = readdirSync(join(dirname(fileURLToPath(import.meta.url)), 'pokemon-cards'));
     expect(files).toContain('README.md');
     for (const file of files) if (file !== 'README.md') expect(allowed, file).toContain(file);
+    const ids = files.filter((f) => f !== 'README.md').map((f) => f.slice(0, f.lastIndexOf('.')));
+    expect(ids.length, 'two files for one id').toBe(new Set(ids).size);
   });
 
   it('a present file shows as a decorative, not draggable image; others stay placeholders', () => {
@@ -101,8 +106,69 @@ describe('art files (SCRUM-386)', () => {
   });
 });
 
+describe('background preload of a room’s set (SCRUM-472, Pexeso with friends)', () => {
+  const files = Object.fromEntries(
+    [...POKEMON_PICTURES, 'back'].map((id) => [`./pokemon-cards/${id}.webp`, `/assets/${id}.webp`]),
+  );
+  it('the card back first at normal priority, then all 60 faces once each at low priority', () => {
+    const load = vi.fn();
+    const urls = preloadRoomArt('pokemon', files, load);
+    expect(load.mock.calls[0]).toEqual(['/assets/back.webp']);
+    expect(load.mock.calls.slice(1)).toEqual(
+      POKEMON_PICTURES.map((id) => [`/assets/${id}.webp`, true]),
+    );
+    expect(urls).toEqual(load.mock.calls.map(([url]) => url));
+  });
+  it('only the files that are there; Classic and no files load nothing', () => {
+    const load = vi.fn();
+    expect(preloadRoomArt('classic', files, load)).toEqual([]);
+    expect(preloadRoomArt('pokemon', {}, load)).toEqual([]);
+    expect(load).not.toHaveBeenCalled();
+    const some = { './pokemon-cards/mew.webp': '/m.webp' };
+    expect(preloadRoomArt('pokemon', some, load)).toEqual(['/m.webp']);
+  });
+  it('the browser is asked with fetchPriority low for the faces, before their src is set', () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        fetchPriority = 'auto';
+        set src(url: string) {
+          asked.push(`${this.fetchPriority} ${url}`);
+        }
+      },
+    );
+    preloadRoomArt('pokemon', {
+      './pokemon-cards/back.webp': '/b.webp',
+      './pokemon-cards/pikachu.webp': '/p.webp',
+    });
+    vi.unstubAllGlobals();
+    expect(asked).toEqual(['auto /b.webp', 'low /p.webp']);
+  });
+  it('each preload lets the images of the one before go (they do not pile up)', () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+      },
+    );
+    const only = (...ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [`./pokemon-cards/${id}.webp`, `/${id}.webp`]));
+    preloadRoomArt('pokemon', only('back', 'mew'));
+    expect(heldArt()).toEqual(['/back.webp', '/mew.webp']);
+    preloadSetArt('pokemon', ['pikachu'], only('pikachu', 'back'));
+    expect(heldArt()).toEqual(['/pikachu.webp', '/back.webp']);
+    preloadRoomArt('pokemon', only('eevee'));
+    expect(heldArt()).toEqual(['/eevee.webp']);
+    // A set without files (the creator tries Classic) loads nothing and lets nothing go.
+    preloadRoomArt('classic', only('mew'));
+    expect(heldArt()).toEqual(['/eevee.webp']);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('placeholders (SCRUM-386)', () => {
-  it('15 numbered placeholders: number = place in the list, own colour, distinct markup', () => {
+  it('60 numbered placeholders: number = place in the list, the 15 colours in turn, distinct markup', () => {
     const drawings = POKEMON_PICTURES.map((picture, i) => {
       const { container, unmount } = render(<PokemonFace picture={picture} files={{}} />);
       const svg = container.querySelector('svg')!;
@@ -110,13 +176,13 @@ describe('placeholders (SCRUM-386)', () => {
       expect(svg.getAttribute('data-placeholder'), picture).toBe(String(i + 1));
       expect(svg.querySelector('text')!.textContent, picture).toBe(String(i + 1));
       expect(svg.querySelector('circle')!.getAttribute('fill'), picture).toBe(
-        PLACEHOLDER_COLOURS[i],
+        PLACEHOLDER_COLOURS[i % 15],
       );
       const html = svg.outerHTML;
       unmount();
       return html;
     });
-    expect(new Set(drawings).size).toBe(15);
+    expect(new Set(drawings).size).toBe(60);
     expect(new Set(PLACEHOLDER_COLOURS).size).toBe(15);
   });
 
@@ -163,7 +229,7 @@ describe('placeholders (SCRUM-386)', () => {
     for (const html of art) {
       const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
       for (const text of doc.querySelectorAll('text'))
-        expect(text.textContent, html).toMatch(/^([1-9]|1[0-5])$/);
+        expect(text.textContent, html).toMatch(/^([1-9]|[1-5][0-9]|60)$/);
       const words = (doc.body.textContent ?? '').toLowerCase();
       for (const name of [...NAMES, 'pokémon', 'pokemon', 'poké', 'poke'])
         expect(words, name).not.toContain(name.toLowerCase());

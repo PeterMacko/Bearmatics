@@ -12,12 +12,18 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
   test('the static menu props of every course (DOM-visible differences kept)', () => {
     const shape = Object.fromEntries(
       Object.entries(COURSE_MENU).map(([course, menu]) => {
-        const { levels, withoutSize, withCards, ...rest } = menu(t) as ReturnType<
+        const { levels, withoutSize, withCards, withGroups, ...rest } = menu(t) as ReturnType<
           typeof COURSE_MENU.logic
         >;
         return [
           course,
-          { ...rest, levels: levels.length, withoutSize: !!withoutSize, withCards: !!withCards },
+          {
+            ...rest,
+            levels: levels.length,
+            withoutSize: !!withoutSize,
+            withCards: !!withCards,
+            withGroups: !!withGroups,
+          },
         ];
       }),
     );
@@ -27,12 +33,14 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         levels: 3,
         withoutSize: false,
         withCards: false,
+        withGroups: false,
       },
       math: {
         startLabel: t.start,
         levels: 7,
         withoutSize: false,
         withCards: false,
+        withGroups: false,
       },
       logic: {
         className: 'selection logic-home',
@@ -43,6 +51,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         levels: 12, // SCRUM-413: + Number trail 9-12
         withoutSize: true,
         withCards: true,
+        withGroups: false,
       },
       english: {
         className: 'selection english-home',
@@ -53,6 +62,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         levels: 5, // SCRUM-395: + Pokémon names 4-5
         withoutSize: false,
         withCards: false,
+        withGroups: true,
       },
       wordsearch: {
         className: 'selection wordsearch-home',
@@ -63,6 +73,7 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
         levels: 3,
         withoutSize: false,
         withCards: false,
+        withGroups: false,
       },
     });
   });
@@ -99,6 +110,10 @@ describe.each(['en', 'sk'] as const)('%s', (language) => {
     expect(COURSE_MENU.logic(t).withoutSize!(9)).toBe(true);
     expect(COURSE_MENU.logic(t).withCards!(9)).toBe(false);
     expect(COURSE_MENU.logic(t).withCards!(6)).toBe(true);
+    // SCRUM-472: only the Pokémon names levels have the Characters choice.
+    expect(([1, 2, 3, 4, 5] as const).filter((n) => COURSE_MENU.english(t).withGroups!(n))).toEqual(
+      [4, 5],
+    );
   });
 });
 

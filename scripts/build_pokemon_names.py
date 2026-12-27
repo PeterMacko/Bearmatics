@@ -1,4 +1,4 @@
-"""SCRUM-398: the spoken Pokémon names for English levels 4-5 (Pokémon names; Kokoro-82M, British voice bf_emma).
+"""SCRUM-398, SCRUM-477: the spoken Pokémon names for English levels 4-5 (Kokoro-82M, voice bf_emma).
 
 Same voice and format as the English words (build_words.py, whose functions this script reuses):
 kokoro-onnx, bf_emma, lang en-gb, speed 0.9, silence trim at -45 dB, loudnorm I=-16:TP=-1.5:LRA=11,
@@ -6,21 +6,26 @@ mono 24 kHz 64 kbps MP3. Synthesized speech only: no clips or sounds from the ga
 The ids come from POKEMON_PICTURES in src/logic/pexeso.ts (one source of truth). Every take is
 cleaned the same way: Kokoro's short voiced lead-in before a lone word ("a-Togepi") is cut at the
 consonant gap, then the onset-hiss rule of fix_onset.py and, for s-names, the lead-in rule of fix_s.py.
+Names after the first 15 use clean_start and clean_end, which also work when a later syllable is stressed.
 
 Usage (Kokoro model files next to build_words.py, as for the words; runs offline):
-  python scripts/build_pokemon_names.py
-      writes public/audio/pokemon/<id>.mp3 with the input chosen in SPELLINGS (plain name if absent)
+  python scripts/build_pokemon_names.py [--only id,id | --all]
+      writes public/audio/pokemon/<id>.mp3 with the input chosen in SPELLINGS (plain name if
+      absent): by default only the files that are missing, so approved files are never rewritten;
+      --only rebuilds the given ids, --all every id
   python scripts/build_pokemon_names.py --variants DIR [--only id,id]
       writes DIR/<id>-<n>.mp3 candidates (1 plain, 2 "Name!", 3 "Name." or a respelling,
-      4 explicit phonemes), checks each one (Whisper small.en + medium.en told the names, small.en
+      4 explicit phonemes; for a MISREAD name three takes of its phonemes, then the other reading),
+      checks each one (Whisper small.en + medium.en told the names, small.en
       without them, onset hiss, weak first p/t/k, trailing hump after a final stop, duration,
       loudness) into DIR/report.json, and the listening files
       DIR/variants-<id>.mp3 (candidates in order, 1.2 s apart) and DIR/listen-all.mp3 (the
       SPELLINGS picks in POKEMON_PICTURES order, 0.8 s apart)
-  python scripts/build_pokemon_names.py --listen-all FILE
-      joins the shipped public/audio/pokemon files into one listening file (0.8 s apart)
-Swap in another candidate: put its input from DIR/report.json ("input") into SPELLINGS and rerun
-the first command. Kokoro is deterministic, so a rerun reproduces the same files.
+  python scripts/build_pokemon_names.py --listen-all FILE [--only id,id]
+      joins the shipped public/audio/pokemon files (all, or the given ids in the given order)
+      into one listening file (0.8 s apart)
+Swap in another candidate: put its input from DIR/report.json ("input") into SPELLINGS and run
+the first command with --only <id>. Kokoro is deterministic, so a rerun reproduces the same files.
 """
 import argparse
 import json
@@ -62,6 +67,15 @@ RESPELLINGS = {
     "poliwag": "Polly-wag",
     "caterpie": "Caterpee",  # plain: kˈatəpˌaɪ (KAT-er-pie)
     "diglett": "Dig-let",
+    # Another reading that is also heard, offered next to the target in PHONEMES.
+    "zarude": PH + "zɑːɹˈuːd",  # zah-ROOD (Serebii's guide)
+    "pangoro": "Pangoro",  # espeak: paŋɡˈɔːɹəʊ (pan-GOR-oh)
+    "skwovet": PH + "skwˈɒvɪt",  # SKWOV-it
+    "ariados": PH + "ˈɑːɹɪədˌɒs",  # AR-ee-uh-doss (an older handbook)
+    "arrokuda": PH + "ˌaɹəkˈuːdə",  # ARR-uh-KOO-duh
+    "charizard": PH + "tʃˈaɹɪzˌɑːd",  # CHA-ri-zard, short a
+    "gyarados": PH + "ɡˈeəɹədˌɒs",  # GAIR-uh-doss
+    "pidgeot": PH + "pˈɪdʒɪt",  # PIJ-it (an older handbook)
 }
 # Candidate 4: explicit phonemes (espeak-style IPA in Kokoro's vocabulary) for the target.
 PHONEMES = {
@@ -77,6 +91,55 @@ PHONEMES = {
     "poliwag": "pˈɒliːwˌaɡ",  # POL-ee-wag
     "caterpie": "kˈatəpiː",  # KAT-ər-pee
     "diglett": "dˈɪɡlət",  # DIG-lət
+    "zarude": "zəɹˈuːd",  # zuh-ROOD
+    "celebi": "sˈɛləbˌiː",  # SEL-uh-bee
+    "hoothoot": "hˈuːthˌuːt",  # HOOT-hoot
+    "pangoro": "pˈaŋɡəʊɹˌəʊ",  # PAN-go-roh
+    "skwovet": "skwˈʌvɛt",  # SKWUH-vet
+    "ariados": "ˈeəɹɪədˌəʊs",  # AIR-ee-uh-dose
+    "wobbuffet": "wˈɒbəfˌɛt",  # WAH-buh-fett
+    "meowth": "miːˈaʊθ",  # mee-OWTH
+    "eldegoss": "ˈɛldəɡˌɒs",  # EL-duh-goss
+    "arrokuda": "ˌeəɹəʊkˈuːdə",  # AIR-oh-KOO-duh
+    "dedenne": "dɛdˈɛneɪ",  # deh-DEN-nay
+    "morpeko": "mɔːpˈɛkəʊ",  # mor-PEH-koh
+    "wooloo": "wˈuːluː",  # WOO-loo
+    "growlithe": "ɡɹˈaʊlɪθ",  # GROWL-ith
+    "mewtwo": "mjˈuːtuː",  # MYOO-too
+    "venusaur": "vˈiːnəsˌɔː",  # VEE-nuh-sor
+    "charizard": "tʃˈɑːɹɪzˌɑːd",  # CHAR-ih-zard
+    "gyarados": "ɡˈeəɹədˌəʊs",  # GAIR-uh-dohs, hard g
+    "nidoqueen": "nˈiːdəʊkwˌiːn",  # NEE-doh-kween
+    "vaporeon": "veɪpˈɔːɹiːˌɒn",  # vay-POR-ee-on
+    "pidgeot": "pˈɪdʒiːˌɒt",  # PIJ-ee-ot
+    "hitmonlee": "hˈɪtmɒnlˈiː",  # HIT-mon-LEE
+    "dewgong": "dˈuːɡɒŋ",  # DOO-gong
+    "wigglytuff": "wˈɪɡliːtˌʌf",  # WIG-lee-tuff
+}
+# Names (SCRUM-477) espeak reads wrongly from their spelling, so the plain text is no candidate:
+# 1 phonemes, 2 phonemes!, 3 phonemes. (three takes of the target), 4 the RESPELLINGS entry.
+MISREAD = {
+    "zarude",  # zˈɑːɹuːd
+    "celebi",  # sˈɛlɪbˌaɪ
+    "hoothoot",  # hˈuːθuːt
+    "pangoro",  # paŋɡˈɔːɹəʊ
+    "skwovet",  # ˈɛskwˈɒvɪt
+    "ariados",  # ˌaɹɪˈɑːdəʊz
+    "wobbuffet",  # wˈɒbʌfɪt
+    "arrokuda",  # ˌaɹəʊkjˈuːdə
+    "dedenne",  # dɛdˈɛn
+    "morpeko",  # mɔːpˈiːkəʊ
+    "wooloo",  # wˈʊluː
+    "growlithe",  # ɡɹˈaʊlaɪð
+    "mewtwo",  # mjˈuːtwəʊ
+    "venusaur",  # vˈɛnjuːsˌɔː
+    "charizard",  # tʃˈɑːɹɪzəd
+    "gyarados",  # dʒjaɹˈɑːdəʊz
+    "nidoqueen",  # nˈɪdəkwˌiːn
+    "vaporeon",  # vˈeɪpɔːɹɪən
+    "pidgeot",  # pˈɪdʒɒt
+    "hitmonlee",  # hˈɪtmənlˌiː
+    "dewgong",  # djˈuːɡɒŋ
 }
 # The input each app file uses (text, or PH + phonemes); an id missing here = the plain name.
 # Picked from the --variants checks (Whisper, onset, loudness) and closeness to the target;
@@ -90,9 +153,38 @@ SPELLINGS: dict[str, str] = {
     "togepi": PH + PHONEMES["togepi"],
     "oddish": "Oddish.",
     "caterpie": "Caterpee",
+    # SCRUM-477: the target phonemes for every misread name; "!" or "." where that take is cleaner or
+    # closer to -16 LUFS.
+    **{pid: PH + PHONEMES[pid] for pid in sorted(MISREAD)},
+    "hoothoot": PH + PHONEMES["hoothoot"] + "!",
+    "ariados": PH + PHONEMES["ariados"] + ".",
+    "wobbuffet": PH + PHONEMES["wobbuffet"] + "!",
+    "morpeko": PH + PHONEMES["morpeko"] + "!",
+    "wooloo": PH + PHONEMES["wooloo"] + "!",
+    "mewtwo": PH + PHONEMES["mewtwo"] + "!",
+    "venusaur": PH + PHONEMES["venusaur"] + ".",
+    "eldegoss": PH + PHONEMES["eldegoss"],
+    "falinks": "Falinks.",
+    "gossifleur": "Gossifleur.",
+    "psyduck": "Psyduck!",
+    "mew": "Mew!",
+    "golduck": "Golduck!",
+    "vulpix": "Vulpix!",
+    "sandslash": "Sandslash!",
+    "rapidash": "Rapidash!",
 }
 # Onset class overrides for fix_onset's rule (j is an affricate: keep its short burst).
 ONSET = {"jigglypuff": "stop"}
+# Names whose first letter is not their first sound, spelled by sound for the onset rules.
+SOUNDS = {"celebi": "selebi", "psyduck": "syduck"}
+# The first 15 names (SCRUM-398): approved by ear, so they keep their first clean-up rules and a rerun
+# still gives the same bytes. Every later name gets clean_start and clean_end instead.
+FIRST_SET = {
+    "pikachu", "charmander", "squirtle", "bulbasaur", "jigglypuff", "gengar", "snorlax", "eevee",
+    "dragonite", "togepi", "magikarp", "poliwag", "oddish", "caterpie", "diglett",
+}
+# clean_start: how many ms before the first full vowel the name may start, by its first sound.
+BEFORE_VOWEL_MS = {"v": 70, "z": 100, "h": 70, "w": 70, "r": 80, "f": 90, **dict.fromkeys("aeiou", 10)}
 
 bw = None  # build_words, imported in main(): it loads Kokoro and Whisper small.en
 
@@ -108,6 +200,14 @@ def read_ids(source: Path = SOURCE) -> list[str]:
     if rest or not ids or len(set(ids)) != len(ids):
         sys.exit(f"build_pokemon_names: unexpected POKEMON_PICTURES list: {found[0]!r}")
     return ids
+
+
+def sound(pid: str) -> str:
+    return SOUNDS.get(pid, pid)
+
+
+def onset(pid: str) -> str:
+    return ONSET.get(pid, fix_onset.onset_class(sound(pid)))
 
 
 def name(pid: str) -> str:
@@ -127,7 +227,8 @@ def validate(ids: list[str], names: dict[str, str] | None = None) -> None:
     """Stops before any synthesis (SCRUM-399 review I8) when an override table has a key that is
     not an id (a stale or mistyped key would silently give the plain, mispronounced take), or when
     the spoken text (the capitalised id) differs from the display name the buttons show."""
-    stale = sorted((set(SPELLINGS) | set(RESPELLINGS) | set(PHONEMES) | set(ONSET)) - set(ids))
+    stale = sorted((set(SPELLINGS) | set(RESPELLINGS) | set(PHONEMES) | set(ONSET)
+                    | set(SOUNDS) | set(FIRST_SET) | set(MISREAD)) - set(ids))
     if stale:
         sys.exit(f"build_pokemon_names: override keys that are not ids: {stale}")
     shown = read_display_names() if names is None else names
@@ -138,6 +239,10 @@ def validate(ids: list[str], names: dict[str, str] | None = None) -> None:
 
 def candidates(pid: str) -> list[tuple[str, str]]:
     """(kind, input) in the fixed play order of variants-<id>.mp3, at most 4."""
+    if pid in MISREAD:
+        target = PH + PHONEMES[pid]
+        out = [("phonemes", target), ("phonemes exclaim", f"{target}!"), ("phonemes stop", f"{target}.")]
+        return out + [("other reading", RESPELLINGS[pid])] if pid in RESPELLINGS else out
     out = [("plain", name(pid)), ("exclaim", f"{name(pid)}!")]
     if pid in RESPELLINGS:
         out.append(("spelling", RESPELLINGS[pid]))
@@ -155,8 +260,7 @@ def phonemes_of(text: str) -> str:
 def trim_onset(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     """fix_onset's rule in memory: drop unvoiced sound before voicing beyond what the first sound needs."""
     first_audible, first_voiced, _ = hiss.analyse(audio)
-    cls = ONSET.get(pid, fix_onset.onset_class(pid))
-    start = max(first_audible, first_voiced - fix_onset.KEEP_MS[cls] // 10)
+    start = max(first_audible, first_voiced - fix_onset.KEEP_MS[onset(pid)] // 10)
     removed = (start - first_audible) * 10
     if removed < 20:
         return audio, 0
@@ -181,8 +285,8 @@ def cut_lead_in(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     """Kokoro's short voiced lead-in before a lone name (heard by Whisper as "A togepi", "The
     Poliwag", "It's Charmander"): a voiced hump of at most 80 ms in the first 250 ms, then a
     consonant gap of 20-160 ms (closure or burst/frication), then the stressed vowel (80 ms above
-    -25 dB) at least 3 dB louder than the hump. Every target name is stressed on its first syllable,
-    so a short weaker hump before it is not part of the name. Cut at the quietest frame of the gap.
+    -25 dB) at least 3 dB louder than the hump. Every FIRST_SET name is stressed on its first
+    syllable, so a short weaker hump before it is not part of the name. Cut at the quietest frame of the gap.
     s-names are left to fix_s's rule; a vowel start (Eevee, Oddish) has no gap to cut at."""
     if pid.startswith(("s", "a", "e", "i", "o", "u")):
         return audio, 0
@@ -206,6 +310,59 @@ def cut_lead_in(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
     return bw.fade_in(audio[cut * hiss.FRAME:], 0.005), cut * 10
 
 
+def first_vowel(db: np.ndarray, hi: np.ndarray, lo: np.ndarray) -> int:
+    """The first full vowel: 4 of 5 voiced frames within 6.5 dB of the loudest one. Kokoro's lead-in and
+    voiced consonants are weaker, but an unstressed first syllable (Dedenne, Vaporeon) is not."""
+    full = (db > -6.5) & (lo > 0.5) & (hi < 0.4)
+    return next((i for i in range(len(db) - 5) if full[i] and full[i:i + 5].sum() >= 4), 0)
+
+
+def clean_start(audio: np.ndarray, pid: str) -> tuple[np.ndarray, int]:
+    """Start a later name at its own first consonant, measured back from its first full vowel, so the
+    stress of the name does not matter. Stops and ch: the closure after the lead-in (quietest frame of
+    the last 160 ms).
+    m, n: the last 70 ms of the hum. v z h w r f: at most BEFORE_VOWEL_MS. Vowels: just before the vowel
+    (drops creaky pulses). s is left to fix_s's rule."""
+    first = sound(pid)[0]
+    if first == "s":
+        return audio, 0
+    db, hi, lo = fix_s.classes(audio)
+    vowel = first_vowel(db, hi, lo)
+    if not 2 <= vowel <= 35:
+        sys.exit(f"build_pokemon_names: no first vowel found in {pid}")
+    if first in BEFORE_VOWEL_MS:
+        cut = vowel - BEFORE_VOWEL_MS[first] // 10
+    elif first in "mn":
+        hum = next((i + 1 for i in range(vowel - 1, -1, -1) if db[i] < -20), 0)
+        # The mouth opens (3.5-4.9 kHz jumps up) where the hum ends; a longer hum starts with a lead-in.
+        f = hiss.frames(audio) * np.hanning(hiss.FRAME)
+        freqs = np.fft.rfftfreq(hiss.FRAME, 1 / hiss.RATE)
+        upper = 10 * np.log10((np.abs(np.fft.rfft(f)) ** 2)[:, (freqs >= 3500) & (freqs < 4900)].sum(1) + 1e-9)
+        opening = max(range(hum + 3, hum + 16), key=lambda i: upper[i:i + 3].mean() - upper[i - 3:i].mean())
+        cut = max(hum, opening - 7)
+    else:
+        voiced = [i for i in range(vowel) if db[i] > -20 and lo[i] > 0.5]  # the lead-in, if there is one
+        gap = range(max(voiced[0], vowel - 16), vowel - 1) if voiced else []
+        quietest = min(gap, key=lambda i: db[i], default=0)
+        cut = quietest if db[quietest] < -18 else 0
+    cut = max(cut, int(np.argmax(db > -40)))
+    return bw.fade_in(audio[cut * hiss.FRAME:], 0.03 if first in "mn" else 0.008), cut * 10
+
+
+def clean_end(audio: np.ndarray, phonemes: str) -> tuple[np.ndarray, int]:
+    """Drop the breath or click Kokoro adds after a name that ends in a vowel, l, m, n or ng: fade out
+    over 60 ms, up to 30 ms after the last voiced frame."""
+    if phonemes.rstrip(" .!?ˈˌː")[-1:] in set("ptkbdɡszʃfθ"):
+        return audio, 0
+    db, hi, lo = fix_s.classes(audio)
+    last = max(i for i in range(len(db)) if db[i] > -20 and lo[i] > 0.5 and hi[i] < 0.4)
+    end = min(len(audio), (last + 4) * hiss.FRAME)
+    out = audio[:end].copy()
+    fade = 6 * hiss.FRAME
+    out[-fade:] *= np.linspace(1, 0, fade)
+    return out, (len(audio) - end) * 1000 // hiss.RATE
+
+
 def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
     """Synthesize one input and clean its start, the same way for candidates and app files."""
     is_ph = text.startswith(PH)
@@ -213,12 +370,18 @@ def make(pid: str, text: str) -> tuple[np.ndarray, dict]:
                                      is_phonemes=is_ph)
     assert rate == bw.RATE
     audio = bw.trim_silence(np.asarray(samples, np.float32))
-    audio, lead_ms = cut_lead_in(audio, pid)
-    audio, onset_ms = trim_onset(audio, pid)
+    end_ms = onset_ms = 0
+    if pid in FIRST_SET:
+        audio, lead_ms = cut_lead_in(audio, pid)
+        audio, onset_ms = trim_onset(audio, pid)
+    else:
+        audio, end_ms = clean_end(audio, phonemes_of(text))
+        audio, lead_ms = clean_start(audio, pid)
     s_ms = 0
-    if pid.startswith("s"):
+    if sound(pid).startswith("s"):
         audio, s_ms = trim_s_lead(audio)
-    return audio, {"lead_in_cut_ms": lead_ms, "onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms}
+    return audio, {"lead_in_cut_ms": lead_ms, "onset_trim_ms": onset_ms, "s_lead_trim_ms": s_ms,
+                   "end_cut_ms": end_ms}
 
 
 def lufs(path: Path) -> float:
@@ -231,7 +394,7 @@ def initial_burst_db(a: np.ndarray, pid: str) -> float | None:
     """Level (dB below the peak) of the p/t/k burst before the first voiced frame of a name starting
     with a voiceless stop. Below -40 dB the stop is hardly audible: "Pikachu" heard as "(B)ikachu",
     or the first vowel sounds like a lead-in ("a-Pikachu"). None for other first sounds."""
-    if not pid.startswith(("p", "t", "k", "c")) or pid.startswith("ch"):
+    if not sound(pid).startswith(("p", "t", "k", "c")) or pid.startswith("ch"):
         return None
     db, hi, lo = fix_s.classes(a)
     first_voiced = int(np.argmax((db > -30) & (lo > 0.5)))  # not the quiet closure murmur
@@ -269,7 +432,7 @@ def concat(paths: list[Path], gap: float, out: Path) -> int:
 
 
 class Checker:
-    """Whisper small.en (build_words') and medium.en, told the 15 names: a sanity check of what they hear."""
+    """Whisper small.en (build_words') and medium.en, told all the names: a sanity check of what they hear."""
 
     def __init__(self, ids: list[str]):
         from faster_whisper import WhisperModel
@@ -302,7 +465,7 @@ class Checker:
             flags.append("duration")
         if abs(row["lufs"] + 16) > 1:
             flags.append("loudness")
-        if hiss_frames * 10 > fix_onset.KEEP_MS[ONSET.get(pid, fix_onset.onset_class(pid))] + 10:
+        if hiss_frames * 10 > fix_onset.KEEP_MS[onset(pid)] + 10:
             flags.append("onset hiss")
         if row["burst_db"] is not None and row["burst_db"] < -40:
             flags.append("weak first stop")
@@ -360,28 +523,30 @@ def main() -> None:
     global bw
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--variants", type=Path, help="write candidates, checks and listening files here")
-    parser.add_argument("--only", default="", help="comma-separated ids for --variants (default: all)")
+    parser.add_argument("--only", default="", help="comma-separated ids (default: see Usage)")
+    parser.add_argument("--all", action="store_true", help="rebuild every app file, not only missing ones")
     parser.add_argument("--listen-all", type=Path, help="join the shipped files into this listening MP3")
     args = parser.parse_args()
     ids = read_ids()
     validate(ids)
-    if args.listen_all:
-        missing = [i for i in ids if not (OUT / f"{i}.mp3").exists()]
-        if missing:
-            sys.exit(f"build_pokemon_names: missing {missing}")
-        print("listen-all", concat([OUT / f"{i}.mp3" for i in ids], 0.8, args.listen_all), "bytes")
-        return
-    import build_words  # loads Kokoro (model files next to it) and Whisper small.en
-
-    bw = build_words
     only = [i for i in args.only.split(",") if i]
     unknown = [i for i in only if i not in ids]
     if unknown:
         sys.exit(f"build_pokemon_names: unknown ids {unknown}")
+    if args.listen_all:
+        chosen = only or ids
+        missing = [i for i in chosen if not (OUT / f"{i}.mp3").exists()]
+        if missing:
+            sys.exit(f"build_pokemon_names: missing {missing}")
+        print("listen-all", concat([OUT / f"{i}.mp3" for i in chosen], 0.8, args.listen_all), "bytes")
+        return
+    import build_words  # loads Kokoro (model files next to it) and Whisper small.en
+
+    bw = build_words
     if args.variants:
         build_variants(ids, args.variants, only)
     else:
-        build_app(ids)
+        build_app(only or [i for i in ids if args.all or not (OUT / f"{i}.mp3").exists()])
 
 
 if __name__ == "__main__":

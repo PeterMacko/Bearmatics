@@ -47,7 +47,7 @@ describe('Pexeso pictures (SCRUM-324)', () => {
           names.every((n) => typeof n === 'string' && n.length > 0),
           set,
         ).toBe(true);
-        expect(new Set(names).size, `${set} ${language}`).toBe(15);
+        expect(new Set(names).size, `${set} ${language}`).toBe(set === 'classic' ? 15 : 60);
       }
     for (const p of POKEMON_PICTURES) expect(copy.sk.pexeso.names[p]).toBe(copy.en.pexeso.names[p]);
     expect(copy.en.pexeso.names.pikachu).toBe('Pikachu');

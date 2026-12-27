@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { openTopic } from './course';
 import { setLanguage } from './language';
+import { SETTLE_WAIT_MS } from './timing';
 
 /** SCRUM-299: Logic Levels 3-5 ("What comes next?") helpers for browser specs and probes. */
 export const PATTERN_DEMO_KEY = 'bearmatics-pattern-demo-seen';
@@ -97,10 +98,14 @@ export async function answerRight(page: Page) {
   await expect(page.locator('.pattern-actions .answer-button')).toBeVisible();
 }
 
-/** Back to the Logic menu (through the leave question when the lesson has progress). */
+/**
+ * Back to the Logic menu (through the leave question when the lesson has progress), ready for a
+ * tap on a level (SCRUM-472: the menu ignores the rest of the tap that left the lesson).
+ */
 export async function leaveLesson(page: Page) {
   await page.locator('.back-button').click();
   const leave = page.locator('.leave-dialog .secondary');
   if (await leave.isVisible()) await leave.click();
   await expect(page.locator('.logic-home')).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS);
 }

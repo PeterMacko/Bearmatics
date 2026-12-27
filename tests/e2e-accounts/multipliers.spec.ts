@@ -8,6 +8,7 @@ import {
 } from '../e2e/support/account';
 import { badge as barBadge } from '../e2e/support/bar';
 import { answerFor } from '../e2e/support/maths';
+import { SETTLE_WAIT_MS } from '../e2e/support/timing';
 
 // SCRUM-202: daily points multipliers against the real server (local database). Play counts
 // live on the device (localStorage), per account and Slovak day.
@@ -39,6 +40,7 @@ async function playLevel(page: Page, n: number, exercises: 5 | 10 = 5) {
 async function backToLevels(page: Page) {
   await page.locator('.summary .secondary').click();
   await expect(page.locator('.level-options')).toBeVisible();
+  await page.waitForTimeout(SETTLE_WAIT_MS); // the menu ignores the rest of the tap that left
 }
 
 test('English: 1/2 after two plays, the calculation on the summary, the top-level star', async ({

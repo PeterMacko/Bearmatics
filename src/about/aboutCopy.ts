@@ -88,7 +88,7 @@ export const aboutCopy = {
     topicLeads: {
       'small-maths': 'with pictures for the youngest',
       words: '21 school words spoken in a British voice',
-      'pokemon-names': 'the names of 15 Pokémon',
+      'pokemon-names': 'the names of 60 Pokémon in three groups',
     },
     topicDetails: {
       'small-maths': {
@@ -148,9 +148,11 @@ export const aboutCopy = {
       // SCRUM-324
       'In Matching pairs, your child turns over two cards at a time and finds every pair of pictures (pictures only, no reading). Two cards that are not a pair turn back after a moment. A short help (the “i” button) explains the rule; the board is shuffled anew for every game.',
       // SCRUM-390
-      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice.',
+      'Matching pairs has two card sets: your child picks one under “Cards” in the level menu, and this device remembers the choice. The Pokémon set has 60 characters; every board deals 6, 10 or 15 of them at random.',
       // SCRUM-395
       'In Pokémon names, your child sees a Pokémon picture and taps its name: 2 names to choose from on level 1, 4 on level 2. A name is spoken when it is tapped; nothing plays by itself.',
+      // SCRUM-472
+      'Under “Characters” in the Pokémon names menu your child picks one of three groups: Favourites, Secrets of the Jungle or Mewtwo Strikes Back. All the pictures and names of the lesson come from that group, and this device remembers the choice.',
       'In Word search, your child taps the first and then the last letter of a word. Each grid hides 5 words; a lesson of 5, 10 or 20 words has 1, 2 or 4 new grids. A word counts on the first try when no wrong pair was tapped before it.',
       // SCRUM-413
       'In Number trail, your child draws one line with a finger or the mouse through every square of the board, passing the numbers in order: 1, 2, 3 … On levels 2 and 4 walls block the way. Every board is new.',
@@ -326,7 +328,7 @@ export const aboutCopy = {
     topicLeads: {
       'small-maths': 's obrázkami pre najmenších',
       words: '21 slov zo školy v britskej výslovnosti',
-      'pokemon-names': 'mená 15 Pokémonov',
+      'pokemon-names': 'mená 60 Pokémonov v troch skupinách',
     },
     topicDetails: {
       'small-maths': {
@@ -380,8 +382,9 @@ export const aboutCopy = {
       'V Ceste k medu dieťa naplánuje šípkami cestu medveďa k medu a potom stlačí Choď. Krátka obrázková ukážka ukáže ako pri prvej lekcii Cesty k medu na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'V téme „Čo príde ďalej?“ si dieťa pozrie rad obrázkov a ťukne na obrázok, ktorý patrí na miesto „?“. Nesprávny obrázok dostane červenú značku a dá sa skúsiť iný. Krátka obrázková ukážka ukáže ako pri prvej takej lekcii na zariadení; tlačidlo Ukáž mi ju kedykoľvek zopakuje.',
       'V Pexese dieťa otáča vždy dve karty a hľadá všetky dvojice obrázkov (len obrázky, bez čítania). Dve karty, ktoré nie sú dvojica, sa po chvíli otočia späť. Krátka pomoc (tlačidlo „i“) vysvetlí pravidlo; karty sa pri každej hre zamiešajú nanovo.',
-      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá.',
+      'Pexeso má dve sady kariet: dieťa si jednu vyberie v ponuke úrovní pod „Karty“ a toto zariadenie si výber zapamätá. Sada Pokémon má 60 postavičiek; na každú hru sa z nich náhodne vyberie 6, 10 alebo 15.',
       'V Menách Pokémonov dieťa vidí obrázok Pokémona a ťukne na jeho meno: na úrovni 1 vyberá z 2 mien, na úrovni 2 zo 4. Meno zaznie, keď naň ťukne; samo od seba nič nezaznie.',
+      'V ponuke Mien Pokémonov si dieťa pod „Postavičky“ vyberie jednu z troch skupín: Obľúbené, Tajomstvá džungle alebo Mewtwo vracia úder. Všetky obrázky a mená v lekcii sú z tejto skupiny a toto zariadenie si výber zapamätá.',
       'V Osemsmerovke dieťa ťukne na prvé a potom na posledné písmeno slova. V každej mriežke je 5 slov; lekcia s 5, 10 alebo 20 slovami má 1, 2 alebo 4 nové mriežky. Slovo sa počíta na prvý pokus, keď pred ním nebola ťuknutá nesprávna dvojica.',
       'V Číselnej cestičke dieťa prstom alebo myšou nakreslí jednu čiaru cez všetky políčka tabule a prejde pritom čísla po poradí: 1, 2, 3 … Na úrovniach 2 a 4 stoja v ceste steny. Každá tabuľa je nová.',
       'Keď dieťa ťahá späť po čiare, čiara sa skracuje; ťuknutie na čiaru ju skráti po toto políčko a ťuknutie na políčko vedľa jej konca ho pridá; Začať znova čiaru zmaže. Na klávesnici kreslia šípky a Backspace vráti posledný krok.',

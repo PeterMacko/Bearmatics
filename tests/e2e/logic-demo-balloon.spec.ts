@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOGIC_DEMO_MS, openLogic, puzzle } from './support/logic';
+import { SETTLE_WAIT_MS } from './support/timing';
 
 // SCRUM-289 / SCRUM-294: the Logic demo once per device (three still steps with reduced motion,
 // SCRUM-262) and the "?" balloon.
@@ -18,7 +19,9 @@ test('demo once per device: fresh device sees it; after it finished the next les
   await expect(page.locator('.logic-board')).toBeVisible({ timeout: LOGIC_DEMO_MS + 3000 });
   expect(await demoFlag(page)).toBe('1');
   await page.locator('.back-button').click();
+  await page.waitForTimeout(SETTLE_WAIT_MS); // the menu ignores the rest of the tap that left
   await page.locator('.logic-home .level-2').click();
+  await expect(page.locator('.logic-home .level-2 input')).toBeChecked();
   await page.locator('.logic-home .start-button').click();
   // Straight to the puzzle: the demo never shows (not even for a frame).
   await expect(page.locator('.logic-board')).toBeVisible();
