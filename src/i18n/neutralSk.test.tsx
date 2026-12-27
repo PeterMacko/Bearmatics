@@ -21,6 +21,8 @@ describe('Slovak child-facing texts are gender-neutral (SCRUM-368 review)', () =
       ...texts(copy.sk.duo, 'duo', []),
       ...texts(copy.sk.account, 'account', []),
       ...texts(aboutCopy.sk, 'about', []),
+      ...texts(copy.sk.character, 'character', []),
+      ...texts(copy.sk.characterPrice, 'characterPrice', []),
     ];
     const hits = all.filter(([, text]) => GENDERED.test(text));
     expect(hits).toEqual([]);

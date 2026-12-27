@@ -14,7 +14,8 @@ const px = (value: string) => parseFloat(value) || 0;
  * the feedback line and Check, as wide as its column); `column` = in the bear's column on wide
  * screens (as wide as the column, at most the bear's 300 px, never taller than the lesson beside
  * it, centred in the column: `--names-left`). Upright phones: CSS only (the bear's box). One pass from parts whose size does not depend
- * on the picture, so it never oscillates; runs after useWordGrid (declared after it).
+ * on the picture, so it never oscillates (set on the form: the i button beside the picture reads
+ * them too, SCRUM-485); runs after useWordGrid (declared after it).
  */
 export default function useNamesPicture(key: unknown, refit?: unknown) {
   const picture = useRef<HTMLDivElement>(null);
@@ -26,8 +27,8 @@ export default function useNamesPicture(key: unknown, refit?: unknown) {
       const form = el.closest('form');
       const workspace = el.closest('.workspace');
       if (!form || !workspace || (mode !== 'side' && mode !== 'column')) {
-        el.style.removeProperty('--names-picture');
-        el.style.removeProperty('--names-left');
+        form?.style.removeProperty('--names-picture');
+        form?.style.removeProperty('--names-left');
         return;
       }
       let size: number;
@@ -79,10 +80,10 @@ export default function useNamesPicture(key: unknown, refit?: unknown) {
           parts.reduce((sum, part) => sum + part.offsetHeight, 0) +
           px(style.rowGap) * Math.max(0, parts.length - 1);
         size = Math.floor(Math.max(48, Math.min(column, MAX_PICTURE, lesson)));
-        el.style.setProperty('--names-left', `${px(style.paddingLeft) + (column - size) / 2}px`);
+        form.style.setProperty('--names-left', `${px(style.paddingLeft) + (column - size) / 2}px`);
       }
       const set = (value: number) =>
-        el.style.setProperty('--names-picture', `${Math.max(48, Math.floor(value))}px`);
+        form.style.setProperty('--names-picture', `${Math.max(48, Math.floor(value))}px`);
       set(size);
       if (overflow) {
         // Whatever still makes the page scroll (a taller name column stretching the shared rows,

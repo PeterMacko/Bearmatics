@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useModalFocus } from './useModalFocus';
 import { useShadeClose } from './useShadeClose';
 
@@ -14,6 +21,7 @@ export default function HintDialog({
   titleId = 'hint-title',
   closeOnShade = false,
   settleMs = 0,
+  banner,
 }: {
   title: string;
   closeLabel: string;
@@ -24,6 +32,8 @@ export default function HintDialog({
   closeOnShade?: boolean;
   /** Taps this soon after opening (shade and window) are ignored: a double tap on the opener. */
   settleMs?: number;
+  /** SCRUM-485: a header with a picture before the title and details under it, and its look. */
+  banner?: { className: string; style: CSSProperties; picture: ReactNode; details: ReactNode };
   onClose: () => void;
   onNext?: () => void;
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -67,7 +77,8 @@ export default function HintDialog({
       <div
         ref={dialogRef}
         id={titleId.replace(/-title$/, '-dialog')}
-        className="hint-dialog"
+        className={banner ? `hint-dialog ${banner.className}` : 'hint-dialog'}
+        style={banner?.style}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -78,7 +89,15 @@ export default function HintDialog({
         onClickCapture={onClickCapture}
       >
         <div className="hint-dialog-header">
-          <h2 id={titleId}>{title}</h2>
+          {banner?.picture}
+          {banner ? (
+            <div className="hint-dialog-title">
+              <h2 id={titleId}>{title}</h2>
+              {banner.details}
+            </div>
+          ) : (
+            <h2 id={titleId}>{title}</h2>
+          )}
           <button
             type="button"
             className="dialog-close"
