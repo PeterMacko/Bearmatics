@@ -217,7 +217,8 @@
 .size-label {
   font-size: min(0.95rem, 5.1cqw);
   font-weight: 700;
-  line-height: 1.2;
+  /* The font's own line height: at 200% text Firefox's taller letters would touch the line. */
+  line-height: normal;
   white-space: nowrap;
 }
 .size-measure svg {
