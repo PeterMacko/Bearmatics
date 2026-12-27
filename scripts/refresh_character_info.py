@@ -14,7 +14,9 @@ requests, several minutes). --save-csv keeps the rows, to check them or to run o
 Then: npx prettier --check src/english, npm test, and look at the changes with git diff.
 
 The ids and their order come from POKEMON_PICTURES in src/logic/pexeso.ts. A missing or unknown
-character, a missing field or a strange value stops the script before it writes anything.
+character, a missing field or a strange value stops the script before it writes anything. Every
+file (also --save-csv) is first written beside its place and renamed at the very end, so a full
+disk or Ctrl+C before that changes nothing either.
 
 Prices: usual = the median of the trend price over all cards of the character; rarest = the
 highest 30-day average of a card whose trend and 30-day average are at most 2x apart (this drops
@@ -23,9 +25,12 @@ one-off sales). Rounding for the child happens in the app (src/english/Character
 import argparse
 import csv
 import datetime
+import http.client
 import io
 import json
+import os
 import re
+import shutil
 import statistics
 import sys
 import time
@@ -55,6 +60,7 @@ MAX_APART = 2
 
 
 def fail(message):
+    """Stops the script; only for use before the first rename in write_all()."""
     sys.exit(f"refresh_character_info: {message}. Nothing was written.")
 
 
@@ -122,7 +128,8 @@ def get(url):
             request = urllib.request.Request(url, headers={"User-Agent": "bearmatics-refresh"})
             with urllib.request.urlopen(request, timeout=60) as response:
                 return response.read().decode("utf-8")
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
+            # HTTPException: the connection was cut while reading (IncompleteRead).
             problem = error
             time.sleep(3 + 3 * attempt)
     fail(f"{url}: {problem}")
@@ -210,7 +217,7 @@ def online_rows(ids):
     return rows
 
 
-# ---------- The two files ----------
+# ---------- The files ----------
 
 GENERATED = "// Written by scripts/refresh_character_info.py (see its header): do not edit by hand.\n"
 
@@ -273,6 +280,47 @@ def prices_file(data, month):
     )
 
 
+def csv_file(rows):
+    file = io.StringIO(newline="")
+    writer = csv.DictWriter(file, COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        extra = [str(column) for column in row if column not in COLUMNS]
+        if extra:
+            fail(f"{row['id']}: --save-csv would lose the unknown column {', '.join(extra)}")
+        writer.writerow(row)
+    return file.getvalue()
+
+
+def write_all(texts):
+    """Writes every {path: text}: temporary files beside the targets first, then the renames."""
+    targets = [path.resolve() for path in texts]
+    temporary = [path.with_name(f".{path.name}.{os.getpid()}.tmp") for path in targets]
+    done = []
+    try:
+        try:
+            for path, temp, text in zip(targets, temporary, texts.values()):
+                temp.write_bytes(text.encode("utf-8"))
+                if path.exists():
+                    shutil.copymode(path, temp)
+        except OSError as error:
+            fail(f"cannot write: {error}")
+        for path, temp in zip(targets, temporary):
+            try:
+                os.replace(temp, path)
+            except OSError as error:
+                if not done:
+                    fail(f"cannot write: {error}")
+                sys.exit(
+                    f"refresh_character_info: {error}. Already written: {', '.join(done)}. "
+                    "The files may not belong together: run the script again."
+                )
+            done.append(path.name)
+    finally:
+        for temp in temporary:
+            temp.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Data of the character info window.")
     source = parser.add_mutually_exclusive_group(required=True)
@@ -288,18 +336,18 @@ def main():
         parser.error("--month must be YYYY-MM")
     ids = app_ids()
     if args.csv:
-        with open(args.csv, newline="", encoding="utf-8") as file:
-            rows = list(csv.DictReader(file))
+        try:
+            with open(args.csv, newline="", encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+        except (OSError, UnicodeDecodeError, csv.Error) as error:
+            fail(f"cannot read {args.csv}: {error}")
     else:
         rows = online_rows(ids)
-    if args.save_csv:
-        with open(args.save_csv, "w", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, COLUMNS, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
     data = checked(rows, ids)
-    INFO.write_text(info_file(data), encoding="utf-8")
-    PRICES.write_text(prices_file(data, month), encoding="utf-8")
+    texts = {INFO: info_file(data), PRICES: prices_file(data, month)}
+    if args.save_csv:
+        texts[args.save_csv] = csv_file(rows)
+    write_all(texts)
     print(f"{len(data)} characters, prices of {month}: {INFO.name}, {PRICES.name}")
 
 
