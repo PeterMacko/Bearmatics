@@ -314,6 +314,21 @@ function windowProblems(page: Page) {
     const last = content.lastElementChild!.getBoundingClientRect();
     if (last.bottom > content.getBoundingClientRect().bottom + 1) out.push('end not reachable');
     content.scrollTop = 0;
+    // Texts for screen readers lie in the scrolled content too: where a reader goes, it scrolls,
+    // and nothing around it can (review L4).
+    for (const node of el.querySelectorAll('.sr-only')) {
+      const part = node.closest('section, li')!.getBoundingClientRect();
+      const own = node.getBoundingClientRect();
+      if (
+        own.top < part.top - 2 ||
+        own.bottom > part.bottom + 2 ||
+        !content.contains((node as HTMLElement).offsetParent)
+      )
+        out.push(`hidden text outside the content: ${node.textContent}`);
+    }
+    for (const box of [el, el.parentElement!])
+      if (box.scrollHeight > box.clientHeight)
+        out.push(`${box.classList[0]} ${box.scrollHeight} > ${box.clientHeight}`);
 
     const text = (node: Element) => {
       const range = document.createRange();
@@ -450,6 +465,40 @@ test.describe('fit', () => {
         }
     });
 
+  for (const device of [DEVICE.smallPhone, DEVICE.smallPhoneLandscape])
+    test(`${device.width}x${device.height}: a screen reader that goes to the hidden heights text scrolls only the content (100% and 200%)`, async ({
+      browser,
+    }) => {
+      for (const big of [false, true]) {
+        const page = await lesson(browser, device, { big });
+        await solve(page);
+        await openInfo(page);
+        expect(await windowProblems(page), `${big}`).toEqual([]);
+        const found = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>('.hint-dialog')!;
+          const content = el.querySelector<HTMLElement>('.hint-dialog-content')!;
+          const heights = content.querySelector<HTMLElement>('p.sr-only')!;
+          const x = () => el.querySelector('.dialog-close')!.getBoundingClientRect().top;
+          const before = x();
+          heights.scrollIntoView({ block: 'start' });
+          const [view, own] = [content.getBoundingClientRect(), heights.getBoundingClientRect()];
+          return {
+            contentScrolled: content.scrollTop > 0,
+            textInView: own.top >= view.top - 2 && own.bottom <= view.bottom + 2,
+            xMoved: x() - before,
+            aroundScrolled: el.scrollTop + el.parentElement!.scrollTop,
+          };
+        });
+        expect(found, `${big}`).toEqual({
+          contentScrolled: true,
+          textInView: true,
+          xMoved: 0,
+          aroundScrolled: 0,
+        });
+        await page.context().close();
+      }
+    });
+
   test('320x568: every name on one line, every type word whole, each strength on one line (EN/SK)', async ({
     browser,
   }) => {
@@ -518,6 +567,7 @@ test.describe('the checks catch defects', () => {
     ];
     for (const [css, expected] of [
       ['.hint-dialog { max-height: none !important; }', /window outside|× not reachable/],
+      ['.hint-dialog-content { position: static !important; }', /hidden text outside/],
       ['.character-stats { width: 400px !important; }', /window scrolls sideways/],
       ['.hint-dialog-header { margin-top: -80px !important; }', /× not reachable/],
       ['.size-label { font-size: 40px !important; }', /cut|over/],
