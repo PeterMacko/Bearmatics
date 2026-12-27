@@ -247,6 +247,19 @@
   color: var(--muted);
   font-size: 0.85rem;
 }
+/* The narrowest phone: the longest strength name (Rýchlosť) stays beside its paws. */
+@media (max-width: 340px) {
+  .character-stat {
+    column-gap: 6px;
+  }
+  .character-paws {
+    gap: 2px;
+  }
+  .character-paw {
+    width: 19px;
+    height: 19px;
+  }
+}
 /* Low windows: a lower header leaves the content its room. */
 @media (max-height: 500px) {
   .character-dialog .hint-dialog-header {

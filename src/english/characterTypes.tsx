@@ -1,5 +1,5 @@
 // SCRUM-485: how a character type looks in the info window: our own small icon and two colours,
-// always shown with the type's word. The icons are everyday things (a plug, a campfire, a feather)
+// always shown with the type's word. The icons are everyday things (a plug, a campfire, a kite)
 // and deliberately not the symbols of any card game.
 import type { ReactNode } from 'react';
 import type { CharacterType } from './characterInfo';
@@ -55,8 +55,10 @@ const SHAPES: Readonly<Record<CharacterType, ReactNode>> = {
   fire: (
     <path d="M4 21l16-4M4 17l16 4M12 15c-3 0-4.5-2-4.5-4.2C7.5 8 10.5 7 11 3c3 2 5.5 4.8 5.5 7.8C16.5 13 15 15 12 15z" />
   ),
-  // A feather.
-  flying: <path d="M4 20.5 14 10M6.5 18c-2-5 2-13 13.5-14.5C20.5 14 13 19 6.5 18zM10 14.5h5" />,
+  // A kite.
+  flying: (
+    <path d="M20.5 3.5 19 12.5 8.5 15.5 11.5 5zM20.5 3.5l-12 12M11.5 5 19 12.5M8.5 15.5c-.5 2.5-2.5 1.5-3 3-.3 1-1 1.8-2.5 2" />
+  ),
   // A child under a sheet.
   ghost: (
     <path d="M5 20.5V11a7 7 0 0 1 14 0v9.5l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2zM9.5 11v.8M14.5 11v.8" />
