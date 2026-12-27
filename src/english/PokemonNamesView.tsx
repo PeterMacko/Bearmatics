@@ -5,6 +5,7 @@ import FeedbackLine from '../lesson/FeedbackLine';
 import PracticeHeader from '../lesson/PracticeHeader';
 import type { LessonStatus } from '../lesson/lessonText';
 import { PokemonFace } from '../logic/PokemonArt';
+import CharacterInfoButton from './CharacterInfoButton';
 import type { PlaySource } from './playSource';
 import { pokemonName, type NameQuestion } from './pokemonNames';
 import useNamesPicture from './useNamesPicture';
@@ -70,6 +71,8 @@ export default function PokemonNamesView({
               new file has loaded (SCRUM-399 review M1). */}
           <PokemonFace key={question.target} picture={question.target} />
         </div>
+        {/* Beside the picture, not in it: a role="img" hides its children from screen readers. */}
+        {solved && <CharacterInfoButton key={question.target} t={t} character={question.target} />}
         <div
           ref={(el) => {
             gridRef.current = el;

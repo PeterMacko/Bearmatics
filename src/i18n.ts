@@ -1,4 +1,5 @@
 import { accountCopy } from './i18n/account';
+import { characterInfoCopy } from './i18n/characterInfo';
 import { coursesCopy } from './i18n/courses';
 import { duoCopy } from './i18n/duo';
 import { englishCopy } from './i18n/english';
@@ -20,6 +21,7 @@ export const copy = {
     ...coursesCopy.en,
     ...mathsCopy.en,
     ...englishCopy.en,
+    ...characterInfoCopy.en,
     ...logicCopy.en,
     ...duoCopy.en,
     ...wordsearchCopy.en,
@@ -33,6 +35,7 @@ export const copy = {
     ...coursesCopy.sk,
     ...mathsCopy.sk,
     ...englishCopy.sk,
+    ...characterInfoCopy.sk,
     ...logicCopy.sk,
     ...duoCopy.sk,
     ...wordsearchCopy.sk,

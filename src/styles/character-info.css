@@ -1,0 +1,320 @@
+/* SCRUM-485: the i button of the names game and the character info window. Part of index.css; keep
+   the import order (after dialogs.css and english.css, whose sizes it uses). */
+
+/* ---------- The i button: over the lesson, so nothing moves when it appears ---------- */
+.names-info {
+  /* Any window without a rule of its own below (small landscape ones, e.g. 600x550): right of the
+     picture's top, out of the flow, so no window size lets it push the lesson (review L3). It has
+     no top or left, so it stands where the form's first row starts, centred; the margin moves it
+     beside the picture. */
+  position: absolute;
+  z-index: 1;
+  align-self: start;
+  justify-self: center;
+  margin: 0 0 0 calc(var(--names-picture, 150px) + var(--target) + 8px);
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 3px solid var(--blue);
+  border-radius: 50%;
+  background: var(--sky);
+  color: var(--blue-ink);
+  /* The round "i" keeps its size at large text (its name is the button's label). */
+  font:
+    italic 700 26px/1 Georgia,
+    serif;
+  cursor: pointer;
+}
+.names-info:hover {
+  background: #d6e8ff;
+}
+.names-info:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Upright phones: left of the picture (the small bear stands right of it). */
+@media (orientation: portrait) {
+  .compact-practice .names-info {
+    top: 0;
+    right: calc(50% + var(--names-picture) / 2 + 4px);
+    margin: 0;
+  }
+}
+/* Short landscape phones: the top right corner of the picture's column. */
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 950px) {
+  .compact-practice .names-info {
+    position: static;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+    margin: 0;
+  }
+}
+/* Wide screens: at the picture's top right corner. */
+@media (min-width: 621px) {
+  .app-shell:not(.compact-practice) .names-info {
+    top: calc(50% - var(--names-picture) / 2 - 12px);
+    left: calc(var(--names-left) + var(--names-picture) - 36px);
+    margin: 0;
+  }
+}
+
+/* ---------- The window ---------- */
+.character-dialog {
+  width: min(100%, 440px);
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--type);
+  container: character-dialog / inline-size;
+}
+.character-dialog .hint-dialog-header {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: 10px 10px 10px 12px;
+  background: var(--type-soft);
+}
+.character-dialog .hint-dialog-title {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.character-dialog .hint-dialog-header h2 {
+  /* The longest names stay on one line on the narrowest phone. */
+  font-size: min(1.5rem, 7.6cqw);
+}
+.character-picture {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  padding: 4px;
+  border-radius: 16px;
+  background: #ffffffb3;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.character-picture > *,
+.size-figure > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.character-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.character-types li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.character-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.character-types .character-icon {
+  width: 18px;
+  height: 18px;
+}
+.character-dialog .hint-dialog-content {
+  /* The hidden texts (.sr-only is absolute) scroll with the content, not beside the window. */
+  position: relative;
+  margin: 0;
+  padding: 0 14px 12px;
+}
+.character-dialog .hint-dialog-content:focus-visible {
+  outline-offset: -3px;
+}
+.character-dialog section {
+  padding: 10px 0;
+}
+.character-dialog section + section {
+  border-top: 2px dashed var(--line);
+}
+.character-dialog h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.character-dialog p {
+  line-height: 1.35;
+}
+.character-stats {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.character-stats li {
+  position: relative;
+}
+.character-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.character-stat .character-icon,
+.character-fact .character-icon {
+  color: var(--type);
+}
+.character-stat-name {
+  flex: 1;
+  font-weight: 700;
+}
+.character-paws {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.character-paw {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #858198;
+  stroke-width: 1.5;
+}
+.character-paw[data-full='true'] {
+  fill: var(--type);
+  stroke: var(--type);
+}
+.character-value {
+  min-width: 2.2em;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+/* How big?: both figures stand on one floor line; each label sits over its own measuring line in a
+   column of its own, so it cannot meet a figure or the other label. */
+.size-drawing {
+  container-type: inline-size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  border-bottom: 3px solid #b9aea4;
+}
+.size-measure {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 2px;
+}
+/* Enlarged text: as large as fits beside the figures on the narrowest phone. */
+.size-label {
+  font-size: min(0.95rem, 5.1cqw);
+  font-weight: 700;
+  /* The font's own line height: at 200% text Firefox's taller letters would touch the line. */
+  line-height: normal;
+  white-space: nowrap;
+}
+.size-measure svg {
+  display: block;
+  fill: none;
+  stroke: var(--type);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.size-figure {
+  flex: none;
+}
+/* A picture that is not square stands on the floor too. */
+.size-figure > img {
+  object-position: bottom;
+}
+.size-child {
+  display: block;
+  flex: none;
+  fill: #978fa3;
+}
+.character-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.character-source {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+/* The narrowest phone: the longest name (Charmander) stays on one line, and the longest strength
+   (Rýchlosť) beside its paws. */
+@media (max-width: 340px) {
+  .character-dialog .hint-dialog-header {
+    gap: 8px;
+  }
+  .character-picture {
+    width: 64px;
+    height: 64px;
+  }
+  .character-stat {
+    column-gap: 6px;
+  }
+  .character-paws {
+    gap: 2px;
+  }
+  .character-paw {
+    width: 19px;
+    height: 19px;
+  }
+}
+/* Low windows: a lower header leaves the content its room. */
+@media (max-height: 500px) {
+  .character-dialog .hint-dialog-header {
+    padding-block: 6px;
+  }
+  .character-picture {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+  }
+}
+/* Enlarged text on phones: a smaller picture, and the types get a row of their own under it. */
+@container character-dialog (max-width: 13em) {
+  .character-dialog .hint-dialog-header {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .character-dialog .hint-dialog-title {
+    display: contents;
+  }
+  .character-dialog .hint-dialog-header h2 {
+    flex: 1;
+    font-size: 8.5cqw;
+  }
+  .character-dialog .character-types {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+  .character-picture {
+    width: 48px;
+    height: 48px;
+    padding: 2px;
+    border-radius: 10px;
+  }
+}

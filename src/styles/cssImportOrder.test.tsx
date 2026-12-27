@@ -32,6 +32,7 @@ const ORDER = [
   'pictures.css',
   'courses.css',
   'english.css',
+  'character-info.css', // SCRUM-485
   'account.css',
   'dress-bear.css',
   'profile.css',
