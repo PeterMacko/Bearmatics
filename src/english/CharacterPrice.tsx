@@ -29,6 +29,7 @@ export const priceMonth = (locale: string, month: string = PRICE_MONTH) =>
 export function priceLines(
   t: Copy,
   { usualEur, rarestEur, cards }: { usualEur: number; rarestEur: number; cards: number },
+  month: string = PRICE_MONTH,
 ) {
   const p = t.characterPrice;
   const { locale } = t.character;
@@ -42,7 +43,7 @@ export function priceLines(
       typeof rarest === 'string'
         ? fill(p.rarestOpen, { price: p[rarest] })
         : fill(p.rarest, { price: euros(rarest) }),
-    source: fill(p.source, { cards: pointsText(p.cards, cards), month: priceMonth(locale) }),
+    source: fill(p.source, { cards: pointsText(p.cards, cards), month: priceMonth(locale, month) }),
   };
 }
 
