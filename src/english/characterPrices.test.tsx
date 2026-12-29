@@ -192,6 +192,7 @@ describe('the lines', () => {
     const three = priceLines(copy.sk, { usualEur: 1, rarestEur: 999, cards: 3, ...HP });
     expect(three.source).toContain('3 rôzne karty ·');
     // No line break inside an amount or an HP.
+    expect(three.usual).toBe('Bežná karta stojí asi 1\u00a0€ · asi\u00a060\u00a0HP');
     expect(three.rarest).toBe('Najvzácnejšia karta: asi 1\u00a0000\u00a0€ · 70\u00a0HP');
     expect(priceLines(copy.sk, DEAR).rarest).toContain('1\u00a0000\u00a0€');
   });

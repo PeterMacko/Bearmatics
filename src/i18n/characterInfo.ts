@@ -39,8 +39,8 @@ export const characterInfoCopy = {
       children: ['child', 'children', 'children'],
     },
     characterPrice: {
-      usual: 'A usual card costs about {price} · about {hp}',
-      usualLow: 'A usual card costs {price} · about {hp}',
+      usual: 'A usual card costs about {price} · about\u00a0{hp}',
+      usualLow: 'A usual card costs {price} · about\u00a0{hp}',
       rarest: 'The rarest card: about {price} · {hp}',
       rarestOpen: 'The rarest card: {price} · {hp}',
       strongest: 'The strongest card: {hp}',
@@ -86,8 +86,8 @@ export const characterInfoCopy = {
       children: ['dieťa', 'deti', 'detí'],
     },
     characterPrice: {
-      usual: 'Bežná karta stojí asi {price} · asi {hp}',
-      usualLow: 'Bežná karta stojí {price} · asi {hp}',
+      usual: 'Bežná karta stojí asi {price} · asi\u00a0{hp}',
+      usualLow: 'Bežná karta stojí {price} · asi\u00a0{hp}',
       rarest: 'Najvzácnejšia karta: asi {price} · {hp}',
       rarestOpen: 'Najvzácnejšia karta: {price} · {hp}',
       strongest: 'Najsilnejšia karta: {hp}',
