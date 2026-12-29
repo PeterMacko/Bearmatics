@@ -126,6 +126,8 @@ def checked(rows, ids):
             fail(f"{app_id}: usual_hp is {row['usual_hp']}, expected tens")
         if out[app_id]["strongest_hp"] < out[app_id]["rarest_hp"]:
             fail(f"{app_id}: the rarest card has more HP than the strongest one")
+        if out[app_id]["strongest_hp"] < out[app_id]["usual_hp"] - 10:  # the usual HP is rounded
+            fail(f"{app_id}: the usual card has more HP than the strongest one")
     if by_id:
         fail(f"not in the app: {', '.join(by_id)}")
     return out
