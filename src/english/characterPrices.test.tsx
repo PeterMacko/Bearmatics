@@ -35,11 +35,11 @@ test('exactly the 60 characters of the app, in its order, with every price and H
   expect(PRICE_MONTH).toMatch(/^20\d\d-(0[1-9]|1[0-2])$/);
 });
 
-// Without its "Mega" cards Venusaur's best is 340 HP and Charizard has 93 cards. New cards only add
+// Without its "Mega" cards Venusaur's best is 340 HP and Charizard has 83 cards. New cards only add
 // to both numbers, so a refresh keeps this true.
 test('Mega cards count too', () => {
   expect(CHARACTER_PRICES.venusaur.strongestHp).toBeGreaterThanOrEqual(380);
-  expect(CHARACTER_PRICES.charizard.cards).toBeGreaterThanOrEqual(105);
+  expect(CHARACTER_PRICES.charizard.cards).toBeGreaterThanOrEqual(92);
 });
 
 test.each([
@@ -77,17 +77,17 @@ const HP = { usualHp: 60, rarestHp: 70, strongestHp: 310 };
 const DEAR = { usualEur: 7.99, rarestEur: 4675, cards: 219, ...HP };
 /** Pikachu, Wooloo and Venusaur as in December 2026. */
 const PIKACHU = {
-  usualEur: 7.67,
+  usualEur: 7.62,
   rarestEur: 1161.87,
-  cards: 219,
+  cards: 203,
   usualHp: 60,
   rarestHp: 60,
   strongestHp: 310,
 };
 const WOOLOO = {
-  usualEur: 0.07,
+  usualEur: 0.09,
   rarestEur: 4.9,
-  cards: 10,
+  cards: 8,
   usualHp: 70,
   rarestHp: 70,
   strongestHp: 70,
@@ -95,7 +95,7 @@ const WOOLOO = {
 const VENUSAUR = {
   usualEur: 19.35,
   rarestEur: 436.68,
-  cards: 49,
+  cards: 39,
   usualHp: 180,
   rarestHp: 100,
   strongestHp: 380,

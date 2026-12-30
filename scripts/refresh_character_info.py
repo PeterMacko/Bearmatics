@@ -25,7 +25,8 @@ the app (src/english/CharacterPrice.tsx).
 
 HP (SCRUM-493) = the number printed on a card: usual = the median of all cards, rounded to tens;
 rarest = that of the rarest card above (several at the same price: the highest); strongest = the
-highest of all cards. A character's cards are "<name>", "<name> ..." and "Mega <name> ...".
+highest of all cards. A character's cards are "<name>", "<name> ..." and "Mega <name> ...", printed
+ones only: the cards of the phone game TCG Pocket are left out.
 """
 import argparse
 import csv
@@ -62,6 +63,10 @@ COLUMNS = (
 STATS = {"health": "hp", "power": "attack", "defence": "defense", "speed": "speed"}
 POKEAPI = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/"
 TCGDEX = "https://api.tcgdex.net/v2/en/cards"
+POCKET = "https://api.tcgdex.net/v2/en/series/tcgp"  # TCG Pocket: digital cards, never printed
+# Cardmarket products TCGdex links to the wrong cards: their price is ignored.
+# 554275: one product (4,675 EUR) on four different Mewtwo and Mew promo cards.
+WRONG_PRODUCTS = {554275}
 MAX_APART = 2
 HPS = ("usual_hp", "rarest_hp", "strongest_hp")
 
@@ -186,7 +191,17 @@ def facts(ids):
 
 
 def cardmarket(card):
-    return (card.get("pricing") or {}).get("cardmarket") or {}
+    """The card's prices; empty without any, or when they belong to another product."""
+    found = (card.get("pricing") or {}).get("cardmarket") or {}
+    return {} if found.get("idProduct") in WRONG_PRODUCTS else found
+
+
+def pocket_sets():
+    """The ids of the digital sets."""
+    sets = {s["id"] for s in json.loads(get(POCKET)).get("sets") or []}
+    if not sets:
+        fail("TCGdex lists no TCG Pocket sets, so digital cards cannot be left out")
+    return sets
 
 
 def usual_price(cards):
@@ -221,13 +236,14 @@ def is_card_of(name, card_name):
     return f"{card_name} ".startswith((f"{name} ", f"Mega {name} "))
 
 
-def prices(app_id, name):
-    """Number of cards, usual and rarest price and the HP of the character's cards."""
+def prices(app_id, name, digital):
+    """Number of printed cards, usual and rarest price and the HP of the character's cards."""
     found = json.loads(get(f"{TCGDEX}?name={urllib.parse.quote(name)}"))
     found = [c for c in found if is_card_of(name, c["name"])]
     with ThreadPoolExecutor(4) as pool:
         urls = [f"{TCGDEX}/{urllib.parse.quote(c['id'])}" for c in found]
         cards = [json.loads(text) for text in pool.map(get, urls)]
+    cards = [card for card in cards if card["set"]["id"] not in digital]
     usual, (rarest, rarest_hp) = usual_price(cards), rarest_card(cards)
     if usual is None or rarest is None:
         fail(f"no price for {app_id}")
@@ -245,10 +261,10 @@ def prices(app_id, name):
 
 
 def online_rows(ids):
-    rows = []
+    rows, digital = [], pocket_sets()
     for app_id, fact in facts(ids).items():
         name = fact.pop("name")
-        rows.append({"id": app_id, **fact, **prices(app_id, name)})
+        rows.append({"id": app_id, **fact, **prices(app_id, name, digital)})
         print(f"{len(rows)}/{len(ids)} {app_id}", flush=True)
     return rows
 
@@ -315,7 +331,7 @@ def prices_file(data, month):
         "  usualEur: number;\n"
         "  /** The highest reliable 30-day average of one card. */\n"
         "  rarestEur: number;\n"
-        "  /** How many different cards there are, Mega cards too. */\n"
+        "  /** How many different printed cards there are, Mega cards too. */\n"
         "  cards: number;\n"
         "  /** The median HP of all its cards, in tens. */\n"
         "  usualHp: number;\n"
