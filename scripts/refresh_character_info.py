@@ -3,8 +3,8 @@
 Run by hand, ONLY when Peter asks (prices change every day; the app shows their month). The app
 itself never asks another site: it ships the two files this script writes:
   src/english/characterInfo.ts    types, height, weight, strengths
-  src/english/characterPrices.ts  card prices and their month (a file of its own, so the prices
-                                  can be left out of a release)
+  src/english/characterPrices.ts  card prices, their month and the cards' HP (a file of its own,
+                                  so the prices can be left out of a release)
 
 Offline, from a CSV (one row per character, any order; columns as in COLUMNS below):
   python3 scripts/refresh_character_info.py --csv data.csv --month 2026-12
@@ -20,7 +20,13 @@ disk or Ctrl+C before that changes nothing either.
 
 Prices: usual = the median of the trend price over all cards of the character; rarest = the
 highest 30-day average of a card whose trend and 30-day average are at most 2x apart (this drops
-one-off sales). Rounding for the child happens in the app (src/english/CharacterPrice.tsx).
+one-off sales); a card's plain and holo print count separately. Rounding for the child happens in
+the app (src/english/CharacterPrice.tsx).
+
+HP (SCRUM-493) = the number printed on a card: usual = the median of all cards, rounded to tens;
+rarest = that of the rarest card above (several at the same price: the highest); strongest = the
+highest of all cards. A character's cards are "<name>", "<name> ..." and "Mega <name> ...", printed
+ones only: the cards of the phone game TCG Pocket are left out.
 """
 import argparse
 import csv
@@ -51,12 +57,18 @@ TYPES = (
     "psychic rock water"
 ).split()
 COLUMNS = (
-    "id types height_cm weight_kg health power defence speed cards usual_eur rarest_eur"
+    "id types height_cm weight_kg health power defence speed cards usual_eur rarest_eur "
+    "usual_hp rarest_hp strongest_hp"
 ).split()
 STATS = {"health": "hp", "power": "attack", "defence": "defense", "speed": "speed"}
 POKEAPI = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/"
 TCGDEX = "https://api.tcgdex.net/v2/en/cards"
+POCKET = "https://api.tcgdex.net/v2/en/series/tcgp"  # TCG Pocket: digital cards, never printed
+# Cardmarket products TCGdex links to the wrong cards: their price is ignored.
+# 554275: one product (4,675 EUR) on four different Mewtwo and Mew promo cards.
+WRONG_PRODUCTS = {554275}
 MAX_APART = 2
+HPS = ("usual_hp", "rarest_hp", "strongest_hp")
 
 
 def fail(message):
@@ -113,7 +125,14 @@ def checked(rows, ids):
             "cards": number(row, "cards", int, 1, 5000),
             "usual_eur": number(row, "usual_eur", float, 0.01, 100_000),
             "rarest_eur": number(row, "rarest_eur", float, 0.01, 100_000),
+            **{hp: number(row, hp, int, 10, 400) for hp in HPS},
         }
+        if out[app_id]["usual_hp"] % 10:
+            fail(f"{app_id}: usual_hp is {row['usual_hp']}, expected tens")
+        if out[app_id]["strongest_hp"] < out[app_id]["rarest_hp"]:
+            fail(f"{app_id}: the rarest card has more HP than the strongest one")
+        if out[app_id]["strongest_hp"] < out[app_id]["usual_hp"] - 10:  # the usual HP is rounded
+            fail(f"{app_id}: the usual card has more HP than the strongest one")
     if by_id:
         fail(f"not in the app: {', '.join(by_id)}")
     return out
@@ -172,7 +191,17 @@ def facts(ids):
 
 
 def cardmarket(card):
-    return (card.get("pricing") or {}).get("cardmarket") or {}
+    """The card's prices; empty without any, or when they belong to another product."""
+    found = (card.get("pricing") or {}).get("cardmarket") or {}
+    return {} if found.get("idProduct") in WRONG_PRODUCTS else found
+
+
+def pocket_sets():
+    """The ids of the digital sets."""
+    sets = {s["id"] for s in json.loads(get(POCKET)).get("sets") or []}
+    if not sets:
+        fail("TCGdex lists no TCG Pocket sets, so digital cards cannot be left out")
+    return sets
 
 
 def usual_price(cards):
@@ -184,35 +213,58 @@ def usual_price(cards):
     return round(statistics.median(priced), 2) if priced else None
 
 
-def rarest_price(cards):
-    """The highest 30-day average of a card whose trend is at most 2x away from it."""
+def rarest_card(cards):
+    """(price, HP) of the card with the highest 30-day average whose trend is at most 2x away
+    from it; of several cards at that price, the one with the most HP."""
     reliable = []
-    for c in map(cardmarket, cards):
-        kind = "" if c.get("trend") else "-holo"
-        trend, average = c.get(f"trend{kind}"), c.get(f"avg30{kind}")
-        if trend and average and max(trend, average) <= MAX_APART * min(trend, average):
-            reliable.append(average)
-    return round(max(reliable), 2) if reliable else None
+    for card in cards:
+        c = cardmarket(card)
+        for kind in ("", "-holo"):  # the plain and the (reverse) holo print of the same card
+            trend, average = c.get(f"trend{kind}"), c.get(f"avg30{kind}")
+            if trend and average and max(trend, average) <= MAX_APART * min(trend, average):
+                reliable.append((round(average, 2), card.get("hp") or 0))
+    return max(reliable, default=(None, None))
 
 
-def prices(app_id, name):
-    """Number of cards, usual and rarest price of the cards called `name` or `name <suffix>`."""
+def usual_hp(hps):
+    """The median, rounded to tens (a 5 goes up)."""
+    return int((statistics.median(hps) + 5) // 10 * 10)
+
+
+def is_card_of(name, card_name):
+    """"<name>", "<name> <suffix>" or "Mega <name> <suffix>"; not "Dark <name>" or a pair."""
+    return f"{card_name} ".startswith((f"{name} ", f"Mega {name} "))
+
+
+def prices(app_id, name, digital):
+    """Number of printed cards, usual and rarest price and the HP of the character's cards."""
     found = json.loads(get(f"{TCGDEX}?name={urllib.parse.quote(name)}"))
-    found = [c for c in found if c["name"] == name or c["name"].startswith(name + " ")]
+    found = [c for c in found if is_card_of(name, c["name"])]
     with ThreadPoolExecutor(4) as pool:
         urls = [f"{TCGDEX}/{urllib.parse.quote(c['id'])}" for c in found]
         cards = [json.loads(text) for text in pool.map(get, urls)]
-    usual, rarest = usual_price(cards), rarest_price(cards)
+    cards = [card for card in cards if card["set"]["id"] not in digital]
+    usual, (rarest, rarest_hp) = usual_price(cards), rarest_card(cards)
     if usual is None or rarest is None:
         fail(f"no price for {app_id}")
-    return {"cards": str(len(cards)), "usual_eur": str(usual), "rarest_eur": str(rarest)}
+    hps = [card["hp"] for card in cards if card.get("hp")]
+    if not hps or not rarest_hp:
+        fail(f"no HP for {app_id}")
+    return {
+        "cards": str(len(cards)),
+        "usual_eur": str(usual),
+        "rarest_eur": str(rarest),
+        "usual_hp": str(usual_hp(hps)),
+        "rarest_hp": str(rarest_hp),
+        "strongest_hp": str(max(hps)),
+    }
 
 
 def online_rows(ids):
-    rows = []
+    rows, digital = [], pocket_sets()
     for app_id, fact in facts(ids).items():
         name = fact.pop("name")
-        rows.append({"id": app_id, **fact, **prices(app_id, name)})
+        rows.append({"id": app_id, **fact, **prices(app_id, name, digital)})
         print(f"{len(rows)}/{len(ids)} {app_id}", flush=True)
     return rows
 
@@ -256,12 +308,19 @@ def info_file(data):
 
 def prices_file(data, month):
     rows = "".join(
-        f"  {app_id}: {{ usualEur: {row['usual_eur']:.10g}, "
-        f"rarestEur: {row['rarest_eur']:.10g}, cards: {row['cards']} }},\n"
+        f"  {app_id}: {{\n"
+        f"    usualEur: {row['usual_eur']:.10g},\n"
+        f"    rarestEur: {row['rarest_eur']:.10g},\n"
+        f"    cards: {row['cards']},\n"
+        f"    usualHp: {row['usual_hp']},\n"
+        f"    rarestHp: {row['rarest_hp']},\n"
+        f"    strongestHp: {row['strongest_hp']},\n"
+        "  },\n"
         for app_id, row in data.items()
     )
     return (
-        "// SCRUM-484: card prices for the character info window (Cardmarket, via TCGdex).\n"
+        "// SCRUM-484: card prices for the character info window (Cardmarket, via TCGdex), and the\n"
+        "// HP printed on the cards (SCRUM-493, TCGdex).\n"
         f"{GENERATED}"
         "// Only CharacterPrice.tsx uses this file (README: how to leave the prices out).\n"
         "import type { PokemonPicture } from '../logic/pexeso';\n\n"
@@ -272,8 +331,14 @@ def prices_file(data, month):
         "  usualEur: number;\n"
         "  /** The highest reliable 30-day average of one card. */\n"
         "  rarestEur: number;\n"
-        "  /** How many different cards there are. */\n"
+        "  /** How many different printed cards there are, Mega cards too. */\n"
         "  cards: number;\n"
+        "  /** The median HP of all its cards, in tens. */\n"
+        "  usualHp: number;\n"
+        "  /** The HP of the card with the rarest price. */\n"
+        "  rarestHp: number;\n"
+        "  /** The highest HP of any of its cards. */\n"
+        "  strongestHp: number;\n"
         "}>;\n\n"
         "export const CHARACTER_PRICES: Readonly<Record<PokemonPicture, CharacterPrices>> = {\n"
         f"{rows}}};\n"
